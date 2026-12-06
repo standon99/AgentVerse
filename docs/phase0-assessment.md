@@ -33,6 +33,9 @@ This section records what was decided after the first read. Where it conflicts w
     - an optional image-generation service behind an interface, on the user's own key.
     The first two come first. Generated assets are saved locally, marked as AI-made, and never mixed into the repository's credited art.
 
+16. **Pixel-art UI.** Menus, bubbles and the chat window are drawn as chunky pixel-art panels and buttons with pixel fonts, in the spirit of farming-sim and sandbox-game menus but with original artwork. All colours and fonts come from theme variables.
+17. **Art style B is approved** (three candidates were rendered and compared): characters composed from the Universal LPC generator's layered parts, on LPC Revised terrain and buildings, using attribution-only parts. Of the generator's 657 parts, 528 are usable under those licences. Known gaps to draw or generate ourselves: a town hall, construction stages, and UI frames.
+
 Items 9 to 11 move the world simulation and the orchestrator ahead of the remaining villager features in the milestone order below.
 
 ### Does standalone-first change the development path?
