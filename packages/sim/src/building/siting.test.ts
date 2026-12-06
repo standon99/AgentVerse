@@ -16,6 +16,9 @@ describe('siting rules', () => {
     [{ type: 'at_junction', within: 1 }, [4, 0], [0, 0]],
     [{ type: 'front_clear' }, [0, 2], [1, 2]],
     [{ type: 'back_clear', rows: 1 }, [0, 3], [2, 2]],
+    // The hut is at 3,4: a piece just south of it would hide it, a piece just north would be hidden by it.
+    [{ type: 'back_clear', rows: 1 }, [5, 5], [3, 5]],
+    [{ type: 'not_hidden', rows: 2 }, [5, 2], [3, 2]],
     [{ type: 'away_from_road', atLeast: 2 }, [0, 5], [3, 3]],
     [{ type: 'near_feature', kinds: ['rock'], within: 1 }, [2, 2], [3, 2]],
     [{ type: 'near_ground', grounds: ['tilled_soil'], within: 1 }, [6, 4], [5, 4]],

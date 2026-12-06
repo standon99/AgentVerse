@@ -12,8 +12,10 @@ export type SitingRule =
   | { readonly type: 'beside_road'; readonly within: number; readonly rise?: number }
   | { readonly type: 'at_junction'; readonly within: number }
   | { readonly type: 'front_clear' }
-  /** No road in the `rows` rows straight behind (north of) the piece: a tall building there would hide it. */
+  /** No road or building in the `rows` rows straight behind (north of) the piece: its picture would hide them. */
   | { readonly type: 'back_clear'; readonly rows: number }
+  /** No tall building in the `rows` rows straight in front (south of) the piece: that one's roof would hide this one. */
+  | { readonly type: 'not_hidden'; readonly rows: number }
   /** No road closer than `atLeast` tiles: room for a fence or wall round the piece. */
   | { readonly type: 'away_from_road'; readonly atLeast: number }
   | { readonly type: 'near_feature'; readonly kinds: readonly string[]; readonly within: number }
@@ -34,7 +36,7 @@ export interface SitingRequirement {
 type RoadView = Pick<MapView, 'inBounds' | 'groundAt' | 'featureAt'>;
 
 export interface SitingView extends RoadView, Pick<MapView, 'waterAt'> {
-  readonly featureKind: (id: string) => Pick<FeatureKind, 'blocksMovement'> | undefined;
+  readonly featureKind: (id: string) => Pick<FeatureKind, 'blocksMovement' | 'tags'> | undefined;
 }
 
 export function sitingView(map: RoadView & Pick<MapView, 'waterAt'>, kinds: KindRegistries): SitingView {
@@ -57,6 +59,27 @@ type Footprint = { readonly x: number; readonly y: number; readonly w: number; r
 
 export function isRoadOrBridge(view: RoadView, x: number, y: number): boolean {
   return view.inBounds(x, y) && (view.groundAt(x, y) === 'road' || view.featureAt(x, y)?.kind === 'bridge');
+}
+
+/** Whether the tile holds a feature with one of the tags, or a building site. */
+function holdsTagged(view: SitingView, x: number, y: number, wanted: readonly string[]): boolean {
+  if (!view.inBounds(x, y)) return false;
+  const feature = view.featureAt(x, y);
+  const tags = feature === undefined ? undefined : view.featureKind(feature.kind)?.tags;
+  return tags !== undefined && (tags.includes('site') || wanted.some((tag) => tags.includes(tag)));
+}
+
+/** Worth not hiding: any building, a stall and a well included. */
+const isBuilding = (view: SitingView, x: number, y: number): boolean => holdsTagged(view, x, y, ['building']);
+/** Tall enough to hide what stands behind it: a building people go into (a stall or a well is not). */
+const isTallBuilding = (view: SitingView, x: number, y: number): boolean => holdsTagged(view, x, y, ['shelter']);
+
+/** Whether any tile in rows `fromY` (inclusive) to `toY` (exclusive), in the footprint's columns, passes the test. */
+function someInRows(f: Footprint, fromY: number, toY: number, test: (x: number, y: number) => boolean): boolean {
+  for (let y = fromY; y < toY; y++) {
+    for (let x = f.x; x < f.x + f.w; x++) if (test(x, y)) return true;
+  }
+  return false;
 }
 
 export function isRoadNode(view: RoadView, x: number, y: number): boolean {
@@ -99,10 +122,9 @@ function meetsRule(view: SitingView, rule: SitingRule, f: Footprint): boolean {
       return true;
     }
     case 'back_clear':
-      for (let y = f.y - Math.floor(rule.rows); y < f.y; y++) {
-        for (let x = f.x; x < f.x + f.w; x++) if (isRoadOrBridge(view, x, y)) return false;
-      }
-      return true;
+      return !someInRows(f, f.y - Math.floor(rule.rows), f.y, (x, y) => isRoadOrBridge(view, x, y) || isBuilding(view, x, y));
+    case 'not_hidden':
+      return !someInRows(f, f.y + f.h, f.y + f.h + Math.floor(rule.rows), (x, y) => isTallBuilding(view, x, y));
     case 'away_from_road':
       return !someWithin(view, f, Math.ceil(rule.atLeast) - 1, (x, y) => isRoadOrBridge(view, x, y));
     case 'near_feature':

@@ -34,10 +34,15 @@ describe('the town preview scenario', () => {
     const own = (feature: FeatureView, type: SitingRule['type']): SitingRule | undefined => world.placeables.get(feature.kind)?.siting.find((r) => r.rule.type === type)?.rule;
     const withRoadRule = housing.filter((feature) => own(feature, 'beside_road') !== undefined);
     expect(withRoadRule.filter((feature) => meets(own(feature, 'beside_road') as SitingRule, feature)).length / withRoadRule.length).toBeGreaterThanOrEqual(0.75);
-    // No building stands where its roof hides a road.
+    // No building stands where its roof hides a road or another building.
     for (const feature of housing) {
       const rule = own(feature, 'back_clear');
       if (rule) expect(meets(rule, feature), `${feature.kind} at ${feature.x},${feature.y} hides a road`).toBe(true);
+    }
+    // Nor where another building in front hides it.
+    for (const feature of housing) {
+      const rule = own(feature, 'not_hidden');
+      if (rule) expect(meets(rule, feature), `${feature.kind} at ${feature.x},${feature.y} is hidden by a building in front`).toBe(true);
     }
     for (const feature of world.features()) {
       if (feature.kind === 'signpost') expect(meets({ type: 'at_junction', within: 1 }, feature), feature.kind).toBe(true);
