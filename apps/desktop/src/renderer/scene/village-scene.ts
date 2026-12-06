@@ -5,7 +5,7 @@ import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Tex
 import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
 import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
 import { animationFrame, animationPhase } from '../art/building-animations.js';
-import { castsTreeShadow, featureArt } from '../art/feature-art.js';
+import { featureArt, treeShadowId } from '../art/feature-art.js';
 import { CONTEXTUAL_KINDS, featureParts, type Surroundings } from '../art/feature-parts.js';
 import type { FrameRef } from '../art/look-composer.js';
 import type { SpriteDefinition } from '../art/manifest.js';
@@ -701,10 +701,10 @@ export class VillageScene {
           });
           this.animated.set(feature.id, list);
         }
-        const shadowId = this.art.theme.treeShadow;
+        const shadowId = treeShadowId(made.definition, this.art.theme);
         const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
         const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
-        if (castsTreeShadow(made.definition) && shadowFrame && shadowDef) {
+        if (shadowFrame && shadowDef) {
           const shadow = this.placeSprite(shadowFrame, shadowDef, made.tileX, made.tileY);
           this.shadows.addChild(shadow);
           shadows.push({ sprite: shadow, base: { x: shadow.x, y: shadow.y, z: 0 } });

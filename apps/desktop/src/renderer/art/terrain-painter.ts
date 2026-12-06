@@ -41,7 +41,7 @@ const CORNERS: readonly Quarter[] = ['nw', 'ne', 'sw', 'se'];
  * tile, since the banks have the land beside them baked in), 5 deep water, 6 grass (the one set
  * with a transparent outside, drawn last so its blades overhang the bank and a diagonal grass
  * step stays apart, leaving the water joined), 6a road (cobbles over the grass; one-cell roads are
- * a full tile wide), 6b tilled soil (furrowed field over the grass), 7 decals. A set may name its
+ * a full tile wide), 6b tilled soil (furrowed field over the grass), 7 decals, 8 detail. A set may name its
  * own sheet, so ops carry the file they cut from.
  *
  * Ops can be produced for any rectangle of cells (the cells inside it and the corner tiles
@@ -199,6 +199,24 @@ export class TerrainPainter {
         out.push({ kind: 'decal', file, x: x * tile + Math.floor(cellHash(x, y, 9) * 16), y: y * tile + Math.floor(cellHash(x, y, 10) * 16) });
       }
     });
+    // 8. Ground detail: paint each layer across the map before the next.
+    const layerCount = Math.max(0, ...Object.values(T.grounds).map((ground) => ground.detail?.length ?? 0));
+    const offset = (space: number, hash: number) => space < 0 ? Math.floor(space / 2) : Math.floor(hash * (space + 1));
+    for (let index = 0; index < layerCount; index++) {
+      const salt = 12 + index * 4;
+      cells((x, y) => {
+        const layer = G(x, y).detail?.[index];
+        if (!layer || wet(x, y) || near(x, y, wet) || cellHash(x, y, salt) >= layer.perTile) return;
+        const piece = layer.pieces[Math.floor(cellHash(x, y, salt + 1) * layer.pieces.length)];
+        if (!piece) return;
+        const [w, h] = piece.size;
+        out.push({
+          file: piece.file, kind: 'decal',
+          x: x * tile + offset(tile - w, cellHash(x, y, salt + 2)),
+          y: y * tile + offset(tile - h, cellHash(x, y, salt + 3)),
+        });
+      });
+    }
     return out;
   }
 }

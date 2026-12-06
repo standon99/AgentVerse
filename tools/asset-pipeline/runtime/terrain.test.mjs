@@ -20,7 +20,7 @@ const inSet = (o, set, w = 3, h = 3) => { const [x, y] = tileAt(o); return x >= 
 const isFill = (o, set) => set.fills.some(([x, y]) => tileAt(o)[0] === x && tileAt(o)[1] === y);
 
 test('plain grass map: an underlay per cell and a whole grass fill per corner tile', { skip: !has }, () => {
-  const ops = terrainOps(m, grid(['...', '...']));
+  const ops = terrainOps(m, grid(['...', '...'])).filter((op) => !op.decal);
   // 6 cells, (3+1) x (2+1) corner tiles
   assert.equal(ops.length, 6 + 12);
   assert.ok(ops.every((o) => o.file === m.terrain.sheet && o.w === 32));
@@ -29,7 +29,7 @@ test('plain grass map: an underlay per cell and a whole grass fill per corner ti
 
 test('corner tiles sit half a tile up and left of their cell', { skip: !has }, () => {
   const ops = terrainOps(m, grid(['..', '..']));
-  const corners = ops.slice(4);
+  const corners = ops.filter((op) => !op.decal).slice(4);
   assert.deepEqual(corners.map((o) => [o.x, o.y]).slice(0, 3), [[-16, -16], [16, -16], [48, -16]]);
 });
 

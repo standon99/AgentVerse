@@ -27,7 +27,7 @@ Reference logic you can port (plain JS, no dependencies, with tests):
 | `tools/asset-pipeline/runtime/animals.mjs` | `animalFrame` (frame from animation, direction and time), `animalPlacement`, `animalShadow`, `pickVariant`, `facing`, `stripFrame` (animated props) |
 | `tools/asset-pipeline/review.mjs`, `review-town.mjs`, `review-city.mjs` | draw the review images from `assets/` only; worked examples of all of the above |
 
-Run the tests with `node --test tools/asset-pipeline/runtime/`.
+Run the tests with `node --test tools/asset-pipeline/runtime/ tools/asset-pipeline/lib/`.
 
 ## manifest.json, top level
 
@@ -218,6 +218,8 @@ may be chosen per quarter (the water banks do this).
 6b. `tilled_soil`: dry tilled cells, furrowed soil over the grass.
 7. decals: meadow flowers and stone pebbles, at most one per cell, never on or
    next to water.
+8. detail: each ground’s optional `detail` list is painted in order after decals,
+   with the same restrictions around water.
 
 Because water is redrawn from depth every frame, any shape works, including
 dams that reroute a stream.
@@ -226,8 +228,8 @@ dams that reroute a stream.
 
 | kind | how it is drawn |
 |---|---|
-| grass | grass set over dirt |
-| meadow | grass plus wildflower decals (stand-in) |
+| grass | grass set over dirt with tufts, mottling and scattered clutter |
+| meadow | grass detail plus wildflower decals |
 | dirt | dirt fills |
 | sand | sand set (pale) over dirt; wet_sand next to water |
 | stone | dirt plus pebble decals (stand-in: no outdoor stone ground exists) |
@@ -235,10 +237,16 @@ dams that reroute a stream.
 | tilled_soil | furrowed soil set over the grass (LPC Revised `tilled_soil.png`) |
 | dry_bed | sand set (stand-in, not a sim kind: for a renderer that remembers former water) |
 
+A `detail` layer has `{ id, perTile, pieces: [{ file, size: [w, h] }] }`.
+Each eligible cell gets at most one piece per layer. Independent cell hashes
+pick the piece and its offset within the cell. An oversized piece is centred
+on any axis where it exceeds the tile. Grass and meadow share the tuft,
+mottle and clutter layers.
+
 ## World sprites
 
 `features`, `buildings`, `props`:
-`{ file, size, anchor: [ax, ay], sortY, footprint: [[dx, dy]...], kind?, stage?, standIn?, note? }`
+`{ file, size, anchor: [ax, ay], sortY, footprint: [[dx, dy]...], kind?, stage?, shadow?, standIn?, note? }`
 
 - Place the sprite so its pixel `anchor` sits on the bottom-centre of the
   origin tile: `left = tileX*32 + 16 - ax`, `top = tileY*32 + 32 - ay`.
@@ -246,7 +254,9 @@ dams that reroute a stream.
 - `footprint`: tiles blocked, relative to the origin tile. Buildings use the
   walkable tile in front of the door as origin and list it as `entrance`.
 - `standIn`: the sprite is the closest available art, not a real match.
-- `shadow.tree`: draw under a tree, unsorted, before the sorted pass.
+- A tree’s optional `shadow` names a feature to draw at its own anchor on
+  the same tile, before the sorted pass. The theme supplies `shadow.tree`
+  by default. The new mature trees use `shadow.tree_large` (96x40).
 - `spring` has no sprite: play the `water_ripple` effect on its tile.
 - `bridge_ew`: `layers.back` with the ground, then villagers, then `layers.front`.
   It spans 3 tiles east-west, deck bottom on the anchor.
@@ -269,6 +279,19 @@ The file is a horizontal strip. Use `animationFrame(animation, timeMs)` and
 to choose the looping frame and its source rectangle. Draw the base building,
 then draw each frame at `(left + x, top + y)` in the building's depth-sort pass.
 Offsets are in pixels from the base image's top-left and can be negative.
+
+The nature set in `world/nature/` adds weighted broadleaf and conifer
+variants, a berry bush and its picked form, a stump, and a mossy rock. The
+trees and stump anchor at the trunk foot, with a few pixels of root below it.
+
+### Adding art made with an image model
+
+Use `tools/asset-pipeline/convert-generated.mjs` to reduce a PNG or sheet to
+the set’s pixel grid and palette. Save the converted masters in
+`tools/asset-pipeline/masters/nature/` and list them in `pieces.json` with
+their id, file and kind. Trees also list the stage, family and weight.
+The optional `theme` field names the theme list to join. Rebuild to copy
+the masters and generate their manifest entries and CC0 credits.
 
 ## Town pieces
 

@@ -79,7 +79,20 @@ for (const [cid, c] of Object.entries(m.connectors || {})) {
   for (const id of named) if (!m.features[id]) err(`connector ${cid}: unknown piece ${id}`);
   void ids;
 }
-for (const g of Object.values(m.terrain.grounds)) for (const f of g.decals?.files || []) need(f, 'terrain decals');
+for (const [id, ground] of Object.entries(m.terrain.grounds)) {
+  for (const file of ground.decals?.files || []) need(file, 'terrain decals');
+  for (const layer of ground.detail || []) {
+    const where = `terrain.grounds.${id}.detail.${layer.id}`;
+    if (!Number.isFinite(layer.perTile) || layer.perTile < 0 || layer.perTile > 1) err(`${where}: perTile must be between 0 and 1`);
+    for (const piece of layer.pieces) {
+      need(piece.file, where);
+      if (!onDisk.includes(piece.file)) continue;
+      const size = pngSize(path.join(ROOT, piece.file));
+      if (!size || size[0] !== piece.size?.[0] || size[1] !== piece.size?.[1] || piece.size.length !== 2)
+        err(`${where}: ${piece.file} is ${size}, expected ${piece.size}`);
+    }
+  }
+}
 for (const [k, group] of [['features', m.features], ['buildings', m.buildings], ['props', m.props], ['effects', m.effects]])
   for (const [id, e] of Object.entries(group)) {
     if (e.file) need(e.file, `${k}.${id}`);

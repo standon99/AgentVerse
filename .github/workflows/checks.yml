@@ -55,4 +55,4 @@ jobs:
       - name: Every asset has a licence, author and source
         run: npm run assets:check
       - name: Reference drawing logic
-        run: node --test tools/asset-pipeline/runtime/
+        run: node --test tools/asset-pipeline/runtime/ tools/asset-pipeline/lib/

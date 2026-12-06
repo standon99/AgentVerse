@@ -23,7 +23,7 @@ export function growthFamily(theme: ArtTheme, x: number, y: number): GrowthFamil
 
 /**
  * Picks the sprite for a simulation feature kind on a tile from the art theme. Kinds with several
- * sprites ("tree": round, tall, pine...) choose by a hash of the tile, so a tree keeps its look
+ * sprites ("tree": oak, birch, pine...) choose by a hash of the tile, so a tree keeps its look
  * across redraws and launches, and a sapling growing up on the same tile stays recognisable.
  */
 export function featureArt(manifest: AssetManifest, theme: ArtTheme, kind: string, x: number, y: number): FeatureArt {
@@ -43,7 +43,12 @@ export function featureArt(manifest: AssetManifest, theme: ArtTheme, kind: strin
   return { type: 'sprite', id, definition };
 }
 
-/** Whether a kind casts the theme's tree shadow: anything drawn with a mature or young tree sprite. */
+/** Whether a sprite is drawn as a mature or young tree. */
 export function castsTreeShadow(definition: SpriteDefinition): boolean {
   return definition.kind === 'tree' || definition.kind === 'young_tree';
+}
+
+/** Picks the shadow for a tree, with the theme's shadow as the default. */
+export function treeShadowId(definition: SpriteDefinition, theme: ArtTheme): string | undefined {
+  return castsTreeShadow(definition) ? definition.shadow ?? theme.treeShadow : undefined;
 }

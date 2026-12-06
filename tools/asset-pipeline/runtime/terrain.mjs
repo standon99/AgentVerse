@@ -12,7 +12,7 @@
 // patches included. The underlay and decals stay per cell.
 //
 // Layer order: 1 dirt underlay, 2 sand, 3 wet sand by water, 4 water with banks,
-// 5 deep water, 6 grass, 6a road, 6b tilled soil, 7 decals. A set may name its own `sheet`; otherwise
+// 5 deep water, 6 grass, 6a road, 6b tilled soil, 7 decals, 8 detail. A set may name its own `sheet`; otherwise
 // it is on terrain.sheet. Grass comes after the water because it is the one set whose outside is
 // transparent: drawn last, its blades overhang the bank, and where grass and water meet on a
 // diagonal the grass stays apart so the water stays connected.
@@ -144,6 +144,24 @@ export function terrainOps(manifest, grid, themeId = 'medieval', rect = { x0: 0,
     const file = d.files[Math.floor(cellHash(x, y, 8) * d.files.length)];
     ops.push({ file, decal: true, x: x * tile + Math.floor(cellHash(x, y, 9) * 16), y: y * tile + Math.floor(cellHash(x, y, 10) * 16) });
   });
+  // 8. Ground detail: paint each layer across the map before the next.
+  const layerCount = Math.max(0, ...Object.values(T.grounds).map((ground) => ground.detail?.length ?? 0));
+  const offset = (space, hash) => space < 0 ? Math.floor(space / 2) : Math.floor(hash * (space + 1));
+  for (let index = 0; index < layerCount; index++) {
+    const salt = 12 + index * 4;
+    cells((x, y) => {
+      const layer = G(x, y).detail?.[index];
+      if (!layer || wet(x, y) || near(x, y, wet) || cellHash(x, y, salt) >= layer.perTile) return;
+      const piece = layer.pieces[Math.floor(cellHash(x, y, salt + 1) * layer.pieces.length)];
+      if (!piece) return;
+      const [w, h] = piece.size;
+      ops.push({
+        file: piece.file, decal: true,
+        x: x * tile + offset(tile - w, cellHash(x, y, salt + 2)),
+        y: y * tile + offset(tile - h, cellHash(x, y, salt + 3)),
+      });
+    });
+  }
   return ops;
 }
 

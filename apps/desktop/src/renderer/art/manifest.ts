@@ -77,7 +77,14 @@ export interface TerrainSet {
   readonly fillWeights?: readonly number[];
 }
 
+export interface TerrainDetailLayer {
+  readonly id: string;
+  readonly perTile: number;
+  readonly pieces: readonly { readonly file: string; readonly size: readonly [number, number] }[];
+}
+
 export interface TerrainGround {
+  readonly detail?: readonly TerrainDetailLayer[];
   readonly underlay: string;
   readonly set?: string;
   readonly decals?: { readonly files: readonly string[]; readonly perTile: number };
@@ -107,6 +114,7 @@ export interface SpriteDefinition {
   readonly file?: string;
   readonly anchor?: readonly [number, number];
   readonly sortY?: number;
+  readonly shadow?: string;
   readonly effect?: string;
   readonly kind?: string;
   /** Tiles it blocks, relative to its origin tile (buildings: the bottom-left footprint tile). */

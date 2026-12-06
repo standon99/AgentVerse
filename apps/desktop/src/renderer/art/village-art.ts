@@ -26,7 +26,10 @@ export class VillageArt {
     const manifest = await loader.manifest();
     const theme = manifest.themes[ART_THEME];
     if (!theme) throw new Error(`No ${ART_THEME} art theme`);
-    const decalFiles = [...new Set(Object.values(manifest.terrain.grounds).flatMap((g) => g.decals?.files ?? []))];
+    const decalFiles = [...new Set(Object.values(manifest.terrain.grounds).flatMap((ground) => [
+      ...(ground.decals?.files ?? []),
+      ...(ground.detail ?? []).flatMap((layer) => layer.pieces.map(({ file }) => file)),
+    ]))];
     const sheetFiles = [...new Set([manifest.terrain.sheet, ...Object.values(manifest.terrain.sets).flatMap((set) => (set.sheet ? [set.sheet] : []))])];
     const [sheetImages, decalImages, sprites] = await Promise.all([
       Promise.all(sheetFiles.map((file) => loader.image(file))),

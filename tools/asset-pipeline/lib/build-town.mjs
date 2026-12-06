@@ -473,12 +473,12 @@ export function buildTown(revRoot, outDir, files, palette) {
     round: {
       sapling: youngTree([128, 0, 96, 128], 3, 'tree.round_sapling', 'sapling', 'sapling', 'the mature round tree downscaled to a third, most-frequent-colour filter, outline redrawn'),
       young: youngTree([128, 0, 96, 128], 2, 'tree.round_young', 'young_tree', 'young', 'the mature round tree downscaled by half, most-frequent-colour filter, outline redrawn'),
-      mature: 'tree.round_a',
+      mature: 'tree.oak_a',
     },
     pine: {
       sapling: youngTree([128, 384, 96, 112], 3, 'tree.pine_sapling', 'sapling', 'sapling', 'the mature pine downscaled to a third, outline redrawn'),
       young: youngTree([128, 384, 96, 112], 2, 'tree.pine_young', 'young_tree', 'young', 'the mature pine downscaled by half, outline redrawn'),
-      mature: 'tree.pine',
+      mature: 'tree.pine_a',
     },
   };
 

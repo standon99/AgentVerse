@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AssetLoader } from './asset-loader.js';
-import { ART_THEME, MANIFEST_SCHEMA, readManifest } from './manifest.js';
-import { WorldSprites } from './world-sprites.js';
+import { ART_THEME, MANIFEST_SCHEMA, readManifest, type SpriteDefinition, type TerrainGround } from './manifest.js';
+import { VillageArt } from './village-art.js';
 
 const smoke = { id: 'smoke', file: 'smoke.png', frames: 4, frameSize: [16, 32], frameMs: 220, offset: [-8, -24] };
 const raw = {
@@ -12,6 +12,14 @@ const raw = {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('accepts terrain detail and per-feature shadows', () => {
+  const grass: TerrainGround = { underlay: 'dirt', detail: [{ id: 'tufts', perTile: 0.55, pieces: [{ file: 'tuft.png', size: [12, 10] }] }] };
+  const tree: SpriteDefinition = { file: 'oak.png', shadow: 'shadow.tree_large' };
+  const manifest = readManifest({ ...raw, terrain: { grounds: { grass } }, features: { tree } });
+  expect(manifest.terrain.grounds['grass']?.detail).toEqual(grass.detail);
+  expect(manifest.features['tree']?.shadow).toBe(tree.shadow);
+});
 
 it('accepts optional building animations with negative offsets', () => {
   const manifest = readManifest({ ...raw, buildings: { shop: {}, workshop: { animations: [smoke] } } });
@@ -37,9 +45,10 @@ it.each([
   expect(() => readManifest({ ...raw, buildings: { workshop: definition } })).toThrow(/invalid animations for "workshop"/);
 });
 
-it('requests and packs every animation strip named in the real manifest', async () => {
+it('loads every detail file and packs every animation strip from the real manifest', async () => {
   const manifest = readManifest(JSON.parse(readFileSync(new URL('../../../../../assets/manifest.json', import.meta.url), 'utf8')));
   const loader = new AssetLoader('https://example.test/');
+  vi.spyOn(loader, 'manifest').mockResolvedValue(manifest);
   const buildings = Object.entries(manifest.buildings ?? {});
   const animations = buildings.flatMap(([, definition]) => definition.animations ?? []);
   expect(animations.length).toBeGreaterThan(0);
@@ -56,7 +65,13 @@ it('requests and packs every animation strip named in the real manifest', async 
       getImageData: () => ({ data: new Uint8ClampedArray() }),
     }) }),
   });
-  const sprites = await WorldSprites.build(manifest, loader, new Map());
+  const { sprites, decals } = await VillageArt.load(loader, new Map());
+  const details = Object.values(manifest.terrain.grounds).flatMap((ground) => ground.detail?.flatMap((layer) => layer.pieces) ?? []);
+  expect(details.length).toBeGreaterThan(0);
+  for (const { file } of details) {
+    expect(requests).toHaveBeenCalledWith(file);
+    expect(decals.has(file)).toBe(true);
+  }
   for (const [id, definition] of buildings) {
     for (const animation of definition.animations ?? []) {
       expect(requests).toHaveBeenCalledWith(animation.file);

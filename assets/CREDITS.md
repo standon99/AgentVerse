@@ -22,7 +22,7 @@ the game recolours at run time with the palettes in the manifest.
 
 - Licence(s) used: CC0
 - Sources: 
-- Work used in: characters/props, custom-art/examples, world/animals, world/building-animations, world/city, world/town
+- Work used in: characters/props, custom-art/examples, world/animals, world/building-animations, world/city, world/nature, world/terrain, world/town
 
 ### Ahmad3366
 

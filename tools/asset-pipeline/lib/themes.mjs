@@ -10,14 +10,22 @@
 // City kinds: shop, tavern, townhouse, workshop, watchtower, stone_keep, quarry (buildings);
 // fountain, statue, bench, signpost, hay_bale, cart, wagon, rowboat (props); animals chicken,
 // duck, cat, dog, sheep, cow (sprite sheets with colour variants: pick one per animal, by id hash).
+import { naturePieces } from './build-nature.mjs';
+
+const growthFamilies = naturePieces.filter(({ kind }) => kind === 'tree').flatMap(({ id, family, weight }) => {
+  const prefix = family === 'conifer' ? 'tree.pine' : 'tree.round';
+  return Array.from({ length: weight }, () => ({ sapling: `${prefix}_sapling`, young: `${prefix}_young`, mature: id }));
+});
+const natureList = (theme) => naturePieces.filter((piece) => piece.theme === theme).map(({ id }) => id);
+
 export const THEMES = {
   medieval: {
     name: 'Medieval village (LPC Revised, summer)',
     ground: { grass: 'grass', meadow: 'meadow', dirt: 'dirt', sand: 'sand', stone: 'stone', road: 'road', tilled_soil: 'tilled_soil' },
     features: {
-      sapling: ['tree.round_sapling', 'tree.round_sapling', 'tree.round_sapling', 'tree.pine_sapling', 'tree.pine_sapling'],
-      young_tree: ['tree.round_young', 'tree.round_young', 'tree.round_young', 'tree.pine_young', 'tree.pine_young'],
-      tree: ['tree.round_a', 'tree.round_b', 'tree.tall', 'tree.pine', 'tree.pine_tall'],
+      sapling: growthFamilies.map(({ sapling }) => sapling),
+      young_tree: growthFamilies.map(({ young }) => young),
+      tree: growthFamilies.map(({ mature }) => mature),
       crop_seedling: ['crop.seedling'],
       crop_growing: ['crop.growing'],
       crop_ripe: ['crop.ripe'],
@@ -27,11 +35,11 @@ export const THEMES = {
       market_stall: ['market_stall'],
       lamp_post: ['lamp_post'],
       town_hall: ['town_hall'],
-      stump: ['tree.stump'],
-      rock: ['rock.large', 'rock.medium', 'rock.large_grey', 'rock.medium_grey', 'rock.small'],
+      stump: natureList('stump'),
+      rock: ['rock.large', 'rock.medium', 'rock.large_grey', 'rock.medium_grey', 'rock.small', ...natureList('rock')],
       pebbles: ['rock.pebbles', 'rock.pebbles_grey'],
-      bush: ['bush.berry'],
-      bare_bush: ['bush.bare'],
+      bush: natureList('bush'),
+      bare_bush: natureList('bare_bush'),
       flowers: ['flowers.0', 'flowers.1', 'flowers.2', 'flowers.3', 'flowers.4', 'flowers.5'],
       dam: ['dam.planks'],
       spring: ['spring'],
@@ -52,13 +60,7 @@ export const THEMES = {
       rowboat: ['rowboat'],
     },
     connectors: { wall: 'wall_stone', fence: 'fence_wood', gate: 'gate_wood', bridge: 'bridge_wood', construction_site: 'construction' },
-    growthFamilies: [
-      { sapling: 'tree.round_sapling', young: 'tree.round_young', mature: 'tree.round_a' },
-      { sapling: 'tree.round_sapling', young: 'tree.round_young', mature: 'tree.round_b' },
-      { sapling: 'tree.round_sapling', young: 'tree.round_young', mature: 'tree.tall' },
-      { sapling: 'tree.pine_sapling', young: 'tree.pine_young', mature: 'tree.pine' },
-      { sapling: 'tree.pine_sapling', young: 'tree.pine_young', mature: 'tree.pine_tall' },
-    ],
+    growthFamilies,
     treeShadow: 'shadow.tree',
     animals: {
       chicken: { sprite: 'chicken', variants: ['white', 'brown'] },

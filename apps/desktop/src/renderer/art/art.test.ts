@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { C_NE, C_SW, cellHash, cornerMask, dualOps, maskOf } from './autotile.js';
-import { featureArt } from './feature-art.js';
+import { featureArt, treeShadowId } from './feature-art.js';
 import { colorMapFor, drawCalls, stripLayout, withTool } from './look-layout.js';
 import { readManifest, type AssetManifest } from './manifest.js';
 import { shelfPack } from './shelf-pack.js';
@@ -91,6 +91,28 @@ describe('TerrainPainter', () => {
     expect(asReference(new TerrainPainter(manifest, 'medieval').ops(grid, rect))).toEqual(terrainOps(raw, grid, 'medieval', rect));
   });
 
+  it('matches the reference for ordered detail, including an oversized piece', async () => {
+    const { terrainOps } = await reference<Reference>('terrain.mjs');
+    const grass = manifest.terrain.grounds['grass']!;
+    const detail = [
+      { id: 'wide', perTile: 1, pieces: [{ file: 'wide.png', size: [40, 32] }] },
+      { id: 'small', perTile: 1, pieces: [{ file: 'small.png', size: [8, 10] }] },
+    ] as const;
+    const withDetail = { ...manifest, terrain: { ...manifest.terrain, grounds: { ...manifest.terrain.grounds, grass: { ...grass, detail } } } };
+    const grid = { width: 2, height: 1, ground: () => 'grass', depth: () => 0 };
+    const ops = new TerrainPainter(withDetail, 'medieval').ops(grid, { x0: 0, y0: 0, x1: 2, y1: 1 });
+    expect(asReference(ops)).toEqual(terrainOps(withDetail, grid));
+    const decals = ops.filter((op) => op.kind === 'decal');
+    expect(decals.map((op) => op.file)).toEqual(['wide.png', 'wide.png', 'small.png', 'small.png']);
+    expect(decals.slice(0, 2).map(({ x, y }) => [x, y])).toEqual([[-4, 0], [28, 0]]);
+    decals.slice(2).forEach(({ x, y }, index) => {
+      expect(x - index * 32).toBeGreaterThanOrEqual(0);
+      expect(x - index * 32).toBeLessThanOrEqual(24);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(22);
+    });
+  });
+
   it('splits a one-cell stream between two corner tiles, so the water straddles the cell centre', () => {
     const grid = sampleGrid();
     const ops = new TerrainPainter(manifest, 'medieval').ops(grid, { x0: 0, y0: 0, x1: grid.width, y1: grid.height });
@@ -173,6 +195,29 @@ describe('villager composition', () => {
 });
 
 describe('feature art', () => {
+  it('uses every new mature tree across the village', () => {
+    const theme = manifest.themes['medieval']!;
+    const expected = Object.entries(manifest.features)
+      .filter(([, definition]) => definition.kind === 'tree' && definition.file?.startsWith('world/nature/'))
+      .map(([id]) => id);
+    expect(expected).toHaveLength(10);
+    const chosen = new Set<string>();
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const art = featureArt(manifest, theme, 'tree', x, y);
+      if (art.type !== 'sprite') throw new Error(`No tree sprite at ${x}, ${y}`);
+      expect(manifest.features[art.id]).toBe(art.definition);
+      chosen.add(art.id);
+    }
+    expect(chosen).toEqual(new Set(expected));
+  });
+
+  it('prefers a tree’s own shadow and falls back to the theme shadow', () => {
+    const theme = manifest.themes['medieval']!;
+    expect(treeShadowId({ kind: 'tree', shadow: 'shadow.tree_large' }, theme)).toBe('shadow.tree_large');
+    expect(treeShadowId({ kind: 'young_tree' }, theme)).toBe('shadow.tree');
+    expect(treeShadowId({ kind: 'bush' }, theme)).toBeUndefined();
+  });
+
   it('picks a stable sprite variant per tile and the ripple effect for springs', () => {
     const theme = manifest.themes['medieval'];
     if (!theme) throw new Error('missing');

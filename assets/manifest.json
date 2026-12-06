@@ -12450,7 +12450,265 @@
   "grounds": {
    "grass": {
     "underlay": "dirt",
-    "set": "grass"
+    "set": "grass",
+    "detail": [
+     {
+      "id": "tufts",
+      "perTile": 0.55,
+      "pieces": [
+       {
+        "file": "world/terrain/detail/tuft.1.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.2.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.3.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.4.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.5.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.6.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.7.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.8.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.9.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.10.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.11.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.12.png",
+        "size": [
+         12,
+         10
+        ]
+       }
+      ]
+     },
+     {
+      "id": "mottle",
+      "perTile": 0.2,
+      "pieces": [
+       {
+        "file": "world/terrain/detail/mottle.1.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.2.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.3.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.4.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.5.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.6.png",
+        "size": [
+         20,
+         12
+        ]
+       }
+      ]
+     },
+     {
+      "id": "clutter",
+      "perTile": 0.05,
+      "pieces": [
+       {
+        "file": "world/terrain/detail/clutter.clover.png",
+        "size": [
+         22,
+         20
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.weed.png",
+        "size": [
+         27,
+         22
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.daisies.png",
+        "size": [
+         25,
+         20
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.twigs.png",
+        "size": [
+         21,
+         17
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.stone.png",
+        "size": [
+         17,
+         13
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.pebbles.png",
+        "size": [
+         18,
+         11
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.mushroom.png",
+        "size": [
+         20,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.leaves.png",
+        "size": [
+         27,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.tall_grass.png",
+        "size": [
+         21,
+         23
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.fern.png",
+        "size": [
+         27,
+         22
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.yellow_flowers.png",
+        "size": [
+         21,
+         19
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.blue_flowers.png",
+        "size": [
+         20,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.brown_mushrooms.png",
+        "size": [
+         22,
+         21
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.dandelion.png",
+        "size": [
+         23,
+         22
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.twig.png",
+        "size": [
+         21,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.moss.png",
+        "size": [
+         24,
+         12
+        ]
+       }
+      ]
+     }
+    ]
    },
    "meadow": {
     "underlay": "dirt",
@@ -12510,7 +12768,265 @@
      ],
      "perTile": 0.6
     },
-    "standIn": "no meadow tile: grass plus wildflower decals"
+    "standIn": "no meadow tile: grass plus wildflower decals",
+    "detail": [
+     {
+      "id": "tufts",
+      "perTile": 0.55,
+      "pieces": [
+       {
+        "file": "world/terrain/detail/tuft.1.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.2.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.3.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.4.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.5.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.6.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.7.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.8.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.9.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.10.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.11.png",
+        "size": [
+         12,
+         10
+        ]
+       },
+       {
+        "file": "world/terrain/detail/tuft.12.png",
+        "size": [
+         12,
+         10
+        ]
+       }
+      ]
+     },
+     {
+      "id": "mottle",
+      "perTile": 0.2,
+      "pieces": [
+       {
+        "file": "world/terrain/detail/mottle.1.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.2.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.3.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.4.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.5.png",
+        "size": [
+         20,
+         12
+        ]
+       },
+       {
+        "file": "world/terrain/detail/mottle.6.png",
+        "size": [
+         20,
+         12
+        ]
+       }
+      ]
+     },
+     {
+      "id": "clutter",
+      "perTile": 0.05,
+      "pieces": [
+       {
+        "file": "world/terrain/detail/clutter.clover.png",
+        "size": [
+         22,
+         20
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.weed.png",
+        "size": [
+         27,
+         22
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.daisies.png",
+        "size": [
+         25,
+         20
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.twigs.png",
+        "size": [
+         21,
+         17
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.stone.png",
+        "size": [
+         17,
+         13
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.pebbles.png",
+        "size": [
+         18,
+         11
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.mushroom.png",
+        "size": [
+         20,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.leaves.png",
+        "size": [
+         27,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.tall_grass.png",
+        "size": [
+         21,
+         23
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.fern.png",
+        "size": [
+         27,
+         22
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.yellow_flowers.png",
+        "size": [
+         21,
+         19
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.blue_flowers.png",
+        "size": [
+         20,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.brown_mushrooms.png",
+        "size": [
+         22,
+         21
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.dandelion.png",
+        "size": [
+         23,
+         22
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.twig.png",
+        "size": [
+         21,
+         18
+        ]
+       },
+       {
+        "file": "world/terrain/detail/clutter.moss.png",
+        "size": [
+         24,
+         12
+        ]
+       }
+      ]
+     }
+    ]
    },
    "dirt": {
     "underlay": "dirt"
@@ -12566,7 +13082,8 @@
    "6 grass: dry grass and meadow cells, drawn over the banks; diagonal pairs drawn \"separate\" so water stays connected",
    "6a road: dry road cells, cobbles with a kerb over the grass; edges fall on cell boundaries (a one-cell road is a full tile wide)",
    "6b tilled_soil: dry tilled cells, furrowed soil over the grass",
-   "7 decals: meadow flowers and stone pebbles, at most one per cell, never on or next to water"
+   "7 decals: meadow flowers and stone pebbles, at most one per cell, never on or next to water",
+   "8 detail: grass tufts, mottling and clutter in layer order, never on or next to water"
   ]
  },
  "autotile": {
@@ -21833,6 +22350,306 @@
    ],
    "standIn": "no spring sprite: play the water_ripple effect on a water tile"
   },
+  "tree.oak_a": {
+   "file": "world/nature/tree.oak_a.png",
+   "size": [
+    101,
+    118
+   ],
+   "anchor": [
+    47,
+    115
+   ],
+   "sortY": 115,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.oak_b": {
+   "file": "world/nature/tree.oak_b.png",
+   "size": [
+    98,
+    136
+   ],
+   "anchor": [
+    47,
+    133
+   ],
+   "sortY": 133,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.birch_a": {
+   "file": "world/nature/tree.birch_a.png",
+   "size": [
+    80,
+    140
+   ],
+   "anchor": [
+    40,
+    137
+   ],
+   "sortY": 137,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.birch_b": {
+   "file": "world/nature/tree.birch_b.png",
+   "size": [
+    45,
+    138
+   ],
+   "anchor": [
+    22,
+    135
+   ],
+   "sortY": 135,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.maple": {
+   "file": "world/nature/tree.maple.png",
+   "size": [
+    101,
+    150
+   ],
+   "anchor": [
+    48,
+    147
+   ],
+   "sortY": 147,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.blossom": {
+   "file": "world/nature/tree.blossom.png",
+   "size": [
+    92,
+    99
+   ],
+   "anchor": [
+    43,
+    96
+   ],
+   "sortY": 96,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.pine_a": {
+   "file": "world/nature/tree.pine_a.png",
+   "size": [
+    87,
+    152
+   ],
+   "anchor": [
+    42,
+    149
+   ],
+   "sortY": 149,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.pine_b": {
+   "file": "world/nature/tree.pine_b.png",
+   "size": [
+    96,
+    125
+   ],
+   "anchor": [
+    47,
+    122
+   ],
+   "sortY": 122,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.fir": {
+   "file": "world/nature/tree.fir.png",
+   "size": [
+    81,
+    99
+   ],
+   "anchor": [
+    38,
+    96
+   ],
+   "sortY": 96,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "tree.spruce": {
+   "file": "world/nature/tree.spruce.png",
+   "size": [
+    68,
+    121
+   ],
+   "anchor": [
+    33,
+    118
+   ],
+   "sortY": 118,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "tree",
+   "stage": "mature",
+   "shadow": "shadow.tree_large"
+  },
+  "bush.redberry": {
+   "file": "world/nature/bush.redberry.png",
+   "size": [
+    47,
+    44
+   ],
+   "anchor": [
+    21,
+    42
+   ],
+   "sortY": 42,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "bush"
+  },
+  "bush.leafy": {
+   "file": "world/nature/bush.leafy.png",
+   "size": [
+    48,
+    44
+   ],
+   "anchor": [
+    23,
+    42
+   ],
+   "sortY": 42,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "bush"
+  },
+  "stump.old": {
+   "file": "world/nature/stump.old.png",
+   "size": [
+    60,
+    50
+   ],
+   "anchor": [
+    22,
+    47
+   ],
+   "sortY": 47,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "stump"
+  },
+  "rock.mossy": {
+   "file": "world/nature/rock.mossy.png",
+   "size": [
+    43,
+    40
+   ],
+   "anchor": [
+    21,
+    38
+   ],
+   "sortY": 38,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "kind": "rock"
+  },
+  "shadow.tree_large": {
+   "file": "world/features/shadow.tree_large.png",
+   "size": [
+    96,
+    40
+   ],
+   "anchor": [
+    48,
+    20
+   ],
+   "sortY": 20,
+   "footprint": [],
+   "kind": "shadow"
+  },
   "fence.0": {
    "file": "world/town/fence.0.png",
    "size": [
@@ -24836,12 +25653,12 @@
   "round": {
    "sapling": "tree.round_sapling",
    "young": "tree.round_young",
-   "mature": "tree.round_a"
+   "mature": "tree.oak_a"
   },
   "pine": {
    "sapling": "tree.pine_sapling",
    "young": "tree.pine_young",
-   "mature": "tree.pine"
+   "mature": "tree.pine_a"
   }
  },
  "props": {
@@ -26728,6 +27545,20 @@
      "tree.round_sapling",
      "tree.round_sapling",
      "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.round_sapling",
+     "tree.pine_sapling",
+     "tree.pine_sapling",
+     "tree.pine_sapling",
+     "tree.pine_sapling",
+     "tree.pine_sapling",
+     "tree.pine_sapling",
      "tree.pine_sapling",
      "tree.pine_sapling"
     ],
@@ -26735,15 +27566,43 @@
      "tree.round_young",
      "tree.round_young",
      "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.round_young",
+     "tree.pine_young",
+     "tree.pine_young",
+     "tree.pine_young",
+     "tree.pine_young",
+     "tree.pine_young",
+     "tree.pine_young",
      "tree.pine_young",
      "tree.pine_young"
     ],
     "tree": [
-     "tree.round_a",
-     "tree.round_b",
-     "tree.tall",
-     "tree.pine",
-     "tree.pine_tall"
+     "tree.oak_a",
+     "tree.oak_a",
+     "tree.oak_a",
+     "tree.oak_b",
+     "tree.oak_b",
+     "tree.oak_b",
+     "tree.birch_a",
+     "tree.birch_a",
+     "tree.birch_b",
+     "tree.maple",
+     "tree.blossom",
+     "tree.pine_a",
+     "tree.pine_a",
+     "tree.pine_a",
+     "tree.pine_b",
+     "tree.pine_b",
+     "tree.fir",
+     "tree.fir",
+     "tree.spruce"
     ],
     "crop_seedling": [
      "crop.seedling"
@@ -26773,24 +27632,25 @@
      "town_hall"
     ],
     "stump": [
-     "tree.stump"
+     "stump.old"
     ],
     "rock": [
      "rock.large",
      "rock.medium",
      "rock.large_grey",
      "rock.medium_grey",
-     "rock.small"
+     "rock.small",
+     "rock.mossy"
     ],
     "pebbles": [
      "rock.pebbles",
      "rock.pebbles_grey"
     ],
     "bush": [
-     "bush.berry"
+     "bush.redberry"
     ],
     "bare_bush": [
-     "bush.bare"
+     "bush.leafy"
     ],
     "flowers": [
      "flowers.0",
@@ -26863,27 +27723,97 @@
     {
      "sapling": "tree.round_sapling",
      "young": "tree.round_young",
-     "mature": "tree.round_a"
+     "mature": "tree.oak_a"
     },
     {
      "sapling": "tree.round_sapling",
      "young": "tree.round_young",
-     "mature": "tree.round_b"
+     "mature": "tree.oak_a"
     },
     {
      "sapling": "tree.round_sapling",
      "young": "tree.round_young",
-     "mature": "tree.tall"
+     "mature": "tree.oak_a"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.oak_b"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.oak_b"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.oak_b"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.birch_a"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.birch_a"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.birch_b"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.maple"
+    },
+    {
+     "sapling": "tree.round_sapling",
+     "young": "tree.round_young",
+     "mature": "tree.blossom"
     },
     {
      "sapling": "tree.pine_sapling",
      "young": "tree.pine_young",
-     "mature": "tree.pine"
+     "mature": "tree.pine_a"
     },
     {
      "sapling": "tree.pine_sapling",
      "young": "tree.pine_young",
-     "mature": "tree.pine_tall"
+     "mature": "tree.pine_a"
+    },
+    {
+     "sapling": "tree.pine_sapling",
+     "young": "tree.pine_young",
+     "mature": "tree.pine_a"
+    },
+    {
+     "sapling": "tree.pine_sapling",
+     "young": "tree.pine_young",
+     "mature": "tree.pine_b"
+    },
+    {
+     "sapling": "tree.pine_sapling",
+     "young": "tree.pine_young",
+     "mature": "tree.pine_b"
+    },
+    {
+     "sapling": "tree.pine_sapling",
+     "young": "tree.pine_young",
+     "mature": "tree.fir"
+    },
+    {
+     "sapling": "tree.pine_sapling",
+     "young": "tree.pine_young",
+     "mature": "tree.fir"
+    },
+    {
+     "sapling": "tree.pine_sapling",
+     "young": "tree.pine_young",
+     "mature": "tree.spruce"
     }
    ],
    "treeShadow": "shadow.tree",
@@ -37586,6 +38516,1134 @@
       "https://github.com/ElizaWy/LPC"
      ],
      "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt"
+    }
+   ]
+  },
+  "world/nature/tree.oak_a.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-oak-a.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.oak_b.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-oak-b.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.birch_a.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-birch-a.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.birch_b.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-birch-b.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.maple.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-maple.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.blossom.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-blossom.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.pine_a.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-pine-a.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.pine_b.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-pine-b.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.fir.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-fir.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/tree.spruce.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/tree-spruce.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/bush.redberry.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/bush-redberry.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/bush.leafy.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/bush-leafy.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/stump.old.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/stump-old.png"
+     ]
+    }
+   ]
+  },
+  "world/nature/rock.mossy.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/rock-mossy.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.clover.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-clover.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.weed.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-weed.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.daisies.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-daisies.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.twigs.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-twigs.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.stone.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-stone.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.pebbles.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-pebbles.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.mushroom.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-mushroom.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.leaves.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-leaves.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.tall_grass.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-tall-grass.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.fern.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-fern.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.yellow_flowers.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-yellow-flowers.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.blue_flowers.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-blue-flowers.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.brown_mushrooms.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-brown-mushrooms.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.dandelion.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-dandelion.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.twig.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-twig.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/clutter.moss.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/nature/clutter-moss.png"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.1.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.2.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.3.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.4.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.5.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.6.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.7.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.8.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.9.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.10.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.11.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/tuft.12.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (tuft)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/mottle.1.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (mottle)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/mottle.2.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (mottle)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/mottle.3.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (mottle)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/mottle.4.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (mottle)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/mottle.5.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (mottle)"
+     ]
+    }
+   ]
+  },
+  "world/terrain/detail/mottle.6.png": {
+   "kind": "decal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-nature.mjs (mottle)"
+     ]
+    }
+   ]
+  },
+  "world/features/shadow.tree_large.png": {
+   "kind": "feature",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Terrain/trees_summer.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original trees by Lanea Zimmerman. Leafless tree and thick trunk by Eliza Wyatt. Reconfigured and recolored by Eliza Wyatt. / credit entry \"Trees (all seasons)\" in Terrain/Credits.txt / tree shadow stretched to 96x40 with nearest-neighbour sampling"
     }
    ]
   },
