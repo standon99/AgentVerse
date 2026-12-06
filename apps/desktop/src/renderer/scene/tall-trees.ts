@@ -1,5 +1,6 @@
 import type { Sprite } from 'pixi.js';
 import { approach, hidesVillager, type Cover } from '../game/occlusion.js';
+import type { Ambience } from '../game/performance.js';
 import { swayPhase, swayReach, swayShift, swaySkew } from '../game/sway.js';
 import type { Vec2 } from '../game/world-geometry.js';
 
@@ -40,9 +41,11 @@ export class TallTrees {
     }
   }
 
-  update(view: ViewBounds, getFeet: () => readonly Vec2[], carriedId: string | undefined, nowMs: number, deltaMs: number, weather: string, reducedMotion: boolean): boolean {
+  update(view: ViewBounds, getFeet: () => readonly Vec2[], carriedId: string | undefined, nowMs: number, deltaMs: number, weather: string, ambience: Ambience): boolean {
     let fading = false;
-    const reach = swayReach(weather);
+    const sway = ambience.treeSway && !ambience.reducedMotion;
+    const smoothFade = ambience.smoothTreeFade && !ambience.reducedMotion;
+    const reach = sway ? swayReach(weather) : 0;
     let feet: readonly Vec2[] | undefined;
     for (const [id, trees] of this.trees) {
       if (id === carriedId) continue;
@@ -52,11 +55,12 @@ export class TallTrees {
         feet ??= getFeet();
         const target = feet.some((point) => hidesVillager(cover, point)) ? 0.45 : 1;
         if (sprite.alpha !== target) {
-          sprite.alpha = reducedMotion ? target : approach(sprite.alpha, target, deltaMs, FADE_RATE);
+          sprite.alpha = smoothFade ? approach(sprite.alpha, target, deltaMs, FADE_RATE) : target;
           if (sprite.alpha !== target) fading = true;
         }
-        if (reducedMotion) {
+        if (!sway) {
           if (sprite.skew.x !== 0) sprite.skew.x = 0;
+          tree.lastSwayMs = -Infinity;
         } else if (nowMs < tree.lastSwayMs || nowMs - tree.lastSwayMs >= 100) {
           // Pixi's x component for the local y axis is sin(skew.x). The top is above the anchor.
           sprite.skew.x = -swaySkew(swayShift(reach, nowMs, tree.phase), cover.bottom - cover.top);

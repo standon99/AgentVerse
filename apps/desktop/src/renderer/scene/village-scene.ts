@@ -15,6 +15,7 @@ import { MIN_ZOOM, type Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { EditorLayer } from './editor-layer.js';
+import type { Ambience } from '../game/performance.js';
 import { LampLights } from './lamp-lights.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
 import { TallTrees } from './tall-trees.js';
@@ -402,28 +403,30 @@ export class VillageScene {
   /**
    * Updates the props, water and trees on screen and reports whether a visible tree is still fading.
    */
-  animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, reducedMotion: boolean): boolean {
+  animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, ambience: Ambience): boolean {
     const left = -this.camX / this.camZoom;
     const top = -this.camY / this.camZoom;
     const right = left + viewport.width / this.camZoom;
     const bottom = top + viewport.height / this.camZoom;
-    this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, reducedMotion);
+    this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, ambience);
+    const animate = ambience.animatedProps && !ambience.reducedMotion;
     for (const props of this.animated.values()) {
       for (const prop of props) {
+        if (!animate && prop.shown === 0) continue;
         const { sprite } = prop;
         const x = sprite.x - sprite.anchor.x * sprite.texture.width;
         const y = sprite.y - sprite.anchor.y * sprite.texture.height;
         if (x > right || y > bottom || x + sprite.texture.width < left || y + sprite.texture.height < top) continue;
-        const index = prop.phase === undefined
+        const index = !animate ? 0 : prop.phase === undefined
           ? Math.floor(Math.max(0, nowMs) / prop.frameMs) % prop.textures.length
-          : reducedMotion ? 0 : animationFrame({ frames: prop.textures.length, frameMs: prop.frameMs }, nowMs + prop.phase * prop.frameMs);
+          : animationFrame({ frames: prop.textures.length, frameMs: prop.frameMs }, nowMs + prop.phase * prop.frameMs);
         if (index !== prop.shown) {
           prop.shown = index;
           sprite.texture = prop.textures[index] as Texture;
         }
       }
     }
-    return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, reducedMotion);
+    return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, ambience);
   }
 
   private villagerFeet(): Vec2[] {
@@ -542,10 +545,10 @@ export class VillageScene {
   }
 
   /** The sky for this frame: weather and time of day, eased and drawn by the weather layer. */
-  drawSky(deltaMs: number, weather: WeatherName, phase: DayPhaseName, reducedMotion: boolean): void {
+  drawSky(deltaMs: number, weather: WeatherName, phase: DayPhaseName, ambience: Ambience): void {
     this.sky.width = this.app.screen.width;
     this.sky.height = this.app.screen.height;
-    this.weather.update(deltaMs, weather, phase, reducedMotion);
+    this.weather.update(deltaMs, weather, phase, ambience);
     this.lamps.setLevel(this.weather.lampLevel);
   }
 

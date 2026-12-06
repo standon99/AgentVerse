@@ -14,6 +14,7 @@ import { findUnpackedClaudeExecutable } from './claude-executable.js';
 import { DiskWorkspaceProvisioner } from './disk-workspace-provisioner.js';
 import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
 import { IpcRouter } from './ipc-router.js';
+import { performanceMachine } from './performance-machine.js';
 import { JsonFileDocumentStore } from './json-document-store.js';
 import { JsonFileVillageStore } from './json-file-village-store.js';
 import { EncryptedFileSecretStore } from './secret-store.js';
@@ -104,7 +105,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     onVisibilityChange: (visible) => core.setHostVisible(visible),
   });
 
-  const router = new IpcRouter(ipcMain, core, window);
+  const router = new IpcRouter(ipcMain, core, window, performanceMachine);
   router.register();
   await core.start();
   window.open();

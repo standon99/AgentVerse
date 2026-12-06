@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IPC, PUSH_CHANNELS, type AppBridge } from '@agent-village/protocol';
+import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
 import { resolveAppPath } from './app-path.js';
 import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPlacement, toTilePoint } from './ipc-router.js';
 
@@ -14,6 +14,7 @@ describe('IpcRouter', () => {
       { handle: (channel) => handled.push(channel), removeHandler: () => undefined },
       service,
       { send: (channel) => pushed.push(channel), isTrusted: () => true },
+      service,
     );
     router.register();
     const invokes = Object.values(IPC).filter((channel) => !(PUSH_CHANNELS as readonly string[]).includes(channel));
@@ -26,6 +27,39 @@ describe('IpcRouter', () => {
 });
 
 describe('IPC argument checks', () => {
+  it('accepts the machine report request only from the trusted frame and with no arguments', async () => {
+    const handlers = new Map<string, (...args: never[]) => unknown>();
+    const service = new Proxy({}, { get: () => () => () => undefined }) as unknown as AppBridge;
+    const machine = { onBattery: false, processors: 8, memoryGb: 16 };
+    let trusted = false;
+    const pushed: unknown[] = [];
+    let report: ((value: PerformanceMachine) => void) | undefined;
+    const router = new IpcRouter(
+      { handle: (channel, listener) => { handlers.set(channel, listener); }, removeHandler: () => undefined },
+      service,
+      { send: (channel, payload) => { pushed.push({ channel, payload }); }, isTrusted: () => trusted },
+      {
+        getPerformanceMachine: async () => machine,
+        onPerformanceMachine: (listener) => {
+          report = listener;
+          return () => { report = undefined; };
+        },
+      },
+    );
+    router.register();
+    const invoke = handlers.get(IPC.getPerformanceMachine)!;
+    const event = {} as never;
+    expect(() => invoke(event)).toThrow('untrusted frame');
+    trusted = true;
+    expect(() => invoke(event, undefined as never)).toThrow('Expected no arguments');
+    await expect(invoke(event)).resolves.toEqual(machine);
+    const onBattery = { ...machine, onBattery: true };
+    report?.(onBattery);
+    expect(pushed).toEqual([{ channel: IPC.performanceMachine, payload: onBattery }]);
+    router.dispose();
+    expect(report).toBeUndefined();
+  });
+
   it('rebuilds world intents from checked fields only', () => {
     expect(toIntentRequest({ actionId: 'chop_tree', target: { type: 'feature', featureId: 'f3' }, extra: 'x' })).toEqual({
       actionId: 'chop_tree',

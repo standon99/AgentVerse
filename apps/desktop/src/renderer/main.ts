@@ -1,9 +1,11 @@
-import type { AppBridge } from '@agent-village/protocol';
+import type { AppBridge, PerformanceMachine } from '@agent-village/protocol';
 import { VillageApp } from './app/village-app.js';
 import { AssetLoader } from './art/asset-loader.js';
 import { AnimalArt } from './art/animal-art.js';
 import { VillageArt } from './art/village-art.js';
 import { EditorController } from './editor/editor-controller.js';
+import { chooseLevel, PERFORMANCE_LEVELS } from './game/performance.js';
+import { performancePreference } from './game/preferences.js';
 import { DirectorState } from './game/director-state.js';
 import { VillageState } from './game/village-state.js';
 import { WorldState } from './game/world-state.js';
@@ -24,6 +26,7 @@ import { EditorButton } from './ui/editor-button.js';
 import { EditorPanel } from './ui/editor-panel.js';
 import { InlineConfirm } from './ui/inline-confirm.js';
 import { PaletteArt } from './ui/palette-art.js';
+import { PerformanceButton } from './ui/performance-button.js';
 import { NoticeBanner } from './ui/notice-banner.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { el } from './ui/dom.js';
@@ -77,11 +80,21 @@ async function main(): Promise<void> {
   await editor.connect();
   const scene = await VillageScene.create(stage, art, world);
   const pointer = new DomPointerSource(stage);
-  // The two buttons that open the side panels sit together in the top-left corner.
+  // The view controls sit together in the top-left corner.
   const corner = el('div', { className: 'corner-buttons' });
   overlay.append(corner);
   new TownHallButton(corner, commands);
   const editorButton = new EditorButton(corner, commands);
+  const preference = performancePreference(window.localStorage);
+  const menu = new ContextMenu(overlay);
+  let choice = preference.load();
+  let machine: PerformanceMachine = {};
+  let level = chooseLevel(choice, machine);
+  const performanceButton = new PerformanceButton(corner, menu, (selected) => {
+    preference.save(selected);
+    choice = selected;
+    applyPerformance();
+  }, choice, machine);
   // Why the screen looks as it does: the weather and time of day, with a tooltip.
   const skyIndicator = new SkyIndicator(corner);
   skyIndicator.set(world.weather, world.dayPhase);
@@ -101,7 +114,7 @@ async function main(): Promise<void> {
     pointer,
     bubbleLayer: overlay,
     conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
-    menu: new ContextMenu(overlay),
+    menu,
     wakePopup: new WakePopup(panels, portraitPainter(art.looks)),
     chat: new ChatPanel(panels, state, commands),
     settings: new SettingsPanel(panels, state, commands),
@@ -113,6 +126,7 @@ async function main(): Promise<void> {
     toasts,
     now: () => Date.now(),
     localNow: () => performance.now(),
+    performanceLevel: () => level,
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   });
   new NoticeBanner(overlay, state, commands, previewLabel);
@@ -132,6 +146,26 @@ async function main(): Promise<void> {
     new BrowserFrameScheduler(),
     visibility,
   );
+  function applyPerformance(): void {
+    level = chooseLevel(choice, machine);
+    const { activeFps, ambientFps } = PERFORMANCE_LEVELS[level];
+    loop.setRates(activeFps, ambientFps);
+    performanceButton.set(choice, machine);
+  }
+
+  let receivedMachineUpdate = false;
+  bridge.onPerformanceMachine((report) => {
+    receivedMachineUpdate = true;
+    machine = report;
+    applyPerformance();
+  });
+  try {
+    const report = await bridge.getPerformanceMachine();
+    if (!receivedMachineUpdate) machine = report;
+  } catch (error) {
+    console.warn('Could not read performance inputs', error);
+  }
+  applyPerformance();
   // The core slows the world and pauses the director while nobody can see the village.
   // A failure here only happens while the app is quitting: the page is hidden as the window
   // closes, after the core has stopped listening. There is nobody left to tell, so ignore it.

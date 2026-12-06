@@ -10,6 +10,8 @@ import {
   type DirectorView,
   type EditorPlacement,
   type PlaceableCatalogue,
+  type PerformanceBridge,
+  type PerformanceMachine,
   type PermissionDecision,
   type ProviderId,
   type TilePoint,
@@ -27,7 +29,7 @@ export interface IpcRegistrar {
 }
 
 /** Anything the main process pushes to the view. */
-export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue;
+export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine;
 
 /** Where pushed messages go: the village window, if it is open. */
 export interface RendererSink {
@@ -48,11 +50,16 @@ export class IpcRouter {
 
   constructor(
     private readonly ipc: IpcRegistrar,
-    private readonly service: AppBridge,
+    private readonly service: Omit<AppBridge, keyof PerformanceBridge>,
     private readonly sink: RendererSink,
+    private readonly performance: PerformanceBridge,
   ) {}
 
   register(): void {
+    this.handle(IPC.getPerformanceMachine, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.performance.getPerformanceMachine();
+    });
     this.handle(IPC.getSnapshot, () => this.service.getSnapshot());
     this.handle(IPC.sendPrompt, (id, text) => this.service.sendPrompt(str(id), str(text)));
     this.handle(IPC.resolvePermission, (id, requestId, decision) =>
@@ -90,6 +97,7 @@ export class IpcRouter {
     this.handle(IPC.getUndoState, () => this.service.getUndoState());
 
     this.unsubscribers.push(
+      this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
       this.service.onAgentEvent((event) => this.sink.send(IPC.agentEvent, event)),
       this.service.onSnapshot((snapshot) => this.sink.send(IPC.snapshot, snapshot)),
       this.service.onWorldUpdate((update) => this.sink.send(IPC.worldUpdate, update)),

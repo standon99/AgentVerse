@@ -1,5 +1,6 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
+import { particleCount, PERFORMANCE_LEVELS, type Ambience } from '../game/performance.js';
 import { DROP_GROUND_1, DROP_STREAK, DROP_WATER_1, RAIN_CAP, RainField, rainCount, type RainView } from '../game/rain-field.js';
 import {
   LightningClock,
@@ -64,6 +65,7 @@ export class WeatherLayer {
   private weather: WeatherName | undefined;
   private phase: DayPhaseName | undefined;
   private reduced = false;
+  private particleFraction: Ambience['weatherParticles'] = PERFORMANCE_LEVELS.full.weatherParticles;
   private settled = false;
   private first = true;
   private appliedKey = -1;
@@ -123,8 +125,14 @@ export class WeatherLayer {
   }
 
   /** Brings the sky up to date. Cheap to call every frame: it returns at once when nothing changes. */
-  update(deltaMs: number, weather: WeatherName, phase: DayPhaseName, reduced: boolean): void {
+  update(deltaMs: number, weather: WeatherName, phase: DayPhaseName, ambience: Ambience): void {
     const view = this.view;
+    const reduced = ambience.reducedMotion;
+    if (ambience.weatherParticles !== this.particleFraction) {
+      this.particleFraction = ambience.weatherParticles;
+      this.appliedKey = -1;
+      this.laidOutFor = -1;
+    }
     if (weather !== this.weather || phase !== this.phase) {
       this.weather = weather;
       this.phase = phase;
@@ -194,9 +202,10 @@ export class WeatherLayer {
     this.tint.alpha = veil.alpha;
     this.grade.visible = this.tint.visible;
     const fog = shown('fog');
-    this.fogBands = Math.ceil(fog * BANDS - 1e-9);
+    this.fogBands = particleCount(Math.ceil(fog * BANDS - 1e-9), this.particleFraction);
+    const stride = 1 / this.particleFraction;
     this.bands.forEach((band, i) => {
-      band.visible = i < this.fogBands;
+      band.visible = i % stride === 0 && i < this.fogBands * stride;
       band.alpha = (this.bandAlpha[i] as number) * (0.4 + 0.6 * fog);
     });
     if (shown('rain') === 0) {
@@ -208,7 +217,7 @@ export class WeatherLayer {
 
   private currentDropCount(): number {
     const view = this.view;
-    return rainCount(this.blend.shown('rain'), view.width, view.height, this.pixelScale(), this.reduced);
+    return rainCount(this.blend.shown('rain'), view.width, view.height, this.pixelScale(), this.reduced, this.particleFraction);
   }
 
   private pixelScale(): number {
@@ -287,7 +296,8 @@ export class WeatherLayer {
     const bandHeight = this.frames.fogSize.height * FOG_SCALE;
     const period = view.width + bandWidth;
     const shift = this.reduced ? 0 : view.offsetX * FOG_PARALLAX;
-    for (let i = 0; i < this.fogBands; i++) {
+    const stride = 1 / this.particleFraction;
+    for (let i = 0; i < this.fogBands * stride; i += stride) {
       const band = this.bands[i] as Sprite;
       band.x = Math.round(fogBandX(this.bandPhase[i] as number, (this.bandSpeed[i] as number) * FOG_SCALE, elapsedMs, shift, period, bandWidth));
       band.y = Math.round((this.bandRow[i] as number) * view.height - bandHeight / 2);

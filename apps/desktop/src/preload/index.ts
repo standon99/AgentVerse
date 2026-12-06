@@ -23,6 +23,9 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const bridge: AppBridge = {
+  getPerformanceMachine: () => ipcRenderer.invoke(IPC.getPerformanceMachine),
+  onPerformanceMachine: (listener) => subscribe(IPC.performanceMachine, listener),
+
   getSnapshot: () => ipcRenderer.invoke(IPC.getSnapshot),
   sendPrompt: (villagerId, text) => ipcRenderer.invoke(IPC.sendPrompt, villagerId, text),
   resolvePermission: (villagerId, requestId, decision) =>

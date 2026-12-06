@@ -27,6 +27,7 @@ import type { ContextMenu, MenuItem } from '../ui/context-menu.js';
 import type { ConversationBubble } from '../ui/conversation-bubble.js';
 import { latestResult } from '../ui/conversation-model.js';
 import type { DirectorPanel } from '../ui/director-panel.js';
+import { PERFORMANCE_LEVELS, type PerformanceLevel } from '../game/performance.js';
 import type { EditorButton } from '../ui/editor-button.js';
 import type { EditorPanel } from '../ui/editor-panel.js';
 import type { InlineConfirm } from '../ui/inline-confirm.js';
@@ -135,6 +136,7 @@ export interface VillageAppDeps {
   readonly now: () => number;
   /** Monotonic local time, for throttles and timers. */
   readonly localNow: () => number;
+  readonly performanceLevel: () => PerformanceLevel;
   /** Whether the user asked the system for less motion: the camera then never glides. */
   readonly reducedMotion: () => boolean;
 }
@@ -255,13 +257,13 @@ export class VillageApp implements HitTester {
       conversation.place(this.headAnchor(talkingSlot.feet), this.feetAnchor(talkingSlot.feet), open);
     }
     scene.applyCamera(this.camera);
-    const reducedMotion = this.deps.reducedMotion();
-    this.treeFading = scene.animateProps(simNow, viewport, deltaMs, world.weather, reducedMotion);
-    scene.drawSky(deltaMs, world.weather, world.dayPhase, reducedMotion);
+    const ambience = { ...PERFORMANCE_LEVELS[this.deps.performanceLevel()], reducedMotion: this.deps.reducedMotion() };
+    this.treeFading = scene.animateProps(simNow, viewport, deltaMs, world.weather, ambience);
+    scene.drawSky(deltaMs, world.weather, world.dayPhase, ambience);
     scene.render();
   }
 
-  /** True when the loop should run at full rate. */
+  /** True when the loop should use its active rate. */
   isActive(): boolean {
     if (this.carry || this.animalCarry || this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
       return true;

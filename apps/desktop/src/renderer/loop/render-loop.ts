@@ -1,3 +1,5 @@
+import { PERFORMANCE_LEVELS } from '../game/performance.js';
+
 /** Schedules the next frame. `delayMs` 0 means "next display frame". Returns a cancel function. */
 export interface FrameScheduler {
   schedule(delayMs: number, callback: (timeMs: number) => void): () => void;
@@ -20,8 +22,11 @@ export interface RenderLoopOptions {
   readonly maxDeltaMs?: number;
 }
 
+const DISPLAY_INTERVAL = 1000 / 60;
+const FRAME_TOLERANCE_MS = 1;
+
 /**
- * Drives rendering at 60 fps while something is happening and about 20 fps otherwise, and not
+ * Drives rendering at the current active or ambient rate, and not
  * at all while the window is hidden. Can be stopped and resumed at any moment; the agents and
  * the app state carry on regardless, and villagers simply continue from where they were.
  */
@@ -29,9 +34,10 @@ export class RenderLoop {
   private wanted = false;
   private cancelPending: (() => void) | undefined;
   private lastTime: number | undefined;
+  private lastSlot: number | undefined;
   private readonly unsubscribeVisibility: () => void;
-  private readonly activeInterval: number;
-  private readonly ambientInterval: number;
+  private activeInterval: number;
+  private ambientInterval: number;
   private readonly maxDelta: number;
 
   constructor(
@@ -39,8 +45,9 @@ export class RenderLoop {
     private readonly scheduler: FrameScheduler,
     private readonly visibility: VisibilitySource,
   ) {
-    this.activeInterval = 1000 / (options.activeFps ?? 60);
-    this.ambientInterval = 1000 / (options.ambientFps ?? 20);
+    const defaults = PERFORMANCE_LEVELS.full;
+    this.activeInterval = 1000 / (options.activeFps ?? defaults.activeFps);
+    this.ambientInterval = 1000 / (options.ambientFps ?? defaults.ambientFps);
     this.maxDelta = options.maxDeltaMs ?? 250;
     this.unsubscribeVisibility = visibility.onChange(() => this.reconcile());
   }
@@ -59,11 +66,24 @@ export class RenderLoop {
     this.reconcile();
   }
 
+  /** Apply a new render budget and redraw on the next display frame. */
+  setRates(activeFps: number, ambientFps: number): void {
+    const activeInterval = 1000 / activeFps;
+    const ambientInterval = 1000 / ambientFps;
+    if (this.activeInterval === activeInterval && this.ambientInterval === ambientInterval) return;
+    this.activeInterval = activeInterval;
+    this.ambientInterval = ambientInterval;
+    if (this.running) {
+      this.cancel();
+      this.scheduleNext(0);
+    }
+  }
+
   /** Call on input so an ambient wait does not delay the response by up to one slow frame. */
   nudge(): void {
     if (this.running) {
       this.cancel();
-      this.scheduleNext(0);
+      this.scheduleNext(0, this.activeInterval);
     }
   }
 
@@ -77,14 +97,15 @@ export class RenderLoop {
     if (shouldRun && !this.running) {
       // Do not count the stopped time as elapsed.
       this.lastTime = undefined;
+      this.lastSlot = undefined;
       this.scheduleNext(0);
     } else if (!shouldRun && this.running) {
       this.cancel();
     }
   }
 
-  private scheduleNext(delayMs: number): void {
-    this.cancelPending = this.scheduler.schedule(delayMs, (time) => this.tick(time));
+  private scheduleNext(delayMs: number, interval = 0): void {
+    this.cancelPending = this.scheduler.schedule(delayMs, (time) => this.tick(time, interval));
   }
 
   private cancel(): void {
@@ -92,8 +113,15 @@ export class RenderLoop {
     this.cancelPending = undefined;
   }
 
-  private tick(time: number): void {
+  private tick(time: number, interval: number): void {
     this.cancelPending = undefined;
+    const slot = interval === 0 || this.lastSlot === undefined ? time : this.lastSlot + interval;
+    if (slot - time > FRAME_TOLERANCE_MS) {
+      this.scheduleNext(Math.max(0, slot - time - DISPLAY_INTERVAL), interval);
+      return;
+    }
+    // Carry fractional display frames forward, but drop the backlog after a long interruption.
+    this.lastSlot = time - slot >= interval ? time : slot;
     const delta = this.lastTime === undefined ? 0 : Math.min(this.maxDelta, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     this.options.frame(delta, time);
@@ -101,8 +129,9 @@ export class RenderLoop {
       return;
     }
     const active = this.options.isActive();
-    // At full rate, every display frame. Otherwise wait out the rest of the slower interval.
-    this.scheduleNext(active ? 0 : Math.max(0, this.ambientInterval - this.activeInterval));
+    // Leave room for requestAnimationFrame after the timer, then check its actual timestamp.
+    const nextInterval = active ? this.activeInterval : this.ambientInterval;
+    this.scheduleNext(Math.max(0, this.lastSlot - time + (nextInterval - DISPLAY_INTERVAL)), nextInterval);
   }
 }
 
@@ -114,10 +143,10 @@ export class BrowserFrameScheduler implements FrameScheduler {
     const requestFrame = (): void => {
       frame = requestAnimationFrame(callback);
     };
-    if (delayMs <= 0) {
+    if (delayMs <= FRAME_TOLERANCE_MS) {
       requestFrame();
     } else {
-      timer = setTimeout(requestFrame, delayMs);
+      timer = setTimeout(requestFrame, delayMs - FRAME_TOLERANCE_MS);
     }
     return () => {
       if (timer !== undefined) clearTimeout(timer);

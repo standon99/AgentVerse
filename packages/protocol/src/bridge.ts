@@ -103,11 +103,25 @@ export interface DirectorBridge {
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void;
 }
 
+/** Hardware and power inputs used by the view to pick its render budget. */
+export interface PerformanceMachine {
+  readonly onBattery?: boolean;
+  readonly processors?: number;
+  readonly memoryGb?: number;
+}
+
+export interface PerformanceBridge {
+  getPerformanceMachine(): Promise<PerformanceMachine>;
+  onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void;
+}
+
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
+  getPerformanceMachine: 'village:get-performance-machine',
+  performanceMachine: 'village:performance-machine',
   getSnapshot: 'village:get-snapshot',
   sendPrompt: 'village:send-prompt',
   resolvePermission: 'village:resolve-permission',
@@ -148,4 +162,4 @@ export const IPC = {
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;
+export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;

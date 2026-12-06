@@ -1055,6 +1055,36 @@ p {
   box-shadow: var(--bevel-sunken-paper);
 }
 
+.performance-button .performance-gauge {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+}
+
+.performance-gauge span {
+  width: 4px;
+  height: 6px;
+  background: currentColor;
+}
+
+.performance-gauge span:nth-child(2) { height: 11px; }
+.performance-gauge span:nth-child(3) { height: 16px; }
+
+.context-menu button[aria-checked='true'] {
+  color: var(--c-gold-hi);
+}
+
+.context-menu button[aria-checked='true']::before {
+  content: '✓ ';
+}
+
+.context-menu-description {
+  display: block;
+  margin-top: var(--u1);
+  font-size: var(--text-display-small);
+}
+
 /* The weather and time of day, beside the corner buttons: a small dark plaque holding a pixel icon. */
 .sky-indicator {
   display: inline-flex;

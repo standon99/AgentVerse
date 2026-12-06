@@ -2,6 +2,7 @@ import type {
   AgentEventListener,
   AnimalDropReply,
   AppBridge,
+  PerformanceMachine,
   AppSnapshot,
   BuildMode,
   CredentialStatus,
@@ -128,7 +129,47 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * plain browser), so the entire village works without Electron or an API key. Nothing is saved:
  * a reload starts afresh (the same world again with the same `?seed=`).
  */
+interface PreviewBattery extends EventTarget {
+  readonly charging: boolean;
+}
+
+type PreviewNavigator = Navigator & {
+  readonly deviceMemory?: number;
+  getBattery?(): Promise<PreviewBattery>;
+};
+
 export class SimulatedBridge implements AppBridge {
+  private readonly battery = (globalThis.navigator as PreviewNavigator | undefined)?.getBattery?.()
+    .catch(() => undefined);
+
+  async getPerformanceMachine(): Promise<PerformanceMachine> {
+    const battery = await this.battery;
+    const browser = globalThis.navigator as PreviewNavigator | undefined;
+    const processors = browser?.hardwareConcurrency;
+    const memoryGb = browser?.deviceMemory;
+    return {
+      onBattery: battery?.charging === false,
+      ...(processors === undefined ? {} : { processors }),
+      ...(memoryGb === undefined ? {} : { memoryGb }),
+    };
+  }
+
+  onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void {
+    let subscribed = true;
+    const report = (): void => {
+      void this.getPerformanceMachine().then((machine) => {
+        if (subscribed) listener(machine);
+      });
+    };
+    void this.battery?.then((battery) => {
+      if (subscribed) battery?.addEventListener('chargingchange', report);
+    });
+    return () => {
+      subscribed = false;
+      void this.battery?.then((battery) => battery?.removeEventListener('chargingchange', report));
+    };
+  }
+
   readonly seed: number;
   private readonly core: VillageCore;
   private readonly ready: Promise<void>;
