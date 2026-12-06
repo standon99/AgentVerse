@@ -106,7 +106,9 @@ async function main(): Promise<void> {
     visibility,
   );
   // The core slows the world and pauses the director while nobody can see the village.
-  const reportVisibility = (): void => void bridge.setViewVisible(!visibility.isHidden());
+  // A failure here only happens while the app is quitting: the page is hidden as the window
+  // closes, after the core has stopped listening. There is nobody left to tell, so ignore it.
+  const reportVisibility = (): void => void bridge.setViewVisible(!visibility.isHidden()).catch(() => undefined);
   visibility.onChange(reportVisibility);
   reportVisibility();
   // Respond to input on the next display frame rather than after an ambient wait.
