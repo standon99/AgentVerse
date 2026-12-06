@@ -1,0 +1,12 @@
+{
+  // Node types only because the model clients use `fetch` and `AbortSignal` (present in browsers
+  // too) and the demo reads argv and the environment. `src/` imports nothing from Node or the DOM;
+  // `purity.test.ts` enforces that. `erasableSyntaxOnly` keeps every file runnable by Node's type
+  // stripping, which the terminal demo relies on (as in the sim and the director).
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "demo"]
+}

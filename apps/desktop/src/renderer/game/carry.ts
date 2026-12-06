@@ -28,6 +28,17 @@ export function canDropOn(world: WorldState, villagerId: VillagerId, tile: TileP
 }
 
 /**
+ * Whether a carried animal could be put down on a tile, for the outline only: on the map, not
+ * under a blocking feature, and dry unless it swims. The simulation decides when it is dropped.
+ */
+export function canDropAnimalOn(world: WorldState, swims: boolean, tile: TilePoint): boolean {
+  if (!world.inBounds(tile.x, tile.y)) return false;
+  if (world.waterAt(tile.x, tile.y) > 0 && !swims) return false;
+  const feature = world.featureAt(tile.x, tile.y);
+  return !(feature && world.kind(feature.kind)?.blocksMovement);
+}
+
+/**
  * How far to scroll the view this frame while carrying with the pointer near an edge: nothing
  * outside the margin, faster the closer to the edge. Positive dx moves the view to show more on
  * the right, so the camera pans by the negative.

@@ -1,3 +1,6 @@
+import type { KindRegistries } from '../world/kinds.js';
+import { DEFAULT_WEATHER_TABLE, type WeatherTable } from '../world/weather.js';
+
 /**
  * Plain data that steers world generation, landmark names and the director's guidance. Every
  * kind it names is an id in the kind registries, so a "medieval village" or "city" theme is a
@@ -49,6 +52,11 @@ export interface WorldTheme {
     /** Probability on high ground, and elsewhere. */
     readonly onHigh: number;
     readonly elsewhere: number;
+    /**
+     * How long, in simulated ms, the pebbles a gathered-out rock leaves take to settle into a rock
+     * again. The world never lets the rock count pass what it was generated with.
+     */
+    readonly regrowAfterMs: number;
   };
   /** Small features sprinkled over open ground. */
   readonly scatter: readonly { readonly kind: string; readonly chance: number }[];
@@ -57,6 +65,10 @@ export interface WorldTheme {
   /** Landmark label per detector kind, e.g. { forest: 'grove' }. */
   readonly landmarkLabels: Readonly<Record<string, string>>;
   readonly villagerNames: readonly string[];
+  /** How often each kind of weather comes and how long it lasts. */
+  readonly weather: WeatherTable;
+  /** Seeds each villager starts with, so farming can begin. */
+  readonly startingSeeds: number;
 }
 
 export const WILD_MEADOW: WorldTheme = {
@@ -78,7 +90,7 @@ export const WILD_MEADOW: WorldTheme = {
     ],
     maxGrowth: 1.35,
   },
-  rocks: { kind: 'rock', onHigh: 0.18, elsewhere: 0.008 },
+  rocks: { kind: 'rock', onHigh: 0.18, elsewhere: 0.008, regrowAfterMs: 40 * 60_000 },
   scatter: [
     { kind: 'flowers', chance: 0.04 },
     { kind: 'bush', chance: 0.02 },
@@ -91,6 +103,20 @@ export const WILD_MEADOW: WorldTheme = {
     'Ada', 'Jonas', 'Wren', 'Pip', 'Clara', 'Emil', 'Tess', 'Ravi', 'Juno', 'Kai',
     'Saga', 'Ezra', 'Lotte', 'Milo', 'Nora', 'Oskar', 'Pia', 'Quinn', 'Ruth', 'Sami',
   ],
+  weather: DEFAULT_WEATHER_TABLE,
+  startingSeeds: 3,
 };
 
 export const BUILT_IN_THEMES: readonly WorldTheme[] = [WILD_MEADOW];
+
+/**
+ * Lets the theme steer kinds whose timing is theme data: the delay before pebbles become the
+ * theme's rock again. Safe to call again; kinds the registry lacks are left alone.
+ */
+export function applyThemeToKinds(theme: WorldTheme, kinds: KindRegistries): void {
+  const pebbles = kinds.features.get('pebbles');
+  if (pebbles === undefined || !kinds.features.has(theme.rocks.kind)) return;
+  const afterMs = theme.rocks.regrowAfterMs;
+  if (pebbles.transition?.afterMs === afterMs && pebbles.transition.into[0]?.kind === theme.rocks.kind) return;
+  kinds.features.replace({ ...pebbles, transition: { afterMs, jitterMs: 0, into: [{ kind: theme.rocks.kind, weight: 1 }], growth: true } });
+}

@@ -72,13 +72,14 @@ describe('Pathfinder', () => {
     expect(path).toEqual([{ x: 1, y: 0 }]);
   });
 
-  it('treats trees and rocks as obstacles and deep water as impassable in a real world', () => {
+  it('treats trees, rocks and water of any depth as obstacles in a real world; a bridge crosses', () => {
     const world = sketchWorld({
       rows: ['........', '.S......', '........', 'TTTTTT..', '........'],
       elevation: ['99999999', '99876543', '99999999', '99999999', '99999999'],
       villagers: { mia: [0, 4] },
     });
-    // The stream along row 1 is shallow and can be waded; the tree line forces a walk round x 6.
+    // The stream along row 1 cannot be waded; the tree line forces a walk round x 6, and the
+    // only way over the stream is round its source at x 0.
     expect(world.map.waterAt(4, 1)).toBe(1);
     const steps: { x: number; y: number }[] = [];
     world.on((e) => {
@@ -89,6 +90,14 @@ describe('Pathfinder', () => {
     world.step(60_000);
     expect(world.villager('mia')).toMatchObject({ x: 3, y: 0 });
     expect(steps.some((s) => s.y === 3 && s.x < 6)).toBe(false);
-    expect(steps.some((s) => s.y === 1)).toBe(true);
+    expect(steps.every((s) => world.map.waterAt(s.x, s.y) === 0)).toBe(true);
+    // Block the way round the source; only a bridge then gets her back.
+    world.applyUserEdit({ type: 'placeFeature', x: 0, y: 1, kind: 'rock' });
+    expect(world.submitIntent({ villagerId: 'mia', actionId: 'go_to', target: { type: 'tile', x: 4, y: 4 }, source: 'user' })).toMatchObject({ accepted: false, code: 'unreachable' });
+    world.applyUserEdit({ type: 'placeFeature', x: 4, y: 1, kind: 'bridge' });
+    expect(world.submitIntent({ villagerId: 'mia', actionId: 'go_to', target: { type: 'tile', x: 4, y: 4 }, source: 'user' })).toMatchObject({ accepted: true });
+    world.step(60_000);
+    expect(world.villager('mia')).toMatchObject({ x: 4, y: 4 });
+    expect(world.map.waterAt(4, 1)).toBe(1);
   });
 });

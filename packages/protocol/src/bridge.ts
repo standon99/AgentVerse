@@ -1,7 +1,8 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
+import type { EditorBridge } from './editor.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -76,6 +77,15 @@ export interface WorldBridge {
   pickUpVillager(villagerId: VillagerId): Promise<PickUpReply>;
   /** Puts a carried villager down on a tile, or back where it was picked up when `tile` is null. */
   dropVillager(villagerId: VillagerId, tile: TilePoint | null): Promise<DropReply>;
+  /** The user picks an animal up: it stops where it is until put down. */
+  pickUpAnimal(animalId: string): Promise<PickUpReply>;
+  /** Puts a carried animal down on a tile, or back where it was picked up when `tile` is null. The animal is always let go. */
+  dropAnimal(animalId: string, tile: TilePoint | null): Promise<AnimalDropReply>;
+  /**
+   * Which of these actions the simulation would accept for this villager right now, by asking the
+   * simulation itself (a dry run of its own validation), so a menu offers only what can happen.
+   */
+  availableActions(villagerId: VillagerId, actionIds: readonly string[]): Promise<readonly string[]>;
   /** Stops the villager's current task in the world (not its agent turn). */
   cancelTask(villagerId: VillagerId): Promise<WorldIntentReply>;
   /**
@@ -93,8 +103,8 @@ export interface DirectorBridge {
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void;
 }
 
-/** Everything the village view talks to: villagers and their agents, the world, the director. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge {}
+/** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
@@ -112,14 +122,30 @@ export const IPC = {
   cancelTask: 'village:cancel-task',
   pickUpVillager: 'village:pick-up-villager',
   dropVillager: 'village:drop-villager',
+  pickUpAnimal: 'village:pick-up-animal',
+  dropAnimal: 'village:drop-animal',
+  availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',
+  getPlaceables: 'village:get-placeables',
+  previewPlacement: 'village:preview-placement',
+  placeThing: 'village:place-thing',
+  placeNatural: 'village:place-natural',
+  cancelPlacement: 'village:cancel-placement',
+  previewMove: 'village:preview-move',
+  moveFeature: 'village:move-feature',
+  removeFeature: 'village:remove-feature',
+  removeAnimal: 'village:remove-animal',
+  finishNow: 'village:finish-now',
+  undoEdit: 'village:undo-edit',
+  getUndoState: 'village:get-undo-state',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',
   directorUpdate: 'village:director-update',
+  placeablesChanged: 'village:placeables-changed',
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate] as const;
+export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;

@@ -9,14 +9,20 @@ export interface Walkability {
   readonly height: number;
   /** Cost multiplier for stepping onto the tile; `Infinity` when it cannot be entered. */
   costAt(x: number, y: number): number;
+  /** The cheapest any tile can be (roads); keeps the A* estimate from overshooting. Default 1. */
+  readonly minCost?: number;
 }
 
-/** Water depth at which a tile can no longer be waded. */
+/** Water depth from which water counts as deep (lakes); kept for digests and generation. */
 export const DEEP_WATER = 2;
-/** Wading through shallow water is allowed but slow. */
+/** Retained for tools that model wading; the world itself no longer lets villagers wade. */
 export const SHALLOW_WATER_COST = 2.5;
 
-/** Walking costs read from the live world: blocking features and deep water stop villagers. */
+/**
+ * Walking costs read from the live world. Blocking features stop villagers, and so does water of
+ * any depth: only a feature that crosses water (a bridge) or holds it back (a dam, whose tile is
+ * dry) gets them across.
+ */
 export class WorldWalkability implements Walkability {
   readonly width: number;
   readonly height: number;
@@ -30,15 +36,23 @@ export class WorldWalkability implements Walkability {
     this.height = grid.height;
   }
 
+  get minCost(): number {
+    let min = 1;
+    for (const g of this.kinds.ground.all()) min = Math.min(min, g.walkCost);
+    return min;
+  }
+
   costAt(x: number, y: number): number {
     if (!this.grid.inBounds(x, y)) return Infinity;
     const feature = this.grid.featureAt(x, y);
-    if (feature !== undefined && this.kinds.features.get(feature.kind)?.blocksMovement === true) return Infinity;
-    const water = this.grid.waterAt(x, y);
-    // A walkable feature on water (a dam) is dry footing by definition; depth there is 0.
-    if (water >= DEEP_WATER) return Infinity;
-    const ground = this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;
-    return water > 0 ? ground * SHALLOW_WATER_COST : ground;
+    const kind = feature === undefined ? undefined : this.kinds.features.get(feature.kind);
+    if (kind?.blocksMovement === true) return Infinity;
+    if (this.grid.waterAt(x, y) > 0) {
+      if (kind?.crossesWater !== true) return Infinity;
+      // A bridge's planks walk like a road.
+      return this.minCost;
+    }
+    return this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;
   }
 
   isWalkable(x: number, y: number): boolean {
@@ -58,9 +72,11 @@ export class Pathfinder {
   private readonly stamp: Uint32Array;
   private readonly closed: Uint32Array;
   private generation = 0;
+  private readonly minCost: number;
 
   constructor(map: Walkability) {
     this.map = map;
+    this.minCost = map.minCost ?? 1;
     const n = map.width * map.height;
     this.g = new Float64Array(n);
     this.cameFrom = new Int32Array(n);
@@ -83,10 +99,11 @@ export class Pathfinder {
     if (goalSet.size === 0) return null;
     // With many goals the heuristic would cost more than it saves; plain Dijkstra is still fast here.
     const goalList = goalSet.size <= 24 ? goals : [];
+    const scale = this.minCost;
     const h = (x: number, y: number): number => {
       let best = goalList.length === 0 ? 0 : Infinity;
       for (const goal of goalList) best = Math.min(best, octile({ x, y }, goal));
-      return best;
+      return best * scale;
     };
 
     const gen = ++this.generation;

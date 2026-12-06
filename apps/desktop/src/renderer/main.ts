@@ -1,7 +1,9 @@
 import type { AppBridge } from '@agent-village/protocol';
 import { VillageApp } from './app/village-app.js';
 import { AssetLoader } from './art/asset-loader.js';
+import { AnimalArt } from './art/animal-art.js';
 import { VillageArt } from './art/village-art.js';
+import { EditorController } from './editor/editor-controller.js';
 import { DirectorState } from './game/director-state.js';
 import { VillageState } from './game/village-state.js';
 import { WorldState } from './game/world-state.js';
@@ -18,8 +20,14 @@ import { ChatPanel } from './ui/chat-panel.js';
 import { ContextMenu } from './ui/context-menu.js';
 import { ConversationBubble } from './ui/conversation-bubble.js';
 import { DirectorPanel } from './ui/director-panel.js';
+import { EditorButton } from './ui/editor-button.js';
+import { EditorPanel } from './ui/editor-panel.js';
+import { InlineConfirm } from './ui/inline-confirm.js';
+import { PaletteArt } from './ui/palette-art.js';
 import { NoticeBanner } from './ui/notice-banner.js';
 import { SettingsPanel } from './ui/settings-panel.js';
+import { el } from './ui/dom.js';
+import { SkyIndicator } from './ui/sky-indicator.js';
 import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
 import { WakePopup } from './ui/wake-popup.js';
@@ -42,7 +50,8 @@ async function main(): Promise<void> {
   } else {
     // A plain browser: the whole core runs in the page. Loaded only here, so the desktop app's
     // view does not carry the simulation and director.
-    const { SimulatedBridge, parseScenario, parseSeed } = await import('./bridge/simulated-bridge.js');
+    const { SimulatedBridge, parseDemoKinds, parseScenario, parseSeed } = await import('./bridge/simulated-bridge.js');
+    const { parseSky } = await import('./bridge/preview-sky.js');
     const scenario = parseScenario(search);
     if (scenario === 'ui-gallery') {
       // A review page of every UI component, without the village.
@@ -50,7 +59,7 @@ async function main(): Promise<void> {
       await showGallery(document.body);
       return;
     }
-    const simulated = new SimulatedBridge(scenario, parseSeed(search));
+    const simulated = new SimulatedBridge(scenario, parseSeed(search), parseDemoKinds(search), parseSky(search));
     bridge = simulated;
     previewLabel = `Browser preview: simulated agent · seed ${simulated.seed}`;
   }
@@ -63,8 +72,20 @@ async function main(): Promise<void> {
   const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect()]);
 
   const commands = new CommandRegistry<VillageCommands>((command, error) => console.error(`Command ${command} failed`, error));
+  const toasts = new Toasts(overlay);
+  const editor = new EditorController({ bridge, world, notify: (text, tone) => toasts.show(text, tone) });
+  await editor.connect();
   const scene = await VillageScene.create(stage, art, world);
   const pointer = new DomPointerSource(stage);
+  // The two buttons that open the side panels sit together in the top-left corner.
+  const corner = el('div', { className: 'corner-buttons' });
+  overlay.append(corner);
+  new TownHallButton(corner, commands);
+  const editorButton = new EditorButton(corner, commands);
+  // Why the screen looks as it does: the weather and time of day, with a tooltip.
+  const skyIndicator = new SkyIndicator(corner);
+  skyIndicator.set(world.weather, world.dayPhase);
+  world.subscribe({ sky: () => skyIndicator.set(world.weather, world.dayPhase) });
 
   const app = new VillageApp({
     bridge,
@@ -73,7 +94,9 @@ async function main(): Promise<void> {
     director,
     scene,
     looks: art.looks,
+    animalArt: new AnimalArt(art.manifest, art.theme, art.sprites),
     animations: art.manifest.characters.animations,
+    actions: art.manifest.characters.actions,
     commands,
     pointer,
     bubbleLayer: overlay,
@@ -83,12 +106,16 @@ async function main(): Promise<void> {
     chat: new ChatPanel(panels, state, commands),
     settings: new SettingsPanel(panels, state, commands),
     directorPanel: new DirectorPanel(panels, director, state, commands),
-    toasts: new Toasts(overlay),
+    editor,
+    editorPanel: new EditorPanel(panels, editor, new PaletteArt(art), commands),
+    editorButton,
+    confirm: new InlineConfirm(overlay),
+    toasts,
     now: () => Date.now(),
     localNow: () => performance.now(),
+    reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   });
   new NoticeBanner(overlay, state, commands, previewLabel);
-  new TownHallButton(overlay, commands);
 
   const bindings = new StandaloneBindings(pointer, new DomKeySource(document), app, commands, () => performance.now());
   bindings.attach();

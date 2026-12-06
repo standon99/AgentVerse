@@ -4,7 +4,7 @@ import { buildPlanSchema } from '../plan.js';
 import { checkJsonSchema, portableSchema } from './json-schema-check.js';
 
 const world = World.generate({ seed: 3, villagerCount: 4 });
-const schema = buildPlanSchema(world.describeActions().intentSchema);
+const schema = buildPlanSchema(world.describeActions().intentSchema, world.describePlaceables().placementSchema);
 const [mia] = world.villagers();
 const villager = mia?.id ?? '';
 
@@ -15,6 +15,11 @@ describe('checkJsonSchema against the plan schema', () => {
         { villager, action: 'chop_tree', target: { landmark: 'forest_2' } },
         { villager, action: 'wander', target: { x: 3, y: 4 } },
         { villager, action: 'rest' },
+      ],
+      placements: [
+        { place: 'hut', near: villager },
+        { place: 'road', from: villager, to: villager },
+        { place: 'well', at: { x: 3, y: 4 } },
       ],
       note: 'ok',
       completed: [],

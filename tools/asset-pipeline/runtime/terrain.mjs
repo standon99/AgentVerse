@@ -11,8 +11,9 @@
 // region boundaries fall between cell centres and any shape works, one-cell streams and single
 // patches included. The underlay and decals stay per cell.
 //
-// Layer order: 1 dirt underlay, 2 sand, 3 wet sand by water, 4 water with banks, 5 deep water,
-// 6 grass, 7 decals. Grass comes after the water because it is the one set whose outside is
+// Layer order: 1 dirt underlay, 2 sand, 3 wet sand by water, 4 water with banks,
+// 5 deep water, 6 grass, 6a road, 6b tilled soil, 7 decals, 8 detail. A set may name its own `sheet`; otherwise
+// it is on terrain.sheet. Grass comes after the water because it is the one set whose outside is
 // transparent: drawn last, its blades overhang the bank, and where grass and water meet on a
 // diagonal the grass stays apart so the water stays connected.
 //
@@ -41,7 +42,7 @@ export function terrainOps(manifest, grid, themeId = 'medieval', rect = { x0: 0,
   const cells = (visit) => { for (let y = rect.y0; y < rect.y1; y++) for (let x = rect.x0; x < rect.x1; x++) visit(x, y); };
   const corners = (visit) => { for (let j = rect.y0; j <= rect.y1; j++) for (let i = rect.x0; i <= rect.x1; i++) visit(i, j); };
   const putCell = (o, x, y) => ops.push({ file: sheet, sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: x * tile + o.dx, y: y * tile + o.dy });
-  const putCorner = (o, i, j) => ops.push({ file: sheet, sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: i * tile - half + o.dx, y: j * tile - half + o.dy });
+  const putCorner = (o, i, j, file = sheet) => ops.push({ file, sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: i * tile - half + o.dx, y: j * tile - half + o.dy });
   const near = (x, y, test) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && test(x + dx, y + dy)) return true;
     return false;
@@ -113,6 +114,27 @@ export function terrainOps(manifest, grid, themeId = 'medieval', rect = { x0: 0,
     if (mask === 0) return;
     for (const o of dualOps(grassSet, mask, i, j, tile, 1, 'separate')) putCorner(o, i, j);
   });
+  // 6a. road: cobbles with a kerb, transparent outside, drawn over the grass. Edges fall on cell
+  // boundaries, so a one-cell road is a full tile wide; a road cell beside water stops at the bank.
+  if (T.sets.road) {
+    const inRoad = (x, y) => !wet(x, y) && G(x, y).set === 'road';
+    const roadSet = T.sets.road;
+    corners((i, j) => {
+      const mask = cornerMask(inRoad, i, j);
+      if (mask === 0) return;
+      for (const o of dualOps(roadSet, mask, i, j, tile, 5)) putCorner(o, i, j, roadSet.sheet ?? sheet);
+    });
+  }
+  // 6b. tilled soil: furrowed field soil over the grass edge, transparent outside
+  if (T.sets.tilled_soil) {
+    const inTilled = (x, y) => !wet(x, y) && G(x, y).set === 'tilled_soil';
+    const tilledSet = T.sets.tilled_soil;
+    corners((i, j) => {
+      const mask = cornerMask(inTilled, i, j);
+      if (mask === 0) return;
+      for (const o of dualOps(tilledSet, mask, i, j, tile, 6)) putCorner(o, i, j, tilledSet.sheet ?? sheet);
+    });
+  }
   // 7. decals (meadow flowers, stone pebbles): deterministic, one per cell at most, never on water
   // or next to it (where a bank is drawn over the cell's edge)
   cells((x, y) => {
@@ -122,6 +144,24 @@ export function terrainOps(manifest, grid, themeId = 'medieval', rect = { x0: 0,
     const file = d.files[Math.floor(cellHash(x, y, 8) * d.files.length)];
     ops.push({ file, decal: true, x: x * tile + Math.floor(cellHash(x, y, 9) * 16), y: y * tile + Math.floor(cellHash(x, y, 10) * 16) });
   });
+  // 8. Ground detail: paint each layer across the map before the next.
+  const layerCount = Math.max(0, ...Object.values(T.grounds).map((ground) => ground.detail?.length ?? 0));
+  const offset = (space, hash) => space < 0 ? Math.floor(space / 2) : Math.floor(hash * (space + 1));
+  for (let index = 0; index < layerCount; index++) {
+    const salt = 12 + index * 4;
+    cells((x, y) => {
+      const layer = G(x, y).detail?.[index];
+      if (!layer || wet(x, y) || near(x, y, wet) || cellHash(x, y, salt) >= layer.perTile) return;
+      const piece = layer.pieces[Math.floor(cellHash(x, y, salt + 1) * layer.pieces.length)];
+      if (!piece) return;
+      const [w, h] = piece.size;
+      ops.push({
+        file: piece.file, decal: true,
+        x: x * tile + offset(tile - w, cellHash(x, y, salt + 2)),
+        y: y * tile + offset(tile - h, cellHash(x, y, salt + 3)),
+      });
+    });
+  }
   return ops;
 }
 

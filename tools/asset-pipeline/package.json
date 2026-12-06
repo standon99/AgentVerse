@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node check.mjs",
-    "test": "node --test runtime/",
+    "test": "node --test runtime/ lib/",
     "review": "node review.mjs"
   },
   "dependencies": {

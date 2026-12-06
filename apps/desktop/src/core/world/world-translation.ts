@@ -1,14 +1,17 @@
 import type {
   ActionPlay,
+  AnimalState,
   MovementPlan,
   TaskInfo,
   TimedStep,
+  WorldAnimal,
   WorldChange,
   WorldFeature,
+  WorldSite,
   WorldView,
   WorldVillager,
 } from '@agent-village/protocol';
-import type { FeatureView, SimEvent, World } from '@agent-village/sim';
+import type { AnimalView, FeatureView, Movement, SimEvent, World } from '@agent-village/sim';
 
 /**
  * Translates between the simulation's own types and the protocol the view reads. Pure: nothing
@@ -16,8 +19,32 @@ import type { FeatureView, SimEvent, World } from '@agent-village/sim';
  * changes. Kept apart from the service so the mapping is tested without timers or storage.
  */
 
+/**
+ * How far along a site is, in whole percent (0 to 1). Materials delivered are the first half and
+ * work the second; a site that needs no materials (a road) is all work.
+ */
+export function siteProgress(site: { readonly needs: Readonly<Record<string, number>>; readonly delivered: Readonly<Record<string, number>>; readonly workLeftMs: number; readonly workTotalMs: number }): number {
+  const work = site.workTotalMs <= 0 ? 1 : 1 - site.workLeftMs / site.workTotalMs;
+  const needed = Object.values(site.needs).reduce((a, b) => a + b, 0);
+  if (needed <= 0) return Math.round(Math.max(0, Math.min(1, work)) * 100) / 100;
+  const have = Object.entries(site.needs).reduce((a, [item, n]) => a + Math.min(n, site.delivered[item] ?? 0), 0);
+  return Math.round(Math.max(0, Math.min(1, 0.5 * (have / needed) + 0.5 * work)) * 100) / 100;
+}
+
+/** A feature as the view needs it; footprint and site are left out when they say nothing. */
 export function toFeature(feature: FeatureView): WorldFeature {
-  return { id: feature.id, kind: feature.kind, x: feature.x, y: feature.y };
+  const site: WorldSite | undefined = feature.site
+    ? { feature: 'feature' in feature.site.becomes ? feature.site.becomes.feature : null, progress: siteProgress(feature.site), placementId: feature.site.placementId }
+    : undefined;
+  return {
+    id: feature.id,
+    kind: feature.kind,
+    x: feature.x,
+    y: feature.y,
+    ...(feature.w > 1 ? { w: feature.w } : {}),
+    ...(feature.h > 1 ? { h: feature.h } : {}),
+    ...(site ? { site } : {}),
+  };
 }
 
 /** Everything the view needs to draw the world from scratch. */
@@ -37,13 +64,46 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     height: map.height,
     timeMs: world.timeMs,
     dayPhase: world.clock.phase,
+    weather: world.weather.kind,
     ground,
     water,
     features: world.features().map(toFeature),
     villagers: worldVillagers(world),
+    animals: worldAnimals(world),
     featureKinds: world.kinds.features.all().map((kind) => ({ id: kind.id, label: kind.label, tags: [...kind.tags], blocksMovement: kind.blocksMovement })),
     centre: { x: centre.x, y: centre.y },
   };
+}
+
+/** The rest of a walk as timed steps, from where the walker stands. */
+function movementPlanOf(m: Movement, from: { readonly x: number; readonly y: number }): MovementPlan {
+  const steps: TimedStep[] = [];
+  let at = m.stepStartMs;
+  for (let i = m.index; i < m.path.length; i++) {
+    at += m.stepDurations[i] ?? 0;
+    const p = m.path[i];
+    if (p) steps.push({ x: p.x, y: p.y, atMs: at });
+  }
+  return { startMs: m.stepStartMs, from: { x: from.x, y: from.y }, steps };
+}
+
+/**
+ * Animals with the walk they are in the middle of. As with villagers, the public view only says
+ * which tile is next, so the timed path comes from the snapshot state.
+ */
+export function worldAnimals(world: World): WorldAnimal[] {
+  const states = new Map(world.snapshot().animals.map((state) => [state.id, state]));
+  const now = world.timeMs;
+  return world.animals().map((view) => {
+    const state = states.get(view.id);
+    // How long ago the state began is not kept; a view loaded now times its poses from now.
+    return { ...animalOf(view, state?.movement ? movementPlanOf(state.movement, state) : null), sinceMs: now };
+  });
+}
+
+/** An animal as the view needs it. `sinceMs` is when its state began, which only the events know. */
+export function animalOf(view: AnimalView, movement: MovementPlan | null, sinceMs = 0): WorldAnimal {
+  return { id: view.id, species: view.species, x: view.x, y: view.y, facing: view.facing, movement, state: view.state as AnimalState, sinceMs, held: view.held };
 }
 
 /**
@@ -57,17 +117,7 @@ export function worldVillagers(world: World): WorldVillager[] {
     const state = states.get(view.id);
     let movement: MovementPlan | null = null;
     let action: ActionPlay | null = null;
-    if (state?.movement) {
-      const m = state.movement;
-      const steps: TimedStep[] = [];
-      let at = m.stepStartMs;
-      for (let i = m.index; i < m.path.length; i++) {
-        at += m.stepDurations[i] ?? 0;
-        const p = m.path[i];
-        if (p) steps.push({ x: p.x, y: p.y, atMs: at });
-      }
-      movement = { startMs: m.stepStartMs, from: { x: state.x, y: state.y }, steps };
-    }
+    if (state?.movement) movement = movementPlanOf(state.movement, state);
     const task = state?.task;
     if (task && task.phase === 'performing' && task.performEndsAtMs !== null) {
       const definition = world.catalog.get(task.actionId);
@@ -102,7 +152,14 @@ export function worldVillagers(world: World): WorldVillager[] {
  * The view-facing changes one simulation event implies. `lookup` supplies a full villager for
  * `villagerAdded`, whose event carries only the name and position.
  */
-export function translateEvent(event: SimEvent, lookup: (villagerId: string) => WorldVillager | undefined): WorldChange[] {
+export function translateEvent(
+  event: SimEvent,
+  lookup: (villagerId: string) => WorldVillager | undefined,
+  /** A site's feature, for the materials it needs, which progress events do not carry. */
+  siteOf: (featureId: string) => FeatureView | undefined = () => undefined,
+  /** A full animal for `animalAdded`, whose event carries only the species and position. */
+  animalLookup: (animalId: string) => WorldAnimal | undefined = () => undefined,
+): WorldChange[] {
   switch (event.type) {
     case 'intentAccepted':
       return [{ type: 'task', villagerId: event.villagerId, task: taskInfo(event.actionId, event.source) }];
@@ -163,8 +220,42 @@ export function translateEvent(event: SimEvent, lookup: (villagerId: string) => 
       return [{ type: 'placed', villagerId: event.villagerId, at: { x: event.at.x, y: event.at.y }, nearby: [...event.nearby] }];
     case 'villagerRenamed':
       return [{ type: 'renamed', villagerId: event.villagerId, name: event.name }];
+    case 'featureMoved':
+      return [{ type: 'feature-moved', from: { x: event.from.x, y: event.from.y }, feature: toFeature(event.feature) }];
+    case 'siteProgress': {
+      const site = siteOf(event.featureId)?.site;
+      return site ? [{ type: 'site-progress', featureId: event.featureId, progress: siteProgress({ needs: site.needs, delivered: event.delivered, workLeftMs: event.workLeftMs, workTotalMs: event.workTotalMs }) }] : [];
+    }
+    case 'villagerDisplaced':
+      return [{ type: 'displaced', villagerId: event.villagerId, to: { x: event.to.x, y: event.to.y } }];
+    case 'weatherChanged':
+      return event.from === event.to ? [] : [{ type: 'weather', weather: event.to }];
+    case 'animalAdded': {
+      const animal = animalLookup(event.animalId);
+      return animal ? [{ type: 'animal-added', animal: { ...animal, sinceMs: event.timeMs } }] : [];
+    }
+    case 'animalRemoved':
+      return [{ type: 'animal-removed', animalId: event.animalId }];
+    case 'animalMovementPlanned':
+      return [{ type: 'animal-movement', animalId: event.animalId, plan: { startMs: event.timeMs, from: { x: event.from.x, y: event.from.y }, steps: event.steps.map((s) => ({ x: s.x, y: s.y, atMs: s.atMs })) } }];
+    case 'animalStateChanged':
+      return [{ type: 'animal-state', animalId: event.animalId, state: event.state, at: { x: event.at.x, y: event.at.y }, facing: event.facing, atMs: event.timeMs }];
+    case 'animalDisplaced':
+      return [{ type: 'animal-displaced', animalId: event.animalId, to: { x: event.to.x, y: event.to.y } }];
+    case 'animalHeld':
+      return [{ type: 'animal-held', animalId: event.animalId, held: event.held, at: { x: event.at.x, y: event.at.y } }];
+    case 'animalPlaced':
+      return [{ type: 'animal-placed', animalId: event.animalId, at: { x: event.at.x, y: event.at.y } }];
+    // Nothing to draw: sites and their ground arrive as feature and ground changes, and the rest is for logs.
     case 'intentRejected':
     case 'zoneChanged':
+    case 'placementAccepted':
+    case 'placementRejected':
+    case 'siteCompleted':
+    case 'siteCancelled':
+    case 'customKindChanged':
+    // What a storehouse holds is not drawn.
+    case 'stockChanged':
       return [];
   }
 }

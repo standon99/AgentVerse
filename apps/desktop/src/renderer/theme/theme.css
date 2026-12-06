@@ -83,6 +83,19 @@
   --c-muted: #7a6450;
   --c-focus: var(--c-gold);
 
+  /* ---- Sky: tints for time of day and weather, rain and fog, lamp light ---- */
+  --c-sky-shade: #1f2c4a;
+  --c-sky-mist: #dfe6e4;
+  --c-sky-dawn: #f2a07a;
+  --c-sky-dusk: #e8843c;
+  --c-sky-night: #121d45;
+  --c-sky-flash: #f4f6ff;
+  --c-rain: #a9c1de;
+  --c-rain-hi: #e6f0fb;
+  --c-splash: #d5e4f4;
+  --c-fog-band: #eef2ee;
+  --c-lamp: #ffc86b;
+
   /* ---- Type ---- */
   /* Display: headings, buttons, labels. Body: anything longer than a phrase, chosen for reading comfort. */
   --font-display: 'Silkscreen', 'Courier New', monospace;

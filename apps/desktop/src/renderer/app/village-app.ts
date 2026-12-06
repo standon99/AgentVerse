@@ -1,18 +1,25 @@
 import type { AppBridge, TilePoint, VillagerActivity, VillagerId, VillagerView, WorldIntentRequest } from '@agent-village/protocol';
+import type { AnimalArt } from '../art/animal-art.js';
+import { animalPose } from '../art/animals.js';
 import type { LookComposer, LookSheet } from '../art/look-composer.js';
 import type { GameAnimation } from '../art/manifest.js';
 import { anchorAttention, freshAttention, updateAttention, type AttentionState } from '../game/attention.js';
-import { CARRY_HANG, CARRY_LIFT, canDropOn, edgeScroll } from '../game/carry.js';
-import { Camera } from '../game/camera.js';
+import { CARRY_HANG, CARRY_LIFT, canDropAnimalOn, canDropOn, edgeScroll } from '../game/carry.js';
+import type { EditorController, Grab } from '../editor/editor-controller.js';
+import { SteppedGlide } from '../editor/stepped.js';
+import { Camera, steppedLevel } from '../game/camera.js';
 import type { DirectorState } from '../game/director-state.js';
-import { choosePose, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
+import { choosePose, directionOf, PoseSwitcher, type ActionClips, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
-import { groundWorldActions, villagerWorldActions } from '../game/world-actions.js';
+import { animalWorldActions, groundWorldActions, LEISURE_ACTIONS, villagerMenuEntries } from '../game/world-actions.js';
 import { feetPixel, isOldVillager, tileAt, villagerBounds, TILE_PX, VILLAGER_BODY, type Vec2 } from '../game/world-geometry.js';
+import type { AnimalTrack } from '../game/world-state.js';
+import type { WorldFeature } from '@agent-village/protocol';
 import type { WorldState } from '../game/world-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
-import type { PointerSource, ScreenPoint } from '../input/pointer-source.js';
+import type { EditorPress } from '../input/pointer-gesture.js';
+import type { PointerButton, PointerSource, ScreenPoint } from '../input/pointer-source.js';
 import type { HitTester } from '../input/standalone-bindings.js';
 import type { VillageScene } from '../scene/village-scene.js';
 import type { ChatPanel } from '../ui/chat-panel.js';
@@ -20,6 +27,9 @@ import type { ContextMenu, MenuItem } from '../ui/context-menu.js';
 import type { ConversationBubble } from '../ui/conversation-bubble.js';
 import { latestResult } from '../ui/conversation-model.js';
 import type { DirectorPanel } from '../ui/director-panel.js';
+import type { EditorButton } from '../ui/editor-button.js';
+import type { EditorPanel } from '../ui/editor-panel.js';
+import type { InlineConfirm } from '../ui/inline-confirm.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
 import type { Toasts } from '../ui/toast.js';
@@ -35,6 +45,8 @@ const HEAD_ROOM = 6;
 const SHADOW_DEPTH = 4;
 /** How far inside the uncovered area the focused villager is kept, in screen pixels. */
 const FOCUS_MARGIN = 48;
+/** A villager on a bench sits this much lower than one standing on the same tile, in world pixels. */
+const BENCH_SEAT_DROP = 4;
 /** The camera starts at this zoom: 32-pixel tiles at twice their size read well on most screens. */
 const START_ZOOM = 2;
 
@@ -46,6 +58,23 @@ interface Carry {
   phase: 'held' | 'dropping';
   /** Where it is being put down; null when the carry was cancelled. */
   dropTile: TilePoint | null;
+}
+
+/** An animal in the user's hand, handled as a villager's carry is. */
+interface AnimalCarry {
+  readonly animalId: string;
+  screen: ScreenPoint;
+  phase: 'held' | 'dropping';
+  dropTile: TilePoint | null;
+}
+
+/** Per-animal view objects. */
+interface AnimalSlot {
+  /** Where its ground point is this frame, in world pixels. */
+  feet: { x: number; y: number };
+  /** Offsets its idle and walk timing from the others'. */
+  readonly phaseMs: number;
+  placed: boolean;
 }
 
 /** The mid-air picture of the hop, used while carried. */
@@ -71,6 +100,8 @@ interface VillagerSlot {
   sheet: LookSheet | undefined;
   inspection: Inspection | undefined;
   attention: AttentionState | undefined;
+  /** Holds a change of animation until the frame on screen has finished. */
+  readonly poses: PoseSwitcher;
 }
 
 export interface VillageAppDeps {
@@ -80,7 +111,10 @@ export interface VillageAppDeps {
   readonly director: DirectorState;
   readonly scene: VillageScene;
   readonly looks: LookComposer;
+  readonly animalArt: AnimalArt;
   readonly animations: Readonly<Record<string, GameAnimation>>;
+  /** Which animation and tool each action uses (the manifest's `characters.actions`). */
+  readonly actions?: ActionClips;
   readonly commands: CommandRegistry<VillageCommands>;
   readonly pointer: PointerSource;
   /** Layer for the passive per-villager speech bubbles. */
@@ -91,11 +125,18 @@ export interface VillageAppDeps {
   readonly chat: ChatPanel;
   readonly settings: SettingsPanel;
   readonly directorPanel: DirectorPanel;
+  /** The map editor: its behaviour, its pane, the button that opens it and its small confirm. */
+  readonly editor: EditorController;
+  readonly editorPanel: EditorPanel;
+  readonly editorButton: EditorButton;
+  readonly confirm: InlineConfirm;
   readonly toasts: Toasts;
   /** Wall-clock time, for "last active" ages. */
   readonly now: () => number;
   /** Monotonic local time, for throttles and timers. */
   readonly localNow: () => number;
+  /** Whether the user asked the system for less motion: the camera then never glides. */
+  readonly reducedMotion: () => boolean;
 }
 
 /**
@@ -116,23 +157,64 @@ export class VillageApp implements HitTester {
   private readonly fishing: TilePoint[] = [];
   private lastInputAt = Number.NEGATIVE_INFINITY;
   private centred = false;
+  private treeFading = false;
   private carry: Carry | undefined;
+  private animalCarry: AnimalCarry | undefined;
+  private readonly animalSlots = new Map<string, AnimalSlot>();
+  /** Pixels the camera has been shifted to keep the map's centre clear of the editor pane. */
+  private editorShift = 0;
+  /** Where on the map a lifted feature was gripped, in world pixels. */
+  private grabWorld: Vec2 = { x: 0, y: 0 };
+  /** Where the lifted feature is, as a pixel offset from where it stood. */
+  private liftOffset: Vec2 = { x: 0, y: 0 };
+  private liftGlide: SteppedGlide | undefined;
+  private liftGoal = '';
+  private lastPointerWorld: Vec2 = { x: 0, y: 0 };
+  /** The feature in the hand as last seen, to tell where it was put down. */
+  private lastGrab: Grab | undefined;
+  /** A feature just put down settling onto its tile: the offset left from the hand's position eases to nothing. */
+  private settle: { readonly featureId: string; readonly glide: SteppedGlide } | undefined;
 
   constructor(private readonly deps: VillageAppDeps) {
     deps.state.subscribe(() => this.syncWithState());
     deps.world.subscribe({ population: () => this.syncWithState(), reset: () => this.syncWithState() });
-    deps.pointer.subscribe({ move: () => (this.lastInputAt = deps.localNow()), down: () => (this.lastInputAt = deps.localNow()) });
+    deps.world.subscribe({ animals: () => this.syncAnimals(), reset: () => this.syncAnimals() });
+    // What the editor asked the core about may no longer hold when the world changes. A site only
+    // making progress changes nothing it asked about, so that does not count.
+    deps.world.subscribe({
+      reset: () => deps.editor.invalidate(),
+      tiles: () => deps.editor.invalidate(),
+      feature: (_x, _y, before, after) => {
+        if (!before || !after || before.id !== after.id || before.kind !== after.kind || before.x !== after.x || before.y !== after.y) deps.editor.invalidate();
+      },
+    });
+    deps.editorPanel.onClose(() => {
+      deps.editor.setActive(false);
+      deps.editorButton.setOpen(false);
+      this.closeEditorUi();
+    });
+    deps.pointer.subscribe({
+      move: () => (this.lastInputAt = deps.localNow()),
+      down: () => {
+        this.lastInputAt = deps.localNow();
+        // A press on the map catches a map that is still coasting.
+        this.camera.halt();
+      },
+    });
     this.registerCommands();
     this.syncWithState();
+    this.syncAnimals();
   }
 
   /** Advances and draws one frame. Called by the render loop. */
   frame(deltaMs: number): void {
     const { scene, pointer, conversation, world } = this.deps;
     const viewport = scene.viewportSize;
+    this.camera.advance(this.deps.localNow());
     // The part of the window not hidden by an open side panel: the villager being talked to and
     // its bubble are kept inside it.
     const open = { width: Math.max(0, viewport.width - this.coveredRight(viewport.width)), height: viewport.height };
+    this.keepCentreClear(viewport.width);
     const pointerScreen = pointer.position();
     const cursor = pointerScreen ? this.camera.screenToWorld(pointerScreen) : undefined;
     const cursorTile = cursor && world.inBounds(Math.floor(cursor.x / TILE_PX), Math.floor(cursor.y / TILE_PX)) ? tileAt(cursor) : undefined;
@@ -140,9 +222,10 @@ export class VillageApp implements HitTester {
     const localNow = this.deps.localNow();
     const wallNow = new Date(this.deps.now());
     this.fishing.length = 0;
-    if (this.carry?.phase === 'held') {
+    const held = this.carry?.phase === 'held' ? this.carry : this.animalCarry?.phase === 'held' ? this.animalCarry : undefined;
+    if (held) {
       // Held near a window edge, the view scrolls so the villager can go anywhere on the map.
-      const scroll = edgeScroll(this.carry.screen, viewport, deltaMs);
+      const scroll = edgeScroll(held.screen, viewport, deltaMs);
       if (scroll.dx !== 0 || scroll.dy !== 0) this.camera.panBy(-scroll.dx, -scroll.dy);
     }
     for (const slot of this.slots.values()) {
@@ -152,9 +235,14 @@ export class VillageApp implements HitTester {
         this.drawVillager(slot, simNow, localNow, wallNow, cursorTile, cursor);
       }
     }
-    if (!this.carry) {
+    for (const track of world.animals()) {
+      if (this.animalCarry?.animalId === track.id) this.drawCarriedAnimal(track, this.animalCarry);
+      else this.drawAnimal(track, simNow);
+    }
+    this.frameEditor(deltaMs, localNow, pointerScreen, cursorTile, viewport, open);
+    if (!this.carry && !this.animalCarry) {
       scene.showDropMarker(undefined);
-      scene.setCursor(pointerScreen && this.villagerAt(pointerScreen) ? 'grab' : '');
+      scene.setCursor(this.pointerCursor(pointerScreen));
     }
     scene.drawEffects(localNow, this.fishing);
     this.updateCamera(viewport, open);
@@ -167,13 +255,30 @@ export class VillageApp implements HitTester {
       conversation.place(this.headAnchor(talkingSlot.feet), this.feetAnchor(talkingSlot.feet), open);
     }
     scene.applyCamera(this.camera);
+    const reducedMotion = this.deps.reducedMotion();
+    this.treeFading = scene.animateProps(simNow, viewport, deltaMs, world.weather, reducedMotion);
+    scene.drawSky(deltaMs, world.weather, world.dayPhase, reducedMotion);
     scene.render();
   }
 
   /** True when the loop should run at full rate. */
   isActive(): boolean {
-    if (this.carry || this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
+    if (this.carry || this.animalCarry || this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
       return true;
+    }
+    if (this.deps.editor.grab || this.settle || this.deps.editor.isDrawing || this.deps.scene.editor.isAnimating) {
+      return true;
+    }
+    if (this.camera.animating || this.treeFading) {
+      return true;
+    }
+    // Anyone walking needs smooth steps, whatever the agent behind it is doing.
+    const simNow = this.deps.world.simNow();
+    for (const track of this.deps.world.villagers()) {
+      if (track.motion.isWalking(simNow) || track.motion.settling) return true;
+    }
+    for (const track of this.deps.world.animals()) {
+      if (track.motion.isWalking(simNow) || track.motion.settling) return true;
     }
     return this.deps.state.current.villagers.some((v) => v.activity !== 'idle' && v.activity !== 'dormant');
   }
@@ -194,6 +299,180 @@ export class VillageApp implements HitTester {
       }
     }
     return best?.id;
+  }
+
+  /** The animal drawn under a screen point (the one in front, if several), for picking up, erasing and menus. */
+  animalAt(point: ScreenPoint): string | undefined {
+    const { animalArt } = this.deps;
+    let best: { id: string; y: number } | undefined;
+    for (const track of this.deps.world.animals()) {
+      const slot = this.animalSlots.get(track.id);
+      const def = animalArt.definition(track.species);
+      if (!slot?.placed || !def || this.animalCarry?.animalId === track.id) continue;
+      const topLeft = this.camera.worldToScreen({ x: slot.feet.x - def.anchor[0], y: slot.feet.y - def.anchor[1] });
+      const bottomRight = this.camera.worldToScreen({ x: slot.feet.x - def.anchor[0] + def.frameSize[0], y: slot.feet.y - def.anchor[1] + def.frameSize[1] });
+      const slack = 3;
+      if (point.x >= topLeft.x - slack && point.x <= bottomRight.x + slack && point.y >= topLeft.y - slack && point.y <= bottomRight.y + slack && (!best || slot.feet.y > best.y)) best = { id: track.id, y: slot.feet.y };
+    }
+    return best?.id;
+  }
+
+  /** What a press here starts while the map editor is open: drawing a run, or lifting a feature (never over a villager). */
+  editorPress(point: ScreenPoint): EditorPress | undefined {
+    const { editor } = this.deps;
+    if (!editor.active) return undefined;
+    if (editor.drawsByDragging) return 'draw';
+    if (editor.tool !== 'select' || this.villagerAt(point) || this.animalAt(point)) return undefined;
+    const feature = this.featureUnder(point);
+    return feature && editor.canGrab(feature) ? 'grab' : undefined;
+  }
+
+  /** Whether a click here is the editor's: placing, erasing, or putting the chosen thing away. */
+  editorClick(point: ScreenPoint, button: PointerButton): boolean {
+    const { editor } = this.deps;
+    if (!editor.active) return false;
+    if (button === 'secondary') return editor.chosen !== undefined || editor.pendingErase !== undefined;
+    if (button !== 'primary') return false;
+    if (editor.tool === 'place') return !editor.drawsByDragging;
+    return editor.tool === 'erase' && !this.villagerAt(point) && (this.animalAt(point) !== undefined || this.featureUnder(point) !== undefined);
+  }
+
+  /** The feature drawn under a screen point: its pixels first (a tree's canopy), then the tiles of its footprint. */
+  private featureUnder(point: ScreenPoint): WorldFeature | undefined {
+    const { scene, world } = this.deps;
+    const at = this.camera.screenToWorld(point);
+    const tile = tileAt(at);
+    return scene.featureAt(at) ?? (world.inBounds(tile.x, tile.y) ? world.featureAt(tile.x, tile.y) : undefined);
+  }
+
+  /** The tile under a screen point, kept on the map (a run dragged past the edge ends at the edge). */
+  private clampedTile(point: ScreenPoint): TilePoint {
+    const { world } = this.deps;
+    const tile = tileAt(this.camera.screenToWorld(point));
+    return { x: Math.max(0, Math.min(world.width - 1, tile.x)), y: Math.max(0, Math.min(world.height - 1, tile.y)) };
+  }
+
+  /**
+   * The editor pane covers the right of the window. While it slides in or out the camera shifts
+   * by half as much, so whatever was in the middle of the open map stays in the middle of it.
+   */
+  private keepCentreClear(viewportWidth: number): void {
+    const shift = -Math.round(this.deps.editorPanel.coveredWidth(viewportWidth) / 2);
+    if (shift === this.editorShift) return;
+    // The pane is sliding: keep drawing at full rate until it has settled.
+    this.lastInputAt = this.deps.localNow();
+    if (this.centred) this.camera.panBy(shift - this.editorShift, 0);
+    this.editorShift = shift;
+  }
+
+  private pointerCursor(pointer: ScreenPoint | undefined): '' | 'grab' | 'grabbing' | 'crosshair' | 'pointer' {
+    const { editor } = this.deps;
+    const villager = pointer && (this.villagerAt(pointer) || this.animalAt(pointer)) ? 'grab' : '';
+    if (!editor.active || !pointer) return villager;
+    if (editor.grab) return 'grabbing';
+    if (editor.tool === 'place') return 'crosshair';
+    if (villager) return villager;
+    if (editor.tool === 'erase') return editor.hoveredFeature ? 'pointer' : '';
+    return editor.hoveredFeature && editor.canGrab(editor.hoveredFeature) ? 'grab' : '';
+  }
+
+  /**
+   * One frame of the map editor: tells it what is under the pointer, scrolls the map when a
+   * feature or run is dragged to the edge, shows the lifted feature following the pointer, and
+   * hands the ghost and highlight to the scene.
+   */
+  private frameEditor(deltaMs: number, localNow: number, pointer: ScreenPoint | undefined, cursorTile: TilePoint | undefined, viewport: { width: number; height: number }, open: { width: number; height: number }): void {
+    const { editor, scene } = this.deps;
+    const instant = this.deps.reducedMotion();
+    if (!editor.active) {
+      scene.editor.setGhost(undefined, localNow, instant);
+      scene.editor.setHighlight(undefined, localNow);
+      this.endLift();
+      return;
+    }
+    const feature = pointer && cursorTile ? this.featureUnder(pointer) : undefined;
+    editor.hover(cursorTile, feature);
+    if (pointer && (editor.grab?.phase === 'held' || editor.isDrawing)) {
+      // Near the edge of the open map the view scrolls, so a run or a feature can go anywhere.
+      const scroll = edgeScroll(pointer, { width: open.width > 0 ? open.width : viewport.width, height: viewport.height }, deltaMs);
+      if (scroll.dx !== 0 || scroll.dy !== 0) this.camera.panBy(-scroll.dx, -scroll.dy);
+      if (editor.grab?.phase === 'held') editor.grabMove(this.clampedTile(pointer));
+    }
+    if (pointer) this.lastPointerWorld = this.camera.screenToWorld(pointer);
+    this.frameLift(localNow, instant);
+    scene.editor.setGhost(editor.ghost(), localNow, instant);
+    scene.editor.setHighlight(editor.highlight(), localNow);
+    scene.editor.update(localNow, instant);
+  }
+
+  /** A carried feature rides the pointer with its shadow on the ground; on release it settles on the tile or goes back. */
+  private frameLift(localNow: number, instant: boolean): void {
+    const { editor, scene, world } = this.deps;
+    const grab = editor.grab;
+    if (grab && world.featureAt(grab.feature.x, grab.feature.y)?.id === grab.feature.id) {
+      this.lastGrab = grab;
+      this.settle = undefined;
+    } else {
+      // The core has moved it (or it is gone): it is drawn afresh where it now stands, and settles from where the hand left it.
+      const was = this.lastGrab;
+      this.lastGrab = undefined;
+      const now = was ? world.featureById(was.feature.id) : undefined;
+      if (was && now && (now.x !== was.feature.x || now.y !== was.feature.y) && !this.settle) {
+        const glide = new SteppedGlide({ x: this.liftOffset.x - (now.x - was.feature.x) * TILE_PX, y: this.liftOffset.y - (now.y - was.feature.y) * TILE_PX });
+        glide.moveTo({ x: 0, y: 0 }, localNow, instant);
+        this.settle = { featureId: now.id, glide };
+      }
+      this.frameSettle(localNow);
+      return;
+    }
+    let height = CARRY_LIFT;
+    if (grab.phase === 'held') {
+      this.liftOffset = { x: this.lastPointerWorld.x - this.grabWorld.x, y: this.lastPointerWorld.y - this.grabWorld.y };
+      this.liftGlide = undefined;
+      this.liftGoal = '';
+    } else {
+      const goal = { x: (grab.target.x - grab.feature.x) * TILE_PX, y: (grab.target.y - grab.feature.y) * TILE_PX };
+      const key = `${grab.phase}|${goal.x},${goal.y}`;
+      if (!this.liftGlide || this.liftGoal !== key) {
+        this.liftGlide = new SteppedGlide(this.liftOffset);
+        this.liftGlide.moveTo(goal, localNow, instant);
+        this.liftGoal = key;
+      }
+      this.liftOffset = this.liftGlide.at(localNow);
+      if (!this.liftGlide.isMoving(localNow)) {
+        height = 0;
+        if (grab.phase === 'returning') editor.finishGrab();
+      }
+    }
+    const dx = Math.round(this.liftOffset.x);
+    const dy = Math.round(this.liftOffset.y);
+    scene.liftFeature({ featureId: grab.feature.id, originX: grab.feature.x, originY: grab.feature.y, dx, dy, height });
+    const w = (grab.feature.w ?? 1) * TILE_PX;
+    const h = (grab.feature.h ?? 1) * TILE_PX;
+    scene.editor.setLiftShadow({ x: grab.feature.x * TILE_PX + dx + 2, y: (grab.feature.y + (grab.feature.h ?? 1)) * TILE_PX + dy - 8, w: w - 4, h: Math.min(8, h / 2) });
+  }
+
+  /** Eases a put-down feature from where the hand left it onto its tile, setting it down as it arrives. */
+  private frameSettle(localNow: number): void {
+    const settle = this.settle;
+    const feature = settle ? this.deps.world.featureById(settle.featureId) : undefined;
+    if (!settle || !feature || !settle.glide.isMoving(localNow)) {
+      this.settle = undefined;
+      this.endLift();
+      return;
+    }
+    const at = settle.glide.at(localNow);
+    const dx = Math.round(at.x);
+    const dy = Math.round(at.y);
+    this.deps.scene.liftFeature({ featureId: feature.id, originX: feature.x, originY: feature.y, dx, dy, height: CARRY_LIFT });
+    this.deps.scene.editor.setLiftShadow({ x: feature.x * TILE_PX + dx + 2, y: (feature.y + (feature.h ?? 1)) * TILE_PX + dy - 8, w: (feature.w ?? 1) * TILE_PX - 4, h: Math.min(8, ((feature.h ?? 1) * TILE_PX) / 2) });
+  }
+
+  private endLift(): void {
+    this.deps.scene.liftFeature(undefined);
+    this.deps.scene.editor.setLiftShadow(undefined);
+    this.liftGlide = undefined;
+    this.liftGoal = '';
   }
 
   private drawVillager(slot: VillagerSlot, simNow: number, localNow: number, wallNow: Date, cursorTile: TilePoint | undefined, cursor: Vec2 | undefined): void {
@@ -236,26 +515,125 @@ export class VillageApp implements HitTester {
     }
 
     const action = track.action;
+    const agent = this.agentPose(slot.id, activity);
     if (action && action.animation === 'fish' && action.target && !sample.moving) {
       this.fishing.push(action.target);
     }
+    // Doing something on the spot, it faces the way the simulation said when the action began.
+    if (action && !sample.moving && agent === 'none') facing = action.facing;
     choosePose(
       {
         nowMs: simNow,
         moving: sample.moving,
         facing,
         action,
-        agent: this.agentPose(slot.id, activity),
+        agent,
         hopStartMs: slot.attention?.hopStartMs ?? null,
         seed: slot.seed,
       },
       this.deps.animations,
       this.pose,
+      this.deps.actions,
     );
+    slot.poses.apply(this.pose, this.deps.animations, simNow);
+    // Sitting on a bench, the feet rest at the bench's front edge, a little lower than standing (the manifest's `seat`).
+    if (this.pose.animation === 'sit' && action?.actionId === 'sit_bench' && !sample.moving && agent === 'none') slot.feet.y += BENCH_SEAT_DROP;
     const sheet = slot.sheet;
-    const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame) ?? sheet?.frame('idle', null, this.pose.direction, 0);
+    const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
     scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
+  }
+
+  /** Keeps a view slot and a scene sprite for every animal in the world. */
+  private syncAnimals(): void {
+    const ids: string[] = [];
+    for (const track of this.deps.world.animals()) {
+      ids.push(track.id);
+      if (!this.animalSlots.has(track.id)) this.animalSlots.set(track.id, { feet: { x: 0, y: 0 }, phaseMs: (hashId(track.id) % 997) * 3, placed: false });
+    }
+    for (const id of [...this.animalSlots.keys()]) if (!ids.includes(id)) this.animalSlots.delete(id);
+    this.deps.scene.syncAnimals(ids);
+  }
+
+  private drawAnimal(track: AnimalTrack, simNow: number): void {
+    const { animalArt, scene, world } = this.deps;
+    const slot = this.animalSlots.get(track.id);
+    const variant = animalArt.variant(track.species, track.id);
+    const def = animalArt.definition(track.species);
+    if (!slot || !def || variant === undefined) return;
+    const sample = track.motion.sample(simNow);
+    const feet = feetPixel(sample.x, sample.y);
+    slot.feet.x = feet.x;
+    slot.feet.y = feet.y;
+    slot.placed = true;
+    const direction = directionOf(sample.facing);
+    const pose = animalPose(def, {
+      moving: sample.moving,
+      grazing: track.state === 'grazing',
+      onWater: world.waterAt(Math.floor(sample.x + 0.5), Math.floor(sample.y + 0.5)) > 0,
+      nowMs: simNow,
+      stateSinceMs: track.stateSinceMs,
+      phaseMs: slot.phaseMs,
+    });
+    const placement = animalArt.placement(track.species, feet.x, feet.y);
+    if (!placement) return;
+    scene.drawAnimal(track.id, {
+      ...placement,
+      picture: animalArt.picture(track.species, variant, pose.animation, direction, pose.idleFrame ? 0 : pose.ms),
+      shadow: pose.shadowless ? undefined : animalArt.shadow(track.species, direction),
+    });
+  }
+
+  /** An animal in the hand: lifted, following the pointer, over an outline of where it would land. */
+  private drawCarriedAnimal(track: AnimalTrack, carry: AnimalCarry): void {
+    const { animalArt, scene, world } = this.deps;
+    const slot = this.animalSlots.get(track.id);
+    const variant = animalArt.variant(track.species, track.id);
+    if (!slot || variant === undefined) return;
+    let feet: Vec2;
+    if (carry.phase === 'held') {
+      const pointer = this.camera.screenToWorld(carry.screen);
+      feet = { x: pointer.x, y: pointer.y + CARRY_HANG };
+    } else if (carry.dropTile) {
+      feet = feetPixel(carry.dropTile.x, carry.dropTile.y);
+    } else {
+      const at = track.motion.sample(world.simNow());
+      feet = feetPixel(at.x, at.y);
+    }
+    slot.feet.x = feet.x;
+    slot.feet.y = feet.y;
+    slot.placed = true;
+    const held = carry.phase === 'held';
+    const placement = animalArt.placement(track.species, feet.x, feet.y);
+    if (!placement) return;
+    scene.drawAnimal(track.id, { ...placement, picture: animalArt.picture(track.species, variant, 'idle', 's', 0), shadow: animalArt.shadow(track.species, 's'), lift: held ? CARRY_LIFT : 0, onTop: held });
+    if (held) {
+      const tile = tileAt(feet);
+      scene.showDropMarker({ tile, valid: canDropAnimalOn(world, animalArt.definition(track.species)?.animations['swim'] !== undefined, tile) });
+    } else {
+      scene.showDropMarker(undefined);
+    }
+  }
+
+  /** Lets go of the carried animal: on `tile`, or where it was picked up when null. */
+  private letGoAnimal(tile: TilePoint | null): void {
+    const carry = this.animalCarry;
+    if (!carry || carry.phase !== 'held') return;
+    carry.phase = 'dropping';
+    carry.dropTile = tile;
+    this.deps.scene.showDropMarker(undefined);
+    this.deps.bridge
+      .dropAnimal(carry.animalId, tile)
+      .then((reply) => {
+        if (reply.outcome !== 'placed' && tile !== null && reply.reason) this.deps.toasts.show(reply.reason, 'refusal');
+      })
+      .catch((error: unknown) => console.error('Could not put the animal down', error))
+      .finally(() => {
+        if (this.animalCarry === carry) {
+          this.animalCarry = undefined;
+          this.deps.scene.setCursor('');
+        }
+      });
   }
 
   /** A villager in the hand: lifted, following the pointer, over an outline of where it would land. */
@@ -365,6 +743,7 @@ export class VillageApp implements HitTester {
       this.deps.chat.coveredWidth(viewportWidth),
       this.deps.settings.coveredWidth(viewportWidth),
       this.deps.directorPanel.coveredWidth(viewportWidth),
+      this.deps.editorPanel.coveredWidth(viewportWidth),
     );
   }
 
@@ -384,6 +763,7 @@ export class VillageApp implements HitTester {
           sheet: undefined,
           inspection: undefined,
           attention: undefined,
+          poses: new PoseSwitcher(),
         };
         this.slots.set(id, slot);
       }
@@ -632,12 +1012,16 @@ export class VillageApp implements HitTester {
     });
 
     commands.register('villager.showMenu', {
-      run: ({ villagerId, at }) => {
+      run: async ({ villagerId, at }) => {
         this.closeTransientUi();
         const args = { villagerId };
         const name = view(villagerId)?.profile.name ?? 'Villager';
         const enabled = free(args);
-        const worldItems: MenuItem[] = villagerWorldActions(villagerId).map((entry, i) => ({
+        // Which of the leisure actions have somewhere to happen is the simulation's to say.
+        const available = enabled ? await bridge.availableActions(villagerId, LEISURE_ACTIONS.map(([, id]) => id)).catch(() => []) : [];
+        const stopAgent = commands.isEnabled('villager.interrupt', args);
+        const stopTask = commands.isEnabled('villager.cancelTask', args);
+        const worldItems: MenuItem[] = villagerMenuEntries(villagerId, available, 2 + (stopAgent ? 1 : 0) + (stopTask ? 1 : 0)).map((entry, i) => ({
           label: entry.label,
           enabled,
           separatorBefore: i === 0,
@@ -648,17 +1032,9 @@ export class VillageApp implements HitTester {
           [
             { label: 'Chat', enabled: true, run: () => commands.execute('villager.openChat', args) },
             { label: 'Settings', enabled: true, run: () => commands.execute('villager.openSettings', args) },
-            {
-              label: 'Stop',
-              enabled: commands.isEnabled('villager.interrupt', args),
-              run: () => commands.execute('villager.interrupt', args),
-            },
+            ...(stopAgent ? [{ label: 'Stop', enabled: true, run: () => commands.execute('villager.interrupt', args) }] : []),
             ...worldItems,
-            {
-              label: 'Stop what it is doing',
-              enabled: commands.isEnabled('villager.cancelTask', args),
-              run: () => commands.execute('villager.cancelTask', args),
-            },
+            ...(stopTask ? [{ label: 'Stop what it is doing', enabled: true, run: () => commands.execute('villager.cancelTask', args) }] : []),
           ],
           enabled ? name : `${name} (busy with your work)`,
         );
@@ -700,7 +1076,7 @@ export class VillageApp implements HitTester {
 
     commands.register('villager.pickUp', {
       // Any villager can be picked up, asleep or working included; one at a time.
-      isEnabled: ({ villagerId }) => this.carry === undefined && this.deps.world.villager(villagerId) !== undefined,
+      isEnabled: ({ villagerId }) => this.carry === undefined && this.animalCarry === undefined && this.deps.world.villager(villagerId) !== undefined,
       run: async ({ villagerId, at }) => {
         this.closeTransientUi();
         const carry: Carry = { villagerId, screen: at, phase: 'held', dropTile: null };
@@ -714,13 +1090,49 @@ export class VillageApp implements HitTester {
         }
       },
     });
+    commands.register('animal.pickUp', {
+      isEnabled: ({ animalId }) => this.carry === undefined && this.animalCarry === undefined && this.deps.world.animal(animalId) !== undefined,
+      run: async ({ animalId, at }) => {
+        this.closeTransientUi();
+        const carry: AnimalCarry = { animalId, screen: at, phase: 'held', dropTile: null };
+        this.animalCarry = carry;
+        this.deps.scene.setCursor('grabbing');
+        const reply = await bridge.pickUpAnimal(animalId);
+        if (!reply.ok && this.animalCarry === carry) {
+          this.animalCarry = undefined;
+          this.deps.scene.setCursor('');
+          this.deps.toasts.show(reply.reason, 'refusal');
+        }
+      },
+    });
+    commands.register('animal.showMenu', {
+      run: ({ animalId, at }) => {
+        this.closeTransientUi();
+        const track = this.deps.world.animal(animalId);
+        if (!track) return;
+        const tile = track.motion.restingTile;
+        this.deps.menu.open(
+          at,
+          animalWorldActions(tile).map((entry) => ({ label: entry.label, enabled: true, run: () => commands.execute('world.submit', { request: entry.request }) })),
+          'Nearest free villager',
+        );
+      },
+    });
     commands.register('villager.carry', {
       run: ({ at }) => {
         if (this.carry?.phase === 'held') this.carry.screen = at;
+        if (this.animalCarry?.phase === 'held') this.animalCarry.screen = at;
       },
     });
     commands.register('villager.drop', {
       run: ({ at }) => {
+        const animal = this.animalCarry;
+        if (animal?.phase === 'held') {
+          animal.screen = at;
+          const where = this.camera.screenToWorld(at);
+          this.letGoAnimal(tileAt({ x: where.x, y: where.y + CARRY_HANG }));
+          return;
+        }
         const carry = this.carry;
         if (!carry || carry.phase !== 'held') return;
         carry.screen = at;
@@ -728,13 +1140,132 @@ export class VillageApp implements HitTester {
         this.letGo(tileAt({ x: pointer.x, y: pointer.y + CARRY_HANG }));
       },
     });
-    commands.register('villager.cancelCarry', { run: () => this.letGo(null) });
+    commands.register('villager.cancelCarry', { run: () => (this.animalCarry ? this.letGoAnimal(null) : this.letGo(null)) });
 
-    commands.register('camera.zoomIn', { run: ({ at }) => this.camera.zoomAt(at, 'in') });
-    commands.register('camera.zoomOut', { run: ({ at }) => this.camera.zoomAt(at, 'out') });
-    commands.register('camera.pan', { run: ({ dx, dy }) => this.camera.panBy(dx, dy) });
+    commands.register('camera.zoom', {
+      run: ({ at, factor }) => {
+        this.lastInputAt = this.deps.localNow();
+        this.camera.zoomBy(at, factor, this.deps.localNow(), !this.deps.reducedMotion());
+      },
+    });
+    commands.register('camera.zoomStep', { run: ({ direction }) => this.zoomToLevel(steppedLevel(this.camera.targetZoom, direction)) });
+    commands.register('camera.zoomReset', { run: () => this.zoomToLevel(START_ZOOM) });
+    commands.register('camera.pan', { run: ({ dx, dy }) => this.camera.drag(dx, dy, this.deps.localNow()) });
+    commands.register('camera.panEnd', { run: () => this.camera.release(this.deps.localNow(), !this.deps.reducedMotion()) });
 
     commands.register('ui.dismiss', { run: () => this.closeTransientUi() });
+    this.registerEditorCommands();
+  }
+
+  private registerEditorCommands(): void {
+    const { commands, editor, editorPanel, editorButton, confirm } = this.deps;
+    const tileOf = (at: ScreenPoint): TilePoint | undefined => {
+      const tile = tileAt(this.camera.screenToWorld(at));
+      return this.deps.world.inBounds(tile.x, tile.y) ? tile : undefined;
+    };
+
+    commands.register('editor.toggle', {
+      run: () => {
+        this.lastInputAt = this.deps.localNow();
+        if (editorPanel.isOpen) {
+          editorPanel.close();
+          return;
+        }
+        this.closeTransientUi();
+        this.closeSidePanels();
+        editorPanel.open();
+        editor.setActive(true);
+        editorButton.setOpen(true);
+      },
+    });
+    commands.register('editor.setTool', { run: ({ tool }) => editor.setTool(tool) });
+    commands.register('editor.chooseEntry', {
+      run: ({ placeableId }) => {
+        this.closeTransientUi();
+        editor.chooseEntry(placeableId);
+      },
+    });
+    const putAway = (): void => {
+      confirm.close();
+      if (!editor.cancelErase()) editor.dropEntry();
+    };
+    commands.register('editor.escape', { isEnabled: () => editor.active && (editor.chosen !== undefined || editor.pendingErase !== undefined), run: putAway });
+    commands.register('editor.dropEntry', { run: putAway });
+    commands.register('editor.setShape', { run: ({ mode }) => editor.setShape(mode) });
+    commands.register('editor.setBuildMode', { run: ({ mode }) => editor.setBuildMode(mode) });
+
+    commands.register('editor.click', {
+      isEnabled: () => editor.active,
+      run: ({ at }) => {
+        if (editor.tool === 'place') {
+          const tile = tileOf(at);
+          if (tile) editor.placeAt(tile);
+        } else if (editor.tool === 'erase') {
+          const animalId = this.animalAt(at);
+          const feature = this.featureUnder(at);
+          if (animalId) editor.eraseAnimal(animalId);
+          else if (feature && editor.erase(feature) === 'confirm') this.askBeforeErasing(at);
+        }
+      },
+    });
+    commands.register('editor.drawStart', { isEnabled: () => editor.active, run: ({ at }) => editor.drawStart(this.clampedTile(at)) });
+    commands.register('editor.drawMove', { run: ({ at }) => editor.drawMove(this.clampedTile(at)) });
+    commands.register('editor.drawEnd', { run: ({ at }) => editor.drawEnd(this.clampedTile(at)) });
+    commands.register('editor.cancelDraw', { run: () => editor.cancelDraw() });
+
+    commands.register('editor.grab', {
+      isEnabled: () => editor.active,
+      run: ({ at }) => {
+        const feature = this.featureUnder(at);
+        const tile = tileOf(at);
+        if (!feature || !tile) return;
+        this.closeTransientUi();
+        this.grabWorld = this.camera.screenToWorld(at);
+        this.lastPointerWorld = this.grabWorld;
+        this.liftOffset = { x: 0, y: 0 };
+        this.liftGlide = undefined;
+        editor.grabStart(feature, tile);
+      },
+    });
+    commands.register('editor.grabMove', { run: ({ at }) => editor.grabMove(this.clampedTile(at)) });
+    commands.register('editor.grabDrop', {
+      run: ({ at }) => {
+        this.lastPointerWorld = this.camera.screenToWorld(at);
+        editor.grabDrop(tileOf(at) ? this.clampedTile(at) : undefined);
+      },
+    });
+    commands.register('editor.cancelGrab', { run: () => editor.cancelGrab() });
+
+    commands.register('editor.confirmErase', { run: ({ whole }) => editor.confirmErase(whole) });
+    commands.register('editor.cancelErase', { run: () => void editor.cancelErase() });
+    commands.register('editor.undo', { run: () => editor.undo() });
+    commands.register('editor.finishNow', { run: () => editor.finishNow() });
+  }
+
+  /** The small question before removing a building or a construction site, next to where it was clicked. */
+  private askBeforeErasing(at: ScreenPoint): void {
+    const { commands, editor, confirm } = this.deps;
+    const pending = editor.pendingErase;
+    if (!pending) return;
+    confirm.open(at, `Remove the ${pending.label}?`, [
+      { label: 'Remove', kind: 'danger', run: () => commands.execute('editor.confirmErase', { whole: false }) },
+      ...(pending.siblings > 0 ? [{ label: `Remove all ${pending.siblings + 1} pieces`, kind: 'danger' as const, run: () => commands.execute('editor.confirmErase', { whole: true }) }] : []),
+      { label: 'Keep', kind: 'plain', run: () => commands.execute('editor.cancelErase', {}) },
+    ]);
+  }
+
+  /** Puts away what the editor had half done: a question being asked, a feature in the hand. */
+  private closeEditorUi(): void {
+    this.deps.confirm.close();
+    this.deps.editor.cancelErase();
+  }
+
+  /** Goes to a whole zoom level around the middle of the part of the window the panels leave open. */
+  private zoomToLevel(level: number): void {
+    const viewport = this.deps.scene.viewportSize;
+    const open = Math.max(0, viewport.width - this.coveredRight(viewport.width));
+    this.lastInputAt = this.deps.localNow();
+    this.camera.zoomToLevel({ x: (open > 0 ? open : viewport.width) / 2, y: viewport.height / 2 }, level, this.deps.localNow(), !this.deps.reducedMotion());
   }
 
   /** What can be done on whatever is under a screen point: a tree, a rock, water, open ground. */
@@ -766,12 +1297,14 @@ export class VillageApp implements HitTester {
     this.deps.chat.close();
     this.deps.settings.close();
     this.deps.directorPanel.close();
+    this.deps.editorPanel.close();
   }
 
   /** Closes menus, pop-ups, the conversation bubble and hover bubbles. Panels stay open. */
   private closeTransientUi(): void {
     this.deps.menu.close();
     this.deps.wakePopup.close();
+    this.closeEditorUi();
     this.deps.conversation.close();
     for (const slot of this.slots.values()) {
       slot.inspection = undefined;

@@ -6,21 +6,28 @@ it. Written for the engineer building the renderer.
 
 **Do not edit by hand.** Regenerate with `npm run assets:build` (see
 `tools/asset-pipeline/README.md`); verify with `npm run assets:check`, which
-needs no art sources. Every image is third-party art under CC0, OGA-BY or CC-BY;
-see `CREDITS.md` (by author) and `manifest.files` (per file). Ship `CREDITS.md`
-with the app.
+needs no art sources. Images are either third-party art under CC0, OGA-BY or
+CC-BY (used as is, or modified, with the change noted), or art made for this
+project with AI assistance, released as CC0 and credited to
+"Agent Village project (made with AI assistance)" so nobody mistakes it for
+community art. See `CREDITS.md` (by author) and `manifest.files` (per file;
+each file also has `origin`: `source`, `derived` or `project`). Ship
+`CREDITS.md` with the app.
 
 Reference logic you can port (plain JS, no dependencies, with tests):
 
 | File | What it does |
 |---|---|
 | `tools/asset-pipeline/runtime/compose.mjs` | `drawCalls` / `composeFrame`: villager frame from parts, ordered and recoloured |
-| `tools/asset-pipeline/runtime/autotile.mjs` | neighbour mask -> tiles; the 256-entry table is also in `manifest.autotile.table` |
+| `tools/asset-pipeline/runtime/autotile.mjs` | corner mask -> tiles (`dualOps`); the 16-entry table is also in `manifest.autotile.dualTable` |
 | `tools/asset-pipeline/runtime/terrain.mjs` | `terrainOps`: ground/water grid -> ordered draw ops (layering rules below) |
+| `tools/asset-pipeline/runtime/town.mjs` | walls, fences, gates, construction sites from a 4-neighbour mask; bridge pieces from the water around them |
+| `tools/asset-pipeline/runtime/pixelgrid.mjs` | palette-index grid <-> RGBA pixels (custom art) |
 | `tools/asset-pipeline/runtime/animations.mjs` | animation data (also copied into the manifest) |
-| `tools/asset-pipeline/review.mjs` | draws the review images from `assets/` only; a worked example of all of the above |
+| `tools/asset-pipeline/runtime/animals.mjs` | `animalFrame` (frame from animation, direction and time), `animalPlacement`, `animalShadow`, `pickVariant`, `facing`, `stripFrame` (animated props) |
+| `tools/asset-pipeline/review.mjs`, `review-town.mjs`, `review-city.mjs` | draw the review images from `assets/` only; worked examples of all of the above |
 
-Run the tests with `node --test tools/asset-pipeline/runtime/`.
+Run the tests with `node --test tools/asset-pipeline/runtime/ tools/asset-pipeline/lib/`.
 
 ## manifest.json, top level
 
@@ -34,9 +41,13 @@ Run the tests with `node --test tools/asset-pipeline/runtime/`.
 | `presets` | named looks built from parts |
 | `archetypeGaps` | looks that the permissive parts cannot carry, and why |
 | `terrain` | the terrain sheet, autotile sets, ground kinds, water bank rules, layer order |
-| `autotile` | the 256-entry mask table and its key |
-| `features` | trees (by growth stage), stumps, rocks, bushes, flowers, water plants, dam, spring |
+| `autotile` | the corner-based (dual grid) table and its key; the older cell table under `legacyCellTable` |
+| `features` | trees (by growth stage), stumps, rocks, bushes, flowers, water plants, dam, spring, crops, and every town piece (walls, fences, gates, bridge pieces, construction tiles) |
 | `buildings`, `props`, `effects` | sprites with anchors and footprints; effects are animation strips |
+| `animals` | animal sprite sheets: frame size, anchor, directions, animations, colour variants, ground shadow |
+| `connectors` | walls, fences, gates, bridges, construction sites: which piece to draw from the neighbours |
+| `growth` | sapling / young / mature sprite per tree family |
+| `customArt` | master palette, drawing conventions and worked examples for user-made pieces |
 | `themes` | maps the simulation's kinds to art ids (one theme now: `medieval`) |
 | `buildNotes` | what the build had to drop or work around (read this) |
 | `files` | every image: kind, part, and `credits[]` |
@@ -72,6 +83,12 @@ A layer's `frames` says how many columns it really has per base animation;
 missing bases are absent from `frames` and blank in the PNG.
 
 ### Game animations
+
+`characters.actions[name]` says which animation (and tool part) a villager
+action uses: sow = `watering` with no tool, harvest = `tool_axe` with no tool,
+build = `tool_hammer` with the hammer, chop/mine = `tool_axe` with axe/pickaxe,
+fish = `tool_rod`, water = `watering` with the can. The permissive art has no
+sowing, harvesting or kneeling animation and the hoe is share-alike only.
 
 `characters.animations[name]`:
 `{ frameSize, frameMs, loop, poses?, tool?, frames: [{ base, col, toolCol? }] }`.
@@ -142,65 +159,94 @@ frames (capes have no sit/hop/emote; the apron has no idle/sit/hop/emote).
 
 ## Terrain
 
-One sheet, `world/terrain/terrain_summer.png` (LPC Revised), 32px tiles.
-`terrain.sets[id]` = `{ blob: [x, y], inner: [x, y], fills: [[x, y]...], fillWeights?, outside }`
-in tile units:
+The main sheet is `world/terrain/terrain_summer.png` (LPC Revised), 32px tiles.
+`terrain.sets[id]` = `{ sheet?, blob: [x, y], inner: [x, y], fills: [[x, y]...], fillWeights?, outside }`
+in tile units of `sheet` (default `terrain.sheet`):
 
 - `blob`: 3x3 tiles of a region's outer corners, edges and centre.
 - `inner`: 2x2 tiles whose shared corner is a notch (concave corners).
 - `outside`: what the blob shows outside the region (transparent, or a ground baked in).
 
 Sets: `grass`, `sand`, `wet_sand`, `water_grass_bank`, `water_dirt_bank`,
-`water_sand_bank`, `deep_water`. `terrain.fills.dirt` and `terrain.fills.sand`
-are plain fills.
+`water_sand_bank`, `deep_water`, `road` (`world/terrain/road.png`, derived),
+`tilled_soil` (`world/terrain/tilled_soil.png`, LPC Revised). `terrain.fills.dirt`
+and `terrain.fills.sand` are plain fills.
 
-### Autotile scheme
+### Autotile scheme (corner-based, "dual grid")
 
-For a cell in a region, build the 8-bit mask of neighbours in the same region
-(`N=1, NE=2, E=4, SE=8, S=16, SW=32, W=64, NW=128`) and look up
-`autotile.table[mask]`:
+Tiles are drawn on a grid offset by half a tile. Display tile `(i, j)` has its
+top-left at pixel `(i*32 - 16, j*32 - 16)` and its four corners at the centres
+of cells NW = `(i-1, j-1)`, NE = `(i, j-1)`, SW = `(i-1, j)`, SE = `(i, j)`.
+For one region, build the corner mask (`NW=8, NE=4, SW=2, SE=1`;
+`cornerMask` in `autotile.mjs`) and look up `autotile.dualTable[mask]`:
 
-- `whole: { from: "blob" | "inner" | "fill", x, y }` when one of the set's own
-  tiles fits: draw it (x, y relative to the set's `blob` or `inner` origin).
-- Otherwise draw `quads` (`nw, ne, sw, se`, 16px each): each names its `type`
-  (`fill, inner, v, h, outer`) and its source tile. Take the matching 16px
-  quarter of that tile.
+- `null` (mask 0): nothing.
+- `{ whole: { from: "blob" | "inner" | "fill", x, y } }`: draw that tile of the
+  set (x, y relative to its `blob` or `inner` origin; `fill` picks from `fills`
+  by `cellHash`, so the map does not flicker). The set's 13 own tiles cover 14
+  of the 16 masks: convex corners and edges from `blob`, notches from `inner`,
+  15 = fill.
+- `{ quads: { nw, ne, sw, se } }` (the two diagonal masks 6 and 9): take each
+  16px quarter from the tile named. This keeps the two cells connected.
+  For a set whose outside is transparent (grass), draw diagonals "separate"
+  instead (`autotile.separateSaddles`): the two convex corner tiles whole, one
+  over the other, so the regions under it (water, sand) stay connected.
 
-`fill` picks from `fills` by a deterministic hash of the cell position
-(`cellHash` in `autotile.mjs`), so the map does not flicker on redraw.
+Every region boundary falls between cell centres, half on each side, so a
+one-cell stream is a ribbon of water and a single cell a small rounded patch.
+`dualOps(set, mask, i, j, tile, salt, saddles)` returns the draw ops; a set
+may be chosen per quarter (the water banks do this).
 
 ### Layer order (`terrain.layers`, implemented in `terrain.mjs`)
 
-1. underlay: a dirt fill on every cell.
-2. `sand`: sand cells, plus grass/meadow cells touching sand.
-3. `wet_sand`: sand cells next to water (the darker shore).
-4. `grass`: grass and meadow cells.
-5. decals: meadow wildflowers and stone pebbles, at most one per cell, by hash.
-6. water: cells with depth >= 1. Draw the water fill, then the bank tiles; each
-   quadrant chooses its bank set from the ground just outside it
-   (`terrain.waterBanks`: grass -> grass bank, dirt and stone -> dirt bank,
-   sand -> sand bank). A whole tile is used only if all its edge quadrants agree.
-7. `deep_water`: depth >= 2 cells whose 8 neighbours are all water.
+1. underlay: per cell, a dirt fill.
+2. `sand`: sand cells, bare ground on a sandy shore, grass/meadow cells touching
+   sand, and water cells (land never draws an edge toward water). Tiles wholly
+   under water are skipped.
+3. `wet_sand`: beach cells next to water (and water cells), only on tiles that
+   are all sand underneath.
+4. water: depth >= 1. One bank set per display tile, from its dry corner cells:
+   sand bank if any is sandy, else dirt bank for dirt, stone, road or tilled
+   soil, else grass bank (`terrain.waterBanks`).
+5. `deep_water`: cells of depth >= 2 whose 8 neighbours all hold water.
+6. `grass`: dry grass and meadow cells, over the banks, diagonals "separate".
+6a. `road`: dry road cells, cobbles with a 1px kerb over the grass. Road tiles
+   are cut by marching squares (road where the blend of the four corners is at
+   least one half), so straight edges sit exactly on cell boundaries: a one-cell
+   road is a full tile wide, and corners are rounded. A road cell beside water
+   stops at the bank; bridges cross the water.
+6b. `tilled_soil`: dry tilled cells, furrowed soil over the grass.
+7. decals: meadow flowers and stone pebbles, at most one per cell, never on or
+   next to water.
+8. detail: each ground’s optional `detail` list is painted in order after decals,
+   with the same restrictions around water.
 
-Water cells count as inside every land region, so land never draws an edge
-toward water; the water tile's bank does that. Because water is redrawn from
-depth every frame, any shape works, including dams that reroute a stream.
+Because water is redrawn from depth every frame, any shape works, including
+dams that reroute a stream.
 
 ### Ground kinds (`terrain.grounds`, sim kinds in `themes.medieval.ground`)
 
 | kind | how it is drawn |
 |---|---|
-| grass | grass set over dirt |
-| meadow | grass plus wildflower decals (stand-in) |
+| grass | grass set over dirt with tufts, mottling and scattered clutter |
+| meadow | grass detail plus wildflower decals |
 | dirt | dirt fills |
 | sand | sand set (pale) over dirt; wet_sand next to water |
 | stone | dirt plus pebble decals (stand-in: no outdoor stone ground exists) |
+| road | cobble set over the grass (derived: LPC dirt fill recoloured to the stone ramp) |
+| tilled_soil | furrowed soil set over the grass (LPC Revised `tilled_soil.png`) |
 | dry_bed | sand set (stand-in, not a sim kind: for a renderer that remembers former water) |
+
+A `detail` layer has `{ id, perTile, pieces: [{ file, size: [w, h] }] }`.
+Each eligible cell gets at most one piece per layer. Independent cell hashes
+pick the piece and its offset within the cell. An oversized piece is centred
+on any axis where it exceeds the tile. Grass and meadow share the tuft,
+mottle and clutter layers.
 
 ## World sprites
 
 `features`, `buildings`, `props`:
-`{ file, size, anchor: [ax, ay], sortY, footprint: [[dx, dy]...], kind?, stage?, standIn?, note? }`
+`{ file, size, anchor: [ax, ay], sortY, footprint: [[dx, dy]...], kind?, stage?, shadow?, standIn?, note? }`
 
 - Place the sprite so its pixel `anchor` sits on the bottom-centre of the
   origin tile: `left = tileX*32 + 16 - ax`, `top = tileY*32 + 32 - ay`.
@@ -208,7 +254,9 @@ depth every frame, any shape works, including dams that reroute a stream.
 - `footprint`: tiles blocked, relative to the origin tile. Buildings use the
   walkable tile in front of the door as origin and list it as `entrance`.
 - `standIn`: the sprite is the closest available art, not a real match.
-- `shadow.tree`: draw under a tree, unsorted, before the sorted pass.
+- A tree’s optional `shadow` names a feature to draw at its own anchor on
+  the same tile, before the sorted pass. The theme supplies `shadow.tree`
+  by default. The new mature trees use `shadow.tree_large` (96x40).
 - `spring` has no sprite: play the `water_ripple` effect on its tile.
 - `bridge_ew`: `layers.back` with the ground, then villagers, then `layers.front`.
   It spans 3 tiles east-west, deck bottom on the anchor.
@@ -216,8 +264,213 @@ depth every frame, any shape works, including dams that reroute a stream.
   (repeated), `h_right`; vertical runs `v_top`, `v_middle`, `v_bottom`; `post`
   stands alone.
 
-`effects[id]`: `{ file, frameSize: [w, h], frames, note }`: horizontal strips.
+`effects[id]`: horizontal strips with `file`, `frameSize: [w, h]`, `frames`
+and optional `frameMs` and `note`.
 `*_back` parts go behind an object standing in the water, the others in front.
+Each ring is 64px wide: `water_ripple` and `water_ripple_back` are 2 frames of 64x32,
+`splash` and `splash_back` 6 frames of 64x32 (earlier manifests said 32px frames; that was
+wrong). Centre a frame on the point of impact: draw it at `(x - 32, y - 16)`.
+
+- `water_glint` has six 12x6 frames at 200 ms per frame.
+- `water_wave` has six 20x5 frames at 240 ms per frame.
+
+### Water shimmer
+
+Shimmer appears on empty water tiles with water on at least two sides, so along one-tile rivers too (about one in three gets a glint, one in eight a wave). A tile hash
+picks the strip, position, phase and rest between plays. Weather uses the same
+hash to thin the shimmer. See `runtime/water-shimmer.mjs` for the reference.
+
+### Building animations
+
+`buildings[id].animations` is optional. Each entry has
+`{ id, file, frames, frameSize: [w, h], frameMs, offset: [x, y] }`.
+The file is a horizontal strip. Use `animationFrame(animation, timeMs)` and
+`animationRect(animation, frameIndex)` from `runtime/building-animations.mjs`
+to choose the looping frame and its source rectangle. Draw the base building,
+then draw each frame at `(left + x, top + y)` in the building's depth-sort pass.
+Offsets are in pixels from the base image's top-left and can be negative.
+
+The nature set in `world/nature/` adds weighted broadleaf and conifer
+variants, a berry bush and its picked form, a stump, and a mossy rock. The
+trees and stump anchor at the trunk foot, with a few pixels of root below it.
+
+### Adding art made with an image model
+
+Use `tools/asset-pipeline/convert-generated.mjs` to reduce a PNG or sheet to
+the set’s pixel grid and palette. Save the converted masters in
+`tools/asset-pipeline/masters/nature/` and list them in `pieces.json` with
+their id, file and kind. Trees also list the stage, family and weight.
+The optional `theme` field names the theme list to join. Rebuild to copy
+the masters and generate their manifest entries and CC0 credits.
+
+## Town pieces
+
+All in `features` (or `buildings`), placed with the anchor rule above.
+
+### Walls, fences, construction sites: 4-neighbour mask
+
+`mask = N*1 + E*2 + S*4 + W*8` for the orthogonal neighbours that link
+(`connectionMask` in `town.mjs`). `connectors.<id>.pieces[mask]` is the sprite:
+0 = single post, one bit = an end, N+S or E+W = straight run, two adjacent bits =
+corner, three = T-junction, 15 = crossing. `connectsTo` lists the kinds that
+link: walls link to walls and gates, fences to fences and gates.
+
+- `fence_wood`: posts and rails of LPC Plain Fence A recombined per mask, 32x32,
+  anchor `[16, 32]`.
+- `wall_stone`: a low stone wall (derived from Brick Wall Block Edging and
+  Jagged Stone Walls). 32x56: the cap stands 24px above the ground and the face
+  hangs below every south-facing edge, so the image reaches 24px into the tile
+  behind. Anchor `[16, 56]`, sortY 55.
+- `construction`: three stages (`staked`, `frame`, `nearly_done`) x 16 masks,
+  32x80, project-made. Link every tile of one site to the others of the same site
+  (`constructionPiece`): each tile draws only its share of the outer stakes,
+  posts and beams, so the pieces tile to any rectangle from 1x1 up (4x3 and
+  beyond) or any other shape. `construction.pile` (lumber and a crate) goes on
+  one tile beside or inside the site.
+
+### Gates
+
+`gatePiece`: east-west (`ew_*`) when a wall or fence is beside it west or east,
+else north-south (`ns_*`); `*_wall` when one of those neighbours is a wall, else
+`*_fence`. All gates are passable (`footprint: []`); walls and fences on either
+side link to them.
+
+### Bridges
+
+`bridgePieces(connector, isBridge, isWater, x, y)` for each bridge cell (a
+bridge stands on water tiles):
+
+- Orientation: east-west when the water continues north and south of the cell
+  (a north-south stream), north-south when it continues west and east; a lake
+  cell follows its bridge neighbours.
+- East-west: `ew_mid` on every bridge cell; `ew_end_w` / `ew_end_e` on the bank
+  tile west / east of the run. Each has a `back` layer (deck and far rail: draw
+  with the ground, before villagers) and a `front` layer (near rail and the
+  deck's side face: depth-sort with villagers by its sortY). Over a one-tile
+  stream this is end, middle, end; wider water repeats the middle. Pieces are
+  32 x 49, anchor [16, 43]: the walking deck is exactly 32px high and lands on
+  the road tile's own row, with the far rail up to 11px above it and the side
+  face 6px below. A landing covers the half of its bank tile beside the water.
+- North-south: `ns_mid` on every bridge cell, `ns_end_n` on the bank tile north
+  of the run, `ns_end_s` south. Side rails only, all `deck` layer. Pieces are
+  42 x 32, anchor [21, 32]: the deck is exactly 32px wide on the road tile's own
+  column, with a 5px rail outside it on each side. Landings cover the half of
+  the bank tile beside the water.
+- `runtime/bridge.test.mjs` renders a one-tile road over 1, 2 and 3 tiles of
+  water and checks every deck band against the road band.
+
+Pieces come back as `{ id, dx, dy, layer }`, anchored on tile `(x+dx, y+dy)`.
+
+### Crops, trees, buildings
+
+- `crop.seedling`, `crop.growing`, `crop.ripe`: one tile each, drawn on tilled soil.
+- Growth: `growth.round` and `growth.pine` give sapling, young and mature
+  sprites. Theme lists for `sapling`, `young_tree` and `tree` have the same
+  length and order (`themes.medieval.growthFamilies`): pick the index once per
+  tile so a growing tree keeps its species.
+- Buildings with a fixed footprint (`hut` 2x2, `storehouse` 3x2, `well` 1x1,
+  `market_stall` 2x1, `town_hall` 4x3) have `footprintSize`, `footprint` relative
+  to the bottom-left footprint tile (the origin), `anchor` = `[16, row of the
+  footprint's bottom edge]`, `door` (pixel) and `entrance` tiles. The town hall's
+  steps hang 16px below its footprint.
+
+## City pieces
+
+Buildings (`buildings`, placed like the town buildings: anchor on the bottom-centre of the
+front-left footprint tile, `footprint` relative to it, `door` in pixels, `entrance` tiles in
+front of the door, `sortY` = the footprint's front edge):
+
+| id | footprint | made of |
+|---|---|---|
+| `shop` | 3x2 | pale blue siding, blue-grey hipped roof, widened lit display window with produce, striped awning (white and red awning canvas), potion sign board, basket |
+| `tavern` | 3x3 | stone ground floor, jettied timber-framed upper floor and gable (plaster and LPC timber), dark gable roof, red chimney, lit windows, "INN" hanging sign on an iron bracket |
+| `townhouse` | 2x2 | two storeys of red brick, steep red gable, lit gable window, flower box, blue door |
+| `workshop` | 3x2 | open-fronted smithy: roof on posts, shaded back wall, furnace with burning logs, anvil, tools on the wall, stone chimney with smoke |
+| `watchtower` | 2x2 | blue-grey stone tower with a corbelled, crenellated parapet, arrow slits, a lit window, arched door, blue flag |
+| `stone_keep` | 4x4 | donjon with a roof hut and flag behind a crenellated curtain wall between two corner towers; arched gate (downscaled LPC arched doors), torches, red banners |
+| `quarry` | 2x2 | grey rock with cut benches, dressed blocks, rubble and a timber hoist; `workFrom` says where the miner stands |
+
+`tavern` and `townhouse` roofs overhang their footprint by 4px each side, so their anchor is
+`[20, ...]` (the image starts 4px left of the footprint).
+
+Props (`props`): `fountain` (2x2, a strip of 3 frames: `frames`, `frameSize`, `frameMs`; use
+`stripFrame`), `statue` (1x1), `bench` (1x1; `seat` says how to sit a villager on it),
+`signpost` (1x1), `hay_bale` (1x1), `cart` and `wagon` (2x1, drawn facing east; mirror the
+image for west and keep the same left edge: the footprint does not move), `rowboat` (2x1,
+`placeOn: water`, its foam ring is the waterline, bow east; mirror for west).
+
+## Animals (`animals`)
+
+`animals[id]` for `chicken`, `duck`, `cat`, `dog`, `sheep`, `cow`:
+
+```
+{
+  frameSize: [w, h], anchor: [ax, ay], sortY,   // anchor = the ground point under the animal
+  directions: ['n', 'w', 's', 'e'],             // one row per direction, in this order
+  columns,                                      // frames per row
+  animations: { walk: { columns: [0,1,2,3], frameMs, loop }, idle: {...}, graze: {...},
+                swim?: {...}, dabble?: {...} }, // duck only: swim and dabble
+  grazeShows,                                   // what the graze pose is for this animal
+  variants: { <name>: { file, ramps } }, defaultVariant,
+  shadow: { file, frameSize, anchor, rows }     // one shadow frame per direction
+}
+```
+
+| id | frame | anchor | variants | graze shows |
+|---|---|---|---|---|
+| chicken | 24x24 | 12, 21 | white, brown | pecking (alternate graze and idle 0 to peck) |
+| duck | 24x24 | 12, 20 | white, mallard | preening; plus `swim` (2) and `dabble` (1) on water |
+| cat | 32x28 | 16, 24 | ginger, black, grey | sitting, tail round the paws |
+| dog | 32x32 | 16, 28 | brown, collie, golden | sniffing the ground |
+| sheep | 40x36 | 20, 32 | cream, dark | grazing |
+| cow | 64x52 | 32, 47 | holstein, brown | grazing |
+
+Columns: walk 0-3, idle 4-5, graze 6 (duck: swim 7-8, dabble 9). Suggested frame times are in
+`frameMs` (walk 110-200 ms, idle 650 ms). Animals move between tiles freely: place the anchor
+on the ground point (`animalPlacement`), depth-sort by that point's y with villagers, and
+draw the shadow (`animalShadow`, translucent like the villager shadow) before the sorted pass.
+Swimming ducks have no shadow; their sheet already has the wake. `variants[v].ramps` lists each
+material's colours (all from the Liberated Palette) for anyone recolouring further;
+`themes.medieval.animals` lists the variants to choose from (`pickVariant` by animal id).
+The animals are project-made: modelled as a few ellipsoids per animal and ray-cast with the
+LPC three-quarter view, shading quantised to 4-step palette ramps, inner lines and a 1px
+selective outline (`lib/animal-models.mjs`, `lib/animal-render.mjs`).
+
+## Character props: the book (`characters.props.book`)
+
+The `read` action is the `sit` animation with an open book drawn over the villager:
+`characters/props/book.sit.png` has the sit layout (3 columns = sit poses 0, 1, 2; 4 rows =
+n, w, s, e; 64x64). Draw the frame for the villager's pose and direction at the villager
+frame's top-left, after every villager layer. It is an overlay, not a part (no recolour). Seen
+from the north a held book would be hidden, so there it lies open on the ground (poses 0, 1)
+or on the bench (pose 2). Pose 1 (cross-legged) suits reading under a tree, pose 2 a bench.
+
+`characters.actions` also names the animation for `sit_bench` (sit pose 2), `watch_water`
+(idle), `draw_water` (watering, no tool), `browse_market` (emote), `tend_animals` (watering,
+no tool) and `admire` (emote); `mine` is the pickaxe with the `tool_axe` swing.
+
+## Custom art kit (`customArt`)
+
+For pieces users draw in the app (pixel editor, imported pictures, or a
+language model writing a palette-index grid):
+
+- `palette`: `{ transparentIndex: 0, colours: [null, '#rrggbb', ...], ramps, order }`,
+  45 colours measured from the LPC Revised environment art. Ramps (dark to
+  light): outline, grass, foliage, wood, stone, brick, roof, roof_red, water,
+  sand, soil, metal, cloth_warm, cloth_cool, highlight. Each ramp lists its
+  palette `indices`; LPC shares colours between materials, so an index can be
+  in more than one ramp.
+- `conventions`: tile size 32; light from the upper left; 1px outline in the
+  darkest outline colour around the silhouette, inner edges one ramp step darker
+  than the fill; no anti-aliasing or partial alpha; how far tall things reach
+  into the tiles behind; anchor and sort line; and `canvas["WxH"]` for every
+  footprint from 1x1 to 4x4 (`width`, `flatHeight`, `height`, `tallHeight`).
+- `examples`: flag on a pole (1x1), signpost (1x1), stone tower (2x2), market
+  cart (2x1). Each is a PNG and a grid JSON
+  (`custom-art/examples/<id>.json`: `{ width, height, transparentIndex, anchor,
+  sortY, footprint, rows: [[index, ...], ...] }`).
+- `runtime/pixelgrid.mjs`: `gridToRgba(grid, palette)` and
+  `rgbaToGrid(image, palette, { nearest })`, with tests.
 
 ## Themes
 
@@ -228,11 +481,12 @@ build fails if a theme names something that does not exist.
 
 ## Known gaps and stand-ins
 
-- Growth stages: no species has sapling/young/mature art. Saplings are small
-  shrubs, young trees a narrow evergreen shrub or a trunkless small pine; marked `standIn`.
+- Young trees are the mature round tree and pine downscaled (derived), not
+  hand-drawn growth art. The older shrub stand-ins (`tree.sapling`,
+  `tree.young_cypress`, ...) remain in `features` but the theme no longer uses them.
 - Dam: a cut of the plank bridge deck. Spring: the ripple effect. Berry bush: a
   red rose bush (bare bush = its unflowered version).
-- No outdoor stone ground, meadow tile, dry stream bed, town hall,
-  construction stages or fallen log. The large brick house stands in for the town hall.
+- No outdoor stone ground, meadow tile, dry stream bed or fallen log in the
+  sources. The town hall and construction stages are project-made or assembled.
 - Where one water edge passes from grass to sand there is a visible join: no
   transition tile exists.

@@ -18,6 +18,13 @@ export interface TaskTarget {
   readonly featureId: string | null;
   readonly landmarkId: string | null;
   readonly villagerId: string | null;
+  /** Set when the target is an animal (tending it). */
+  readonly animalId?: string | null;
+}
+
+/** A stop on the way to the target: the storehouse a builder fetches materials from first. */
+export interface TaskVia {
+  readonly featureId: string;
 }
 
 export interface Task {
@@ -32,6 +39,10 @@ export interface Task {
   /** The other half of a two-villager action (chat partner); its task ends with this one. */
   linkedVillagerId: string | null;
   replans: number;
+  /** Set while the villager is still on its way to a storehouse to fetch what the target site lacks. */
+  via?: TaskVia;
+  /** The tile it performs from, once chosen, for actions only one villager may do from a given tile. */
+  stand?: Point;
 }
 
 /** A path being walked. Step timings are fixed when planned, so the plan sent to the renderer is exact. */
@@ -203,5 +214,5 @@ export class Villager {
 }
 
 function structuredCloneTask(task: Task): Task {
-  return { ...task, target: { ...task.target }, goals: [...task.goals] };
+  return { ...task, target: { ...task.target }, goals: [...task.goals], ...(task.via !== undefined ? { via: { ...task.via } } : {}), ...(task.stand !== undefined ? { stand: { ...task.stand } } : {}) };
 }

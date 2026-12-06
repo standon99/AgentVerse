@@ -1,7 +1,8 @@
 import { IdSource } from '../core/id-source.js';
 import type { Point } from '../core/geometry.js';
+import type { WorldTheme } from '../generation/theme.js';
 import { World } from '../world.js';
-import { createDefaultKinds, type KindRegistries } from '../world/kinds.js';
+import { createDefaultKinds, footprintOf, type KindRegistries } from '../world/kinds.js';
 import type { ClockConfig } from '../world/sim-clock.js';
 import { TileGrid } from '../world/tile-grid.js';
 
@@ -14,10 +15,20 @@ const FEATURES: Readonly<Record<string, string>> = {
   o: 'rock',
   b: 'bush',
   '*': 'flowers',
-  '#': 'dam',
+  D: 'dam',
   S: 'spring',
+  B: 'bridge',
+  W: 'wall',
+  G: 'gate',
+  F: 'fence',
+  // Multi-tile kinds: the letter marks the top-left tile; the rest of the footprint is taken too.
+  h: 'hut',
+  U: 'fountain',
+  N: 'statue',
+  Y: 'crop_ripe',
+  v: 'crop_seedling',
 };
-const GROUND: Readonly<Record<string, string>> = { '.': 'grass', '^': 'stone', ':': 'sand', _: 'dirt' };
+const GROUND: Readonly<Record<string, string>> = { '.': 'grass', '^': 'stone', ':': 'sand', _: 'dirt', '#': 'road', '"': 'tilled_soil', Y: 'tilled_soil', v: 'tilled_soil' };
 
 export interface SketchOptions {
   /** One string per row. See FEATURES and GROUND; any other character is grass. */
@@ -28,6 +39,7 @@ export interface SketchOptions {
   readonly villagers?: Readonly<Record<string, readonly [number, number]>>;
   readonly seed?: number | string;
   readonly kinds?: KindRegistries;
+  readonly theme?: WorldTheme;
   readonly clock?: Partial<ClockConfig>;
   /** Autonomy is off by default in sketches, so tests control every intent. */
   readonly autonomy?: boolean;
@@ -53,7 +65,8 @@ export function sketchWorld(options: SketchOptions): World {
       if (ground !== undefined) grid.setGround(x, y, ground);
       const kind = FEATURES[ch];
       if (kind !== undefined) {
-        grid.addFeature({ id: ids.next('f'), kind, x, y, usesLeft: kinds.features.require(kind).harvest?.uses ?? 0, placedBy: 'world', changeAtMs: null });
+        const { w, h } = footprintOf(kinds.features.require(kind));
+        grid.addFeature({ id: ids.next('f'), kind, x, y, w, h, usesLeft: kinds.features.require(kind).harvest?.uses ?? 0, placedBy: 'world', changeAtMs: null });
       }
     }
   }
@@ -63,6 +76,7 @@ export function sketchWorld(options: SketchOptions): World {
     grid,
     ids,
     kinds,
+    ...(options.theme !== undefined ? { theme: options.theme } : {}),
     villagers,
     ...(options.clock !== undefined ? { clock: options.clock } : {}),
     autonomy: { enabled: options.autonomy ?? false },

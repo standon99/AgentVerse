@@ -14,7 +14,7 @@ class FakeModel implements DirectorModel {
   readonly label = 'fake';
   readonly priceKey = 'claude-haiku-5-5';
   readonly requests: PlanRequest[] = [];
-  answer: (r: PlanRequest) => Promise<PlanResult> = () => Promise.resolve(ok({ intents: [], note: 'nothing to do', completed: [] }));
+  answer: (r: PlanRequest) => Promise<PlanResult> = () => Promise.resolve(ok({ intents: [], placements: [], note: 'nothing to do', completed: [] }));
 
   plan(request: PlanRequest): Promise<PlanResult> {
     this.requests.push(request);
@@ -143,8 +143,8 @@ describe('instructions', () => {
     director.instruct('plant saplings');
     director.instruct('everyone fish at the lake');
     expect(model.requests).toHaveLength(1);
-    model.answer = () => Promise.resolve(ok({ intents: [], note: '', completed: [] }));
-    release(ok({ intents: [], note: '', completed: [] }));
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: [] }));
+    release(ok({ intents: [], placements: [], note: '', completed: [] }));
     await director.settle();
     expect(model.requests).toHaveLength(2);
     expect(ofType('planRequested')[1]?.trigger).toBe('queued');
@@ -160,7 +160,7 @@ describe('instructions', () => {
     expect(ofType('error').at(-1)).toMatchObject({ kind: 'input' });
     expect(director.instructions().map((i) => i.id)).toEqual(['i1', 'i2', 'i3']);
 
-    model.answer = () => Promise.resolve(ok({ intents: [], note: 'saplings done', completed: [b?.id ?? '', 'i99'] }));
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: 'saplings done', completed: [b?.id ?? '', 'i99'] }));
     await run(1000);
     expect(director.instructions().map((i) => i.id)).toEqual(['i1', 'i3']);
     expect(ofType('instructionCompleted').map((e) => e.instruction.id)).toEqual(['i2']);
@@ -268,7 +268,7 @@ describe('feedback from the world', () => {
     const [busy, free] = villagerIds();
     world.setVillagerBusy(busy ?? '', true, 'fixing a bug');
     const refusedIntent = { villager: busy ?? '', action: 'fish' };
-    model.answer = () => Promise.resolve(ok({ intents: [refusedIntent, { villager: free ?? '', action: 'celebrate' }], note: '', completed: [] }));
+    model.answer = () => Promise.resolve(ok({ intents: [refusedIntent, { villager: free ?? '', action: 'celebrate' }], placements: [], note: '', completed: [] }));
     const rejected: string[] = [];
     world.on((e) => {
       if (e.type === 'intentRejected') rejected.push(e.code);

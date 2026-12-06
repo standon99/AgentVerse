@@ -37,7 +37,7 @@ export class TaskRunner {
 
   /** Starts an approved intent, replacing whatever the villager was doing. */
   start(approved: ApprovedIntent, source: IntentSource): string {
-    const { villager, action, candidate, path, partner } = approved;
+    const { villager, action, candidate, path, partner, via, stand } = approved;
     const now = this.deps.sim.clock.timeMs;
     if (villager.task !== null) this.end(villager, 'cancelled', `replaced by ${action.id} from ${source}`);
     const intentId = this.deps.ids.next('i');
@@ -51,6 +51,8 @@ export class TaskRunner {
       performEndsAtMs: null,
       linkedVillagerId: null,
       replans: 0,
+      ...(via !== null ? { via: { ...via } } : {}),
+      ...(stand !== null ? { stand: { ...stand } } : {}),
     };
     if (partner !== null && action.partnerAction !== undefined) {
       if (partner.task !== null) this.end(partner, 'cancelled', `${villager.name} wants to ${action.id}`);
@@ -88,6 +90,7 @@ export class TaskRunner {
     const task = villager.task;
     if (task === null) return;
     villager.task = null;
+    if (task.target.animalId !== undefined && task.target.animalId !== null) this.deps.sim.animals.untend(task.target.animalId);
     this.stopWalking(villager, this.deps.sim.clock.timeMs);
     this.deps.bus.emit({ type: 'taskEnded', timeMs: this.deps.sim.clock.timeMs, villagerId: villager.id, actionId: task.actionId, outcome, reason });
     this.releaseLinked(task, villager.id, `${villager.name} stopped`);
@@ -110,7 +113,7 @@ export class TaskRunner {
     for (const p of path) {
       const cost = walk.costAt(p.x, p.y);
       const diagonal = p.x !== prev.x && p.y !== prev.y;
-      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1)));
+      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1) * this.deps.sim.weather.effects.walkFactor));
       prev = p;
     }
     const movement: Movement = { path, index: 0, stepStartMs: now, stepDurations, planVersion: this.deps.sim.grid.version };
@@ -163,8 +166,23 @@ export class TaskRunner {
     const invalid = this.deps.validator.resolver.stillValid(action, task.target);
     if (invalid !== null) return this.end(villager, 'failed', invalid);
     if (++task.replans > MAX_REPLANS) return this.end(villager, 'failed', `${villager.name} kept finding the way blocked`);
-    task.goals = this.deps.validator.resolver.goalsFor(action, task.target);
-    if (task.goals.length === 0 && action.target.stand !== 'here') return this.end(villager, 'failed', `there is nowhere left to stand by the target`);
+    // Still on the way to a storehouse: re-plan to that, or drop the errand if it is gone.
+    const store = task.via === undefined ? undefined : this.deps.sim.grid.featureById(task.via.featureId);
+    if (task.via !== undefined && store === undefined) delete task.via;
+    if (store !== undefined) {
+      const toStore = this.deps.sim.pathfinder.findPath(villager.position, this.deps.validator.resolver.featureGoals(store, 'adjacent'));
+      if (toStore === null) delete task.via;
+      else {
+        if (toStore.length > 0) this.walk(villager, toStore, at);
+        return;
+      }
+    }
+    task.goals = this.deps.validator.resolver.goalsFor(action, task.target, villager.position);
+    const resolver = this.deps.validator.resolver;
+    if (task.goals.length === 0 && (action.target.stand !== 'here' || !resolver.placeFits(action, villager.position, task.target))) {
+      return this.end(villager, 'failed', `there is nowhere left to stand by the target`);
+    }
+    if (task.goals.length === 0) return;
     const path = this.deps.sim.pathfinder.findPath(villager.position, task.goals);
     if (path === null) return this.end(villager, 'failed', `${villager.name} can no longer reach the target`);
     if (path.length > 0) this.walk(villager, path, at);
@@ -174,18 +192,43 @@ export class TaskRunner {
     const action = this.deps.catalog.require(task.actionId);
     const invalid = this.deps.validator.resolver.stillValid(action, task.target);
     if (invalid !== null) return this.end(villager, 'failed', invalid);
-    // A moving target (a chat partner) may have shifted: walk on if no longer beside it.
-    if (task.target.villagerId !== null) {
-      task.goals = this.deps.validator.resolver.goalsFor(action, task.target);
-      if (task.goals.length > 0 && !task.goals.some((g) => samePoint(g, villager.position))) return this.replan(villager, now);
+    // At the storehouse: take what the site lacks, then carry on to the site as if just starting out.
+    if (task.via !== undefined) {
+      const store = this.deps.sim.grid.featureById(task.via.featureId);
+      const site = task.target.featureId === null ? undefined : this.deps.sim.grid.featureById(task.target.featureId);
+      const beside = store !== undefined && villager.x >= store.x - 1 && villager.x <= store.x + store.w && villager.y >= store.y - 1 && villager.y <= store.y + store.h;
+      // Moved off its path (flooding, a dropped feature): walk to the storehouse again.
+      if (store !== undefined && !beside) return this.replan(villager, now);
+      delete task.via;
+      if (store !== undefined && site !== undefined) this.deps.sim.construction.collect(store, villager, site);
+    }
+    // The target may have moved (a chat partner, an animal, a dragged feature) or the villager been
+    // moved off its path (flooding): it acts only from a tile that fits the action, so walk on if
+    // it is not standing on one.
+    const resolver = this.deps.validator.resolver;
+    if (!resolver.placeFits(action, villager.position, task.target)) {
+      task.goals = resolver.goalsFor(action, task.target, villager.position);
+      if (task.goals.length === 0) return this.end(villager, 'failed', 'there is nowhere left to stand by the target');
+      return this.replan(villager, now);
+    }
+    if (task.target.animalId !== undefined && task.target.animalId !== null) {
+      const animal = this.deps.sim.animals.get(task.target.animalId);
+      if (animal === undefined || (animal.state !== 'idle' && animal.state !== 'grazing')) return this.end(villager, 'failed', 'the animal wandered off');
     }
     const ctx = this.context(villager, action, task);
     const unmet = this.deps.validator.checkRequirements(ctx);
     if (unmet !== null) return this.end(villager, 'failed', unmet.reason);
+    // How long: the target's own work time (a quarry load), or a seeded draw for a pastime of 30 to 60 s.
+    const worked = task.target.featureId === null ? undefined : this.deps.sim.grid.featureById(task.target.featureId);
+    let duration = (worked === undefined ? undefined : this.deps.sim.kinds.features.get(worked.kind)?.harvest?.workMs) ?? action.durationMs;
+    if (action.durationMaxMs !== undefined) duration = this.deps.sim.rng.int(action.durationMs / 1000, action.durationMaxMs / 1000 + 1) * 1000;
     task.phase = 'performing';
-    task.performEndsAtMs = now + action.durationMs;
+    task.performEndsAtMs = now + duration;
+    if (action.exclusive === 'stand') task.stand = villager.position;
+    if (task.target.animalId !== undefined && task.target.animalId !== null) this.deps.sim.animals.tend(task.target.animalId, task.performEndsAtMs);
     const focus = this.focusOf(task);
-    if (focus !== null && !samePoint(focus, villager.position)) villager.facing = directionTowards(villager.position, focus);
+    const face = resolver.facingFor(action, villager.position, task.target);
+    if (face !== null) villager.facing = face;
     if (task.linkedVillagerId !== null) {
       const partner = this.deps.sim.villagers.get(task.linkedVillagerId);
       if (partner !== undefined) {
@@ -199,7 +242,7 @@ export class TaskRunner {
       villagerId: villager.id,
       actionId: action.id,
       animation: action.animation,
-      durationMs: action.durationMs,
+      durationMs: duration,
       facing: villager.facing,
       target: focus,
     });
@@ -247,6 +290,10 @@ export class TaskRunner {
 
   private focusOf(task: Task): Point | null {
     if (task.target.villagerId !== null) return this.deps.sim.villagers.get(task.target.villagerId)?.position ?? null;
+    if (task.target.animalId !== undefined && task.target.animalId !== null) {
+      const a = this.deps.sim.animals.get(task.target.animalId);
+      return a === undefined ? task.target.focus : { x: a.x, y: a.y };
+    }
     return task.target.focus;
   }
 

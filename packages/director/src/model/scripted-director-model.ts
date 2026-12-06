@@ -1,5 +1,6 @@
 import type { Point, VillagerView } from '@agent-village/sim';
-import { describeIntent, NO_USAGE, type PlanIntent, type PlanTarget } from '../plan.js';
+import { describeIntent, describePlacement, MAX_PLACEMENTS, NO_USAGE, type PlanIntent, type PlanPlacement, type PlanTarget } from '../plan.js';
+import { planBuild, readBuildInstruction } from './scripted-builder.js';
 import type { DirectorModel, InstructionView, PlanRequest, PlanResult, PlanSituation } from './director-model.js';
 
 /** What one clause of an instruction asks for, read by keywords. */
@@ -20,6 +21,8 @@ interface Clause {
 const VERBS: readonly (readonly [RegExp, string])[] = [
   [/\b(remove|take apart|tear down|break|undam)\b.*\bdams?\b|\bundam\b/, 'remove_dam'],
   [/\bdam\b/, 'build_dam'],
+  [/\b(sow|seed)/, 'sow'],
+  [/\bharvest/, 'harvest'],
   [/\b(re)?plant|\bsaplings?\b|\breforest/, 'plant_sapling'],
   [/\bstumps?\b/, 'clear_stump'],
   [/\b(chop|cut|fell|log|lumber|clear)\b|\bwood\b/, 'chop_tree'],
@@ -74,6 +77,8 @@ export class ScriptedDirectorModel implements DirectorModel {
 class ScriptedPlan {
   private readonly s: PlanSituation;
   private readonly intents: PlanIntent[] = [];
+  private readonly placements: PlanPlacement[] = [];
+  private readonly rejectedPlacements: Set<string>;
   private readonly notes: string[] = [];
   private readonly completed: string[] = [];
   private readonly taken = new Set<string>();
@@ -82,15 +87,28 @@ class ScriptedPlan {
   constructor(situation: PlanSituation) {
     this.s = situation;
     this.rejected = new Set(situation.lastOutcomes.filter((o) => o.status !== 'accepted').map((o) => describeIntent(o.intent)));
+    this.rejectedPlacements = new Set(situation.lastPlacements.filter((o) => o.status !== 'accepted').map((o) => describePlacement(o.placement)));
   }
 
-  build(): { intents: PlanIntent[]; note: string; completed: string[] } {
+  build(): { intents: PlanIntent[]; placements: PlanPlacement[]; note: string; completed: string[] } {
     for (const instruction of this.s.instructions) this.handle(instruction);
     const note = this.notes.length > 0 ? this.notes.join(' ') : this.s.instructions.length === 0 ? 'Nothing asked; villagers follow their own routines.' : 'Waiting for running tasks to finish.';
-    return { intents: this.intents, note: note.slice(0, 200), completed: this.completed };
+    return { intents: this.intents, placements: this.placements, note: note.slice(0, 200), completed: this.completed };
   }
 
   private handle(instruction: InstructionView): void {
+    // Building: choose what and roughly where; the world and scripted life do the rest.
+    const steps = readBuildInstruction(instruction.text, this.s);
+    if (steps !== null) {
+      const r = planBuild(steps, instruction, this.s, MAX_PLACEMENTS - this.placements.length, this.rejectedPlacements);
+      this.placements.push(...r.placements);
+      if (r.placements.length > 0) this.notes.push(`Placing: ${r.notes.join(' ')}`);
+      if (r.done) {
+        this.completed.push(instruction.id);
+        this.notes.push(`Done: "${instruction.text}".`);
+      }
+      return;
+    }
     const clauses = parseClauses(instruction.text, this.s);
     if (clauses.length === 0) {
       this.notes.push(`I do not understand "${instruction.text}".`);

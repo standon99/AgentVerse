@@ -42,7 +42,8 @@ export class ActionDescriber {
   }
 
   describe(scope: DescribeScope): ActionDescription {
-    const publicActions = this.catalog.public();
+    // What the world does unasked (building sites, sheltering) is left out of the orchestrator's list.
+    const publicActions = this.catalog.public().filter((a) => a.notForDirector !== true);
     return {
       actions: publicActions.map((a) => this.summarise(a)),
       targetHelp:

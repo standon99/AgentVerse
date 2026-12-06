@@ -4,3 +4,4 @@ export * from './runtime-api.js';
 export * from './bridge.js';
 export * from './world.js';
 export * from './director.js';
+export * from './editor.js';

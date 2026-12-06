@@ -1,7 +1,9 @@
 import type { Direction, Point } from './core/geometry.js';
 import type { DayPhase } from './world/sim-clock.js';
+import type { WeatherKind } from './world/weather.js';
 import type { FeatureView, Placer } from './world/tile-grid.js';
 import type { WaterChange } from './water/water-system.js';
+import type { AnimalMode } from './animals/animal.js';
 
 /** Who submitted an intent. `user` outranks `director`, which outranks `autonomy`. */
 export type IntentSource = 'user' | 'director' | 'autonomy';
@@ -99,7 +101,119 @@ export type SimEvent =
     }
   | { readonly type: 'villagerRenamed'; readonly timeMs: number; readonly villagerId: string; readonly name: string }
   | { readonly type: 'dayPhaseChanged'; readonly timeMs: number; readonly day: number; readonly phase: DayPhase }
-  | { readonly type: 'zoneChanged'; readonly timeMs: number; readonly zoneId: string; readonly protectedNow: boolean };
+  | { readonly type: 'zoneChanged'; readonly timeMs: number; readonly zoneId: string; readonly protectedNow: boolean }
+  | {
+      /** A feature moved with its whole footprint (the user dragging it). */
+      readonly type: 'featureMoved';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly from: Point;
+      readonly to: Point;
+      readonly feature: FeatureView;
+      readonly by: Placer;
+    }
+  | {
+      /** The world moved a villager off a tile it can no longer stand on (water rose, a building went up). */
+      readonly type: 'villagerDisplaced';
+      readonly timeMs: number;
+      readonly villagerId: string;
+      readonly from: Point;
+      readonly to: Point;
+      readonly reason: string;
+    }
+  | {
+      readonly type: 'placementAccepted';
+      readonly timeMs: number;
+      readonly placementId: string;
+      readonly placeable: string;
+      readonly source: PlacementSource;
+      /** The construction sites made (empty when the thing appeared at once). */
+      readonly siteIds: readonly string[];
+      readonly tiles: readonly Point[];
+      readonly cost: Readonly<Record<string, number>>;
+      readonly summary: string;
+    }
+  | { readonly type: 'placementRejected'; readonly timeMs: number; readonly placeable: string; readonly source: PlacementSource; readonly code: PlacementRejection; readonly reason: string }
+  | {
+      readonly type: 'siteProgress';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly placementId: string;
+      readonly delivered: Readonly<Record<string, number>>;
+      readonly workLeftMs: number;
+      readonly workTotalMs: number;
+    }
+  | {
+      readonly type: 'siteCompleted';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly placementId: string;
+      readonly placeable: string;
+      /** The whole request this piece belongs to ("road" for a road's bridge piece). */
+      readonly partOf: string;
+      /** This was the placement's last open site: the whole thing is built. */
+      readonly placementDone: boolean;
+      readonly at: Point;
+      /** Who placed it (the builders are whoever came by). */
+      readonly placedBy: Placer;
+    }
+  | { readonly type: 'siteCancelled'; readonly timeMs: number; readonly featureId: string; readonly placementId: string; readonly placeable: string; readonly by: PlacementSource; readonly reason: string }
+  | { readonly type: 'weatherChanged'; readonly timeMs: number; readonly from: WeatherKind; readonly to: WeatherKind; readonly untilMs: number }
+  | { readonly type: 'customKindChanged'; readonly timeMs: number; readonly kindId: string; readonly change: 'registered' | 'updated' | 'unregistered' }
+  | {
+      /**
+       * A storehouse's contents changed: villagers stored or took materials, or the storehouse was
+       * removed and what was in it was lost (`change` "lost", with `stock` the amounts lost).
+       */
+      readonly type: 'stockChanged';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly at: Point;
+      readonly change: 'stored' | 'taken' | 'lost';
+      /** The items moved or lost by this change. */
+      readonly items: Readonly<Record<string, number>>;
+      /** What the storehouse holds after the change (empty once lost). */
+      readonly stock: Readonly<Record<string, number>>;
+      /** One line for people and models, e.g. "The storehouse at 4,7 was removed; its 8 wood and 3 stone were lost". */
+      readonly summary: string;
+    }
+  | { readonly type: 'animalAdded'; readonly timeMs: number; readonly animalId: string; readonly species: string; readonly at: Point; readonly home: Point }
+  | { readonly type: 'animalRemoved'; readonly timeMs: number; readonly animalId: string }
+  | {
+      /** The same timed path a villager's `movementPlanned` carries, for an animal. A new plan replaces the old. */
+      readonly type: 'animalMovementPlanned';
+      readonly timeMs: number;
+      readonly animalId: string;
+      readonly from: Point;
+      readonly steps: readonly PlannedStep[];
+    }
+  | {
+      /** An animal went idle, started walking or began to graze; `animation` is the tag to play. */
+      readonly type: 'animalStateChanged';
+      readonly timeMs: number;
+      readonly animalId: string;
+      readonly state: AnimalMode;
+      readonly animation: string;
+      readonly at: Point;
+      readonly facing: Direction;
+    }
+  | {
+      /** The world moved an animal off a tile it can no longer stand on (water rose, a building went up). */
+      readonly type: 'animalDisplaced';
+      readonly timeMs: number;
+      readonly animalId: string;
+      readonly from: Point;
+      readonly to: Point;
+      readonly reason: string;
+    }
+  /** The user picked an animal up (held) or let go of it. */
+  | { readonly type: 'animalHeld'; readonly timeMs: number; readonly animalId: string; readonly held: boolean; readonly at: Point }
+  | { readonly type: 'animalPlaced'; readonly timeMs: number; readonly animalId: string; readonly from: Point; readonly at: Point };
+
+/** Who may place things: the user and the director. Scripted life only builds what they placed. */
+export type PlacementSource = 'user' | 'director';
+
+export type PlacementRejection = 'unknown_placeable' | 'bad_request' | 'no_room' | 'protected' | 'unreachable' | 'would_enclose' | 'too_big' | 'too_many';
 
 export type SimEventType = SimEvent['type'];
 

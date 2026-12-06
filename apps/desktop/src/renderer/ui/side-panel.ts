@@ -3,7 +3,7 @@ import { button, el } from './dom.js';
 /** A panel that slides in from the right edge, with a title, an optional subtitle and a close button. */
 export class SidePanel {
   readonly body: HTMLDivElement;
-  private readonly element: HTMLElement;
+  readonly element: HTMLElement;
   private readonly title: HTMLHeadingElement;
   private readonly subtitle: HTMLParagraphElement;
   private readonly closeListeners = new Set<() => void>();

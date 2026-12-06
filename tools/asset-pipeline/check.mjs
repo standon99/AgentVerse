@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_LICENCES, normaliseLicence } from './runtime/licences.mjs';
+import { ALLOWED_LICENCES, normaliseLicence, isProjectCredit, PROJECT_AUTHOR } from './runtime/licences.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--assets');
@@ -32,14 +32,21 @@ for (const l of allowed) if (!ALLOWED_LICENCES.includes(l)) err(`manifest allows
 
 // 1. every file on disk is known
 const onDisk = walk(ROOT).map((f) => path.relative(ROOT, f).replace(/\\/g, '/'));
+const dataFiles = new Set(m.customArt?.dataFiles || []);
+for (const f of dataFiles) if (!onDisk.includes(f)) err(`customArt.dataFiles: missing ${f}`);
 for (const f of onDisk) {
-  if (['manifest.json', 'README.md', 'CREDITS.md'].includes(f)) continue;
+  if (['manifest.json', 'README.md', 'CREDITS.md'].includes(f) || dataFiles.has(f)) continue;
   if (!f.endsWith('.png')) { err(`unexpected file ${f}`); continue; }
   const e = m.files?.[f];
   if (!e) { err(`${f}: no entry in manifest.files`); continue; }
   if (!pngSize(path.join(ROOT, f))) err(`${f}: not a PNG`);
   if (!e.credits?.length) err(`${f}: no credits`);
   for (const c of e.credits || []) {
+    // project-made art: exactly the project credit (this author, CC0, no URL) and nothing looser
+    if (c.projectMade || (c.authors || []).includes(PROJECT_AUTHOR)) {
+      if (!isProjectCredit(c)) err(`${f}: project-made credit is not exactly the project credit (author "${PROJECT_AUTHOR}", CC0, no URL)`);
+      continue;
+    }
     if (!c.authors?.length || c.authors.some((a) => !String(a).trim())) err(`${f}: credit without author (${c.sources?.join(', ')})`);
     if (!c.urls?.length || c.urls.some((u) => !/^https?:\/\//.test(u))) err(`${f}: credit without a source URL (${c.sources?.join(', ')})`);
     if (!c.usedUnder?.length) err(`${f}: credit without a licence`);
@@ -64,13 +71,75 @@ for (const [id, p] of Object.entries(m.parts)) {
 }
 for (const [id, p] of Object.entries(m.presets)) for (const e of p.look.parts) if (!m.parts[e.part]) err(`preset ${id}: unknown part ${e.part}`);
 need(m.terrain.sheet, 'terrain');
-for (const g of Object.values(m.terrain.grounds)) for (const f of g.decals?.files || []) need(f, 'terrain decals');
+for (const [id, set] of Object.entries(m.terrain.sets)) if (set.sheet) need(set.sheet, `terrain set ${id}`);
+for (const [id, e] of Object.entries(m.customArt?.examples || {})) { need(e.file, `customArt example ${id}`); if (!onDisk.includes(e.grid)) err(`customArt example ${id}: missing ${e.grid}`); }
+for (const [cid, c] of Object.entries(m.connectors || {})) {
+  const ids = JSON.stringify(c.pieces).match(/"[^"]+"/g)?.map((q) => q.slice(1, -1)).filter((v) => m.features[v]) ?? [];
+  const named = (function collect(o) { return typeof o === 'string' ? [o] : Object.values(o).flatMap(collect); })(c.pieces);
+  for (const id of named) if (!m.features[id]) err(`connector ${cid}: unknown piece ${id}`);
+  void ids;
+}
+for (const [id, ground] of Object.entries(m.terrain.grounds)) {
+  for (const file of ground.decals?.files || []) need(file, 'terrain decals');
+  for (const layer of ground.detail || []) {
+    const where = `terrain.grounds.${id}.detail.${layer.id}`;
+    if (!Number.isFinite(layer.perTile) || layer.perTile < 0 || layer.perTile > 1) err(`${where}: perTile must be between 0 and 1`);
+    for (const piece of layer.pieces) {
+      need(piece.file, where);
+      if (!onDisk.includes(piece.file)) continue;
+      const size = pngSize(path.join(ROOT, piece.file));
+      if (!size || size[0] !== piece.size?.[0] || size[1] !== piece.size?.[1] || piece.size.length !== 2)
+        err(`${where}: ${piece.file} is ${size}, expected ${piece.size}`);
+    }
+  }
+}
 for (const [k, group] of [['features', m.features], ['buildings', m.buildings], ['props', m.props], ['effects', m.effects]])
   for (const [id, e] of Object.entries(group)) {
     if (e.file) need(e.file, `${k}.${id}`);
     for (const f of Object.values(e.layers || {})) need(f, `${k}.${id}`);
     if (!e.file && !e.layers && !e.effect) err(`${k}.${id}: no file, layers or effect`);
   }
+// animals: one sheet per colour variant (rows = directions, columns = every animation's frames) and a shadow strip
+const sizeOf = (f) => (onDisk.includes(f) ? pngSize(path.join(ROOT, f)) : null);
+for (const [id, building] of Object.entries(m.buildings)) {
+  for (const animation of building.animations || []) {
+    const { file, frames, frameMs, frameSize, offset } = animation;
+    const where = `buildings.${id}.animations.${animation.id}`;
+    need(file, where);
+    const [w, h] = frameSize || [];
+    const size = sizeOf(file);
+    if (![frames, w, h].every((n) => Number.isInteger(n) && n > 0)) err(`${where}: invalid frame count or size`);
+    else if (onDisk.includes(file) && (!size || size[0] !== frames * w || size[1] !== h))
+      err(`${where}: ${file} is ${size}, expected ${frames} frames of ${w}x${h}`);
+    if (!Number.isFinite(frameMs) || frameMs <= 0) err(`${where}: frameMs must be positive`);
+    const [x, y] = offset || [];
+    const [bw, bh] = sizeOf(building.file) || [];
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x > bw || y > bh || x + w < 0 || y + h < 0)
+      err(`${where}: offset must place the frame on or touching the building image`);
+  }
+}
+for (const [id, a] of Object.entries(m.animals || {})) {
+  const [fw, fh] = a.frameSize;
+  for (const [vid, v] of Object.entries(a.variants || {})) {
+    need(v.file, `animals.${id}.${vid}`);
+    const s = sizeOf(v.file);
+    if (s && (s[0] !== a.columns * fw || s[1] !== a.directions.length * fh)) err(`animals.${id}.${vid}: ${v.file} is ${s}, expected ${a.columns * fw}x${a.directions.length * fh}`);
+  }
+  need(a.shadow.file, `animals.${id}.shadow`);
+  for (const [an, def] of Object.entries(a.animations)) for (const c of def.columns) if (c < 0 || c >= a.columns) err(`animals.${id}.${an}: column ${c} outside the sheet`);
+  if (!a.variants?.[a.defaultVariant]) err(`animals.${id}: default variant ${a.defaultVariant} missing`);
+}
+for (const [id, p] of Object.entries(m.characters.props || {})) need(p.file, `characters.props.${id}`);
+// animated sprites (the fountain): a horizontal strip of frames
+for (const [k, group] of [['features', m.features], ['buildings', m.buildings], ['props', m.props]])
+  for (const [id, e] of Object.entries(group)) if (e.frames && e.frameSize && e.file) {
+    const s = sizeOf(e.file);
+    if (s && (s[0] !== e.frames * e.frameSize[0] || s[1] !== e.frameSize[1])) err(`${k}.${id}: ${e.file} is ${s}, expected ${e.frames} frames of ${e.frameSize}`);
+  }
+for (const [id, e] of Object.entries(m.effects || {})) {
+  const s = sizeOf(e.file);
+  if (s && (s[0] !== e.frames * e.frameSize[0] || s[1] !== e.frameSize[1])) err(`effects.${id}: ${e.file} is ${s}, expected ${e.frames} frames of ${e.frameSize}`);
+}
 for (const f of onDisk) if (f.endsWith('.png') && !named.has(f)) err(`${f}: on disk but not used by the manifest`);
 
 if (errors.length) {

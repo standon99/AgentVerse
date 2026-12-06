@@ -69,13 +69,22 @@ export interface Preset {
 }
 
 export interface TerrainSet {
+  /** The sheet this set's tiles are on, when not the terrain's main one (road, tilled soil). */
+  readonly sheet?: string;
   readonly blob: readonly [number, number];
   readonly inner: readonly [number, number];
   readonly fills: readonly (readonly [number, number])[];
   readonly fillWeights?: readonly number[];
 }
 
+export interface TerrainDetailLayer {
+  readonly id: string;
+  readonly perTile: number;
+  readonly pieces: readonly { readonly file: string; readonly size: readonly [number, number] }[];
+}
+
 export interface TerrainGround {
+  readonly detail?: readonly TerrainDetailLayer[];
   readonly underlay: string;
   readonly set?: string;
   readonly decals?: { readonly files: readonly string[]; readonly perTile: number };
@@ -90,24 +99,131 @@ export interface TerrainDefinition {
   readonly waterBanks: Readonly<Record<string, string>>;
 }
 
+/** A horizontal strip placed relative to the building's top-left pixel. */
+export interface BuildingAnimation {
+  readonly id: string;
+  readonly file: string;
+  readonly frames: number;
+  readonly frameSize: readonly [number, number];
+  readonly frameMs: number;
+  readonly offset: readonly [number, number];
+}
+
 export interface SpriteDefinition {
+  readonly animations?: readonly BuildingAnimation[];
   readonly file?: string;
   readonly anchor?: readonly [number, number];
   readonly sortY?: number;
+  readonly shadow?: string;
   readonly effect?: string;
   readonly kind?: string;
+  /** Tiles it blocks, relative to its origin tile (buildings: the bottom-left footprint tile). */
+  readonly footprint?: readonly (readonly [number, number])[];
+  /** An animated strip: this many frames of `frameSize` side by side, each shown for `frameMs` (the fountain). */
+  readonly frames?: number;
+  readonly frameSize?: readonly [number, number];
+  readonly frameMs?: number;
+  /** Where it may stand: `water` for the rowboat. */
+  readonly placeOn?: string;
+}
+
+/** Walls, fences, gates, bridges and construction sites: which piece to draw from the neighbours. */
+export interface ConnectorDefinition {
+  readonly kind: string;
+  /** Kinds this one links to (walls link to walls and gates). */
+  readonly connectsTo?: readonly string[];
+  readonly stages?: readonly string[];
+  /** Mask or name to sprite id; nested by stage for construction, by orientation for bridges. */
+  readonly pieces: unknown;
+  readonly pile?: string;
+}
+
+/** A bridge's pieces: each part has layers (deck and front for east-west, deck only for north-south). */
+export type BridgePart = Readonly<Record<string, string>>;
+export interface BridgeConnector extends ConnectorDefinition {
+  readonly pieces: Readonly<Record<'ew' | 'ns', Readonly<Record<string, BridgePart>>>>;
+}
+/** Walls and fences: sprite id per 4-neighbour mask. */
+export interface MaskConnector extends ConnectorDefinition {
+  readonly connectsTo: readonly string[];
+  readonly pieces: Readonly<Record<string, string>>;
+}
+export interface GateConnector extends ConnectorDefinition {
+  readonly connectsTo: readonly string[];
+  readonly pieces: Readonly<Record<string, string>>;
+}
+/** Construction sites: sprite id per stage and mask. */
+export interface ConstructionConnector extends ConnectorDefinition {
+  readonly stages: readonly string[];
+  readonly pieces: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly pile: string;
+}
+
+/** One tree species' sprites by growth stage. */
+export interface GrowthFamily {
+  readonly sapling: string;
+  readonly young: string;
+  readonly mature: string;
+}
+
+export interface ActionAnimation {
+  readonly animation: string;
+  readonly tool: string | null;
+  /** Which of a `poses` animation's alternative poses to hold (sit pose 1 is cross-legged, 2 is on a seat). */
+  readonly pose?: number;
+  /** A prop drawn over the villager after every layer (`characters.props`), such as the book. */
+  readonly prop?: string;
+}
+
+/** An overlay drawn over a villager frame (`characters.props.book`). */
+export interface CharacterProp {
+  readonly file: string;
+  readonly frameSize: number;
+  readonly animation: string;
+  /** Rows, in order, are directions. */
+  readonly rows: readonly SheetDirection[];
+  /** Per direction, per pose: [kind, x, y] of where the book lies; unused by the compositor, which draws the whole frame. */
+  readonly places?: Readonly<Record<string, readonly (readonly [string, number, number])[]>>;
+}
+
+export interface AnimalAnimation {
+  readonly columns: readonly number[];
+  readonly frameMs: number;
+  readonly loop: boolean;
+}
+
+/** One kind of animal's sheet layout (see assets/README.md, "Animals"). */
+export interface AnimalDefinition {
+  readonly frameSize: readonly [number, number];
+  /** The ground point under the animal, in its frame. */
+  readonly anchor: readonly [number, number];
+  readonly sortY: number;
+  readonly directions: readonly SheetDirection[];
+  readonly columns: number;
+  readonly animations: Readonly<Record<string, AnimalAnimation>>;
+  readonly grazeShows: string;
+  readonly variants: Readonly<Record<string, { readonly file: string }>>;
+  readonly defaultVariant: string;
+  readonly shadow: { readonly file: string; readonly frameSize: readonly [number, number]; readonly anchor: readonly [number, number]; readonly rows: readonly SheetDirection[] };
 }
 
 export interface EffectDefinition {
   readonly file: string;
   readonly frameSize: readonly [number, number];
   readonly frames: number;
+  readonly frameMs?: number;
 }
 
 export interface ArtTheme {
   readonly ground: Readonly<Record<string, string>>;
   readonly features: Readonly<Record<string, readonly string[]>>;
   readonly treeShadow?: string;
+  /** Species to its manifest animal and the colour variants this theme uses. */
+  readonly animals?: Readonly<Record<string, { readonly sprite: string; readonly variants: readonly string[] }>>;
+  /** Simulation kind to connector id (wall, fence, gate, bridge, construction_site). */
+  readonly connectors?: Readonly<Record<string, string>>;
+  /** Tree species by stage; the same index in every stage list is the same species. */
+  readonly growthFamilies?: readonly GrowthFamily[];
   readonly presets: readonly string[];
 }
 
@@ -131,14 +247,20 @@ export interface AssetManifest {
     readonly directions: readonly string[];
     readonly sheet: { readonly frameSize: number; readonly animations: Readonly<Record<string, { readonly row: number }>> };
     readonly animations: Readonly<Record<string, GameAnimation>>;
+    /** Which animation and tool each game action uses (sow, harvest, build...). */
+    readonly actions?: Readonly<Record<string, ActionAnimation>>;
+    readonly props?: Readonly<Record<string, CharacterProp>>;
     readonly materials: Readonly<Record<string, { readonly ramps: Readonly<Record<string, readonly string[]>> }>>;
   };
   readonly parts: Readonly<Record<string, PartDefinition>>;
   readonly presets: Readonly<Record<string, Preset>>;
   readonly terrain: TerrainDefinition;
-  readonly autotile: { readonly table: readonly AutotileEntry[] };
   readonly features: Readonly<Record<string, SpriteDefinition>>;
+  readonly buildings?: Readonly<Record<string, SpriteDefinition>>;
+  readonly props?: Readonly<Record<string, SpriteDefinition>>;
+  readonly connectors?: Readonly<Record<string, ConnectorDefinition>>;
   readonly effects: Readonly<Record<string, EffectDefinition>>;
+  readonly animals?: Readonly<Record<string, AnimalDefinition>>;
   readonly themes: Readonly<Record<string, ArtTheme>>;
 }
 
@@ -154,7 +276,7 @@ export function readManifest(raw: unknown): AssetManifest {
   if (record['schema'] !== MANIFEST_SCHEMA) {
     throw new Error(`The asset manifest has schema ${String(record['schema'])}; this build reads ${MANIFEST_SCHEMA}`);
   }
-  for (const key of ['characters', 'parts', 'presets', 'terrain', 'autotile', 'features', 'effects', 'themes']) {
+  for (const key of ['characters', 'parts', 'presets', 'terrain', 'features', 'effects', 'themes']) {
     if (typeof record[key] !== 'object' || record[key] === null) {
       throw new Error(`The asset manifest has no "${key}" section`);
     }
@@ -163,8 +285,35 @@ export function readManifest(raw: unknown): AssetManifest {
   if (!manifest.themes[ART_THEME]) {
     throw new Error(`The asset manifest has no "${ART_THEME}" theme`);
   }
-  if (manifest.autotile.table.length !== 256) {
-    throw new Error('The asset manifest autotile table must have 256 entries');
+  for (const section of [manifest.features, manifest.buildings, manifest.props]) {
+    for (const [id, definition] of Object.entries(section ?? {})) {
+      const animations = definition?.animations;
+      if (animations === undefined) continue;
+      if (!Array.isArray(animations) || !animations.every(validBuildingAnimation)
+        || new Set(animations.map((animation) => animation.id)).size !== animations.length) {
+        throw new Error(`The asset manifest has invalid animations for "${id}"`);
+      }
+    }
   }
   return manifest;
+}
+
+function validBuildingAnimation(value: unknown): value is BuildingAnimation {
+  if (typeof value !== 'object' || value === null) return false;
+  const animation = value as Partial<BuildingAnimation>;
+  const positiveInteger = (number: unknown): boolean => typeof number === 'number' && Number.isSafeInteger(number) && number > 0;
+  return typeof animation.id === 'string' && animation.id.length > 0
+    && typeof animation.file === 'string' && animation.file.length > 0
+    && positiveInteger(animation.frames)
+    && typeof animation.frameMs === 'number' && Number.isFinite(animation.frameMs) && animation.frameMs > 0
+    && Array.isArray(animation.frameSize) && animation.frameSize.length === 2 && animation.frameSize.every(positiveInteger)
+    && Array.isArray(animation.offset) && animation.offset.length === 2 && animation.offset.every(Number.isSafeInteger);
+}
+
+/**
+ * The sprite definition for an art id. Features, then buildings, then props: ids do not collide,
+ * and the theme names them without saying which table they are in.
+ */
+export function spriteDefinition(manifest: AssetManifest, id: string): SpriteDefinition | undefined {
+  return manifest.features[id] ?? manifest.buildings?.[id] ?? manifest.props?.[id];
 }

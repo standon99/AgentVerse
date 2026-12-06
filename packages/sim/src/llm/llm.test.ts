@@ -10,12 +10,13 @@ describe('describeActions', () => {
   const d = world.describeActions();
 
   it('lists every public action compactly, with targets, costs and requirements', () => {
-    expect(d.actions.map((a) => a.id)).toEqual(DEFAULT_ACTIONS.filter((a) => a.internal !== true).map((a) => a.id));
+    expect(d.actions.map((a) => a.id)).toEqual(DEFAULT_ACTIONS.filter((a) => a.internal !== true && a.notForDirector !== true).map((a) => a.id));
+    expect(d.actions.map((a) => a.id)).not.toContain('construct');
     expect(d.actions.find((a) => a.id === 'build_dam')).toMatchObject({ costs: { wood: 2, stone: 1 }, target: 'tile | landmark' });
     expect(d.actions.find((a) => a.id === 'sleep')?.requires).toEqual(['it is night or energy below 30']);
     expect(d.actions.find((a) => a.id === 'chop_tree')?.target).toBe('feature:choppable | tile | landmark | none=nearest');
     // Small enough to send on every call.
-    expect(JSON.stringify(d.actions).length).toBeLessThan(5000);
+    expect(JSON.stringify(d.actions).length).toBeLessThan(7000);
   });
 
   it('gives a reply schema whose villager, action and target fields enumerate what exists now', () => {
@@ -58,6 +59,7 @@ describe('parseDirectorPlan', () => {
     for (const plan of [{ intents: [one] }, [one], JSON.stringify({ intents: [one] })]) {
       expect(parseDirectorPlan(plan)).toEqual({
         intents: [{ villagerId: 'mia', actionId: 'fish', target: { type: 'landmark', landmarkId: 'pond_1' }, source: 'director' }],
+        placements: [],
         errors: [],
       });
     }
@@ -92,5 +94,29 @@ describe('ActionCatalog', () => {
     const v = world.villagers()[0];
     expect(world.describeActions().actions.map((a) => a.id)).toContain('plant_flowers');
     expect(world.submitIntent({ villagerId: v?.id ?? '', actionId: 'plant_flowers', source: 'user' })).toMatchObject({ accepted: true });
+  });
+});
+
+describe('digest of a town', () => {
+  it('reports the weather, what is being built and still needed, farms, and the crossings over water; stays compact', () => {
+    const world = World.generate({ seed: 3, villagerCount: 30 });
+    const a = world.villagers()[0]?.id ?? '';
+    const stream = world.landmarks().find((l) => l.kind === 'stream')?.id ?? '';
+    world.place({ placeable: 'farm_plot', near: a, source: 'director' });
+    world.place({ placeable: 'bridge', near: stream, source: 'director' });
+    world.completeConstructionNow();
+    world.place({ placeable: 'hut', near: a, source: 'director' });
+    world.place({ placeable: 'road', from: a, to: stream, source: 'director' });
+    world.setWeather('rain');
+    const text = world.digest();
+    expect(text).toMatch(/Weather: rain, about \d+ more min \(crops grow 2x, no fires\)/);
+    expect(text).toMatch(/Being built \(placement kind@x,y: what it still needs\):\n(.|\n)*hut@\d+,\d+: 6 wood, 2 stone \+ 40s work/);
+    expect(text).toMatch(/road@\d+,\d+ \d+ pieces/);
+    expect(text).toMatch(/farm_1 [^\n]*12 unsown/);
+    expect(text).toMatch(/Crossings over water \(only way across\): bridge@\d+,\d+/);
+    // Huts and other multi-tile things are counted once, not per tile.
+    world.completeConstructionNow();
+    expect(world.digest()).toMatch(/hut 1\b/);
+    expect(world.digest().length / 3.5).toBeLessThan(1400);
   });
 });

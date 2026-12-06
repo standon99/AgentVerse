@@ -18,8 +18,11 @@ npm run assets:check
 # reference-logic tests (autotile, compositor, terrain)
 node --test tools/asset-pipeline/runtime/
 
-# review images into art-renders/ (reads assets/ only)
+# review images into art-renders/ (read assets/ only)
 node tools/asset-pipeline/review.mjs
+node tools/asset-pipeline/review-town.mjs
+node tools/asset-pipeline/review-city.mjs
+node tools/asset-pipeline/review-bridge.mjs
 ```
 
 Sources: the Universal LPC Spritesheet Character Generator repository
@@ -41,6 +44,12 @@ reads their PNG, JSON, CSV and Credits.txt files; it runs none of their code.
   colours are imported (see `manifest.buildNotes`)
 - a part whose declared recolour ramp never occurs in its art is left out
   and listed in `buildNotes.excludedParts`
+- the build writes into `assets.building/` and replaces `assets/` only when it succeeds
+
+Project-made art (drawn in code with AI assistance) carries exactly one credit:
+author "Agent Village project (made with AI assistance)", CC0, no source URL
+(`PROJECT_CREDIT` in `runtime/licences.mjs`). `assets:check` accepts a credit
+without a URL only in exactly that form.
 
 ## Files
 
@@ -48,6 +57,17 @@ reads their PNG, JSON, CSV and Credits.txt files; it runs none of their code.
 - `lib/catalogue.mjs`: which generator parts are imported, with ids and categories.
 - `lib/presets.mjs`, `lib/themes.mjs`: named looks; kind-to-art mapping per theme.
 - `lib/build-characters.mjs`, `lib/build-world.mjs`: the importers.
+- `lib/build-town.mjs`: road and tilled-soil sets, walls, fences, gates, bridges, crops,
+  town buildings, construction stages and young trees (source, derived or project-made art).
+- `lib/build-city.mjs`: shop, tavern, townhouse, workshop, watchtower, stone keep, quarry,
+  fountain, statue, bench, signpost, hay bale, cart, wagon, rowboat (assembled from LPC Revised
+  parts; shapes drawn in code where nothing exists).
+- `lib/animal-models.mjs`, `lib/animal-render.mjs`, `lib/build-animals.mjs`: project-made
+  animals (ellipsoid models ray-cast in the LPC view onto palette ramps) and their sheets.
+- `lib/book.mjs`: the open book drawn over a seated villager (the read action).
+- `lib/kit.mjs`: the master palette (measured from LPC Revised), drawing conventions and
+  the worked examples for user-made art.
+- `lib/pixel.mjs`: small pixel helpers (trim, outline, mode downscale, recolour by luminance).
 - `lib/credits.mjs`: writes `CREDITS.md` grouped by author.
 - `runtime/`: dependency-free reference logic for the renderer, with tests.
 - `survey.mjs`, `components.mjs`, `inspect.mjs`: dev helpers used to read the

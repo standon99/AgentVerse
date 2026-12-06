@@ -7,12 +7,22 @@ import type { PlanRequest } from './director-model.js';
 export function sampleRequest(): { request: PlanRequest; villager: string; world: World } {
   const world = World.generate({ seed: 3, villagerCount: 3 });
   const description = world.describeActions();
-  const prompt = buildPrompt({ description, theme: 'a quiet medieval village', instructions: [{ id: 'i1', text: 'chop trees in forest_2', progress: {} }], lastOutcomes: [], since: [], digest: world.digest() });
+  const placeables = world.describePlaceables();
+  const prompt = buildPrompt({
+    description,
+    placeables,
+    theme: 'a quiet medieval village',
+    instructions: [{ id: 'i1', text: 'chop trees in forest_2', progress: {} }],
+    lastOutcomes: [],
+    lastPlacements: [],
+    since: [],
+    digest: world.digest(),
+  });
   const request: PlanRequest = {
     system: prompt.system,
     context: prompt.context,
-    schema: buildPlanSchema(description.intentSchema),
-    situation: { theme: '', instructions: [], villagers: world.villagers(), landmarks: [], lastOutcomes: [] },
+    schema: buildPlanSchema(description.intentSchema, placeables.placementSchema),
+    situation: { theme: '', instructions: [], villagers: world.villagers(), landmarks: [], lastOutcomes: [], lastPlacements: [], placeables: [] },
   };
   return { request, villager: world.villagers()[0]?.id ?? '', world };
 }

@@ -1,4 +1,5 @@
-import type { DirectorCommand, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { BuildMode, DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { EditorTool } from '../editor/editor-controller.js';
 import type { ScreenPoint } from './pointer-source.js';
 
 interface OnVillager {
@@ -34,6 +35,10 @@ export interface VillageCommands {
   'villager.pickUp': OnVillager & { readonly at: ScreenPoint };
   'villager.carry': { readonly at: ScreenPoint };
   'villager.drop': { readonly at: ScreenPoint };
+  /** Pick an animal up to move it; it follows `villager.carry` and ends as a villager's carry does. */
+  'animal.pickUp': { readonly animalId: string; readonly at: ScreenPoint };
+  /** The menu on an animal: tend it. */
+  'animal.showMenu': { readonly animalId: string; readonly at: ScreenPoint };
   /** Put the carried villager back where it was picked up. */
   'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
@@ -47,11 +52,47 @@ export interface VillageCommands {
   'director.command': { readonly command: DirectorCommand };
   'credentials.save': { readonly key: string };
   'credentials.clear': NoArgs;
-  'camera.zoomIn': { readonly at: ScreenPoint };
-  'camera.zoomOut': { readonly at: ScreenPoint };
+  /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
+  'camera.zoom': { readonly at: ScreenPoint; readonly factor: number };
+  /** Step to the next or previous whole zoom level around the middle of the view (the + and - keys). */
+  'camera.zoomStep': { readonly direction: 'in' | 'out' };
+  /** Back to the starting zoom (the 0 key). */
+  'camera.zoomReset': NoArgs;
   'camera.pan': { readonly dx: number; readonly dy: number };
+  /** The pan was let go; a brisk one carries on a little and slows down. */
+  'camera.panEnd': NoArgs;
   /** Close whatever transient UI is open: the conversation bubble, hover bubbles, menus, pop-ups. */
   'ui.dismiss': NoArgs;
+  /** Open or close the map editor pane. */
+  'editor.toggle': NoArgs;
+  'editor.setTool': { readonly tool: EditorTool };
+  /** Choose a palette entry; the Place tool turns on. */
+  'editor.chooseEntry': { readonly placeableId: string };
+  /** Put the chosen thing away (right-click, Escape). Only enabled when there is something to put away. */
+  'editor.escape': NoArgs;
+  /** Put the chosen thing away on purpose, with the right button. */
+  'editor.dropEntry': NoArgs;
+  /** How the chosen thing is placed, for those that can be a line or a ring. */
+  'editor.setShape': { readonly mode: PlacementMode };
+  'editor.setBuildMode': { readonly mode: BuildMode };
+  /** A click with the editor open: places a single thing, or erases what is under the pointer. */
+  'editor.click': { readonly at: ScreenPoint };
+  /** Press, drag and release to draw a run or area. */
+  'editor.drawStart': { readonly at: ScreenPoint };
+  'editor.drawMove': { readonly at: ScreenPoint };
+  'editor.drawEnd': { readonly at: ScreenPoint };
+  'editor.cancelDraw': NoArgs;
+  /** Lift the feature under the press, carry it with the pointer and put it down on release. */
+  'editor.grab': { readonly at: ScreenPoint };
+  'editor.grabMove': { readonly at: ScreenPoint };
+  'editor.grabDrop': { readonly at: ScreenPoint };
+  'editor.cancelGrab': NoArgs;
+  /** Answer the small question before removing a building: remove it (or, `whole`, its whole build). */
+  'editor.confirmErase': { readonly whole: boolean };
+  'editor.cancelErase': NoArgs;
+  'editor.undo': NoArgs;
+  /** Finish every open construction site at once. */
+  'editor.finishNow': NoArgs;
 }
 
 export type VillageCommandName = keyof VillageCommands;

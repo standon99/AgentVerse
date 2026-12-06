@@ -4,9 +4,15 @@ import { IdSource } from '../core/id-source.js';
 import { MinHeap } from '../core/min-heap.js';
 import { SeededRandom } from '../core/random.js';
 import type { SimEvent } from '../events.js';
-import { DEEP_WATER, WorldWalkability } from '../villagers/pathfinder.js';
+import { MAX_SPAN } from '../building/placement-planner.js';
+import { WorldWalkability } from '../villagers/pathfinder.js';
+
+/** Land smaller than this beyond water is left as an island rather than bridged. */
+const MIN_BRIDGED_LAND = 20;
 import { NO_FLOW, OFF_MAP, WaterSystem, type WaterField } from '../water/water-system.js';
+import { clearTreesCoveringTile } from '../world/clear-tree-room.js';
 import type { KindRegistries } from '../world/kinds.js';
+import { ProtectionPolicy } from '../world/protection.js';
 import { SimClock } from '../world/sim-clock.js';
 import { TileGrid } from '../world/tile-grid.js';
 import { WorldEditor } from '../world/world-editor.js';
@@ -31,6 +37,8 @@ export interface GeneratedWorld {
   readonly spawnPoints: readonly Point[];
   /** Tree count at generation; scripted life aims to keep the woods around this size. */
   readonly treeTarget: number;
+  /** Rock count at generation; rocks that grow back never bring the count above this. */
+  readonly rockTarget: number;
 }
 
 /**
@@ -55,10 +63,20 @@ export class WorldGenerator {
     this.growForest(editor, theme, root.fork('forest'));
     this.scatter(editor, theme, relief, root.fork('scatter'));
     const start = this.clearOpenings(editor, theme, root.fork('clearings'));
+    this.bridgeLand(editor, start);
     this.connect(editor, kinds, start);
+    const protection = new ProtectionPolicy(grid);
+    for (let index = 0; index < grid.size; index++) {
+      const { x, y } = grid.pointOf(index);
+      const feature = grid.featureAtIndex(index);
+      if (grid.groundAt(x, y) === 'road' || (feature !== undefined && kinds.features.require(feature.kind).tags.includes('built'))) {
+        clearTreesCoveringTile(editor, protection, x, y);
+      }
+    }
     const spawnPoints = this.spawnPoints(grid, kinds, start, options.villagerCount);
     const treeTarget = grid.allFeatures().filter((f) => kinds.features.get(f.kind)?.tags.includes('tree') === true).length;
-    return { grid, ids, start, spawnPoints, treeTarget };
+    const rockTarget = grid.allFeatures().filter((f) => kinds.features.get(f.kind)?.tags.includes('rock') === true).length;
+    return { grid, ids, start, spawnPoints, treeTarget, rockTarget };
   }
 
   /** Elevation from fractal noise plus a tilt. Returns each tile's relative height in [0, 1]. */
@@ -278,7 +296,7 @@ export class WorldGenerator {
       for (const o of ORTHOGONAL) {
         const nx = x + o.dx;
         const ny = y + o.dy;
-        if (!grid.inBounds(nx, ny) || grid.waterAt(nx, ny) >= DEEP_WATER) continue;
+        if (!grid.inBounds(nx, ny) || (grid.waterAt(nx, ny) > 0 && !this.crossesAt(editor, nx, ny))) continue;
         const f = grid.featureAt(nx, ny);
         if (f !== undefined && this.isWaterFeature(editor, f.kind)) continue;
         const ni = grid.index(nx, ny);
@@ -301,6 +319,84 @@ export class WorldGenerator {
         if (f !== undefined && !walk.isWalkable(q.x, q.y)) editor.changeFeature(f, null, 'world');
       }
     }
+  }
+
+  /**
+   * Water blocks walking, so land split by a stream or lake would strand villagers. Repeatedly
+   * finds the shortest straight water crossing (up to `MAX_SPAN` tiles) from the start's land to
+   * another sizeable piece of land, and bridges it, until no such piece is in reach.
+   */
+  private bridgeLand(editor: WorldEditor, start: Point): void {
+    const grid = editor.grid;
+    const bridgeKind = editor.kinds.features.all().find((k) => k.crossesWater === true)?.id;
+    if (bridgeKind === undefined) return;
+    for (let round = 0; round < 16; round++) {
+      const { label, sizes } = this.landComponents(editor);
+      const main = label[grid.index(start.x, start.y)] as number;
+      let best: { tiles: number[]; score: number } | null = null;
+      for (let i = 0; i < grid.size; i++) {
+        if (label[i] !== main) continue;
+        const p = grid.pointOf(i);
+        for (const o of ORTHOGONAL) {
+          const tiles: number[] = [];
+          let x = p.x + o.dx;
+          let y = p.y + o.dy;
+          while (grid.inBounds(x, y) && grid.waterAt(x, y) > 0 && grid.featureAt(x, y) === undefined && tiles.length <= MAX_SPAN) {
+            tiles.push(grid.index(x, y));
+            x += o.dx;
+            y += o.dy;
+          }
+          if (tiles.length === 0 || tiles.length > MAX_SPAN || !grid.inBounds(x, y)) continue;
+          const other = label[grid.index(x, y)] as number;
+          if (other < 0 || other === main || (sizes[other] ?? 0) < MIN_BRIDGED_LAND) continue;
+          // Short spans first, then near the start: bridges where a village would build them.
+          const score = tiles.length * 1000 + Math.abs(p.x - start.x) + Math.abs(p.y - start.y);
+          if (best === null || score < best.score) best = { tiles, score };
+        }
+      }
+      if (best === null) return;
+      for (const t of best.tiles) {
+        const q = grid.pointOf(t);
+        editor.placeFeature(q.x, q.y, bridgeKind, 'world');
+      }
+    }
+  }
+
+  /** Land (dry or bridged tiles) split into orthogonally connected pieces; -1 for water. */
+  private landComponents(editor: WorldEditor): { label: Int32Array; sizes: number[] } {
+    const grid = editor.grid;
+    const label = new Int32Array(grid.size).fill(-1);
+    const sizes: number[] = [];
+    const land = (x: number, y: number): boolean => grid.waterAt(x, y) === 0 || this.crossesAt(editor, x, y);
+    for (let s = 0; s < grid.size; s++) {
+      const sp = grid.pointOf(s);
+      if (label[s] !== -1 || !land(sp.x, sp.y)) continue;
+      const id = sizes.length;
+      let n = 0;
+      const stack = [s];
+      label[s] = id;
+      while (stack.length > 0) {
+        const c = stack.pop() as number;
+        n++;
+        const { x, y } = grid.pointOf(c);
+        for (const o of ORTHOGONAL) {
+          const nx = x + o.dx;
+          const ny = y + o.dy;
+          if (!grid.inBounds(nx, ny) || !land(nx, ny)) continue;
+          const ni = grid.index(nx, ny);
+          if (label[ni] !== -1) continue;
+          label[ni] = id;
+          stack.push(ni);
+        }
+      }
+      sizes.push(n);
+    }
+    return { label, sizes };
+  }
+
+  private crossesAt(editor: WorldEditor, x: number, y: number): boolean {
+    const f = editor.grid.featureAt(x, y);
+    return f !== undefined && editor.kinds.features.get(f.kind)?.crossesWater === true;
   }
 
   private reachableFrom(grid: TileGrid, walk: WorldWalkability, start: Point): Uint8Array {

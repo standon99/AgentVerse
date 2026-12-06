@@ -1,0 +1,189 @@
+{
+  "note": "Masters made with an image model and converted by convert-generated.mjs. `theme` names the theme list a piece joins; trees join the growth families by `family` and `weight`.",
+  "pieces": [
+    {
+      "id": "tree.oak_a",
+      "file": "tree-oak-a.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "broadleaf",
+      "weight": 3
+    },
+    {
+      "id": "tree.oak_b",
+      "file": "tree-oak-b.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "broadleaf",
+      "weight": 3
+    },
+    {
+      "id": "tree.birch_a",
+      "file": "tree-birch-a.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "broadleaf",
+      "weight": 2
+    },
+    {
+      "id": "tree.birch_b",
+      "file": "tree-birch-b.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "broadleaf",
+      "weight": 1
+    },
+    {
+      "id": "tree.maple",
+      "file": "tree-maple.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "broadleaf",
+      "weight": 1
+    },
+    {
+      "id": "tree.blossom",
+      "file": "tree-blossom.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "broadleaf",
+      "weight": 1
+    },
+    {
+      "id": "tree.pine_a",
+      "file": "tree-pine-a.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "conifer",
+      "weight": 3
+    },
+    {
+      "id": "tree.pine_b",
+      "file": "tree-pine-b.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "conifer",
+      "weight": 2
+    },
+    {
+      "id": "tree.fir",
+      "file": "tree-fir.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "conifer",
+      "weight": 2
+    },
+    {
+      "id": "tree.spruce",
+      "file": "tree-spruce.png",
+      "kind": "tree",
+      "stage": "mature",
+      "family": "conifer",
+      "weight": 1
+    },
+    {
+      "id": "bush.redberry",
+      "file": "bush-redberry.png",
+      "kind": "bush",
+      "theme": "bush"
+    },
+    {
+      "id": "bush.leafy",
+      "file": "bush-leafy.png",
+      "kind": "bush",
+      "theme": "bare_bush"
+    },
+    {
+      "id": "stump.old",
+      "file": "stump-old.png",
+      "kind": "stump",
+      "theme": "stump"
+    },
+    {
+      "id": "rock.mossy",
+      "file": "rock-mossy.png",
+      "kind": "rock",
+      "theme": "rock"
+    },
+    {
+      "id": "clutter.clover",
+      "file": "clutter-clover.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.weed",
+      "file": "clutter-weed.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.daisies",
+      "file": "clutter-daisies.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.twigs",
+      "file": "clutter-twigs.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.stone",
+      "file": "clutter-stone.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.pebbles",
+      "file": "clutter-pebbles.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.mushroom",
+      "file": "clutter-mushroom.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.leaves",
+      "file": "clutter-leaves.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.tall_grass",
+      "file": "clutter-tall-grass.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.fern",
+      "file": "clutter-fern.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.yellow_flowers",
+      "file": "clutter-yellow-flowers.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.blue_flowers",
+      "file": "clutter-blue-flowers.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.brown_mushrooms",
+      "file": "clutter-brown-mushrooms.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.dandelion",
+      "file": "clutter-dandelion.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.twig",
+      "file": "clutter-twig.png",
+      "kind": "clutter"
+    },
+    {
+      "id": "clutter.moss",
+      "file": "clutter-moss.png",
+      "kind": "clutter"
+    }
+  ]
+}

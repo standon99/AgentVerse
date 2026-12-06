@@ -13,6 +13,8 @@ function situation(instructions: InstructionView[], options: { villagers?: Villa
     villagers: options.villagers ?? world.villagers(),
     landmarks: world.landmarks().map((l) => ({ id: l.id, kind: l.kind, center: l.center })),
     lastOutcomes: options.lastOutcomes ?? [],
+    lastPlacements: [],
+    placeables: world.describePlaceables().placeables.map((p) => ({ id: p.id, forms: p.where })),
   };
 }
 
@@ -103,5 +105,62 @@ describe('ScriptedDirectorModel builds a dam in steps', () => {
     const second = await plan(situation([instruction('dam the stream')], { villagers, lastOutcomes }));
     expect(second.intents[0]?.action).toBe('build_dam');
     expect(second.intents[0]?.target).not.toEqual(refusedSite);
+  });
+});
+
+describe('ScriptedDirectorModel builds by placing, never by micro-managing', () => {
+  const stream = world.landmarks().find((l) => l.kind === 'stream')?.id ?? '';
+  const forest = world.landmarks().find((l) => l.kind === 'forest')?.id ?? '';
+  const first = world.villagers()[0]?.id ?? '';
+
+  it('"build a road from <a> to <b>" places one road between them, then waits for it to be built', async () => {
+    const p = await plan(situation([instruction(`build a road from ${stream} to ${forest}`)]));
+    expect(p.placements).toEqual([{ place: 'road', from: stream, to: forest }]);
+    expect(p.intents).toEqual([]);
+    const waiting = await plan(situation([instruction(`build a road from ${stream} to ${forest}`, { 'place:road': 1 })]));
+    expect(waiting.placements).toEqual([]);
+    expect(waiting.completed).toEqual([]);
+    const done = await plan(situation([instruction(`build a road from ${stream} to ${forest}`, { 'place:road': 1, 'built:road': 1 })]));
+    expect(done.completed).toEqual(['i1']);
+  });
+
+  it('"bridge the stream", "three huts", "a farm by the stream", "a well"', async () => {
+    expect((await plan(situation([instruction('bridge the stream')]))).placements).toEqual([{ place: 'bridge', near: expect.stringMatching(/^stream_/) as unknown as string }]);
+    const huts = await plan(situation([instruction('build three huts')]));
+    expect(huts.placements).toEqual([{ place: 'hut', near: first }]);
+    const farm = await plan(situation([instruction('make a farm by the stream')]));
+    expect(farm.placements[0]).toMatchObject({ place: 'farm_plot', near: expect.stringMatching(/^stream_/) as unknown as string });
+    expect((await plan(situation([instruction('put a well near forest_2')]))).placements).toEqual([{ place: 'well', near: 'forest_2' }]);
+  });
+
+  it('"put a fence around the farm" waits until there is a farm to fence', async () => {
+    expect((await plan(situation([instruction('put a fence around the farm')]))).placements).toEqual([]);
+    const withFarm = situation([instruction('put a fence around the farm')]);
+    const farmed = { ...withFarm, landmarks: [...withFarm.landmarks, { id: 'farm_1', kind: 'farm', center: { x: 10, y: 10 } }] };
+    expect((await plan(farmed)).placements).toEqual([{ place: 'fence', around: 'farm_1' }]);
+  });
+
+  it('"build a farming village by the stream" expands into an ordered, bounded sequence', async () => {
+    const p = await plan(situation([instruction('build a farming village by the stream')]));
+    expect(p.placements.map((x) => x.place)).toEqual(['bridge', 'farm_plot', 'hut']);
+    const next = await plan(situation([instruction('build a farming village by the stream', { 'place:bridge': 1, 'place:farm_plot': 1, 'place:hut': 1 })]));
+    expect(next.placements.map((x) => x.place)).toEqual(['hut', 'well']);
+  });
+
+  it('a specific thing named beats the broad words: "a wall around the town" is a wall, not a whole village', async () => {
+    const withTown = situation([instruction('build a wall around the town')]);
+    const town = { ...withTown, landmarks: [...withTown.landmarks, { id: 'town_1', kind: 'town', center: { x: 30, y: 12 } }] };
+    expect((await plan(town)).placements).toEqual([{ place: 'wall', around: 'town_1' }]);
+  });
+
+  it('"sow the fields" and "harvest" send villagers, since those are villager actions', async () => {
+    expect((await plan(situation([instruction('sow the fields')]))).intents[0]?.action).toBe('sow');
+    expect((await plan(situation([instruction('harvest the crops')]))).intents[0]?.action).toBe('harvest');
+  });
+
+  it('does not resend a refused placement; it tries the next way of saying where', async () => {
+    const lastPlacements = [{ placement: { place: 'well', near: first }, status: 'rejected' as const, code: 'no_room', message: 'no room' }];
+    const s = { ...situation([instruction('build a well')]), lastPlacements };
+    expect((await plan(s)).placements).toEqual([]);
   });
 });

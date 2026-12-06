@@ -1,0 +1,700 @@
+import type {
+  BuildMode,
+  EditorBridge,
+  EditorPlacement,
+  EditReply,
+  FeatureKindInfo,
+  PlaceableCatalogue,
+  PlaceableInfo,
+  PlacementMode,
+  PlacementPreviewReply,
+  TilePoint,
+  WorldFeature,
+} from '@agent-village/protocol';
+import { describePreview } from './editor-format.js';
+import type { Ghost, GhostState, Highlight } from './ghost.js';
+import { LatestGate } from './latest-gate.js';
+import { dropTopLeft, footprintTiles, isDrawn, placementFor, placementKey, rectTiles } from './placement-geometry.js';
+
+export type EditorTool = 'select' | 'place' | 'erase';
+export type StatusTone = 'normal' | 'refusal';
+
+interface EditorStatus {
+  readonly text: string;
+  readonly tone: StatusTone;
+  readonly advice?: readonly string[] | undefined;
+}
+
+/** The slice of the view's world the editor reads. */
+export interface EditorWorld {
+  featureAt(x: number, y: number): WorldFeature | undefined;
+  kind(id: string): FeatureKindInfo | undefined;
+  inBounds(x: number, y: number): boolean;
+  /** Teaches the view about kinds that appeared after it loaded (the user's own). */
+  learnKinds(kinds: readonly FeatureKindInfo[]): void;
+  /** How many construction sites are open. */
+  siteCount(): number;
+  /** How many open sites share one placement. */
+  siteCountOf(placementId: string): number;
+}
+
+export interface EditorDeps {
+  readonly bridge: EditorBridge;
+  readonly world: EditorWorld;
+  /** A short notice for the user: what happened, or the simulation's reason it did not. */
+  readonly notify: (text: string, tone: 'info' | 'refusal') => void;
+}
+
+/** A feature being carried: how it was gripped, where it would land and whether that is allowed. */
+export interface Grab {
+  readonly feature: WorldFeature;
+  /** The tile of the footprint it was picked up by, relative to its top-left tile. */
+  readonly grip: TilePoint;
+  readonly target: TilePoint;
+  /** Undefined while the simulation has not yet answered for this target. */
+  readonly allowed: boolean | undefined;
+  readonly reason: string | undefined;
+  /** `held` follows the pointer; `dropping` waits for the answer; `returning` goes back to where it was. */
+  readonly phase: 'held' | 'dropping' | 'returning';
+}
+
+/** What the erase tool is waiting to be told. */
+export interface EraseConfirm {
+  readonly feature: WorldFeature;
+  readonly label: string;
+  /** Other open sites of the same build, so the whole build can be cancelled. 0 when it is alone or not a site. */
+  readonly siblings: number;
+}
+
+export interface EditorSnapshot {
+  readonly active: boolean;
+  readonly tool: EditorTool;
+  readonly entryId: string | undefined;
+  /** How the chosen thing is being placed (a wall can be a line or a ring). */
+  readonly mode: PlacementMode | undefined;
+  readonly build: BuildMode;
+  readonly catalogue: readonly PlaceableInfo[];
+  readonly status: string;
+  readonly advice: readonly string[] | undefined;
+  readonly tone: StatusTone;
+  readonly undoDepth: number;
+  readonly undoNext: string | null;
+  readonly openSites: number;
+}
+
+/** Kinds that feed the water cycle: moving or removing them from the map editor would dry up a stream. */
+function isSpring(kind: FeatureKindInfo | undefined): boolean {
+  return kind?.tags.includes('water_source') === true || kind?.tags.includes('spring') === true;
+}
+
+/**
+ * The map editor's behaviour, apart from any drawing or input: which tool and palette entry are
+ * chosen, what the cursor would do, previews (asked only when the tile under the cursor changes,
+ * stale answers dropped), placing, drawing runs and areas, lifting and moving features, erasing
+ * with a confirm for buildings, and undo. The scene draws what `ghost()` and `highlight()` say;
+ * the simulation makes every decision, and its words are what the status line shows.
+ */
+export class EditorController {
+  private activeValue = false;
+  private baseTool: 'select' | 'erase' = 'select';
+  private entry: PlaceableInfo | undefined;
+  private shape: PlacementMode | undefined;
+  private build: BuildMode = 'instantly';
+  private catalogueValue: readonly PlaceableInfo[] = [];
+  private cursor: TilePoint | undefined;
+  private hovered: WorldFeature | undefined;
+  private drawing: { start: TilePoint; end: TilePoint } | undefined;
+  private grabValue: Grab | undefined;
+  private confirmValue: EraseConfirm | undefined;
+  private preview: { readonly key: string; readonly reply: PlacementPreviewReply } | undefined;
+  private lastPlacementState: GhostState = 'allowed';
+  private lastMoveAllowed = true;
+  private undoDepth = 0;
+  private undoNext: string | null = null;
+  private openSites = 0;
+  private busy = false;
+  private readonly listeners = new Set<() => void>();
+  private readonly previews: LatestGate<EditorPlacement, PlacementPreviewReply>;
+  private readonly moves: LatestGate<{ readonly from: TilePoint; readonly to: TilePoint }, EditReply>;
+  private unsubscribe: (() => void) | undefined;
+
+  constructor(private readonly deps: EditorDeps) {
+    this.previews = new LatestGate(
+      (request) => deps.bridge.previewPlacement(request),
+      placementKey,
+      (request, reply) => {
+        this.preview = { key: placementKey(request), reply };
+        this.lastPlacementState = !reply.ok ? 'refused' : reply.advice?.length ? 'caution' : 'allowed';
+        this.emit();
+      },
+      (error) => console.error('Could not preview the placement', error),
+    );
+    this.moves = new LatestGate(
+      ({ from, to }) => deps.bridge.previewMove(from, to),
+      ({ from, to }) => `${from.x},${from.y}>${to.x},${to.y}`,
+      ({ to }, reply) => {
+        const grab = this.grabValue;
+        if (!grab || grab.phase !== 'held' || grab.target.x !== to.x || grab.target.y !== to.y) return;
+        this.lastMoveAllowed = reply.ok;
+        this.grabValue = { ...grab, allowed: reply.ok, reason: reply.ok ? undefined : reply.reason };
+        this.emit();
+      },
+      (error) => console.error('Could not preview the move', error),
+    );
+  }
+
+  /** Loads the catalogue and follows its changes. */
+  async connect(): Promise<void> {
+    this.unsubscribe = this.deps.bridge.onPlaceablesChanged((catalogue) => this.setCatalogue(catalogue));
+    this.setCatalogue(await this.deps.bridge.getPlaceables());
+    await this.refreshUndo();
+  }
+
+  disconnect(): void {
+    this.unsubscribe?.();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  // ---- State ---------------------------------------------------------------------------------
+
+  get active(): boolean {
+    return this.activeValue;
+  }
+
+  get tool(): EditorTool {
+    return this.entry ? 'place' : this.baseTool;
+  }
+
+  get chosen(): PlaceableInfo | undefined {
+    return this.entry;
+  }
+
+  /** How the chosen thing is placed now. */
+  get mode(): PlacementMode | undefined {
+    return this.entry ? (this.shape ?? this.entry.modes[0]) : undefined;
+  }
+
+  get buildMode(): BuildMode {
+    return this.build;
+  }
+
+  get grab(): Grab | undefined {
+    return this.grabValue;
+  }
+
+  get pendingErase(): EraseConfirm | undefined {
+    return this.confirmValue;
+  }
+
+  /** Whether a press with the main button starts drawing a run or area. */
+  get drawsByDragging(): boolean {
+    const mode = this.mode;
+    return this.activeValue && this.tool === 'place' && mode !== undefined && isDrawn(mode);
+  }
+
+  get isDrawing(): boolean {
+    return this.drawing !== undefined;
+  }
+
+  snapshot(): EditorSnapshot {
+    const { text, tone, advice } = this.status();
+    return {
+      active: this.activeValue,
+      tool: this.tool,
+      entryId: this.entry?.id,
+      mode: this.mode,
+      build: this.build,
+      catalogue: this.catalogueValue,
+      status: text,
+      advice,
+      tone,
+      undoDepth: this.undoDepth,
+      undoNext: this.undoNext,
+      openSites: this.openSites,
+    };
+  }
+
+  // ---- Choosing ------------------------------------------------------------------------------
+
+  /** Opening the editor turns its tools on; closing it puts everything away. */
+  setActive(active: boolean): void {
+    if (active === this.activeValue) return;
+    this.activeValue = active;
+    if (!active) this.reset();
+    this.emit();
+  }
+
+  /** Picks a palette entry; picking the one already chosen puts it away. */
+  chooseEntry(id: string): void {
+    const entry = this.catalogueValue.find((p) => p.id === id);
+    if (!entry) return;
+    if (this.entry?.id === id) {
+      this.dropEntry();
+      return;
+    }
+    this.reset();
+    this.entry = entry;
+    this.shape = entry.modes[0];
+    this.emit();
+  }
+
+  /** Puts the chosen thing away, back to the select or erase tool. */
+  dropEntry(): boolean {
+    if (this.drawing) {
+      this.cancelDraw();
+      return true;
+    }
+    if (!this.entry) return false;
+    this.reset();
+    this.emit();
+    return true;
+  }
+
+  setTool(tool: EditorTool): void {
+    if (tool === 'place') {
+      // Place is on whenever something is chosen; there is nothing to place until then.
+      this.emit();
+      return;
+    }
+    this.reset();
+    this.baseTool = tool;
+    this.emit();
+  }
+
+  setShape(mode: PlacementMode): void {
+    if (!this.entry?.modes.includes(mode)) return;
+    this.cancelDraw();
+    this.shape = mode;
+    this.previews.reset();
+    this.emit();
+  }
+
+  setBuildMode(mode: BuildMode): void {
+    this.build = mode;
+    this.emit();
+  }
+
+  /** The world changed (a placement, a move, a growing tree): answers about it may be out of date. */
+  invalidate(): void {
+    this.previews.reset();
+    this.preview = undefined;
+    this.openSites = this.deps.world.siteCount();
+    this.emit();
+  }
+
+  // ---- The cursor ----------------------------------------------------------------------------
+
+  /** Called every frame with the tile under the pointer and the feature drawn there. Cheap when nothing changed. */
+  hover(tile: TilePoint | undefined, feature: WorldFeature | undefined): void {
+    if (!this.activeValue) return;
+    const sameTile = tile?.x === this.cursor?.x && tile?.y === this.cursor?.y;
+    const sameFeature = feature?.id === this.hovered?.id;
+    this.cursor = tile;
+    this.hovered = feature;
+    if (this.drawing && tile) this.drawing.end = tile;
+    if (this.grabValue?.phase === 'held') return;
+    if (this.tool === 'place' && this.entry && tile) this.previews.ask(this.currentRequest(tile));
+    if (!sameTile || !sameFeature) this.emit();
+  }
+
+  // ---- Placing -------------------------------------------------------------------------------
+
+  /** A click that places a single thing (or a one-tile run) at the cursor. */
+  placeAt(tile: TilePoint): void {
+    const entry = this.entry;
+    if (!entry || this.drawing || this.drawsByDragging) return;
+    void this.place(this.requestFor(entry, tile, tile));
+  }
+
+  drawStart(tile: TilePoint): void {
+    if (!this.entry || !this.drawsByDragging) return;
+    this.drawing = { start: tile, end: tile };
+    this.emit();
+  }
+
+  drawMove(tile: TilePoint): void {
+    if (this.drawing) this.drawing.end = tile;
+  }
+
+  /** Released: places what was drawn. */
+  drawEnd(tile: TilePoint): void {
+    const entry = this.entry;
+    const drawing = this.drawing;
+    if (!entry || !drawing) return;
+    this.drawing = undefined;
+    void this.place(this.requestFor(entry, drawing.start, tile));
+  }
+
+  cancelDraw(): void {
+    if (!this.drawing) return;
+    this.drawing = undefined;
+    this.emit();
+  }
+
+  private async place(request: EditorPlacement): Promise<void> {
+    const entry = this.entry;
+    if (!entry || this.busy) return;
+    this.busy = true;
+    try {
+      const reply = entry.natural && request.at ? await this.deps.bridge.placeNatural(entry.id, request.at) : await this.deps.bridge.placeThing(request, this.build);
+      if (reply.ok) this.deps.notify(reply.summary, 'info');
+      else this.deps.notify(reply.reason, 'refusal');
+      await this.refreshUndo();
+    } catch (error) {
+      console.error('Could not place the thing', error);
+    } finally {
+      this.busy = false;
+      this.invalidate();
+    }
+  }
+
+  private requestFor(entry: PlaceableInfo, start: TilePoint, end: TilePoint): EditorPlacement {
+    return placementFor(entry, this.mode ?? 'single', start, end);
+  }
+
+  private currentRequest(cursor: TilePoint): EditorPlacement {
+    const entry = this.entry as PlaceableInfo;
+    return this.drawing ? this.requestFor(entry, this.drawing.start, this.drawing.end) : this.requestFor(entry, cursor, cursor);
+  }
+
+  // ---- Moving --------------------------------------------------------------------------------
+
+  /** Whether a feature may be picked up here. Says why not when it may not. */
+  canGrab(feature: WorldFeature): boolean {
+    return this.activeValue && this.tool === 'select' && !isSpring(this.deps.world.kind(feature.kind));
+  }
+
+  grabStart(feature: WorldFeature, gripTile: TilePoint): boolean {
+    if (!this.canGrab(feature) || this.grabValue) return false;
+    this.cancelDraw();
+    this.confirmValue = undefined;
+    this.lastMoveAllowed = true;
+    this.grabValue = {
+      feature,
+      grip: { x: Math.max(0, Math.min((feature.w ?? 1) - 1, gripTile.x - feature.x)), y: Math.max(0, Math.min((feature.h ?? 1) - 1, gripTile.y - feature.y)) },
+      target: { x: feature.x, y: feature.y },
+      allowed: true,
+      reason: undefined,
+      phase: 'held',
+    };
+    this.emit();
+    return true;
+  }
+
+  grabMove(cursor: TilePoint): void {
+    const grab = this.grabValue;
+    if (!grab || grab.phase !== 'held') return;
+    const target = dropTopLeft(cursor, grab.grip);
+    if (target.x === grab.target.x && target.y === grab.target.y) return;
+    const home = target.x === grab.feature.x && target.y === grab.feature.y;
+    // Asked only when the tile under the cursor changes; until it answers, the last verdict stands.
+    this.grabValue = { ...grab, target, allowed: home ? true : this.lastMoveAllowed, reason: undefined };
+    if (!home) this.moves.ask({ from: { x: grab.feature.x, y: grab.feature.y }, to: target });
+    this.emit();
+  }
+
+  /** Released over a tile: asks the simulation to move it, and goes back where it was if it will not. */
+  grabDrop(cursor: TilePoint | undefined): void {
+    const grab = this.grabValue;
+    if (!grab || grab.phase !== 'held') return;
+    const target = cursor ? dropTopLeft(cursor, grab.grip) : grab.target;
+    if (!cursor || (target.x === grab.feature.x && target.y === grab.feature.y)) {
+      this.grabValue = { ...grab, target: { x: grab.feature.x, y: grab.feature.y }, phase: 'returning' };
+      this.emit();
+      return;
+    }
+    this.grabValue = { ...grab, target, phase: 'dropping' };
+    this.emit();
+    this.deps.bridge
+      .moveFeature({ x: grab.feature.x, y: grab.feature.y }, target)
+      .then(async (reply) => {
+        if (reply.ok) {
+          this.grabValue = undefined;
+          await this.refreshUndo();
+        } else {
+          this.deps.notify(reply.reason, 'refusal');
+          const current = this.grabValue;
+          if (current) this.grabValue = { ...current, target: { x: grab.feature.x, y: grab.feature.y }, allowed: false, reason: reply.reason, phase: 'returning' };
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Could not move the feature', error);
+        this.grabValue = undefined;
+      })
+      .finally(() => {
+        this.moves.reset();
+        this.invalidate();
+      });
+  }
+
+  cancelGrab(): void {
+    const grab = this.grabValue;
+    if (!grab || grab.phase !== 'held') return;
+    this.grabValue = { ...grab, target: { x: grab.feature.x, y: grab.feature.y }, phase: 'returning' };
+    this.emit();
+  }
+
+  /** The view has finished showing the feature go back; the carry is over. */
+  finishGrab(): void {
+    if (this.grabValue?.phase !== 'returning') return;
+    this.grabValue = undefined;
+    this.emit();
+  }
+
+  // ---- Erasing -------------------------------------------------------------------------------
+
+  /** A click with the eraser. Removes at once, or asks first for a building or a construction site. */
+  erase(feature: WorldFeature): 'removed' | 'confirm' | 'refused' {
+    if (!this.activeValue || this.tool !== 'erase') return 'refused';
+    const kind = this.deps.world.kind(feature.kind);
+    if (isSpring(kind)) {
+      this.deps.notify('A spring feeds the streams; it cannot be removed from here.', 'refusal');
+      return 'refused';
+    }
+    const label = this.labelOf(feature);
+    const w = feature.w ?? 1;
+    const h = feature.h ?? 1;
+    const asks = feature.site !== undefined || kind?.tags.includes('building') === true || w * h >= 4;
+    if (!asks) {
+      void this.remove(feature);
+      return 'removed';
+    }
+    const placementId = feature.site?.placementId;
+    const siblings = placementId ? this.deps.world.siteCountOf(placementId) - 1 : 0;
+    this.confirmValue = { feature, label, siblings: Math.max(0, siblings) };
+    this.emit();
+    return 'confirm';
+  }
+
+  /** Answers the confirm: remove this one, or (`whole`) cancel every site of its build. */
+  confirmErase(whole: boolean): void {
+    const confirm = this.confirmValue;
+    this.confirmValue = undefined;
+    this.emit();
+    if (!confirm) return;
+    const placementId = confirm.feature.site?.placementId;
+    if (whole && placementId) void this.run(() => this.deps.bridge.cancelPlacement(placementId));
+    else void this.remove(confirm.feature);
+  }
+
+  cancelErase(): boolean {
+    if (!this.confirmValue) return false;
+    this.confirmValue = undefined;
+    this.emit();
+    return true;
+  }
+
+  private remove(feature: WorldFeature): Promise<void> {
+    return this.run(() => this.deps.bridge.removeFeature({ x: feature.x, y: feature.y }));
+  }
+
+  private async run(call: () => Promise<EditReply>): Promise<void> {
+    try {
+      const reply = await call();
+      if (reply.ok) this.deps.notify(reply.summary, 'info');
+      else this.deps.notify(reply.reason, 'refusal');
+      await this.refreshUndo();
+    } catch (error) {
+      console.error('The edit failed', error);
+    } finally {
+      this.invalidate();
+    }
+  }
+
+  /** A click with the eraser on an animal: takes it out of the world. */
+  eraseAnimal(animalId: string): void {
+    if (!this.activeValue || this.tool !== 'erase') return;
+    void this.run(() => this.deps.bridge.removeAnimal(animalId));
+  }
+
+  // ---- Undo and finishing --------------------------------------------------------------------
+
+  async undo(): Promise<void> {
+    if (this.grabValue || this.drawing) return;
+    try {
+      const reply = await this.deps.bridge.undoEdit();
+      if (reply.ok) {
+        this.deps.notify(reply.partial ? `${reply.summary} ${reply.partial}` : reply.summary, 'info');
+      } else {
+        this.deps.notify(reply.reason, 'refusal');
+      }
+      await this.refreshUndo();
+    } catch (error) {
+      console.error('Could not undo', error);
+    } finally {
+      this.invalidate();
+    }
+  }
+
+  /** Finishes every open construction site at once. */
+  finishNow(): Promise<void> {
+    return this.run(() => this.deps.bridge.finishNow());
+  }
+
+  private async refreshUndo(): Promise<void> {
+    const state = await this.deps.bridge.getUndoState();
+    this.undoDepth = state.depth;
+    this.undoNext = state.next;
+    this.emit();
+  }
+
+  // ---- What the scene draws ------------------------------------------------------------------
+
+  /** The translucent preview under the cursor, or of the carried feature at its landing tile. */
+  ghost(): Ghost | undefined {
+    if (!this.activeValue) return undefined;
+    const grab = this.grabValue;
+    if (grab) {
+      if (grab.phase === 'returning') return undefined;
+      const moved: WorldFeature = { ...grab.feature, id: `ghost:${grab.feature.id}`, x: grab.target.x, y: grab.target.y };
+      const state = (grab.allowed ?? this.lastMoveAllowed) ? 'allowed' : 'refused';
+      const w = grab.feature.w ?? 1;
+      const h = grab.feature.h ?? 1;
+      return { key: `move|${grab.feature.id}|${grab.target.x},${grab.target.y}|${state}`, features: [moved], tiles: footprintTiles(grab.target, w, h), state };
+    }
+    const entry = this.entry;
+    const cursor = this.cursor;
+    if (this.tool !== 'place' || !entry || !cursor) return undefined;
+    const request = this.currentRequest(cursor);
+    const key = placementKey(request);
+    const reply = this.preview?.key === key ? this.preview.reply : undefined;
+    // Until the simulation answers for this tile the ghost keeps its last colour, so it never flashes.
+    const state = this.lastPlacementState;
+    const tiles = reply?.ok ? reply.tiles : this.fallbackTiles(entry, request);
+    // What each tile will really be (a gate in a wall run, a bridge in a road), once the simulation has said.
+    const kinds = reply?.ok ? reply.tileKinds : undefined;
+    return { key: `${key}|${state}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, state };
+  }
+
+  /** The feature under the eraser, marked for removal. */
+  highlight(): Highlight | undefined {
+    if (!this.activeValue || this.tool !== 'erase') return undefined;
+    const target = this.confirmValue?.feature ?? this.hovered;
+    if (!target || isSpring(this.deps.world.kind(target.kind))) return undefined;
+    return { key: `erase|${target.id}|${target.x},${target.y}`, tiles: footprintTiles(target, target.w ?? 1, target.h ?? 1) };
+  }
+
+  /** The feature the select tool would pick up under the cursor, for the pointer shape. */
+  get hoveredFeature(): WorldFeature | undefined {
+    return this.hovered;
+  }
+
+  private ghostFeatures(entry: PlaceableInfo, request: EditorPlacement, tiles: readonly TilePoint[], kinds?: readonly (string | null)[]): WorldFeature[] {
+    const mode = this.mode ?? 'single';
+    // Runs and rings are made of one-tile pieces; a bigger thing (a rowboat on water) is one feature over its tiles.
+    if (mode !== 'single' && entry.footprint.w === 1 && entry.footprint.h === 1 && kinds && kinds.length === tiles.length) {
+      return tiles.flatMap((t, i) => {
+        const kind = kinds[i];
+        return kind ? [{ id: `ghost:${i}`, kind, x: t.x, y: t.y }] : [];
+      });
+    }
+    if (entry.feature === null) return [];
+    if (mode === 'single' && request.at) {
+      return [{ id: 'ghost:0', kind: entry.feature, x: request.at.x, y: request.at.y, ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) }];
+    }
+    return tiles.map((t, i) => ({ id: `ghost:${i}`, kind: entry.feature as string, x: t.x, y: t.y }));
+  }
+
+  /** Tiles to show before the simulation has answered, or when it refuses: the footprint, run ends or area. */
+  private fallbackTiles(entry: PlaceableInfo, request: EditorPlacement): TilePoint[] {
+    if (request.around) {
+      const a = request.around;
+      return ringOf(a.x0 - 1, a.y0 - 1, a.x1 + 1, a.y1 + 1);
+    }
+    if (request.from && request.to) {
+      const same = request.from.x === request.to.x && request.from.y === request.to.y;
+      return same ? [request.from] : [request.from, request.to];
+    }
+    if (request.at && request.size) return rectTiles({ at: request.at, size: request.size, clamped: false });
+    if (request.at) return this.mode === 'water' ? [request.at] : footprintTiles(request.at, entry.footprint.w, entry.footprint.h);
+    return [];
+  }
+
+  // ---- Words ---------------------------------------------------------------------------------
+
+  private status(): EditorStatus {
+    const normal = (text: string): EditorStatus => ({ text, tone: 'normal' });
+    if (!this.activeValue) return normal('');
+    const grab = this.grabValue;
+    if (grab) {
+      const label = this.labelOf(grab.feature);
+      if (grab.phase === 'returning') return grab.reason ? { text: grab.reason, tone: 'refusal' } : normal('Put back.');
+      if (grab.allowed === false) return { text: grab.reason ?? `The ${label} does not fit there.`, tone: 'refusal' };
+      return normal(`Release to put the ${label} here. Esc puts it back.`);
+    }
+    const confirm = this.confirmValue;
+    if (confirm) return normal(`Remove the ${confirm.label}? Choose Remove or Keep, or press Esc.`);
+    if (this.tool === 'erase') {
+      const kind = this.hovered ? this.deps.world.kind(this.hovered.kind) : undefined;
+      if (this.hovered && isSpring(kind)) return { text: 'A spring feeds the streams; it cannot be removed from here.', tone: 'refusal' };
+      return normal(this.hovered ? `Click to remove the ${this.labelOf(this.hovered)}.` : 'Click a tree, rock, building or anything else to remove it.');
+    }
+    if (this.tool === 'place' && this.entry) return this.placingStatus(this.entry);
+    if (this.hovered && this.canGrab(this.hovered)) return normal(`Drag to move the ${this.labelOf(this.hovered)}. Empty ground still pans the map.`);
+    return normal('Drag a tree, rock or building to move it. Drag empty ground to pan the map.');
+  }
+
+  private placingStatus(entry: PlaceableInfo): EditorStatus {
+    const mode = this.mode ?? 'single';
+    const cursor = this.cursor;
+    if (cursor) {
+      const key = placementKey(this.currentRequest(cursor));
+      const reply = this.preview?.key === key ? this.preview.reply : undefined;
+      if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
+      if (reply?.ok) return { text: describePreview(entry, reply, this.build), tone: 'normal', advice: reply.advice };
+    }
+    const how: Record<PlacementMode, string> = {
+      single: 'Click to place it.',
+      water: 'Click the water to place it.',
+      line: 'Press, drag and release to draw it.',
+      rectangle: 'Press and drag out the area, or click for the usual size.',
+      perimeter: 'Press and drag out the area to ring it.',
+    };
+    return { text: `${entry.title}. ${how[mode]} Right-click or Esc puts it away.`, tone: 'normal' };
+  }
+
+  private labelOf(feature: WorldFeature): string {
+    if (feature.site) return feature.site.feature ? `${this.deps.world.kind(feature.site.feature)?.label ?? 'building'} site` : 'construction site';
+    return this.deps.world.kind(feature.kind)?.label ?? feature.kind;
+  }
+
+  private setCatalogue(catalogue: PlaceableCatalogue): void {
+    this.catalogueValue = catalogue.placeables;
+    this.deps.world.learnKinds(
+      catalogue.placeables.flatMap((p) => (p.feature ? [{ id: p.feature, label: p.title.toLowerCase(), tags: p.custom ? ['custom'] : [], blocksMovement: p.blocksMovement }] : [])),
+    );
+    if (this.entry && !catalogue.placeables.some((p) => p.id === this.entry?.id)) this.reset();
+    else if (this.entry) this.entry = catalogue.placeables.find((p) => p.id === this.entry?.id);
+    this.emit();
+  }
+
+  /** Back to nothing chosen and nothing under way (the base tool stays). */
+  private reset(): void {
+    this.entry = undefined;
+    this.shape = undefined;
+    this.drawing = undefined;
+    this.confirmValue = undefined;
+    if (this.grabValue && this.grabValue.phase === 'held') this.grabValue = { ...this.grabValue, target: { x: this.grabValue.feature.x, y: this.grabValue.feature.y }, phase: 'returning' };
+    this.preview = undefined;
+    this.lastPlacementState = 'allowed';
+    this.previews.reset();
+  }
+
+  private emit(): void {
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+/** The tiles of the ring with these corners, each once. */
+function ringOf(x0: number, y0: number, x1: number, y1: number): TilePoint[] {
+  const out: TilePoint[] = [];
+  for (let x = x0; x <= x1; x++) out.push({ x, y: y0 });
+  for (let y = y0 + 1; y <= y1; y++) out.push({ x: x1, y });
+  for (let x = x1 - 1; x >= x0; x--) out.push({ x, y: y1 });
+  for (let y = y1 - 1; y > y0; y--) out.push({ x: x0, y });
+  return out;
+}

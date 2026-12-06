@@ -1,8 +1,8 @@
 import type { SimEvent } from '@agent-village/sim';
 import { freeVillagers, type DirectorWorld } from './director-world.js';
 import type { DirectorEvent, DirectorState, DirectorStatus, Instruction, LimitKind, PlanTrigger, SkipReason } from './events.js';
-import type { DirectorModel, IntentOutcome, PlanFailureKind, PlanRequest, PlanResult } from './model/director-model.js';
-import { buildPlanSchema, describeIntent, NO_USAGE, type DirectorPlan, type PlanIntent } from './plan.js';
+import type { DirectorModel, IntentOutcome, PlacementOutcome, PlanFailureKind, PlanRequest, PlanResult } from './model/director-model.js';
+import { buildPlanSchema, describeIntent, describePlacement, NO_USAGE, type DirectorPlan, type PlanIntent, type PlanPlacement } from './plan.js';
 import { buildPrompt } from './prompt/prompt-builder.js';
 import { clampSettings, DEFAULT_SETTINGS, type DirectorSettings } from './settings.js';
 import type { Cancel, Clock, Scheduler } from './time.js';
@@ -80,6 +80,7 @@ export class Director {
   private lastLookAt: number | null = null;
   private limited: LimitKind | null = null;
   private lastOutcomes: IntentOutcome[] = [];
+  private lastPlacements: PlacementOutcome[] = [];
   /** Results of director tasks since the last plan was requested. */
   private since: string[] = [];
   /** Director tasks still running, villager id to action id. */
@@ -392,8 +393,7 @@ export class Director {
   // ---- One planning round -------------------------------------------------------------------
 
   private async callModel(trigger: PlanTrigger, now: number): Promise<void> {
-    const description = this.world.describeActions();
-    const request: PlanRequest = this.buildRequest(description);
+    const request: PlanRequest = this.buildRequest();
     const since = this.since;
     this.since = [];
     this.dirty = false;
@@ -420,19 +420,32 @@ export class Director {
     this.apply(result.plan, result.usage, done);
   }
 
-  private buildRequest(description: ReturnType<DirectorWorld['describeActions']>): PlanRequest {
+  private buildRequest(): PlanRequest {
+    const description = this.world.describeActions();
+    const placeables = this.world.describePlaceables();
     const instructions = this.book.map((i) => ({ id: i.id, text: i.text, progress: i.progress }));
-    const prompt = buildPrompt({ description, theme: this.theme, instructions, lastOutcomes: this.lastOutcomes, since: this.since, digest: this.world.digest() });
+    const prompt = buildPrompt({
+      description,
+      placeables,
+      theme: this.theme,
+      instructions,
+      lastOutcomes: this.lastOutcomes,
+      lastPlacements: this.lastPlacements,
+      since: this.since,
+      digest: this.world.digest(),
+    });
     return {
       system: prompt.system,
       context: prompt.context,
-      schema: buildPlanSchema(description.intentSchema),
+      schema: buildPlanSchema(description.intentSchema, placeables.placementSchema),
       situation: {
         theme: this.theme,
         instructions,
         villagers: this.world.villagers(),
         landmarks: this.world.landmarks().map((l) => ({ id: l.id, kind: l.kind, center: l.center })),
         lastOutcomes: this.lastOutcomes,
+        lastPlacements: this.lastPlacements,
+        placeables: placeables.placeables.map((p) => ({ id: p.id, forms: p.where })),
       },
     };
   }
@@ -446,7 +459,24 @@ export class Director {
       if (earlier !== undefined) outcomes.push({ intent, status: 'repeat', message: `refused last time: ${earlier.message}` });
       else toSend.push(intent);
     }
-    const sent = toSend.length === 0 ? { results: [], errors: [] } : this.world.submitDirectorPlan({ intents: toSend });
+    const placementOutcomes: PlacementOutcome[] = [];
+    const placeNow: PlanPlacement[] = [];
+    for (const placement of plan.placements) {
+      const earlier = this.refused.get(describePlacement(placement));
+      if (earlier !== undefined) placementOutcomes.push({ placement, status: 'repeat', message: `refused last time: ${earlier.message}` });
+      else placeNow.push(placement);
+    }
+    const sent = toSend.length === 0 && placeNow.length === 0 ? { results: [], placements: [], errors: [] } : this.world.submitDirectorPlan({ intents: toSend, placements: placeNow });
+    placeNow.forEach((placement, i) => {
+      const r = sent.placements[i];
+      if (r === undefined) placementOutcomes.push({ placement, status: 'rejected', code: 'unreadable', message: sent.errors.join('; ') || 'the world could not read this placement' });
+      else if (r.accepted) placementOutcomes.push({ placement, status: 'accepted', message: [r.summary, ...r.advice].join(' ') });
+      else {
+        this.refused.set(describePlacement(placement), { message: r.reason, villager: '', at });
+        placementOutcomes.push({ placement, status: 'rejected', code: r.code, message: r.reason });
+      }
+    });
+    this.lastPlacements = placementOutcomes;
     toSend.forEach((intent, i) => {
       const r = sent.results[i];
       if (r === undefined) {
@@ -468,7 +498,7 @@ export class Director {
       completed.push(id);
       this.emit({ type: 'instructionCompleted', at, instruction });
     }
-    this.emit({ type: 'planApplied', at, note: plan.note, outcomes, completed, usage });
+    this.emit({ type: 'planApplied', at, note: plan.note, outcomes, placements: placementOutcomes, completed, usage });
   }
 
   // ---- Listening to the world ---------------------------------------------------------------
@@ -480,7 +510,7 @@ export class Director {
         this.running.delete(e.villagerId);
         this.forgetRefusals(e.villagerId);
         this.since.push(e.summary);
-        this.book = this.book.map((i) => ({ ...i, progress: { ...i.progress, [e.actionId]: (i.progress[e.actionId] ?? 0) + 1 } }));
+        this.count(e.actionId);
         this.progressed();
         return;
       case 'taskEnded':
@@ -497,9 +527,34 @@ export class Director {
         return;
       case 'villagerAdded':
       case 'dayPhaseChanged':
+      case 'weatherChanged':
         this.dirty = true;
         return;
+      case 'placementAccepted':
+        if (e.source !== 'director') {
+          this.dirty = true;
+          return;
+        }
+        this.count(`place:${e.placeable}`);
+        // Things that appear at once (animals, hay bales) are built the moment they are placed.
+        if (e.siteIds.length === 0) {
+          this.count(`built:${e.placeable}`);
+          this.progressed();
+        }
+        return;
+      case 'siteCompleted':
+        // A placement of the director's is fully built: count it, and move a standing goal on.
+        if (e.placedBy !== 'director' || !e.placementDone) return;
+        this.count(`built:${e.partOf}`);
+        this.since.push(`${e.partOf.replace(/_/g, ' ')} finished at ${e.at.x},${e.at.y}`);
+        this.progressed();
+        return;
       case 'zoneChanged':
+        this.forgetRefusals(null);
+        this.dirty = true;
+        return;
+      case 'featureMoved':
+      case 'customKindChanged':
         this.forgetRefusals(null);
         this.dirty = true;
         return;
@@ -511,6 +566,11 @@ export class Director {
       default:
         return;
     }
+  }
+
+  /** Adds one to a progress counter on every standing instruction. */
+  private count(key: string): void {
+    this.book = this.book.map((i) => ({ ...i, progress: { ...i.progress, [key]: (i.progress[key] ?? 0) + 1 } }));
   }
 
   /** Forgets remembered refusals for one villager, or all (null), after a change that may alter the answer. */

@@ -147,6 +147,26 @@ export class StreamDetector implements LandmarkDetector {
   }
 }
 
+/** Tilled soil: each patch is a farm, whatever stage its crops are at. */
+export class FarmDetector implements LandmarkDetector {
+  readonly kind = 'farm';
+  detect(source: LandmarkSource): number[][] {
+    const { grid, kinds } = source;
+    return orthogonalGroups(grid, (i) => {
+      const { x, y } = grid.pointOf(i);
+      return kinds.ground.get(grid.groundAt(x, y))?.farmland === true;
+    }).filter((g) => g.length >= 2);
+  }
+}
+
+/** Buildings close together: a hamlet or town, with the ground around them. */
+export class TownDetector implements LandmarkDetector {
+  readonly kind = 'town';
+  detect(source: LandmarkSource): number[][] {
+    return cluster(source.grid, (i) => featureTagged(source, i, 'building'), 4).map((g) => dilate(source.grid, g, () => true));
+  }
+}
+
 /** Open, dry, fertile ground well away from trees: good for gathering, planting or building. */
 export class ClearingDetector implements LandmarkDetector {
   readonly kind = 'clearing';
@@ -202,6 +222,8 @@ function orthogonalGroups(grid: TileGrid, test: (i: number) => boolean): number[
 export function defaultLandmarkDetectors(): LandmarkDetector[] {
   return [
     new SpringDetector(),
+    new TownDetector(),
+    new FarmDetector(),
     new StandingWaterDetector('lake', 40, Infinity),
     new StandingWaterDetector('pond', 2, 39),
     new StreamDetector(),

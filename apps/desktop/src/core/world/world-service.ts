@@ -1,4 +1,5 @@
 import type {
+  AnimalDropReply,
   DropReply,
   PickUpReply,
   VillagerId,
@@ -6,13 +7,14 @@ import type {
   WorldIntentReply,
   WorldIntentRequest,
   WorldTarget,
+  WorldAnimal,
   WorldUpdate,
   WorldView,
   WorldVillager,
 } from '@agent-village/protocol';
 import { World, type IntentTarget, type Point, type SimEvent, type VillagerView as SimVillager } from '@agent-village/sim';
 import type { DocumentStore, Scheduler } from '../ports.js';
-import { buildWorldView, translateEvent, worldVillagers } from './world-translation.js';
+import { animalOf, buildWorldView, translateEvent, worldVillagers } from './world-translation.js';
 
 export interface WorldServiceOptions {
   /** Simulation tick while the village is on screen. */
@@ -46,6 +48,8 @@ export interface WorldServiceDeps {
   /** A seed for a brand-new world. */
   readonly newSeed: () => number | string;
   readonly reportError: (message: string, error: unknown) => void;
+  /** Shapes a brand-new world before it is used (the browser preview's ready-built town); may return a replacement. */
+  readonly prepare?: (world: World) => World;
   readonly log: (message: string) => void;
   readonly options?: Partial<WorldServiceOptions>;
 }
@@ -84,6 +88,7 @@ export class WorldService {
   private saveQueue: Promise<void> = Promise.resolve();
   private savedOnce = false;
   private readonly pickedFrom = new Map<VillagerId, Point>();
+  private readonly animalPickedFrom = new Map<string, Point>();
 
   constructor(private readonly deps: WorldServiceDeps) {
     this.options = { ...DEFAULT_WORLD_OPTIONS, ...deps.options };
@@ -216,6 +221,62 @@ export class WorldService {
     return reply;
   }
 
+  /** Picks an animal up with the user's hand: it stays where it is until put down or let go. */
+  pickUpAnimal(animalId: string): PickUpReply {
+    const animal = this.world.animal(animalId);
+    if (!animal) return { ok: false, reason: 'There is no such animal.' };
+    const result = this.world.holdAnimal(animalId);
+    this.flushSoon();
+    if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
+    const from = { x: animal.x, y: animal.y };
+    this.animalPickedFrom.set(animalId, from);
+    return { ok: true, from };
+  }
+
+  /**
+   * Puts a carried animal down on `tile` if the simulation lets it stand there; otherwise (or with
+   * `tile` null) it stays where it was picked up. The animal is always let go afterwards.
+   */
+  dropAnimal(animalId: string, tile: Point | null): AnimalDropReply {
+    const world = this.world;
+    const picked = this.animalPickedFrom.get(animalId);
+    this.animalPickedFrom.delete(animalId);
+    const before = world.animal(animalId);
+    const stayed = (reason: string | undefined): AnimalDropReply => {
+      const now = world.animal(animalId);
+      const at = now ? { x: now.x, y: now.y } : (picked ?? before ?? { x: 0, y: 0 });
+      return { outcome: 'returned', at: { x: at.x, y: at.y }, ...(reason ? { reason } : {}) };
+    };
+    let reply: AnimalDropReply;
+    if (tile === null) {
+      reply = stayed('Put back where it was.');
+    } else {
+      const placed = world.placeAnimal(animalId, tile.x, tile.y);
+      reply = placed.ok ? { outcome: 'placed', at: { x: placed.at.x, y: placed.at.y } } : stayed(`${capitalise(placed.reason)} It stayed where it was.`);
+    }
+    world.releaseAnimal(animalId);
+    this.flushSoon();
+    return reply;
+  }
+
+  /**
+   * Which of these actions the simulation would accept for the villager now. Asked of the simulation
+   * itself: a throwaway copy of the world, restored from its snapshot, is given the very intent and
+   * says yes or no through its own validation, so no rule is repeated here and the real world is
+   * left untouched.
+   */
+  availableActions(villagerId: VillagerId, actionIds: readonly string[]): string[] {
+    if (!this.world.villager(villagerId)) return [];
+    let copy: World;
+    try {
+      copy = World.restore(structuredClone(this.world.snapshot()));
+    } catch (error) {
+      this.deps.reportError('Could not copy the world to check what is possible', error);
+      return [];
+    }
+    return actionIds.filter((actionId) => copy.submitIntent({ villagerId, actionId, source: 'user' }).accepted);
+  }
+
   /** Renames the villager in the world, so event summaries and the director use the new name. */
   rename(villagerId: VillagerId, name: string): void {
     if (this.world.villager(villagerId)) {
@@ -317,13 +378,14 @@ export class WorldService {
 
   private generate(): World {
     const seed = this.deps.newSeed();
-    const world = World.generate({ seed, villagerCount: this.options.population });
+    const generated = World.generate({ seed, villagerCount: this.options.population });
+    const world = this.deps.prepare?.(generated) ?? generated;
     this.deps.log(`World created (seed ${String(seed)}, ${world.map.width}x${world.map.height} tiles, ${world.villagers().length} villagers).`);
     return world;
   }
 
   private handleSimEvent(event: SimEvent): void {
-    this.pending.push(...translateEvent(event, (id) => this.villagerById(id)));
+    this.pending.push(...translateEvent(event, (id) => this.villagerById(id), (id) => this.world.map.featureById(id), (id) => this.animalById(id)));
     for (const listener of this.simListeners) {
       listener(event);
     }
@@ -355,6 +417,11 @@ export class WorldService {
       this.save();
     }
     this.armTick(this.visible ? this.options.visibleTickMs : this.options.hiddenTickMs);
+  }
+
+  /** Sends what an edit changed to the view right away, so editing feels immediate. */
+  flushNow(): void {
+    this.flushSoon();
   }
 
   /** Sends what changed outside a tick (a command) right away rather than at the next tick. */
@@ -391,6 +458,11 @@ export class WorldService {
         }
       })
       .catch((error: unknown) => this.deps.reportError('Could not save the world', error));
+  }
+
+  private animalById(id: string): WorldAnimal | undefined {
+    const view = this.world.animal(id);
+    return view ? animalOf(view, null) : undefined;
   }
 
   private villagerById(id: VillagerId): WorldVillager | undefined {

@@ -6,6 +6,7 @@ import {
   type AppBridge,
   type AppSnapshot,
   type DirectorView,
+  type PlaceableCatalogue,
   type WorldUpdate,
 } from '@agent-village/protocol';
 
@@ -41,11 +42,28 @@ const bridge: AppBridge = {
   cancelTask: (villagerId) => ipcRenderer.invoke(IPC.cancelTask, villagerId),
   pickUpVillager: (villagerId) => ipcRenderer.invoke(IPC.pickUpVillager, villagerId),
   dropVillager: (villagerId, tile) => ipcRenderer.invoke(IPC.dropVillager, villagerId, tile),
+  pickUpAnimal: (animalId) => ipcRenderer.invoke(IPC.pickUpAnimal, animalId),
+  dropAnimal: (animalId, tile) => ipcRenderer.invoke(IPC.dropAnimal, animalId, tile),
+  availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),
   directorCommand: (command) => ipcRenderer.invoke(IPC.directorCommand, command),
   onDirectorUpdate: (listener: (view: DirectorView) => void) => subscribe<DirectorView>(IPC.directorUpdate, listener),
+
+  getPlaceables: () => ipcRenderer.invoke(IPC.getPlaceables),
+  onPlaceablesChanged: (listener: (catalogue: PlaceableCatalogue) => void) => subscribe<PlaceableCatalogue>(IPC.placeablesChanged, listener),
+  previewPlacement: (request) => ipcRenderer.invoke(IPC.previewPlacement, request),
+  placeThing: (request, build) => ipcRenderer.invoke(IPC.placeThing, request, build),
+  placeNatural: (kind, at) => ipcRenderer.invoke(IPC.placeNatural, kind, at),
+  cancelPlacement: (id) => ipcRenderer.invoke(IPC.cancelPlacement, id),
+  previewMove: (from, to) => ipcRenderer.invoke(IPC.previewMove, from, to),
+  moveFeature: (from, to) => ipcRenderer.invoke(IPC.moveFeature, from, to),
+  removeFeature: (at) => ipcRenderer.invoke(IPC.removeFeature, at),
+  removeAnimal: (animalId) => ipcRenderer.invoke(IPC.removeAnimal, animalId),
+  finishNow: (placementId) => ipcRenderer.invoke(IPC.finishNow, placementId),
+  undoEdit: () => ipcRenderer.invoke(IPC.undoEdit),
+  getUndoState: () => ipcRenderer.invoke(IPC.getUndoState),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

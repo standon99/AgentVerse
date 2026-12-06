@@ -23,6 +23,8 @@ export class ActionCatalog {
   add(action: ActionDefinition): void {
     this.checkConditions(action.id, action.preconditions);
     for (const e of action.effects) if (!this.rules.effects.has(e.op)) throw new Error(`Action ${action.id}: unknown effect "${e.op}".`);
+    const standRule = action.target.standRule;
+    if (standRule !== undefined && !this.rules.places.has(standRule)) throw new Error(`Action ${action.id}: unknown place rule "${standRule}".`);
     const tileRule = action.target.tileRule;
     if (tileRule !== undefined && !this.rules.tiles.has(tileRule)) throw new Error(`Action ${action.id}: unknown tile rule "${tileRule}".`);
     for (const item of Object.keys(action.costs)) if (!this.kinds.items.has(item)) throw new Error(`Action ${action.id}: unknown item "${item}".`);

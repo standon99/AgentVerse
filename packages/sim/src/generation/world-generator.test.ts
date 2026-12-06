@@ -3,10 +3,23 @@ import { ORTHOGONAL } from '../core/geometry.js';
 import { WorldWalkability } from '../villagers/pathfinder.js';
 import { World } from '../world.js';
 import { createDefaultKinds } from '../world/kinds.js';
+import { treeRoomView, whatTreeWouldCover } from '../world/tree-room.js';
 import { WILD_MEADOW, type WorldTheme } from './theme.js';
 import { WorldGenerator } from './world-generator.js';
 
 describe('WorldGenerator', () => {
+  it('keeps crowns clear of generated bridges before counting the trees', () => {
+    const kinds = createDefaultKinds();
+    const theme = { ...WILD_MEADOW, scatter: [{ kind: 'bridge', chance: 0.05 }, ...WILD_MEADOW.scatter] };
+    const generated = new WorldGenerator().generate({ width: 64, height: 40, seed: 3, theme, kinds, villagerCount: 8 });
+    const features = generated.grid.allFeatures();
+    expect(features.some((feature) => feature.kind === 'bridge')).toBe(true);
+    const trees = features.filter((feature) => kinds.features.require(feature.kind).tags.includes('tree'));
+    expect(trees.length).toBeGreaterThan(0);
+    const view = treeRoomView(generated.grid, kinds);
+    for (const tree of trees) expect(whatTreeWouldCover(view, tree.x, tree.y)).toBeNull();
+    expect(generated.treeTarget).toBe(trees.length);
+  });
   it.each([1, 2, 3, 'village', 'hello world'])('seed %s: a varied, connected landscape', (seed) => {
     const kinds = createDefaultKinds();
     const g = new WorldGenerator().generate({ width: 64, height: 40, seed, theme: WILD_MEADOW, kinds, villagerCount: 30 });

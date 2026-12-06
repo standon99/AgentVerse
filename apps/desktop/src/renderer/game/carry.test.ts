@@ -10,12 +10,14 @@ const view: WorldView = {
   height: 3,
   timeMs: 0,
   dayPhase: 'day',
+    weather: 'clear',
   ground: Array.from({ length: 15 }, () => 'grass'),
   water: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   features: [
     { id: 'f1', kind: 'tree', x: 1, y: 1 },
     { id: 'f2', kind: 'flowers', x: 2, y: 1 },
   ],
+  animals: [],
   villagers: [
     { id: 'mia', name: 'Mia', x: 0, y: 0, facing: 's', movement: null, action: null, task: null, busy: false, held: true },
     { id: 'otto', name: 'Otto', x: 3, y: 2, facing: 's', movement: null, action: null, task: null, busy: false, held: false },

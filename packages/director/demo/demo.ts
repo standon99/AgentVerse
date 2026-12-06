@@ -1,4 +1,6 @@
-// Terminal demo of the director: give the village an instruction and watch villagers carry it out.
+// Terminal demo of the director: give the village instructions and watch them carried out. By
+// default it asks for a farming village and a wall around the town: the director only places
+// things; scripted life fetches materials, builds, sows and harvests; the weather changes midway.
 // Run from the repo root:
 //   npm run demo -w @agent-village/director -- "dam the stream and replant the forest"
 //   npm run demo -w @agent-village/director -- --help
@@ -10,6 +12,7 @@ import {
   ManualTime,
   OpenAiCompatibleDirectorModel,
   ScriptedDirectorModel,
+  describePlacement,
   estimateTokens,
   type DirectorEvent,
   type DirectorModel,
@@ -21,11 +24,13 @@ prints the map before and after, every plan and its outcomes, and the usage mete
 
 Usage: npm run demo -w @agent-village/director -- ["instruction"] [flags]
 
-  "instruction"         What to ask (default: "dam the stream and replant the forest").
+  "instruction"         What to ask (default: "build a farming village by the stream", then
+                        "build a wall around the town"). Try also "dam the stream and replant the forest".
+  --no-weather          Keep the sky as it comes (by default it rains at minute 8 and storms at minute 20).
   --theme "text"        Overarching theme, e.g. "a quiet medieval village".
   --seed N              World seed (default 3).
   --villagers N         Villagers (default 12).
-  --minutes N           Simulated minutes to run at most (default 20).
+  --minutes N           Simulated minutes to run (default 30).
 
 Model (default: the scripted keyword planner; no key, no network):
   --base-url URL        Use a local OpenAI-compatible server, e.g. ${LOCAL_PRESETS.ollama.baseUrl} (Ollama),
@@ -63,11 +68,13 @@ if (args.includes('--help') || args.includes('-h')) {
 async function main(): Promise<void> {
   const valueFlags = new Set(['--theme', '--seed', '--villagers', '--minutes', '--base-url', '--model', '--thinking-off']);
   const positional = args.filter((a, i) => !a.startsWith('--') && !valueFlags.has(args[i - 1] ?? ''));
-  const instruction = positional.join(' ').trim() || 'dam the stream and replant the forest';
+  const given = positional.join(' ').trim();
+  const instructions = given === '' ? ['build a farming village by the stream', 'build a wall around the town'] : [given];
   const theme = flag('--theme') ?? '';
   const seed = flag('--seed') ?? '3';
   const villagerCount = Number(flag('--villagers') ?? 12);
-  const minutes = Number(flag('--minutes') ?? 20);
+  const minutes = Number(flag('--minutes') ?? 30);
+  const weather = !args.includes('--no-weather');
 
   const model = chooseModel();
   const world = World.generate({ seed, villagerCount });
@@ -91,19 +98,38 @@ async function main(): Promise<void> {
 
   section('Director at work');
   if (theme !== '') director.setTheme(theme);
-  out(`[00:00] You: "${instruction}"${theme === '' ? '' : ` (theme: ${theme})`}`);
-  director.instruct(instruction);
+  for (const instruction of instructions) {
+    out(`[00:00] You: "${instruction}"${theme === '' ? '' : ` (theme: ${theme})`}`);
+    director.instruct(instruction);
+  }
+  const harvests = { n: 0 };
+  world.on((e) => {
+    if (e.type === 'actionFinished' && e.actionId === 'harvest') harvests.n++;
+    if (e.type === 'weatherChanged') out(`[${stamp(time.now())}] Weather: ${e.from} -> ${e.to}`);
+    if (e.type === 'siteCompleted' && e.placementDone) out(`[${stamp(time.now())}] Built: ${e.partOf.replace(/_/g, ' ')} at ${e.at.x},${e.at.y}`);
+  });
   director.play();
 
   // One clock drives both: the world steps 100 ms of simulated time per 100 ms of director time.
   const TICK = 100;
-  for (let t = 0; t < minutes * 60_000 && director.instructions().length > 0; t += TICK) {
+  // Runs the whole time even once instructions are done, so crops ripen and get harvested.
+  for (let t = 0; t < minutes * 60_000; t += TICK) {
     world.step(TICK);
     time.advance(TICK);
     await director.settle();
+    if (weather && t === 8 * 60_000) world.setWeather('rain', 6 * 60_000);
+    if (weather && t === 20 * 60_000) world.setWeather('storm', 2 * 60_000);
+    if (weather && t === 20 * 60_000 + 1000) {
+      out(`[${stamp(time.now())}] ${world.villagers().filter((v) => v.task?.actionId === 'shelter').length} of ${world.villagers().length} villagers take shelter; outdoor work pauses.`);
+    }
+    if (t > 0 && t % (10 * 60_000) === 0) {
+      out(`[${stamp(time.now())}] ${world.clock.describe()}, ${world.weather.kind}; open sites ${world.sites().length}; harvests so far ${harvests.n}`);
+      out(numbered(ascii.render(world.map, { villagers: world.villagers().map((v) => ({ x: v.x, y: v.y })) })));
+    }
   }
   director.pause();
-  if (director.instructions().length > 0) out(`[${stamp(time.now())}] Stopped after ${minutes} simulated minutes with the instruction still standing.`);
+  if (director.instructions().length > 0) out(`[${stamp(time.now())}] Stopped after ${minutes} simulated minutes with an instruction still standing.`);
+  out(`[${stamp(time.now())}] Harvests by scripted life: ${harvests.n}.`);
 
   section('Before and after');
   const after = ascii.render(world.map, { villagers: world.villagers().map((v) => ({ x: v.x, y: v.y })) });
@@ -165,6 +191,7 @@ function report(e: DirectorEvent, stamp: (at: number) => string, onSizes: (s: { 
         const target = o.intent.target === undefined ? '' : ` ${JSON.stringify(o.intent.target)}`;
         out(`        ${o.status === 'accepted' ? 'OK ' : 'NO '} ${o.intent.villager} ${o.intent.action}${target}: ${o.message}`);
       }
+      for (const p of e.placements) out(`        ${p.status === 'accepted' ? 'OK ' : 'NO '} ${describePlacement(p.placement)}: ${p.message}`);
       return;
     case 'instructionCompleted':
       out(`${t} Instruction ${e.instruction.id} complete: "${e.instruction.text}" (${Object.entries(e.instruction.progress).map(([a, n]) => `${a} x${n}`).join(', ')})`);

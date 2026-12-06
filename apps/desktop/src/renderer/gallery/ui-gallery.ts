@@ -1,4 +1,6 @@
 import type {
+  DayPhaseName,
+  WeatherName,
   AgentEvent,
   AgentEventListener,
   AppSnapshot,
@@ -14,6 +16,9 @@ import { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { ScreenPoint } from '../input/pointer-source.js';
 import { InlineTextEntry } from '../input/text-entry.js';
+import { VillageArt } from '../art/village-art.js';
+import { drawMarkers } from '../scene/markers.js';
+import { EditorGallery } from './editor-gallery.js';
 import { AssetLoader } from '../art/asset-loader.js';
 import { LookComposer } from '../art/look-composer.js';
 import { portraitPainter } from '../scene/portraits.js';
@@ -23,6 +28,7 @@ import { ConversationBubble } from '../ui/conversation-bubble.js';
 import { button, el } from '../ui/dom.js';
 import { NoticeBanner } from '../ui/notice-banner.js';
 import { SettingsPanel } from '../ui/settings-panel.js';
+import { SkyIndicator } from '../ui/sky-indicator.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
 import { WakePopup } from '../ui/wake-popup.js';
 
@@ -42,7 +48,8 @@ export async function showGallery(host: HTMLElement): Promise<void> {
   // Portraits use the real composed looks, so the gallery loads the art too.
   const loader = new AssetLoader(document.baseURI);
   const portrait = portraitPainter(new LookComposer(await loader.manifest(), loader));
-  const gallery = new UiGallery(state, portrait);
+  const editors = await EditorGallery.create(await VillageArt.load(loader, drawMarkers(getComputedStyle(document.documentElement))));
+  const gallery = new UiGallery(state, portrait, editors);
   host.append(gallery.element);
   gallery.build();
   // Bubbles measure themselves, so they are placed once the page has been laid out.
@@ -148,6 +155,7 @@ class UiGallery {
   constructor(
     private readonly state: VillageState,
     private readonly portrait: (view: VillagerView) => HTMLCanvasElement,
+    private readonly editors: EditorGallery,
   ) {
     this.element = el('main', { className: 'ui-gallery pixel-ui' });
   }
@@ -261,6 +269,9 @@ class UiGallery {
       this.stageCell('Chat window: working, reply streaming', 520, (stage) => new ChatPanel(stage, this.state, this.commands).open('moss')),
       this.stageCell('Settings', 680, (stage) => new SettingsPanel(stage, this.state, this.commands).open('pip')),
       this.stageCell('Notice banner and preview tag', 140, (stage) => new NoticeBanner(stage, this.state, this.commands, 'Browser preview: simulated agent')),
+      this.skyCell(),
+      this.stageCell('Corner buttons (second row: editor open) and the confirm before removing a building', 260, this.editors.controlsCell(this.commands)),
+      ...this.editors.cells(this.commands).map((c) => this.stageCell(c.caption, c.height, c.fill)),
     ];
   }
 
@@ -302,6 +313,19 @@ class UiGallery {
       const result = new SpeechBubble(stage);
       result.show({ kind: 'result', text: 'All 42 tests pass now. The earlier failure was the network, not the code.', openChat: noop });
       result.moveTo({ x: 380, y: 310 });
+    });
+  }
+
+  /** The weather indicator in every state: each weather by day, and the clear sky at each time of day. */
+  private skyCell(): HTMLElement {
+    const states: readonly [WeatherName, DayPhaseName][] = [
+      ['clear', 'day'], ['clear', 'dawn'], ['clear', 'dusk'], ['clear', 'night'],
+      ['cloudy', 'day'], ['rain', 'day'], ['storm', 'night'], ['fog', 'dawn'],
+    ];
+    return this.stageCell('Weather indicator: clear by day, dawn, dusk and night; cloudy, rain, storm, fog', 130, (stage) => {
+      const row = el('div', { className: 'corner-buttons gallery-wrap' });
+      stage.append(row);
+      for (const [weather, phase] of states) new SkyIndicator(row).set(weather, phase);
     });
   }
 
