@@ -94,19 +94,30 @@ export class PaletteArt {
     if (!art || entry.feature === null) return undefined;
     const feature = { id: 'palette', kind: entry.feature, x: 0, y: 0, ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) };
     const placed: { frame: { x: number; y: number; w: number; h: number }; left: number; top: number; deck: boolean }[] = [];
+    let hasOverlays = false;
     for (const plan of featureParts(art.manifest, art.theme, feature, ALONE)) {
       const frame = art.sprites.frame(plan.id);
       if (!frame) continue;
       const [ax, ay] = plan.definition.anchor ?? [frame.w / 2, frame.h];
-      placed.push({ frame, left: plan.tileX * TILE_PX + TILE_PX / 2 - ax, top: plan.tileY * TILE_PX + TILE_PX - ay, deck: plan.layer === 'deck' });
+      const left = plan.tileX * TILE_PX + TILE_PX / 2 - ax;
+      const top = plan.tileY * TILE_PX + TILE_PX - ay;
+      const deck = plan.layer === 'deck';
+      placed.push({ frame, left, top, deck });
+      for (const animation of plan.definition.animations ?? []) {
+        const first = art.sprites.buildingStrip(plan.id, animation.id)[0];
+        if (!first) continue;
+        hasOverlays = true;
+        placed.push({ frame: first, left: left + animation.offset[0], top: top + animation.offset[1], deck });
+      }
     }
     if (placed.length === 0) return undefined;
     const x0 = Math.min(...placed.map((p) => p.left));
     const y0 = Math.min(...placed.map((p) => p.top));
     const x1 = Math.max(...placed.map((p) => p.left + p.frame.w));
     const y1 = Math.max(...placed.map((p) => p.top + p.frame.h));
-    const fit = ICON_SIZE / Math.max(x1 - x0, y1 - y0);
-    const scale = SCALES.find((s) => s <= fit) ?? SCALES[SCALES.length - 1] ?? 1;
+    const fit = Math.min(ICON_SIZE / (x1 - x0), (ICON_SIZE - (hasOverlays ? 2 : 0)) / (y1 - y0));
+    // Keep the entire assembled picture in view, even when a flag sits above a tall tower.
+    const scale = SCALES.find((s) => s <= fit) ?? (hasOverlays ? fit : SCALES[SCALES.length - 1] ?? 1);
     const canvas = document.createElement('canvas');
     canvas.width = ICON_SIZE;
     canvas.height = ICON_SIZE;

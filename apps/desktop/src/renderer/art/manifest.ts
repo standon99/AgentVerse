@@ -92,7 +92,18 @@ export interface TerrainDefinition {
   readonly waterBanks: Readonly<Record<string, string>>;
 }
 
+/** A horizontal strip placed relative to the building's top-left pixel. */
+export interface BuildingAnimation {
+  readonly id: string;
+  readonly file: string;
+  readonly frames: number;
+  readonly frameSize: readonly [number, number];
+  readonly frameMs: number;
+  readonly offset: readonly [number, number];
+}
+
 export interface SpriteDefinition {
+  readonly animations?: readonly BuildingAnimation[];
   readonly file?: string;
   readonly anchor?: readonly [number, number];
   readonly sortY?: number;
@@ -265,7 +276,29 @@ export function readManifest(raw: unknown): AssetManifest {
   if (!manifest.themes[ART_THEME]) {
     throw new Error(`The asset manifest has no "${ART_THEME}" theme`);
   }
+  for (const section of [manifest.features, manifest.buildings, manifest.props]) {
+    for (const [id, definition] of Object.entries(section ?? {})) {
+      const animations = definition?.animations;
+      if (animations === undefined) continue;
+      if (!Array.isArray(animations) || !animations.every(validBuildingAnimation)
+        || new Set(animations.map((animation) => animation.id)).size !== animations.length) {
+        throw new Error(`The asset manifest has invalid animations for "${id}"`);
+      }
+    }
+  }
   return manifest;
+}
+
+function validBuildingAnimation(value: unknown): value is BuildingAnimation {
+  if (typeof value !== 'object' || value === null) return false;
+  const animation = value as Partial<BuildingAnimation>;
+  const positiveInteger = (number: unknown): boolean => typeof number === 'number' && Number.isSafeInteger(number) && number > 0;
+  return typeof animation.id === 'string' && animation.id.length > 0
+    && typeof animation.file === 'string' && animation.file.length > 0
+    && positiveInteger(animation.frames)
+    && typeof animation.frameMs === 'number' && Number.isFinite(animation.frameMs) && animation.frameMs > 0
+    && Array.isArray(animation.frameSize) && animation.frameSize.length === 2 && animation.frameSize.every(positiveInteger)
+    && Array.isArray(animation.offset) && animation.offset.length === 2 && animation.offset.every(Number.isSafeInteger);
 }
 
 /**

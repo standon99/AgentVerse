@@ -1,4 +1,5 @@
 import type { AssetLoader } from './asset-loader.js';
+import { animationRect } from './building-animations.js';
 import { effectLayout, visualCentre } from './effect-layout.js';
 import type { AssetManifest } from './manifest.js';
 import { shelfPack } from './shelf-pack.js';
@@ -17,6 +18,10 @@ export const SHADOW = 'shadow';
 
 function animalSheetName(species: string, variant: string): string {
   return `animal:${species}:${variant}`;
+}
+
+function buildingStripName(buildingId: string, animationId: string): string {
+  return `building-animation:${JSON.stringify([buildingId, animationId])}`;
 }
 
 /**
@@ -47,6 +52,14 @@ export class WorldSprites {
       const image = featureImages[i] as HTMLImageElement;
       sources.push({ name, image, width: image.naturalWidth, height: image.naturalHeight });
     });
+    const animationEntries = Object.entries(manifest.buildings ?? {}).flatMap(([id, definition]) =>
+      (definition.animations ?? []).map((animation) => ({ name: buildingStripName(id, animation.id), animation })),
+    );
+    const animationSources = await Promise.all(animationEntries.map(async ({ name, animation }) => {
+      const image = await loader.image(animation.file);
+      return { name, image, width: image.naturalWidth, height: image.naturalHeight };
+    }));
+    sources.push(...animationSources);
     // Animals: one sheet per colour variant and one shadow sheet per kind.
     const animalEntries = Object.entries(manifest.animals ?? {}).flatMap(([species, animal]) => [
       ...Object.entries(animal.variants).map(([variant, v]) => ({ name: animalSheetName(species, variant), file: v.file })),
@@ -119,6 +132,14 @@ export class WorldSprites {
       );
       frames.set(name, strips.get(name)?.[0] as AtlasFrame);
     }
+    for (const { name, animation } of animationEntries) {
+      const whole = frames.get(name);
+      if (!whole) continue;
+      strips.set(name, Array.from({ length: animation.frames }, (_, index) => {
+        const { sx, sy, w, h } = animationRect(animation, index);
+        return { x: whole.x + sx, y: whole.y + sy, w, h };
+      }));
+    }
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3] ?? 0;
@@ -132,6 +153,11 @@ export class WorldSprites {
   /** Every frame of an animated prop (the fountain), in order; empty for one that does not animate. */
   strip(name: string): readonly AtlasFrame[] {
     return this.strips.get(name) ?? [];
+  }
+
+  /** Every frame of one building overlay, in order. */
+  buildingStrip(buildingId: string, animationId: string): readonly AtlasFrame[] {
+    return this.strip(buildingStripName(buildingId, animationId));
   }
 
   /** A colour variant's sheet of an animal (`SHADOW` for its shadow sheet), as one rectangle of the atlas. */

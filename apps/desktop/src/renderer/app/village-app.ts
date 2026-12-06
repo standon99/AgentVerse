@@ -157,6 +157,7 @@ export class VillageApp implements HitTester {
   private readonly fishing: TilePoint[] = [];
   private lastInputAt = Number.NEGATIVE_INFINITY;
   private centred = false;
+  private treeFading = false;
   private carry: Carry | undefined;
   private animalCarry: AnimalCarry | undefined;
   private readonly animalSlots = new Map<string, AnimalSlot>();
@@ -238,7 +239,6 @@ export class VillageApp implements HitTester {
       if (this.animalCarry?.animalId === track.id) this.drawCarriedAnimal(track, this.animalCarry);
       else this.drawAnimal(track, simNow);
     }
-    scene.animateProps(simNow, viewport);
     this.frameEditor(deltaMs, localNow, pointerScreen, cursorTile, viewport, open);
     if (!this.carry && !this.animalCarry) {
       scene.showDropMarker(undefined);
@@ -255,7 +255,9 @@ export class VillageApp implements HitTester {
       conversation.place(this.headAnchor(talkingSlot.feet), this.feetAnchor(talkingSlot.feet), open);
     }
     scene.applyCamera(this.camera);
-    scene.drawSky(deltaMs, world.weather, world.dayPhase, this.deps.reducedMotion());
+    const reducedMotion = this.deps.reducedMotion();
+    this.treeFading = scene.animateProps(simNow, viewport, deltaMs, world.weather, reducedMotion);
+    scene.drawSky(deltaMs, world.weather, world.dayPhase, reducedMotion);
     scene.render();
   }
 
@@ -267,7 +269,7 @@ export class VillageApp implements HitTester {
     if (this.deps.editor.grab || this.settle || this.deps.editor.isDrawing || this.deps.scene.editor.isAnimating) {
       return true;
     }
-    if (this.camera.animating) {
+    if (this.camera.animating || this.treeFading) {
       return true;
     }
     // Anyone walking needs smooth steps, whatever the agent behind it is doing.

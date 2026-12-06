@@ -4,6 +4,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
 import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
+import { animationFrame, animationPhase } from '../art/building-animations.js';
 import { castsTreeShadow, featureArt } from '../art/feature-art.js';
 import { CONTEXTUAL_KINDS, featureParts, type Surroundings } from '../art/feature-parts.js';
 import type { FrameRef } from '../art/look-composer.js';
@@ -16,6 +17,7 @@ import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { EditorLayer } from './editor-layer.js';
 import { LampLights } from './lamp-lights.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
+import { TallTrees } from './tall-trees.js';
 import { TerrainLayer } from './terrain-layer.js';
 import { drawWeatherArt } from './weather-art.js';
 import { WeatherLayer, type SkyView } from './weather-layer.js';
@@ -71,6 +73,7 @@ interface AnimatedProp {
   readonly sprite: Sprite;
   readonly textures: readonly Texture[];
   readonly frameMs: number;
+  readonly phase?: number;
   shown: number;
 }
 
@@ -96,6 +99,7 @@ interface PlacedPart {
   readonly frame: AtlasFrame;
   /** Only depth-sorted parts can be clicked: a bridge's deck lies under the villagers and the water. */
   readonly clickable: boolean;
+  readonly hitOverlays?: readonly Sprite[];
   readonly base: Base;
 }
 
@@ -213,6 +217,7 @@ export class VillageScene {
   private readonly pictureTextures = new Map<string, Texture>();
   /** Animated props by feature id, so they go when the feature does. */
   private readonly animated = new Map<string, AnimatedProp[]>();
+  private readonly tallTrees = new TallTrees();
   private readonly unsubscribe: () => void;
 
   private constructor(
@@ -226,7 +231,10 @@ export class VillageScene {
     this.atlas.scaleMode = 'nearest';
     this.editor = new EditorLayer({
       state,
-      makeParts: (feature, around) => this.makeParts(feature, around).map((part) => ({ sprite: part.sprite, depth: part.layer === 'deck' ? -1 : part.depth })),
+      makeParts: (feature, around) => this.makeParts(feature, around).flatMap((part) => [
+        { sprite: part.sprite, depth: part.layer === 'deck' ? -1 : part.depth },
+        ...this.makeBuildingOverlays(part),
+      ]),
     });
     const style = getComputedStyle(document.documentElement);
     this.background = style.getPropertyValue('--c-world').trim() || undefined;
@@ -384,11 +392,9 @@ export class VillageScene {
   }
 
   /**
-   * Plays the animated props (the fountain) that are on screen. Off screen they are left on the
-   * frame they last showed: nobody sees them, so nothing is done for them.
+   * Updates the props and trees on screen and reports whether a visible tree is still fading.
    */
-  animateProps(nowMs: number, viewport: { width: number; height: number }): void {
-    if (this.animated.size === 0) return;
+  animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, reducedMotion: boolean): boolean {
     const left = -this.camX / this.camZoom;
     const top = -this.camY / this.camZoom;
     const right = left + viewport.width / this.camZoom;
@@ -399,13 +405,24 @@ export class VillageScene {
         const x = sprite.x - sprite.anchor.x * sprite.texture.width;
         const y = sprite.y - sprite.anchor.y * sprite.texture.height;
         if (x > right || y > bottom || x + sprite.texture.width < left || y + sprite.texture.height < top) continue;
-        const index = Math.floor(Math.max(0, nowMs) / prop.frameMs) % prop.textures.length;
+        const index = prop.phase === undefined
+          ? Math.floor(Math.max(0, nowMs) / prop.frameMs) % prop.textures.length
+          : reducedMotion ? 0 : animationFrame({ frames: prop.textures.length, frameMs: prop.frameMs }, nowMs + prop.phase * prop.frameMs);
         if (index !== prop.shown) {
           prop.shown = index;
           sprite.texture = prop.textures[index] as Texture;
         }
       }
     }
+    return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, reducedMotion);
+  }
+
+  private villagerFeet(): Vec2[] {
+    const feet: Vec2[] = [];
+    for (const { body } of this.villagers.values()) {
+      if (body.visible && body.zIndex !== ON_TOP_DEPTH) feet.push(body.position);
+    }
+    return feet;
   }
 
   /** Outlines the tile a carried villager would land on, in the theme's go or stop colour; undefined hides it. */
@@ -470,12 +487,18 @@ export class VillageScene {
   featureAt(point: Vec2): WorldFeature | undefined {
     let best: { feature: WorldFeature; depth: number } | undefined;
     for (const placed of this.placed.values()) {
-      for (const { sprite, frame, clickable } of placed.parts) {
+      for (const { sprite, frame, clickable, hitOverlays } of placed.parts) {
         if (!clickable || (best && sprite.zIndex <= best.depth)) continue;
         const left = sprite.x - sprite.anchor.x * frame.w;
         const top = sprite.y - sprite.anchor.y * frame.h;
         if (point.x < left || point.y < top || point.x >= left + frame.w || point.y >= top + frame.h) continue;
-        if (this.art.sprites.opaqueAt(frame, point.x - left, point.y - top)) best = { feature: placed.feature, depth: sprite.zIndex };
+        // An overlay is part of the building's picture only within the base frame.
+        if (this.art.sprites.opaqueAt(frame, point.x - left, point.y - top) || hitOverlays?.some((overlay) => {
+          const { x, y, width: w, height: h } = overlay.texture.frame;
+          return this.art.sprites.opaqueAt({ x, y, w, h }, point.x - overlay.x, point.y - overlay.y);
+        })) {
+          best = { feature: placed.feature, depth: sprite.zIndex };
+        }
       }
     }
     return best?.feature;
@@ -617,6 +640,7 @@ export class VillageScene {
     this.springs.get(id)?.destroy();
     this.springs.delete(id);
     this.animated.delete(id);
+    this.tallTrees.remove(id);
     this.lamps.remove(id);
   }
 
@@ -647,6 +671,7 @@ export class VillageScene {
     const shadows: { sprite: Sprite; base: Base }[] = [];
     for (const made of this.makeParts(feature, this.surroundings())) {
       const { sprite } = made;
+      const overlays = made.layer === 'sorted' && feature.site === undefined ? this.makeBuildingOverlays(made) : [];
       if (made.layer === 'deck') {
         this.decks.addChild(sprite);
       } else {
@@ -658,6 +683,24 @@ export class VillageScene {
           list.push({ sprite, textures: strip.map((f) => this.atlasTexture(f)), frameMs: made.definition.frameMs ?? 160, shown: 0 });
           this.animated.set(feature.id, list);
         }
+        if (made.definition.kind === 'tree' && made.frame.h >= 64) {
+          this.tallTrees.add(feature.id, sprite, made.depth, made.tileX, made.tileY);
+        }
+        for (const overlay of overlays) {
+          const { sprite, depth, frames, first, animation } = overlay;
+          sprite.zIndex = depth;
+          this.sorted.addChild(sprite);
+          parts.push({ sprite, frame: first, clickable: false, base: { x: sprite.x, y: sprite.y, z: depth } });
+          const list = this.animated.get(feature.id) ?? [];
+          list.push({
+            sprite,
+            textures: frames.map((frame) => this.atlasTexture(frame)),
+            frameMs: animation.frameMs,
+            phase: animationPhase(feature.id, animation.id, frames.length),
+            shown: 0,
+          });
+          this.animated.set(feature.id, list);
+        }
         const shadowId = this.art.theme.treeShadow;
         const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
         const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
@@ -667,7 +710,13 @@ export class VillageScene {
           shadows.push({ sprite: shadow, base: { x: shadow.x, y: shadow.y, z: 0 } });
         }
       }
-      parts.push({ sprite, frame: made.frame, clickable: made.layer === 'sorted', base: { x: sprite.x, y: sprite.y, z: sprite.zIndex } });
+      parts.push({
+        sprite,
+        frame: made.frame,
+        clickable: made.clickable,
+        ...(overlays.length > 0 ? { hitOverlays: overlays.map((overlay) => overlay.sprite) } : {}),
+        base: { x: sprite.x, y: sprite.y, z: sprite.zIndex },
+      });
     }
     const extras = parts.length === 0 && feature.kind.startsWith('custom:') && feature.site === undefined ? [this.placeholder(feature)] : [];
     const placed: PlacedFeature = { feature, parts, shadows, extras };
@@ -675,8 +724,10 @@ export class VillageScene {
     // A feature rebuilt while the hand holds it (a neighbour changed) stays in the hand; one that moved has been put down.
     const lift = this.lift;
     if (lift?.featureId === feature.id) {
-      if (lift.originX === feature.x && lift.originY === feature.y) this.applyLift(placed, lift);
-      else this.lift = undefined;
+      if (lift.originX === feature.x && lift.originY === feature.y) {
+        this.tallTrees.lift(feature.id);
+        this.applyLift(placed, lift);
+      } else this.lift = undefined;
     }
   }
 
@@ -691,6 +742,22 @@ export class VillageScene {
       made.push({ sprite, frame, definition: plan.definition, layer: plan.layer, depth, clickable: plan.layer === 'sorted', tileX: plan.tileX, tileY: plan.tileY, artId: plan.id });
     }
     return made;
+  }
+
+  /** Makes frame-zero overlays for both the placed building and the editor ghost. */
+  private makeBuildingOverlays(part: MadePart) {
+    const animations = part.definition.animations;
+    if (!animations?.length) return [];
+    const left = part.sprite.x - part.sprite.anchor.x * part.frame.w;
+    const top = part.sprite.y - part.sprite.anchor.y * part.frame.h;
+    return animations.flatMap((animation, index) => {
+      const frames = this.art.sprites.buildingStrip(part.artId, animation.id);
+      const first = frames[0];
+      if (!first) return [];
+      const sprite = new Sprite(this.atlasTexture(first));
+      sprite.position.set(left + animation.offset[0], top + animation.offset[1]);
+      return [{ sprite, depth: part.depth + 0.01 * (index + 1), frames, first, animation }];
+    });
   }
 
   /**
@@ -737,7 +804,10 @@ export class VillageScene {
     }
     this.lift = lift;
     const placed = lift ? this.placed.get(lift.featureId) : undefined;
-    if (placed && lift) this.applyLift(placed, lift);
+    if (placed && lift) {
+      if (previous?.featureId !== lift.featureId) this.tallTrees.lift(lift.featureId);
+      this.applyLift(placed, lift);
+    }
   }
 
   private applyLift(placed: PlacedFeature, lift: Lift | undefined): void {
