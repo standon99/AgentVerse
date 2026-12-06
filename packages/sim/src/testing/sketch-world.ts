@@ -1,5 +1,6 @@
 import { IdSource } from '../core/id-source.js';
 import type { Point } from '../core/geometry.js';
+import type { WorldTheme } from '../generation/theme.js';
 import { World } from '../world.js';
 import { createDefaultKinds, footprintOf, type KindRegistries } from '../world/kinds.js';
 import type { ClockConfig } from '../world/sim-clock.js';
@@ -36,6 +37,7 @@ export interface SketchOptions {
   readonly villagers?: Readonly<Record<string, readonly [number, number]>>;
   readonly seed?: number | string;
   readonly kinds?: KindRegistries;
+  readonly theme?: WorldTheme;
   readonly clock?: Partial<ClockConfig>;
   /** Autonomy is off by default in sketches, so tests control every intent. */
   readonly autonomy?: boolean;
@@ -72,6 +74,7 @@ export function sketchWorld(options: SketchOptions): World {
     grid,
     ids,
     kinds,
+    ...(options.theme !== undefined ? { theme: options.theme } : {}),
     villagers,
     ...(options.clock !== undefined ? { clock: options.clock } : {}),
     autonomy: { enabled: options.autonomy ?? false },

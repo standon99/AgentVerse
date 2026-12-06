@@ -1,12 +1,14 @@
-import { ALL_DIRECTIONS, ORTHOGONAL, formatPoint, normalizeRect, type Point, type Rect } from '../core/geometry.js';
+import { ORTHOGONAL, formatPoint, normalizeRect, type Point, type Rect } from '../core/geometry.js';
 import { MinHeap } from '../core/min-heap.js';
+import type { AnimalSystem } from '../animals/animal-system.js';
+import { MAX_ANIMALS } from '../animals/species.js';
 import type { PlacementRejection, PlacementSource } from '../events.js';
 import type { WorldWalkability } from '../villagers/pathfinder.js';
 import type { Villager } from '../villagers/villager.js';
 import { footprintOf, hasTag, type FeatureKind, type KindRegistries } from '../world/kinds.js';
 import type { LandmarkIndex } from '../world/landmarks.js';
 import type { ProtectionPolicy } from '../world/protection.js';
-import type { TileGrid } from '../world/tile-grid.js';
+import { footprintTiles, type TileGrid } from '../world/tile-grid.js';
 import type { WorldEditor } from '../world/world-editor.js';
 import type { PlaceableCatalog, PlaceableDefinition, PlacementForm } from './placeables.js';
 
@@ -41,6 +43,12 @@ export interface PlacementPlan {
   readonly form: PlacementForm;
   readonly pieces: readonly PlannedPiece[];
   readonly tiles: readonly Point[];
+  /**
+   * For each tile in `tiles` (same order), what will be built on it: the placeable id of its
+   * piece. A wall run lists "gate" where a gate goes, a road lists "bridge" over water, and so on.
+   * The order is the order the sites are made in.
+   */
+  readonly tileKinds: readonly string[];
   readonly cost: Readonly<Record<string, number>>;
   readonly workMs: number;
   readonly summary: string;
@@ -64,6 +72,7 @@ export interface PlannerDeps {
   readonly villagers: ReadonlyMap<string, Villager>;
   readonly catalog: PlaceableCatalog;
   readonly editor: WorldEditor;
+  readonly animals: AnimalSystem;
   /** Where the village started; seeds connectivity checks when no villager stands anywhere useful. */
   readonly start: Point;
 }
@@ -113,6 +122,7 @@ export class PlacementPlanner {
     const ref = form === 'at' ? (req.at as Point) : this.resolve(req.near as string);
     if (typeof ref === 'string') return fail('bad_request', ref);
     if (!this.d.grid.inBounds(ref.x, ref.y) || !Number.isInteger(ref.x) || !Number.isInteger(ref.y)) return fail('bad_request', `tile ${ref.x},${ref.y} is off the map`);
+    if ('animal' in def.becomes) return this.animal(def, def.becomes.animal, ref, form === 'at');
     if (def.shapes.includes('on_water')) {
       const crosses = 'feature' in def.becomes && this.d.kinds.features.get(def.becomes.feature)?.crossesWater === true;
       return crosses ? this.bridge(def, ref, form === 'at', req.source) : this.onWater(def, ref, form === 'at', req.source);
@@ -279,6 +289,8 @@ export class PlacementPlanner {
   /** A bridge on the narrowest straight crossing through or near the place. */
   private bridge(def: PlaceableDefinition, ref: Point, exact: boolean, source: PlacementSource): Pieces {
     const g = this.d.grid;
+    // A bridge crosses water; on dry ground there is nothing to cross, not even a one-tile piece.
+    if (exact && g.waterAt(ref.x, ref.y) === 0) return fail('no_room', this.noWater(def, ref));
     const reach = this.reach();
     const starts: Point[] = [];
     if (exact) starts.push(ref);
@@ -286,7 +298,7 @@ export class PlacementPlanner {
       for (let dy = -NEAR_RADIUS; dy <= NEAR_RADIUS; dy++) for (let dx = -NEAR_RADIUS; dx <= NEAR_RADIUS; dx++) if (g.inBounds(ref.x + dx, ref.y + dy) && g.waterAt(ref.x + dx, ref.y + dy) > 0) starts.push({ x: ref.x + dx, y: ref.y + dy });
     }
     let best: { tiles: number[]; score: number } | null = null;
-    let why: string | null = exact && g.waterAt(ref.x, ref.y) === 0 ? `there is no water at ${formatPoint(ref)}` : null;
+    let why: string | null = null;
     for (const s of starts) {
       for (const axis of [{ dx: 1, dy: 0 }, { dx: 0, dy: 1 }]) {
         const span = this.span(s, axis, reach.tiles, source);
@@ -334,39 +346,85 @@ export class PlacementPlanner {
     return tiles;
   }
 
-  /** One water tile (a dam): the given one, or the nearest running water that can be reached. */
+  /**
+   * Something that stands on water: a dam on one running tile, a rowboat on two. The given tile, or
+   * the nearest water that fits and can be reached. Every tile it covers must hold water.
+   */
   private onWater(def: PlaceableDefinition, ref: Point, exact: boolean, source: PlacementSource): Pieces {
     const g = this.d.grid;
     const reach = this.reach();
+    const size = def.footprint;
     const candidates: Point[] = [];
     if (exact) candidates.push(ref);
     else {
       for (let dy = -NEAR_RADIUS; dy <= NEAR_RADIUS; dy++) for (let dx = -NEAR_RADIUS; dx <= NEAR_RADIUS; dx++) candidates.push({ x: ref.x + dx, y: ref.y + dy });
-      candidates.sort((a, b) => Math.hypot(a.x - ref.x, a.y - ref.y) - Math.hypot(b.x - ref.x, b.y - ref.y) || a.y - b.y || a.x - b.x);
+      const cx = (size.w - 1) / 2;
+      const cy = (size.h - 1) / 2;
+      candidates.sort((a, b) => Math.hypot(a.x + cx - ref.x, a.y + cy - ref.y) - Math.hypot(b.x + cx - ref.x, b.y + cy - ref.y) || a.y - b.y || a.x - b.x);
     }
     let firstWhy: string | null = null;
     for (const c of candidates) {
       if (!g.inBounds(c.x, c.y)) continue;
-      const i = g.index(c.x, c.y);
       const where = formatPoint(c);
+      if (!g.inBounds(c.x + size.w - 1, c.y + size.h - 1)) {
+        if (exact) firstWhy ??= `a ${size.w} by ${size.h} ${def.title.toLowerCase()} at ${where} runs off the map`;
+        continue;
+      }
+      const tiles = footprintTiles({ x: c.x, y: c.y, w: size.w, h: size.h }, g.width);
+      const dry = tiles.find((i) => g.waterAtIndex(i) === 0);
+      const set = new Set(tiles);
       const why =
-        g.waterAtIndex(i) === 0
-          ? `there is no water at ${where}`
-          : g.featureAtIndex(i) !== undefined
-            ? `${where} is already occupied`
-            : (this.d.protection.reasonIfProtected(c.x, c.y, source) ??
-              (!ALL_DIRECTIONS.some((o) => g.inBounds(c.x + o.dx, c.y + o.dy) && reach.tiles[g.index(c.x + o.dx, c.y + o.dy)] === 1) ? `nobody can reach ${where}` : this.waterSpares(def, i, source)));
-      if (why === null) return { ok: true, pieces: [{ x: c.x, y: c.y, w: 1, h: 1, placeable: def.id }], note: '' };
-      if (exact || g.waterAtIndex(i) > 0) firstWhy ??= why;
+        dry !== undefined
+          ? this.noWater(def, g.pointOf(dry))
+          : (() => {
+              for (const i of tiles) {
+                const q = g.pointOf(i);
+                if (g.featureAtIndex(i) !== undefined) return `${formatPoint(q)} is already occupied`;
+                const blocked = this.d.protection.reasonIfProtected(q.x, q.y, source);
+                if (blocked !== null) return blocked;
+              }
+              if (!this.ring(c, size).some((i) => reach.tiles[i] === 1 && !set.has(i))) return `nobody can reach ${where}`;
+              return this.waterSpares(def, tiles, source);
+            })();
+      if (why === null) return { ok: true, pieces: [{ x: c.x, y: c.y, w: size.w, h: size.h, placeable: def.id }], note: '' };
+      if (exact || g.waterAt(c.x, c.y) > 0) firstWhy ??= why;
     }
     return fail('no_room', firstWhy ?? `no water near ${formatPoint(ref)}`);
   }
 
+  private noWater(def: PlaceableDefinition, at: Point): string {
+    const kind = 'feature' in def.becomes ? this.d.kinds.features.get(def.becomes.feature) : undefined;
+    const verb = kind?.crossesWater === true ? 'cross' : kind?.blocksWater === true ? 'block' : 'float on';
+    return `There is no water at ${formatPoint(at)} for a ${def.title.toLowerCase()} to ${verb}.`;
+  }
+
+  /** An animal: the given tile if it can stand there, else the nearest tile it can (a swimmer's nearest water first). */
+  private animal(def: PlaceableDefinition, speciesId: string, ref: Point, exact: boolean): Pieces {
+    const animals = this.d.animals;
+    const name = def.title.toLowerCase();
+    if (animals.count >= MAX_ANIMALS) return fail('too_many', `The village already has ${MAX_ANIMALS} animals, the most it can hold; remove one before adding another ${name}.`);
+    const piece = (at: Point): Pieces => ({ ok: true, pieces: [{ x: at.x, y: at.y, w: 1, h: 1, placeable: def.id }], note: '' });
+    if (exact) {
+      const why = animals.whyNotStand(speciesId, ref.x, ref.y);
+      return why === null ? piece(ref) : fail('no_room', `A ${name} cannot stand at ${formatPoint(ref)}: ${why}.`);
+    }
+    const g = this.d.grid;
+    const spots: Point[] = [];
+    for (let dy = -NEAR_RADIUS; dy <= NEAR_RADIUS; dy++) {
+      for (let dx = -NEAR_RADIUS; dx <= NEAR_RADIUS; dx++) if (animals.canStand(speciesId, ref.x + dx, ref.y + dy)) spots.push({ x: ref.x + dx, y: ref.y + dy });
+    }
+    spots.sort((a, b) => (a.x - ref.x) ** 2 + (a.y - ref.y) ** 2 - ((b.x - ref.x) ** 2 + (b.y - ref.y) ** 2) || a.y - b.y || a.x - b.x);
+    const swims = animals.species(speciesId)?.swims === true;
+    const pick = (swims ? spots.find((p) => g.waterAt(p.x, p.y) > 0) : undefined) ?? spots[0];
+    return pick === undefined ? fail('no_room', `no spot for a ${name} within ${NEAR_RADIUS} tiles of ${formatPoint(ref)}`) : piece(pick);
+  }
+
   /** A dam moves water far away; refuse if that would reach anything the user protected. */
-  private waterSpares(def: PlaceableDefinition, at: number, source: PlacementSource): string | null {
+  private waterSpares(def: PlaceableDefinition, at: readonly number[], source: PlacementSource): string | null {
     if (source === 'user' || !('feature' in def.becomes) || this.d.kinds.features.get(def.becomes.feature)?.blocksWater !== true) return null;
     const g = this.d.grid;
-    const preview = this.d.editor.previewWater(new Map([[at, def.becomes.feature]]));
+    const kindId = def.becomes.feature;
+    const preview = this.d.editor.previewWater(new Map(at.map((i) => [i, kindId] as const)));
     const now = g.waterArray();
     for (let i = 0; i < g.size; i++) {
       if (preview.depth[i] === now[i]) continue;
@@ -569,19 +627,25 @@ export class PlacementPlanner {
     const cost: Record<string, number> = {};
     let workMs = 0;
     const tiles: Point[] = [];
+    const tileKinds: string[] = [];
     for (const p of pieces) {
       const pd = this.d.catalog.get(p.placeable) ?? def;
       for (const [item, n] of Object.entries(pd.cost)) cost[item] = (cost[item] ?? 0) + n;
       workMs += pd.workMs;
-      for (let dy = 0; dy < p.h; dy++) for (let dx = 0; dx < p.w; dx++) tiles.push({ x: p.x + dx, y: p.y + dy });
+      for (let dy = 0; dy < p.h; dy++) {
+        for (let dx = 0; dx < p.w; dx++) {
+          tiles.push({ x: p.x + dx, y: p.y + dy });
+          tileKinds.push(p.placeable);
+        }
+      }
     }
     const costText = Object.keys(cost).length === 0 ? 'no materials' : Object.entries(cost).map(([k, n]) => `${n} ${k}`).join(', ');
     const first = pieces[0];
     const where = first === undefined ? '' : ` at ${formatPoint(first)}`;
     const size = 'feature' in def.becomes ? footprintOf(this.d.kinds.features.get(def.becomes.feature)) : null;
     const shape = note !== '' ? ` (${note})` : size !== null && (size.w > 1 || size.h > 1) ? ` (${size.w} by ${size.h})` : '';
-    const summary = `a ${def.title.toLowerCase()}${shape}${where}; needs ${costText} and about ${Math.round(workMs / 1000)} s of work`;
-    return { placeable: def.id, form, pieces, tiles, cost, workMs, summary };
+    const summary = def.instant ? `a ${def.title.toLowerCase()}${shape}${where}; appears at once` : `a ${def.title.toLowerCase()}${shape}${where}; needs ${costText} and about ${Math.round(workMs / 1000)} s of work`;
+    return { placeable: def.id, form, pieces, tiles, tileKinds, cost, workMs, summary };
   }
 }
 

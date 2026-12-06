@@ -14,6 +14,10 @@ export interface ApprovedIntent {
   readonly path: Point[];
   /** The chat partner, for two-villager actions. */
   readonly partner: Villager | null;
+  /** A storehouse to visit first (the path leads there); the walk on to the target is planned on arrival. */
+  readonly via: { readonly featureId: string } | null;
+  /** The tile it will perform from, for actions only one villager may do from a given tile. */
+  readonly stand: Point | null;
 }
 
 export type Verdict =
@@ -108,14 +112,33 @@ export class IntentValidator {
     return null;
   }
 
+  /** What others' exclusive actions hold right now: features in use, and tiles stood on. */
+  private claims(except: Villager): { features: Set<string>; stands: Set<string> } {
+    const out = { features: new Set<string>(), stands: new Set<string>() };
+    for (const v of this.sim.villagers.values()) {
+      if (v === except || v.task === null) continue;
+      const a = this.catalog.get(v.task.actionId);
+      if (a?.exclusive === 'target' && v.task.target.featureId !== null) out.features.add(v.task.target.featureId);
+      if (a?.exclusive === 'stand' && v.task.stand !== undefined) out.stands.add(`${v.task.stand.x},${v.task.stand.y}`);
+    }
+    return out;
+  }
+
+  private isEndless(candidate: TargetCandidate): boolean {
+    const f = candidate.target.featureId === null ? undefined : this.sim.grid.featureById(candidate.target.featureId);
+    return f !== undefined && this.sim.kinds.features.get(f.kind)?.harvest?.endless === true;
+  }
+
   private checkCandidate(villager: Villager, action: ActionDefinition, source: IntentSource, candidate: TargetCandidate, partner: Villager | null): Verdict {
     const key = reservationKey(candidate.target);
-    if (action.modifiesTarget && key !== null) {
+    // A quarry gives without end and changes nothing: no reservation, nobody's protected ground.
+    const endless = this.isEndless(candidate);
+    if (action.modifiesTarget && key !== null && !endless) {
       const holder = this.reservedBy(key, villager);
       if (holder !== undefined) return reject('target_reserved', `${holder.name} is already working on the ${candidate.label}`);
     }
     const focus = candidate.target.focus;
-    if (action.modifiesTarget && focus !== null) {
+    if (action.modifiesTarget && focus !== null && !endless) {
       const why = this.sim.protection.reasonIfProtected(focus.x, focus.y, source);
       if (why !== null) return reject('protected', `${villager.name} may not ${action.title.toLowerCase()} there: ${why}`);
     }
@@ -125,9 +148,40 @@ export class IntentValidator {
     if (partner !== null && partner.task !== null && partner.task.actionId === action.partnerAction) {
       return reject('villager_occupied', `${partner.name} is already in a conversation`);
     }
+    // One at a time: the bench itself, or the tile it is done from (a side of the well).
+    const claims = action.exclusive === undefined ? null : this.claims(villager);
+    if (claims !== null && action.exclusive === 'target' && candidate.target.featureId !== null && claims.features.has(candidate.target.featureId)) {
+      return reject('target_reserved', `someone is already using the ${candidate.label}`);
+    }
+    if (claims !== null && action.exclusive === 'stand') {
+      const free = candidate.goals.filter((g) => !claims.stands.has(`${g.x},${g.y}`));
+      if (candidate.goals.length > 0 && free.length === 0) return reject('target_reserved', `every place to stand at the ${candidate.label} is taken`);
+      candidate = { ...candidate, goals: free };
+    }
+    const detour = this.storeDetour(villager, action, candidate);
+    if (detour !== null && 'reason' in detour) return reject('unreachable', detour.reason);
+    if (detour !== null) return { ok: true, approved: { villager, action, candidate, path: detour.path, partner, via: { featureId: detour.featureId }, stand: null } };
     const path = candidate.goals.length === 0 ? [] : this.sim.pathfinder.findPath(villager.position, candidate.goals);
     if (path === null) return reject('unreachable', `${villager.name} cannot find a way to the ${candidate.label}`);
-    return { ok: true, approved: { villager, action, candidate, path, partner } };
+    const stand = action.exclusive === 'stand' ? (path[path.length - 1] ?? villager.position) : null;
+    return { ok: true, approved: { villager, action, candidate, path, partner, via: null, stand } };
+  }
+
+  /**
+   * For a building action: the storehouse to fetch from on the way, with the path to it. Null when
+   * nothing needs fetching. A storehouse that cannot be reached is skipped if the villager can
+   * contribute anyway, and otherwise is the reason the action cannot start.
+   */
+  private storeDetour(villager: Villager, action: ActionDefinition, candidate: TargetCandidate): { path: Point[]; featureId: string } | { reason: string } | null {
+    if (action.fetchesFromStore !== true || candidate.target.featureId === null) return null;
+    const site = this.sim.grid.featureById(candidate.target.featureId);
+    const plan = site === undefined ? null : this.sim.construction.fetchPlan(villager, site);
+    if (plan === null) return null;
+    const path = this.sim.pathfinder.findPath(villager.position, this.resolver.featureGoals(plan.store, 'adjacent'));
+    if (path !== null) return { path, featureId: plan.store.id };
+    const missing = site === undefined ? {} : this.sim.construction.missing(site);
+    const carriesSome = Object.keys(missing).some((i) => villager.count(i) > 0);
+    return carriesSome || Object.keys(missing).length === 0 ? null : { reason: `${villager.name} cannot find a way to the storehouse that holds what the ${candidate.label} needs` };
   }
 
   private evaluate(spec: ConditionSpec, ctx: ActionContext): string | null {

@@ -1,4 +1,4 @@
-import { ALL_DIRECTIONS, formatPoint, octile, type Point } from '../core/geometry.js';
+import { directionTowards, formatPoint, octile, type Direction, type Point } from '../core/geometry.js';
 import type { RejectionCode } from '../events.js';
 import type { TaskTarget, Villager } from '../villagers/villager.js';
 import { hasTag } from '../world/kinds.js';
@@ -41,6 +41,7 @@ export class TargetResolver {
     if (!spec.accepts.includes(target.type)) {
       return fail('bad_target', `${action.id} takes a target of type ${spec.accepts.join(' or ')}, not ${target.type}`);
     }
+    if (spec.animal === true) return this.resolveAnimal(villager, action, target);
     switch (target.type) {
       case 'none':
         return this.resolveNone(villager, action);
@@ -58,22 +59,39 @@ export class TargetResolver {
         if (other === undefined) return fail('target_missing', `there is no villager ${target.villagerId}`);
         if (other.id === villager.id) return fail('target_unsuitable', `${villager.name} cannot ${action.id} with themself`);
         const focus = other.position;
-        return ok([{ target: { kind: 'villager', focus, featureId: null, landmarkId: null, villagerId: other.id }, goals: this.goals(focus, 'adjacent'), label: other.name }]);
+        const t: TaskTarget = { kind: 'villager', focus, featureId: null, landmarkId: null, villagerId: other.id };
+        const goals = this.standTiles(action, t, villager.position);
+        if (goals.length === 0) return fail('target_unsuitable', `there is nowhere to stand beside ${other.name}`);
+        return ok([{ target: t, goals, label: other.name }]);
       }
     }
   }
 
-  /** Stand tiles for a target, recomputed when a walk has to be re-planned. */
-  goalsFor(action: ActionDefinition, target: TaskTarget): Point[] {
-    if (target.featureId !== null && action.target.stand !== 'here') {
-      const f = this.sim.grid.featureById(target.featureId);
-      if (f !== undefined) return this.featureGoals(f, action.target.stand);
-    }
-    if (target.villagerId !== null) {
-      const other = this.sim.villagers.get(target.villagerId);
-      return other === undefined ? [] : this.goals(other.position, 'adjacent');
-    }
-    return target.focus === null || action.target.stand === 'here' ? [] : this.goals(target.focus, action.target.stand);
+  /**
+   * The tiles the villager may perform from, recomputed when a walk has to be re-planned. This is
+   * the place rule: stand mode (beside it, squarely beside it, in front of its counter) and the
+   * action's own rule for the tile (a bank, open ground, a door). For an action done on the spot
+   * with a rule, it is empty when `from` already fits and otherwise the nearest tiles that do.
+   */
+  goalsFor(action: ActionDefinition, target: TaskTarget, from?: Point): Point[] {
+    return this.standTiles(action, target, from);
+  }
+
+  /** Whether the villager may perform the action from `at` against the target. */
+  placeFits(action: ActionDefinition, at: Point, target: TaskTarget): boolean {
+    const spec = action.target;
+    if (spec.stand === 'here') return spec.standRule === undefined || this.placeRuleOk(spec.standRule, at, target);
+    return this.standTiles(action, target, at).some((p) => p.x === at.x && p.y === at.y);
+  }
+
+  /** The way to face while performing from `from`: towards the target (its nearest tile), or away from it. Null: keep facing as it is. */
+  facingFor(action: ActionDefinition, from: Point, target: TaskTarget): Direction | null {
+    const rect = this.subject(target);
+    if (rect === null) return null;
+    if (from.x >= rect.x && from.x < rect.x + rect.w && from.y >= rect.y && from.y < rect.y + rect.h) return null;
+    const nearest = { x: Math.min(rect.x + rect.w - 1, Math.max(rect.x, from.x)), y: Math.min(rect.y + rect.h - 1, Math.max(rect.y, from.y)) };
+    const toward = directionTowards(from, nearest);
+    return action.target.facing === 'away' ? OPPOSITE[toward] : toward;
   }
 
   /** Why the target no longer suits the action (felled, dried up...), or null if it still does. */
@@ -87,6 +105,10 @@ export class TargetResolver {
       if (tag !== undefined && (kind === undefined || (!hasTag(kind, tag) && (fallback === undefined || !hasTag(kind, fallback))))) return `the ${f.kind.replace(/_/g, ' ')} no longer suits ${action.id}`;
     }
     if (target.villagerId !== null && !this.sim.villagers.has(target.villagerId)) return 'the other villager has left';
+    if (target.animalId !== undefined && target.animalId !== null) {
+      const a = this.sim.animals.get(target.animalId);
+      if (a === undefined || a.held) return 'the animal is gone';
+    }
     const rule = action.target.tileRule === undefined ? undefined : this.rules.tiles.get(action.target.tileRule);
     if (rule !== undefined && target.focus !== null && target.featureId === null) return rule.check(this.sim, target.focus.x, target.focus.y, 'world');
     return null;
@@ -95,7 +117,13 @@ export class TargetResolver {
   private resolveNone(villager: Villager, action: ActionDefinition): Resolution {
     const spec = action.target;
     if (spec.whenNone === 'self' || spec.stand === 'here') {
-      return ok([{ target: { kind: 'none', focus: null, featureId: null, landmarkId: null, villagerId: null }, goals: [], label: 'the spot' }]);
+      const t: TaskTarget = { kind: 'none', focus: null, featureId: null, landmarkId: null, villagerId: null };
+      const goals = this.standTiles(action, t, villager.position);
+      // A rule the tile it stands on breaks, and nowhere near that keeps it.
+      if (spec.standRule !== undefined && goals.length === 0 && !this.placeRuleOk(spec.standRule, villager.position, t)) {
+        return fail('target_unsuitable', `there is no fitting place within reach to ${action.title.toLowerCase()}: it needs ${this.placeRuleDescribe(spec.standRule)}`);
+      }
+      return ok([{ target: t, goals, label: 'the spot' }]);
     }
     // Fog keeps strolls short; the weather says how short.
     const fogRadius = this.sim.weather.effects.wanderRadius;
@@ -190,22 +218,116 @@ export class TargetResolver {
       return { ok: false, code: 'target_unsuitable', reason: `the ${label} is not something to ${action.title.toLowerCase()}` };
     }
     const focus = { x: f.x, y: f.y };
-    return { ok: true, candidate: { target: { kind, focus, featureId: f.id, landmarkId: null, villagerId: null }, goals: this.featureGoals(f, action.target.stand), label } };
+    const target: TaskTarget = { kind, focus, featureId: f.id, landmarkId: null, villagerId: null };
+    const goals = this.standTiles(action, target);
+    if (action.target.stand !== 'here' && goals.length === 0) return { ok: false, code: 'target_unsuitable', reason: `there is nowhere to stand beside the ${label} to ${action.title.toLowerCase()}` };
+    return { ok: true, candidate: { target, goals, label } };
   }
 
-  /** Where to stand for a feature: on it if allowed and walkable, else on any tile touching its footprint. */
-  private featureGoals(f: Feature, stand: StandMode): Point[] {
+  /** Where to stand for a feature with no rule of the action's own: on it if walkable and asked, else touching its footprint. */
+  featureGoals(f: Feature, stand: StandMode): Point[] {
     if (stand === 'here') return [];
-    const g = this.sim.grid;
-    if (stand === 'on' && f.w === 1 && f.h === 1 && this.sim.walk.isWalkable(f.x, f.y)) return [{ x: f.x, y: f.y }];
+    return this.around({ x: f.x, y: f.y, w: f.w, h: f.h }, stand).filter((p) => this.sim.walk.isWalkable(p.x, p.y));
+  }
+
+  /** The subject of an action: what the villager stands beside, as a rectangle of tiles. */
+  private subject(target: TaskTarget): { x: number; y: number; w: number; h: number } | null {
+    if (target.featureId !== null) {
+      const f = this.sim.grid.featureById(target.featureId);
+      return f === undefined ? null : { x: f.x, y: f.y, w: f.w, h: f.h };
+    }
+    if (target.animalId !== undefined && target.animalId !== null) {
+      const a = this.sim.animals.get(target.animalId);
+      return a === undefined ? null : { x: a.x, y: a.y, w: 1, h: 1 };
+    }
+    if (target.villagerId !== null) {
+      const v = this.sim.villagers.get(target.villagerId);
+      return v === undefined ? null : { x: v.x, y: v.y, w: 1, h: 1 };
+    }
+    return target.focus === null ? null : { x: target.focus.x, y: target.focus.y, w: 1, h: 1 };
+  }
+
+  /** Tiles around a rectangle by stand mode, in a fixed order. Not yet filtered for walking. */
+  private around(r: { x: number; y: number; w: number; h: number }, stand: StandMode): Point[] {
     const out: Point[] = [];
-    for (let y = f.y - 1; y <= f.y + f.h; y++) {
-      for (let x = f.x - 1; x <= f.x + f.w; x++) {
-        const inside = x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h;
-        if (!inside && g.inBounds(x, y) && this.sim.walk.isWalkable(x, y)) out.push({ x, y });
+    if (stand === 'on' && r.w === 1 && r.h === 1 && this.sim.walk.isWalkable(r.x, r.y)) return [{ x: r.x, y: r.y }];
+    if (stand === 'south') {
+      for (let x = r.x; x < r.x + r.w; x++) out.push({ x, y: r.y + r.h });
+      return out;
+    }
+    if (stand === 'orthogonal') {
+      for (let x = r.x; x < r.x + r.w; x++) out.push({ x, y: r.y - 1 });
+      for (let y = r.y; y < r.y + r.h; y++) out.push({ x: r.x - 1, y }, { x: r.x + r.w, y });
+      for (let x = r.x; x < r.x + r.w; x++) out.push({ x, y: r.y + r.h });
+      return out;
+    }
+    for (let y = r.y - 1; y <= r.y + r.h; y++) {
+      for (let x = r.x - 1; x <= r.x + r.w; x++) {
+        const inside = x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+        if (!inside) out.push({ x, y });
       }
     }
     return out;
+  }
+
+  private standTiles(action: ActionDefinition, target: TaskTarget, from?: Point): Point[] {
+    const spec = action.target;
+    if (spec.stand === 'here') return spec.standRule === undefined || from === undefined ? [] : this.nearbyFitting(spec.standRule, target, from);
+    const rect = this.subject(target);
+    if (rect === null) return [];
+    // Walking up to another villager is always beside them, never on them.
+    const stand: StandMode = spec.stand === 'on' && target.villagerId !== null ? 'adjacent' : spec.stand;
+    return this.around(rect, stand).filter((p) => this.sim.walk.isWalkable(p.x, p.y) && (spec.standRule === undefined || this.placeRuleOk(spec.standRule, p, target)));
+  }
+
+  /** For an action done where it stands: nothing to do if the tile fits, else the nearest tiles that do. */
+  private nearbyFitting(ruleId: string, target: TaskTarget, from: Point): Point[] {
+    if (this.placeRuleOk(ruleId, from, target)) return [];
+    const found: Point[] = [];
+    for (let r = 1; r <= PLACE_SEARCH && found.length < 6; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const p = { x: from.x + dx, y: from.y + dy };
+          if (this.sim.walk.isWalkable(p.x, p.y) && this.placeRuleOk(ruleId, p, target)) found.push(p);
+        }
+      }
+    }
+    return found;
+  }
+
+  private placeRuleOk(ruleId: string, at: Point, target: TaskTarget): boolean {
+    return this.rules.places.require(ruleId).check(this.sim, at, target) === null;
+  }
+
+  private placeRuleDescribe(ruleId: string): string {
+    return this.rules.places.require(ruleId).describe;
+  }
+
+  /** Animals to tend: the nearest idle or grazing ones, an animal at a tile, or those in a place. */
+  private resolveAnimal(villager: Villager, action: ActionDefinition, target: IntentTarget): Resolution {
+    const tendable = this.sim.animals.tendable();
+    let pool = tendable;
+    if (target.type === 'tile') {
+      pool = tendable.filter((a) => a.x === target.x && a.y === target.y);
+      if (pool.length === 0) return fail('target_missing', `there is no idle animal at ${formatPoint({ x: target.x, y: target.y })}`);
+    } else if (target.type === 'landmark') {
+      const landmark = this.sim.landmarks.get(target.landmarkId);
+      if (landmark === undefined) return fail('target_missing', `there is no landmark ${target.landmarkId}`);
+      const tiles = new Set(landmark.tiles);
+      pool = tendable.filter((a) => tiles.has(this.sim.grid.index(a.x, a.y)));
+    } else {
+      const radius = action.target.searchRadius ?? 12;
+      pool = tendable.filter((a) => octile(villager.position, a) <= radius);
+    }
+    const found: TargetCandidate[] = [];
+    for (const a of [...pool].sort((p, q) => octile(villager.position, p) - octile(villager.position, q) || (p.id < q.id ? -1 : 1))) {
+      const t: TaskTarget = { kind: 'tile', focus: { x: a.x, y: a.y }, featureId: null, landmarkId: target.type === 'landmark' ? target.landmarkId : null, villagerId: null, animalId: a.id };
+      const goals = this.standTiles(action, t, villager.position);
+      if (goals.length > 0) found.push({ target: t, goals, label: `${a.species} at ${formatPoint(a)}` });
+      if (found.length >= MAX_CANDIDATES) break;
+    }
+    return found.length > 0 ? ok(found) : fail('target_unsuitable', `there is no idle animal to ${action.title.toLowerCase()} within reach of ${villager.name}`);
   }
 
   private tileCandidate(action: ActionDefinition, x: number, y: number): { ok: true; candidate: TargetCandidate } | { ok: false; reason: string } {
@@ -213,22 +335,13 @@ export class TargetResolver {
     if (ruleId !== undefined) {
       const why = this.rules.tiles.require(ruleId).check(this.sim, x, y, 'world');
       if (why !== null) return { ok: false, reason: why };
-    } else if (action.target.stand === 'on' && !this.sim.walk.isWalkable(x, y) && this.goals({ x, y }, 'adjacent').length === 0) {
-      return { ok: false, reason: `tile ${formatPoint({ x, y })} cannot be reached on foot` };
     }
     const focus = { x, y };
-    return { ok: true, candidate: { target: { kind: 'tile', focus, featureId: null, landmarkId: null, villagerId: null }, goals: this.goals(focus, action.target.stand), label: formatPoint(focus) } };
-  }
-
-  private goals(focus: Point, stand: StandMode): Point[] {
-    if (stand === 'here') return [];
-    if (stand === 'on' && this.sim.walk.isWalkable(focus.x, focus.y)) return [focus];
-    const out: Point[] = [];
-    for (const o of ALL_DIRECTIONS) {
-      const p = { x: focus.x + o.dx, y: focus.y + o.dy };
-      if (this.sim.walk.isWalkable(p.x, p.y)) out.push(p);
-    }
-    return out;
+    const target: TaskTarget = { kind: 'tile', focus, featureId: null, landmarkId: null, villagerId: null };
+    const goals = this.standTiles(action, target);
+    // Somewhere to stand that suits the action, or it is no target: never perform from afar.
+    if (action.target.stand !== 'here' && goals.length === 0) return { ok: false, reason: `there is nowhere to stand to ${action.title.toLowerCase()} at ${formatPoint(focus)}` };
+    return { ok: true, candidate: { target, goals, label: formatPoint(focus) } };
   }
 
   private single(r: { ok: true; candidate: TargetCandidate } | { ok: false; code: RejectionCode; reason: string }): Resolution {
@@ -241,6 +354,12 @@ export class TargetResolver {
     return 'suitable place';
   }
 }
+
+/** Which way is the opposite way. */
+const OPPOSITE: Readonly<Record<Direction, Direction>> = { n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e', nw: 'se' };
+
+/** How far from where it stands a villager looks for a tile that fits an on-the-spot action. */
+const PLACE_SEARCH = 8;
 
 function ok(candidates: readonly TargetCandidate[]): Resolution {
   return { ok: true, candidates };

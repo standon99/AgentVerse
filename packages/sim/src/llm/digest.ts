@@ -25,6 +25,16 @@ export interface DigestInput {
   readonly weather: WeatherSystem;
   readonly sites: readonly SiteGroup[];
   readonly placeables: PlaceableCatalog;
+  /** One entry per finished storehouse. */
+  readonly storehouses: readonly StorehouseSummary[];
+  /** Animals per species (species ids, in a stable order). */
+  readonly animalCounts: ReadonlyMap<string, number>;
+}
+
+export interface StorehouseSummary {
+  readonly id: string;
+  readonly at: { readonly x: number; readonly y: number };
+  readonly stock: Readonly<Record<string, number>>;
 }
 
 export interface SiteGroup {
@@ -69,6 +79,11 @@ export class DigestBuilder {
     lines.push(...this.landmarkLines());
     const building = this.siteLines();
     if (building.length > 0) lines.push('Being built (placement kind@x,y: what it still needs):', ...building);
+    for (const store of this.input.storehouses) {
+      const held = Object.entries(store.stock).map(([k, n]) => `${k} ${n}`);
+      lines.push(`Storehouse ${store.id}@${store.at.x},${store.at.y}: ${held.length > 0 ? held.join(', ') : 'empty'}`);
+    }
+    if (this.input.animalCounts.size > 0) lines.push(`Animals: ${[...this.input.animalCounts].map(([k, n]) => `${k} ${n}`).join(', ')}.`);
     const crossings = this.crossingLine();
     if (crossings !== null) lines.push(crossings);
     if (this.input.zones.length > 0) {

@@ -1,3 +1,4 @@
+import type { AnimalSystem } from '../animals/animal-system.js';
 import type { EventBus } from '../core/event-bus.js';
 import { formatPoint } from '../core/geometry.js';
 import type { IdSource } from '../core/id-source.js';
@@ -9,6 +10,7 @@ import { footprintTiles, type Feature, type Placer, type TileGrid } from '../wor
 import type { WorldEditor } from '../world/world-editor.js';
 import type { PlaceableCatalog } from './placeables.js';
 import type { PlacementPlan } from './placement-planner.js';
+import type { Stockpile } from './stockpile.js';
 
 export interface ConstructionDeps {
   readonly grid: TileGrid;
@@ -19,6 +21,8 @@ export interface ConstructionDeps {
   readonly clock: SimClock;
   readonly ids: IdSource;
   readonly villagers: ReadonlyMap<string, Villager>;
+  readonly animals: AnimalSystem;
+  readonly stock: Stockpile;
   readonly note: (line: string) => void;
 }
 
@@ -42,6 +46,11 @@ export class ConstructionService {
     for (const piece of plan.pieces) {
       const def = this.d.catalog.get(piece.placeable);
       if (def === undefined) continue;
+      // An animal stands among whatever is there; nothing is cleared for it.
+      if ('animal' in def.becomes) {
+        this.d.animals.add(def.becomes.animal, { x: piece.x, y: piece.y });
+        continue;
+      }
       // Decoration in the way (flowers, pebbles) is cleared; the planner allowed nothing else.
       for (const i of footprintTiles(piece, this.d.grid.width)) {
         const f = this.d.grid.featureAtIndex(i);
@@ -72,6 +81,56 @@ export class ConstructionService {
     for (const [item, n] of Object.entries(site.needs)) {
       const left = n - (site.delivered[item] ?? 0);
       if (left > 0) out[item] = left;
+    }
+    return out;
+  }
+
+  /**
+   * What a villager should fetch before building a site: the nearest storehouse that holds
+   * something the site still lacks after what the villager already carries, and how much to take
+   * (what is lacking, up to the villager's room, from what the storehouse has). Null when there
+   * is nothing to fetch, which is also the answer when there is no storehouse at all.
+   */
+  fetchPlan(villager: Villager, f: Feature): { readonly store: Feature; readonly take: Readonly<Record<string, number>> } | null {
+    const wanted = this.wantedFromStock(villager, f);
+    const items = Object.keys(wanted);
+    if (items.length === 0) return null;
+    const store = this.d.stock.nearestHolding(villager.position, items);
+    if (store === undefined) return null;
+    const take = this.takeFrom(store, wanted);
+    return Object.keys(take).length === 0 ? null : { store, take };
+  }
+
+  /** The villager takes what the site lacks from the storehouse, as far as the stock and its arms allow. */
+  collect(store: Feature, villager: Villager, site: Feature): string | null {
+    const take = this.takeFrom(store, this.wantedFromStock(villager, site));
+    const got = this.d.stock.take(store, take);
+    const parts: string[] = [];
+    for (const [item, n] of Object.entries(got)) {
+      const moved = villager.adjust(item, n, this.d.kinds.items.get(item)?.carryLimit ?? Infinity);
+      if (moved > 0) parts.push(`${moved} ${item}`);
+    }
+    return parts.length === 0 ? null : `took ${parts.join(', ')} from the storehouse at ${formatPoint(store)}`;
+  }
+
+  /** Per item: what the site lacks beyond what the villager carries, within the villager's room. */
+  private wantedFromStock(villager: Villager, f: Feature): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [item, lacking] of Object.entries(this.missing(f))) {
+      const carried = villager.count(item);
+      const room = (this.d.kinds.items.get(item)?.carryLimit ?? Infinity) - carried;
+      const n = Math.min(lacking - carried, room);
+      if (n > 0) out[item] = n;
+    }
+    return out;
+  }
+
+  private takeFrom(store: Feature, wanted: Readonly<Record<string, number>>): Record<string, number> {
+    const have = this.d.stock.contents(store.id);
+    const out: Record<string, number> = {};
+    for (const [item, n] of Object.entries(wanted)) {
+      const m = Math.min(n, have[item] ?? 0);
+      if (m > 0) out[item] = m;
     }
     return out;
   }

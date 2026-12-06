@@ -429,7 +429,8 @@ function describePlaceable(def: PlaceableDefinition, world: World): PlaceableInf
     id: def.id,
     title: def.title,
     description: def.description,
-    category: def.category,
+    // The editor has no animals category yet; they show with the decorations until it does.
+    category: def.category === 'animals' ? 'decoration' : def.category,
     custom: def.custom,
     feature: 'feature' in def.becomes ? def.becomes.feature : null,
     ground: 'ground' in def.becomes ? def.becomes.ground : null,

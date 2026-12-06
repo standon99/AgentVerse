@@ -536,6 +536,11 @@ export class Director {
           return;
         }
         this.count(`place:${e.placeable}`);
+        // Things that appear at once (animals, hay bales) are built the moment they are placed.
+        if (e.siteIds.length === 0) {
+          this.count(`built:${e.placeable}`);
+          this.progressed();
+        }
         return;
       case 'siteCompleted':
         // A placement of the director's is fully built: count it, and move a standing goal on.

@@ -1,8 +1,9 @@
 import { Registry } from '../core/registry.js';
 import type { FeatureKind, KindRegistries } from '../world/kinds.js';
+import type { SpeciesDefinition } from '../animals/species.js';
 
-export type PlaceableCategory = 'infrastructure' | 'farming' | 'housing' | 'decoration';
-export const PLACEABLE_CATEGORIES: readonly PlaceableCategory[] = ['infrastructure', 'farming', 'housing', 'decoration'];
+export type PlaceableCategory = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'animals';
+export const PLACEABLE_CATEGORIES: readonly PlaceableCategory[] = ['infrastructure', 'farming', 'housing', 'decoration', 'animals'];
 
 /**
  * Where a thing may go. The world works out exact tiles from the shape, so a model only picks a
@@ -33,8 +34,8 @@ export interface PlaceableDefinition {
   /** One line for the orchestrator: what it is and what it is good for. */
   readonly description: string;
   readonly category: PlaceableCategory;
-  /** What a finished piece is: a feature kind, or a kind of ground. */
-  readonly becomes: { readonly feature: string } | { readonly ground: string };
+  /** What a finished piece is: a feature kind, a kind of ground, or an animal of a species. */
+  readonly becomes: { readonly feature: string } | { readonly ground: string } | { readonly animal: string };
   /** Size of one piece. For a rectangle, the default size of the whole plot. */
   readonly footprint: { readonly w: number; readonly h: number };
   readonly shapes: readonly PlacementShape[];
@@ -139,9 +140,24 @@ export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = [
   housing('hut', 'Hut', 'A home; shelter in storms.', { w: 2, h: 2 }, { wood: 6, stone: 2 }, 40),
   housing('storehouse', 'Storehouse', 'A store; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
   housing('town_hall', 'Town hall', 'The civic heart of a village; a large building, shelter in storms.', { w: 4, h: 3 }, { wood: 14, stone: 8 }, 90),
+  { ...housing('quarry', 'Quarry', 'A working quarry: villagers cut stone from it without end, 12 seconds a load.', { w: 2, h: 2 }, { wood: 6 }, 60), category: 'infrastructure' },
   { ...housing('well', 'Well', 'The heart of a village square.', { w: 1, h: 1 }, { stone: 4 }, 25), category: 'infrastructure' },
   { ...housing('market_stall', 'Market stall', 'For a village square.', { w: 2, h: 1 }, { wood: 4 }, 20), category: 'decoration' },
   { ...housing('lamp_post', 'Lamp post', 'Lights a road or square.', { w: 1, h: 1 }, { wood: 1, stone: 1 }, 8), category: 'decoration' },
+  housing('shop', 'Shop', 'A shop for a village street; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
+  housing('tavern', 'Tavern', 'Where villagers gather of an evening; shelter in storms.', { w: 3, h: 3 }, { wood: 12, stone: 6 }, 90),
+  housing('townhouse', 'Townhouse', 'A tall home for a crowded street; shelter in storms.', { w: 2, h: 2 }, { wood: 8, stone: 4 }, 60),
+  housing('workshop', 'Workshop', 'A busy workshop for craftsmen; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 6 }, 60),
+  { ...housing('watchtower', 'Watchtower', 'A stone lookout over the village; shelter in storms.', { w: 2, h: 2 }, { wood: 4, stone: 10 }, 80), category: 'infrastructure' },
+  housing('stone_keep', 'Stone keep', 'A great fortified hall, slow to build and heavy on stone; shelter in storms.', { w: 4, h: 4 }, { wood: 10, stone: 30 }, 240),
+  decoration('fountain', 'Fountain', 'A stone fountain for a square.', { w: 2, h: 2 }, { stone: 8 }, 40),
+  decoration('statue', 'Statue', 'A statue for a square or a crossing.', { w: 1, h: 1 }, { stone: 4 }, 30),
+  decoration('bench', 'Bench', 'A bench to sit on.', { w: 1, h: 1 }, { wood: 2 }, 8),
+  decoration('signpost', 'Signpost', 'Points the way; walkers pass over it.', { w: 1, h: 1 }, { wood: 1 }, 5),
+  { ...decoration('hay_bale', 'Hay bale', 'A hay bale for a farm; appears at once.', { w: 1, h: 1 }, {}, 0), category: 'farming', instant: true },
+  decoration('cart', 'Cart', 'A hand cart.', { w: 2, h: 1 }, { wood: 4 }, 20),
+  decoration('wagon', 'Wagon', 'A farm wagon.', { w: 2, h: 1 }, { wood: 6 }, 30),
+  { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },
   {
     id: 'dam',
     title: 'Dam',
@@ -157,6 +173,28 @@ export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = [
     custom: false,
   },
 ];
+
+function decoration(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): PlaceableDefinition {
+  return { ...housing(id, title, description, footprint, cost, workSeconds), category: 'decoration' };
+}
+
+/** One placeable per species: instant, free, put `near` a place or `at` a tile, for the user and the director. */
+export function animalPlaceable(species: SpeciesDefinition): PlaceableDefinition {
+  return {
+    id: species.id,
+    title: species.title,
+    description: `A ${species.title.toLowerCase()} that wanders up to ${species.roam} tiles from where it is put${species.swims ? ' and loves the water' : ''}; appears at once.`,
+    category: 'animals',
+    becomes: { animal: species.id },
+    footprint: { w: 1, h: 1 },
+    shapes: ['free_ground'],
+    forms: ['near', 'at'],
+    cost: {},
+    workMs: 0,
+    instant: true,
+    custom: false,
+  };
+}
 
 function housing(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): PlaceableDefinition {
   return { id, title, description, category: 'housing', becomes: { feature: id }, footprint, shapes: ['free_ground'], forms: ['near', 'at'], cost, workMs: workSeconds * S, instant: false, custom: false };
@@ -271,12 +309,15 @@ export class PlaceableCatalog {
     this.kinds = kinds;
     this.registry = new Registry('placeable');
     for (const p of stock) this.add(p);
+    // Every species is a placeable of its own, so animals go through the same entry point as buildings.
+    for (const species of kinds.species.all()) this.add(animalPlaceable(species));
   }
 
   add(p: PlaceableDefinition): void {
     const becomes = p.becomes;
     if ('feature' in becomes && !this.kinds.features.has(becomes.feature)) throw new Error(`Placeable ${p.id}: unknown feature kind "${becomes.feature}".`);
     if ('ground' in becomes && !this.kinds.ground.has(becomes.ground)) throw new Error(`Placeable ${p.id}: unknown ground kind "${becomes.ground}".`);
+    if ('animal' in becomes && !this.kinds.species.has(becomes.animal)) throw new Error(`Placeable ${p.id}: unknown species "${becomes.animal}".`);
     for (const item of Object.keys(p.cost)) if (!this.kinds.items.has(item)) throw new Error(`Placeable ${p.id}: unknown item "${item}".`);
     this.registry.register(p);
   }

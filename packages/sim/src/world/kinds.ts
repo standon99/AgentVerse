@@ -1,4 +1,5 @@
 import { Registry } from '../core/registry.js';
+import { STOCK_SPECIES, type SpeciesDefinition } from '../animals/species.js';
 
 /** A kind of ground. Ground never blocks movement; features and deep water do. */
 export interface GroundKind {
@@ -20,6 +21,10 @@ export interface HarvestSpec {
   readonly uses: number;
   /** Feature kind left on the tile when used up; null clears the tile. */
   readonly leaves: string | null;
+  /** Never used up: every harvest gives the item and the feature stays as it is (a quarry). */
+  readonly endless?: boolean;
+  /** Simulated ms one harvest takes, when it differs from the action's own time. */
+  readonly workMs?: number;
   /** More items given alongside (a ripe crop gives food and seeds). */
   readonly extra?: readonly { readonly item: string; readonly amount: number }[];
 }
@@ -75,6 +80,8 @@ export interface FeatureKind {
   readonly crossesWater?: boolean;
   /** Rising crops grow this much faster in rain (by weather `cropGrowth`); data so a theme can opt kinds in. */
   readonly rainFed?: boolean;
+  /** Every tile of its footprint must hold water (a rowboat); it does not hold the water back. */
+  readonly requiresWater?: boolean;
 }
 
 export function footprintOf(kind: FeatureKind | undefined): { w: number; h: number } {
@@ -93,6 +100,7 @@ export interface KindRegistries {
   readonly ground: Registry<GroundKind>;
   readonly features: Registry<FeatureKind>;
   readonly items: Registry<ItemKind>;
+  readonly species: Registry<SpeciesDefinition>;
 }
 
 const MINUTE = 60_000;
@@ -137,7 +145,7 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     id: 'tree',
     label: 'tree',
     // Mature trees double as rough shelter in a storm when no hut is near.
-    tags: ['tree', 'choppable', 'cover'],
+    tags: ['tree', 'choppable', 'cover', 'shade'],
     stage: 'mature',
     blocksMovement: true,
     blocksWater: false,
@@ -183,7 +191,9 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    transition: { afterMs: 20 * MINUTE, jitterMs: 10 * MINUTE, into: [{ kind: null, weight: 1 }] },
+    // Pebbles are what a gathered-out rock leaves; after a long while they settle into a rock again
+    // (growth, so the user's pebbles do too). The theme sets the delay; the world caps the rock count.
+    transition: { afterMs: 40 * MINUTE, jitterMs: 0, into: [{ kind: 'rock', weight: 1 }], growth: true },
   },
   {
     id: 'bush',
@@ -286,6 +296,28 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   { ...built('hut', 'hut', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 2, h: 2 } },
   { ...built('storehouse', 'storehouse', ['building', 'shelter', 'store', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('town_hall', 'town hall', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 3 } },
+  { ...built('shop', 'shop', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('tavern', 'tavern', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 3 } },
+  { ...built('townhouse', 'townhouse', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 2, h: 2 } },
+  { ...built('workshop', 'workshop', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('watchtower', 'watchtower', ['building', 'shelter', 'built'], true), footprint: { w: 2, h: 2 } },
+  { ...built('stone_keep', 'stone keep', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 4 } },
+  { ...built('fountain', 'fountain', ['built', 'monument'], true), footprint: { w: 2, h: 2 } },
+  built('statue', 'statue', ['built', 'monument'], true),
+  built('bench', 'bench', ['built', 'seat'], true),
+  // Something to read, not to bump into: walkers pass over it.
+  built('signpost', 'signpost', ['built', 'sign'], false),
+  built('hay_bale', 'hay bale', ['built', 'farm_prop'], true),
+  { ...built('cart', 'cart', ['built', 'vehicle'], true), footprint: { w: 2, h: 1 } },
+  { ...built('wagon', 'wagon', ['built', 'vehicle'], true), footprint: { w: 2, h: 1 } },
+  // Floats: only on water, and the water flows on around it.
+  { ...built('rowboat', 'rowboat', ['built', 'boat'], true), footprint: { w: 2, h: 1 }, placeableOnWater: true, requiresWater: true },
+  // A working quarry: stone for the asking, 12 s a load, never exhausted.
+  {
+    ...built('quarry', 'quarry', ['quarryable', 'quarry', 'built'], true),
+    footprint: { w: 2, h: 2 },
+    harvest: { item: 'stone', amount: 1, uses: 1, leaves: null, endless: true, workMs: 12 * MINUTE / 60 },
+  },
   built('well', 'well', ['building', 'water_point', 'built'], true),
   { ...built('market_stall', 'market stall', ['building', 'market', 'built'], true), footprint: { w: 2, h: 1 } },
   built('lamp_post', 'lamp post', ['light', 'built'], true),
@@ -330,6 +362,7 @@ export function createDefaultKinds(): KindRegistries {
     ground: new Registry('ground kind', DEFAULT_GROUND_KINDS),
     features: new Registry('feature kind', DEFAULT_FEATURE_KINDS),
     items: new Registry('item kind', DEFAULT_ITEM_KINDS),
+    species: new Registry('animal species', STOCK_SPECIES),
   };
 }
 

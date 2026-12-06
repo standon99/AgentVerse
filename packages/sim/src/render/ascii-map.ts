@@ -8,6 +8,8 @@ export interface GlyphTable {
   readonly shallowWater: string;
   readonly deepWater: string;
   readonly villager: string;
+  /** One glyph per animal species, drawn over the ground and features. */
+  readonly animals: Readonly<Record<string, string>>;
   readonly unknown: string;
 }
 
@@ -34,6 +36,22 @@ export const DEFAULT_GLYPHS: GlyphTable = {
     crop_ripe: 'Y',
     hut: 'h',
     storehouse: 'H',
+    town_hall: 'C',
+    shop: 'P',
+    tavern: 'V',
+    townhouse: 'N',
+    workshop: 'K',
+    watchtower: 'U',
+    stone_keep: 'Z',
+    quarry: 'q',
+    fountain: 'Q',
+    statue: 'J',
+    bench: 'L',
+    signpost: 'I',
+    hay_bale: 'A',
+    cart: 'R',
+    wagon: 'X',
+    rowboat: 'E',
     well: 'O',
     market_stall: 'M',
     lamp_post: 'i',
@@ -43,11 +61,14 @@ export const DEFAULT_GLYPHS: GlyphTable = {
   shallowWater: '~',
   deepWater: '=',
   villager: '@',
+  animals: { chicken: 'c', sheep: 'e', cow: 'w', dog: 'd', cat: 'k', duck: 'u' },
   unknown: '?',
 };
 
 export interface AsciiOptions {
   readonly villagers?: readonly Point[];
+  /** Animals to draw (below villagers, above the map). */
+  readonly animals?: readonly { readonly x: number; readonly y: number; readonly species: string }[];
   /** Overrides per tile (by `y * width + x`), drawn on top of everything. */
   readonly marks?: ReadonlyMap<number, string>;
 }
@@ -62,12 +83,14 @@ export class AsciiMap {
 
   render(map: MapView, options: AsciiOptions = {}): string[] {
     const people = new Set((options.villagers ?? []).map((p) => p.y * map.width + p.x));
+    const beasts = new Map<number, string>();
+    for (const a of options.animals ?? []) beasts.set(a.y * map.width + a.x, this.glyphs.animals[a.species] ?? this.glyphs.unknown);
     const rows: string[] = [];
     for (let y = 0; y < map.height; y++) {
       let row = '';
       for (let x = 0; x < map.width; x++) {
         const i = y * map.width + x;
-        row += options.marks?.get(i) ?? (people.has(i) ? this.glyphs.villager : this.tile(map, x, y));
+        row += options.marks?.get(i) ?? (people.has(i) ? this.glyphs.villager : (beasts.get(i) ?? this.tile(map, x, y)));
       }
       rows.push(row);
     }
@@ -87,7 +110,10 @@ export class AsciiMap {
     const ground = Object.entries(g.ground)
       .map(([k, c]) => `${c} ${k}`)
       .join('  ');
-    return `${g.villager} villager  ${g.shallowWater} shallow water  ${g.deepWater} deep water  ${g.unknown} custom or unknown\n${features}\n${ground}`;
+    const animals = Object.entries(g.animals)
+      .map(([k, c]) => `${c} ${k}`)
+      .join('  ');
+    return `${g.villager} villager  ${g.shallowWater} shallow water  ${g.deepWater} deep water  ${g.unknown} custom or unknown\n${features}\n${ground}\nanimals: ${animals}`;
   }
 
   private tile(map: MapView, x: number, y: number): string {

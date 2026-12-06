@@ -35,6 +35,8 @@ export interface GeneratedWorld {
   readonly spawnPoints: readonly Point[];
   /** Tree count at generation; scripted life aims to keep the woods around this size. */
   readonly treeTarget: number;
+  /** Rock count at generation; rocks that grow back never bring the count above this. */
+  readonly rockTarget: number;
 }
 
 /**
@@ -63,7 +65,8 @@ export class WorldGenerator {
     this.connect(editor, kinds, start);
     const spawnPoints = this.spawnPoints(grid, kinds, start, options.villagerCount);
     const treeTarget = grid.allFeatures().filter((f) => kinds.features.get(f.kind)?.tags.includes('tree') === true).length;
-    return { grid, ids, start, spawnPoints, treeTarget };
+    const rockTarget = grid.allFeatures().filter((f) => kinds.features.get(f.kind)?.tags.includes('rock') === true).length;
+    return { grid, ids, start, spawnPoints, treeTarget, rockTarget };
   }
 
   /** Elevation from fractal noise plus a tilt. Returns each tile's relative height in [0, 1]. */

@@ -212,6 +212,15 @@ export function translateEvent(
     case 'siteCompleted':
     case 'siteCancelled':
     case 'customKindChanged':
+    // Storehouse stock and animals are not drawn by the view yet.
+    case 'stockChanged':
+    case 'animalAdded':
+    case 'animalRemoved':
+    case 'animalMovementPlanned':
+    case 'animalStateChanged':
+    case 'animalDisplaced':
+    case 'animalHeld':
+    case 'animalPlaced':
       return [];
   }
 }

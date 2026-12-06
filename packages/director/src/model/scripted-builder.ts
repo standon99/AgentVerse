@@ -34,10 +34,36 @@ const NOUNS: readonly (readonly [RegExp, string])[] = [
   [/\bwells?\b/, 'well'],
   [/\bmarkets?( stalls?)?\b|\bstalls?\b/, 'market_stall'],
   [/\b(lamps?|lamp posts?|lights?)\b/, 'lamp_post'],
+  [/\bquarr(y|ies)\b/, 'quarry'],
+  [/\bshops?\b/, 'shop'],
+  [/\b(taverns?|inns?|pubs?)\b/, 'tavern'],
+  [/\btown ?houses?\b/, 'townhouse'],
+  [/\bworkshops?\b/, 'workshop'],
+  [/\b(watch ?towers?|lookouts?)\b/, 'watchtower'],
+  [/\b(stone keeps?|keeps?)\b/, 'stone_keep'],
+  [/\bfountains?\b/, 'fountain'],
+  [/\bstatues?\b/, 'statue'],
+  [/\bbench(es)?\b/, 'bench'],
+  [/\b(sign ?posts?|signs?)\b/, 'signpost'],
+  [/\bhay ?(bales?|stacks?)\b/, 'hay_bale'],
+  [/\b(carts?|handcarts?)\b/, 'cart'],
+  [/\bwagons?\b/, 'wagon'],
+  [/\b(row ?boats?|boats?)\b/, 'rowboat'],
+  // Animals: put near a place; "some" or a plural means a few.
+  [/\b(chickens?|hens?)\b/, 'chicken'],
+  [/\b(sheep|lambs?)\b/, 'sheep'],
+  [/\b(cows?|cattle)\b/, 'cow'],
+  [/\b(dogs?|puppy|puppies)\b/, 'dog'],
+  [/\b(cats?|kittens?)\b/, 'cat'],
+  [/\b(ducks?|ducklings?)\b/, 'duck'],
 ];
 
+/** Animals are placed near a place, and "some" or a plural means a few. */
+const ANIMALS = new Set(['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck']);
+const FEW = 3;
+
 const KIND_WORDS: readonly (readonly [RegExp, string])[] = [
-  [/\b(stream|river|creek|brook)\b/, 'stream'],
+  [/\b(stream|river|creek|brook|bridge)\b/, 'stream'],
   [/\blake\b/, 'lake'],
   [/\bpond\b/, 'pond'],
   [/\b(forest|woods)\b/, 'forest'],
@@ -68,12 +94,14 @@ export function readBuildInstruction(text: string, s: PlanSituation): BuildStep[
       { place: 'well', count: 1, where: [{ near: site }, { near: { villager: true } }] },
       { place: 'road', count: 1, where: [{ from: { kind: 'town' }, to: { kind: 'forest' } }, { from: { kind: 'town' }, to: { kind: 'farm' } }], after: { key: 'built:hut', count: 1 } },
       { place: 'fence', count: 1, where: [{ around: { kind: 'farm' } }], after: { key: 'built:farm_plot', count: 1 } },
+      // A few chickens for the farm, once it is fenced.
+      { place: 'chicken', count: FEW, where: [{ near: { kind: 'farm' } }], after: { key: 'built:fence', count: 1 } },
     ];
   }
-  const noun = NOUNS.find(([re]) => re.test(lower));
-  if (noun === undefined) return null;
-  const place = noun[1];
-  const count = readCount(lower) ?? 1;
+  const place = firstNoun(lower);
+  if (place === undefined) return null;
+  const few = /\b(some|few|several|chickens|hens|cows|dogs|cats|ducks|lambs|kittens|cattle)\b/.test(lower);
+  const count = readCount(lower) ?? (ANIMALS.has(place) && few ? FEW : 1);
   const fromTo = /\bfrom\s+(?:the\s+)?([a-z_0-9]+)\s+to\s+(?:the\s+)?([a-z_0-9]+)/.exec(lower);
   if (fromTo !== null && ['road', 'wall', 'fence'].includes(place)) {
     return [{ place, count: 1, where: [{ from: anchorOf(fromTo[1] ?? '', s), to: anchorOf(fromTo[2] ?? '', s) }] }];
@@ -156,7 +184,7 @@ function resolve(place: string, where: Where, s: PlanSituation): PlanPlacement |
 function placeIn(text: string, s: PlanSituation): Anchor | null {
   const id = s.landmarks.map((l) => l.id).find((l) => new RegExp(`\\b${l}\\b`).test(text));
   if (id !== undefined) return { landmark: id };
-  const tail = /\b(?:by|near|next to|beside|at|along|around|in)\s+(?:the\s+)?(.*)$/.exec(text)?.[1] ?? '';
+  const tail = /\b(?:by|near|next to|beside|at|along|around|in|on)\s+(?:the\s+)?(.*)$/.exec(text)?.[1] ?? '';
   const kind = KIND_WORDS.find(([re]) => re.test(tail))?.[1];
   return kind === undefined ? null : { kind };
 }
@@ -165,6 +193,16 @@ function anchorOf(word: string, s: PlanSituation): Anchor {
   if (s.landmarks.some((l) => l.id === word)) return { landmark: word };
   const kind = KIND_WORDS.find(([re]) => re.test(word))?.[1];
   return kind === undefined ? { villager: true } : { kind };
+}
+
+/** The placeable named first in the text: "a watchtower near the bridge" is a watchtower. */
+function firstNoun(text: string): string | undefined {
+  let best: { at: number; place: string } | undefined;
+  for (const [re, place] of NOUNS) {
+    const at = text.search(re);
+    if (at >= 0 && (best === undefined || at < best.at)) best = { at, place };
+  }
+  return best?.place;
 }
 
 function kindOr(a: Anchor | null, kind: string): Anchor {

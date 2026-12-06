@@ -27,6 +27,7 @@ export interface WorldEditorDeps {
 export class WorldEditor {
   private readonly deps: WorldEditorDeps;
   private lastField: WaterField | null = null;
+  private goneListener: ((before: FeatureView, now: FeatureView | null) => void) | null = null;
 
   constructor(deps: WorldEditorDeps) {
     this.deps = deps;
@@ -38,6 +39,14 @@ export class WorldEditor {
 
   get kinds(): KindRegistries {
     return this.deps.kinds;
+  }
+
+  /**
+   * Called once a feature has been removed or has become another kind, after the change event, so
+   * what hung on it (a storehouse's contents) can follow it out of the world.
+   */
+  onFeatureGone(listener: (before: FeatureView, now: FeatureView | null) => void): void {
+    this.goneListener = listener;
   }
 
   /** The latest computed water, including which tiles are standing water. */
@@ -78,6 +87,7 @@ export class WorldEditor {
       this.deps.grid.removeFeature(feature);
       this.emitFeature(feature.x, feature.y, before, null, by);
       if (affectsWater(oldKind)) this.recomputeWater();
+      this.goneListener?.(before, null);
       return null;
     }
     const kind = this.deps.kinds.features.require(kindId);
@@ -91,6 +101,7 @@ export class WorldEditor {
     this.deps.grid.touch();
     this.emitFeature(feature.x, feature.y, before, feature, by);
     if (affectsWater(oldKind) || affectsWater(kind)) this.recomputeWater();
+    if (kindId !== before.kind) this.goneListener?.(before, copyFeature(feature));
     return feature;
   }
 

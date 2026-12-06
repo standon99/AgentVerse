@@ -1,6 +1,6 @@
 // The village world simulation. Pure logic: no screen, no I/O, no wall clock, no Math.random.
 
-export { World, NEARBY_TILES, MAX_NAME_LENGTH, MAX_CUSTOM_LISTED, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult, type PlacementResult, type PlacementPreview } from './world.js';
+export { World, NEARBY_TILES, MAX_NAME_LENGTH, MAX_CUSTOM_LISTED, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult, type PlacementResult, type PlacementPreview, type AnimalPlaceResult } from './world.js';
 export type { SimEvent, SimEventType, IntentSource, PlannedStep, RejectionCode, PlacementSource, PlacementRejection } from './events.js';
 
 export {
@@ -19,6 +19,9 @@ export {
 } from './building/placeables.js';
 export { PlacementPlanner, MAX_SPAN, type PlacementRequest, type PlacementPlan, type PlannedPiece, type PlaceRef } from './building/placement-planner.js';
 export { ConstructionService } from './building/construction.js';
+export { Stockpile, STORE_TAG, type StockLedger } from './building/stockpile.js';
+export { STOCK_SPECIES, MAX_ANIMALS, type SpeciesDefinition } from './animals/species.js';
+export { ANIMAL_ANIMATIONS, type AnimalMode, type AnimalState, type AnimalView } from './animals/animal.js';
 export { PlaceableDescriber, type PlaceableDescription, type PlaceableSummary } from './llm/placeable-describer.js';
 export { WeatherSystem, WEATHER_KINDS, WEATHER_EFFECTS, DEFAULT_WEATHER_TABLE, isWeatherKind, type WeatherKind, type WeatherState, type WeatherEffects, type WeatherOdds, type WeatherTable } from './world/weather.js';
 
@@ -32,10 +35,10 @@ export { mayReplace } from './actions/intent-validator.js';
 export { AutonomyPlanner, DEFAULT_AUTONOMY_OPTIONS, SUPPLY_ACTIONS, type AutonomyOption, type AutonomyContext, type AutonomyState } from './autonomy/autonomy-planner.js';
 
 export { WorldGenerator, type GenerateOptions, type GeneratedWorld } from './generation/world-generator.js';
-export { WILD_MEADOW, BUILT_IN_THEMES, type WorldTheme } from './generation/theme.js';
+export { WILD_MEADOW, BUILT_IN_THEMES, applyThemeToKinds, type WorldTheme } from './generation/theme.js';
 
 export { ActionDescriber, type ActionDescription, type ActionSummary, type JsonSchema, type JsonValue } from './llm/action-describer.js';
-export { DigestBuilder, type SiteGroup } from './llm/digest.js';
+export { DigestBuilder, type SiteGroup, type StorehouseSummary } from './llm/digest.js';
 export { parseDirectorPlan } from './llm/director-plan.js';
 
 export { readSnapshot, SNAPSHOT_FORMAT, SNAPSHOT_VERSION, type WorldSnapshot } from './persistence/snapshot.js';

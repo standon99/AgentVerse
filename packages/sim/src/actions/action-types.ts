@@ -26,7 +26,18 @@ export type StandMode =
   /** On the target tile (falls back to a neighbour when the tile cannot be entered). */
   | 'on'
   /** On a tile touching the target, diagonals included. */
-  | 'adjacent';
+  | 'adjacent'
+  /** On a tile sharing an edge with the target (never a diagonal), so the villager can face it squarely. */
+  | 'orthogonal'
+  /** On a tile directly south of the target's footprint (a market stall's counter). */
+  | 'south';
+
+/** Which way the villager faces while performing. */
+export type FacingMode =
+  /** Towards the target (its nearest tile, for a building). The default whenever there is a target. */
+  | 'target'
+  /** The opposite way, with its back to the target (reading against a tree). */
+  | 'away';
 
 export interface ActionTargetSpec {
   /** Target forms the action accepts. */
@@ -42,6 +53,16 @@ export interface ActionTargetSpec {
   /** How far (in tiles) "nearest" and "random_nearby" look. */
   readonly searchRadius?: number;
   readonly stand: StandMode;
+  /**
+   * A registered place rule the standing tile must satisfy (`RuleRegistries.places`): "open
+   * ground" for resting, "bank" for fishing. With `stand: 'here'` the villager walks to the
+   * nearest fitting tile first if the one it is on does not fit.
+   */
+  readonly standRule?: string;
+  /** Default `target`: facing what it works on. Ignored for on-the-spot actions with no target. */
+  readonly facing?: FacingMode;
+  /** The target is an animal (idle or grazing), found by `none` (nearest), a tile or a landmark. */
+  readonly animal?: boolean;
 }
 
 /**
@@ -78,6 +99,20 @@ export interface ActionDefinition {
    * placed sites, sheltering from storms). Still valid for the user and scripted life.
    */
   readonly notForDirector?: boolean;
+  /**
+   * When the villager lacks what the target site needs and a storehouse holds it, it first walks
+   * to the nearest such storehouse and takes it (building: supply from the stockpile).
+   */
+  readonly fetchesFromStore?: boolean;
+  /** Free-form tags; `leisure` marks actions villagers take for the pleasure of it. */
+  readonly tags?: readonly string[];
+  /** When set, the action lasts a seeded draw between `durationMs` and this (read for 30 to 60 s). */
+  readonly durationMaxMs?: number;
+  /**
+   * Only one villager at a time: `target` reserves the target feature (one on a bench), `stand`
+   * the tile it is performed from (one per side of a well).
+   */
+  readonly exclusive?: 'target' | 'stand';
   /** For two-villager actions: the internal action the target villager performs meanwhile. */
   readonly partnerAction?: string;
 }
