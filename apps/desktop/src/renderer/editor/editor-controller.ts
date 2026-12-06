@@ -12,12 +12,18 @@ import type {
   WorldFeature,
 } from '@agent-village/protocol';
 import { describePreview } from './editor-format.js';
-import type { Ghost, Highlight } from './ghost.js';
+import type { Ghost, GhostState, Highlight } from './ghost.js';
 import { LatestGate } from './latest-gate.js';
 import { dropTopLeft, footprintTiles, isDrawn, placementFor, placementKey, rectTiles } from './placement-geometry.js';
 
 export type EditorTool = 'select' | 'place' | 'erase';
 export type StatusTone = 'normal' | 'refusal';
+
+interface EditorStatus {
+  readonly text: string;
+  readonly tone: StatusTone;
+  readonly advice?: readonly string[] | undefined;
+}
 
 /** The slice of the view's world the editor reads. */
 export interface EditorWorld {
@@ -69,6 +75,7 @@ export interface EditorSnapshot {
   readonly build: BuildMode;
   readonly catalogue: readonly PlaceableInfo[];
   readonly status: string;
+  readonly advice: readonly string[] | undefined;
   readonly tone: StatusTone;
   readonly undoDepth: number;
   readonly undoNext: string | null;
@@ -100,7 +107,7 @@ export class EditorController {
   private grabValue: Grab | undefined;
   private confirmValue: EraseConfirm | undefined;
   private preview: { readonly key: string; readonly reply: PlacementPreviewReply } | undefined;
-  private lastAllowed: boolean | undefined;
+  private lastPlacementState: GhostState = 'allowed';
   private lastMoveAllowed = true;
   private undoDepth = 0;
   private undoNext: string | null = null;
@@ -117,7 +124,7 @@ export class EditorController {
       placementKey,
       (request, reply) => {
         this.preview = { key: placementKey(request), reply };
-        this.lastAllowed = reply.ok;
+        this.lastPlacementState = !reply.ok ? 'refused' : reply.advice?.length ? 'caution' : 'allowed';
         this.emit();
       },
       (error) => console.error('Could not preview the placement', error),
@@ -194,7 +201,7 @@ export class EditorController {
   }
 
   snapshot(): EditorSnapshot {
-    const { text, tone } = this.status();
+    const { text, tone, advice } = this.status();
     return {
       active: this.activeValue,
       tool: this.tool,
@@ -203,6 +210,7 @@ export class EditorController {
       build: this.build,
       catalogue: this.catalogueValue,
       status: text,
+      advice,
       tone,
       undoDepth: this.undoDepth,
       undoNext: this.undoNext,
@@ -543,10 +551,10 @@ export class EditorController {
     if (grab) {
       if (grab.phase === 'returning') return undefined;
       const moved: WorldFeature = { ...grab.feature, id: `ghost:${grab.feature.id}`, x: grab.target.x, y: grab.target.y };
-      const allowed = grab.allowed ?? this.lastMoveAllowed;
+      const state = (grab.allowed ?? this.lastMoveAllowed) ? 'allowed' : 'refused';
       const w = grab.feature.w ?? 1;
       const h = grab.feature.h ?? 1;
-      return { key: `move|${grab.feature.id}|${grab.target.x},${grab.target.y}|${allowed}`, features: [moved], tiles: footprintTiles(grab.target, w, h), allowed };
+      return { key: `move|${grab.feature.id}|${grab.target.x},${grab.target.y}|${state}`, features: [moved], tiles: footprintTiles(grab.target, w, h), state };
     }
     const entry = this.entry;
     const cursor = this.cursor;
@@ -555,11 +563,11 @@ export class EditorController {
     const key = placementKey(request);
     const reply = this.preview?.key === key ? this.preview.reply : undefined;
     // Until the simulation answers for this tile the ghost keeps its last colour, so it never flashes.
-    const allowed = reply ? reply.ok : (this.lastAllowed ?? true);
+    const state = this.lastPlacementState;
     const tiles = reply?.ok ? reply.tiles : this.fallbackTiles(entry, request);
     // What each tile will really be (a gate in a wall run, a bridge in a road), once the simulation has said.
     const kinds = reply?.ok ? reply.tileKinds : undefined;
-    return { key: `${key}|${allowed}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, allowed };
+    return { key: `${key}|${state}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, state };
   }
 
   /** The feature under the eraser, marked for removal. */
@@ -608,8 +616,8 @@ export class EditorController {
 
   // ---- Words ---------------------------------------------------------------------------------
 
-  private status(): { text: string; tone: StatusTone } {
-    const normal = (text: string): { text: string; tone: StatusTone } => ({ text, tone: 'normal' });
+  private status(): EditorStatus {
+    const normal = (text: string): EditorStatus => ({ text, tone: 'normal' });
     if (!this.activeValue) return normal('');
     const grab = this.grabValue;
     if (grab) {
@@ -630,14 +638,14 @@ export class EditorController {
     return normal('Drag a tree, rock or building to move it. Drag empty ground to pan the map.');
   }
 
-  private placingStatus(entry: PlaceableInfo): { text: string; tone: StatusTone } {
+  private placingStatus(entry: PlaceableInfo): EditorStatus {
     const mode = this.mode ?? 'single';
     const cursor = this.cursor;
     if (cursor) {
       const key = placementKey(this.currentRequest(cursor));
       const reply = this.preview?.key === key ? this.preview.reply : undefined;
       if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
-      if (reply?.ok) return { text: describePreview(entry, reply, this.build), tone: 'normal' };
+      if (reply?.ok) return { text: describePreview(entry, reply, this.build), tone: 'normal', advice: reply.advice };
     }
     const how: Record<PlacementMode, string> = {
       single: 'Click to place it.',
@@ -672,7 +680,7 @@ export class EditorController {
     this.confirmValue = undefined;
     if (this.grabValue && this.grabValue.phase === 'held') this.grabValue = { ...this.grabValue, target: { x: this.grabValue.feature.x, y: this.grabValue.feature.y }, phase: 'returning' };
     this.preview = undefined;
-    this.lastAllowed = undefined;
+    this.lastPlacementState = 'allowed';
     this.previews.reset();
   }
 

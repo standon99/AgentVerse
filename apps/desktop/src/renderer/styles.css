@@ -1198,6 +1198,12 @@ p {
   padding-left: var(--u5);
 }
 
+.editor-advice {
+  display: block;
+  margin-top: var(--u1);
+  color: var(--c-gold-lo);
+}
+
 .editor-palette {
   flex: 1;
   min-height: 0;

@@ -1,5 +1,5 @@
 import type { BuildMode, PlaceableInfo, PlacementMode } from '@agent-village/protocol';
-import { groupEntries, formatCost, formatFootprint } from '../editor/editor-format.js';
+import { formatAdvice, groupEntries, formatCost, formatFootprint } from '../editor/editor-format.js';
 import type { EditorController, EditorSnapshot, EditorTool } from '../editor/editor-controller.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
@@ -38,6 +38,9 @@ export class EditorPanel {
   private readonly shapeRow: HTMLDivElement;
   private readonly shapeButtons: HTMLDivElement;
   private readonly status: HTMLParagraphElement;
+  private readonly statusText: HTMLSpanElement;
+  private readonly advice: HTMLSpanElement;
+  private readonly adviceText: HTMLSpanElement;
   private readonly palette: HTMLDivElement;
   private readonly tiles = new Map<string, HTMLButtonElement>();
   private readonly undoButton: HTMLButtonElement;
@@ -75,7 +78,10 @@ export class EditorPanel {
     this.shapeRow = el('div', { className: 'editor-field' }, el('span', { className: 'label', text: 'Shape' }), this.shapeButtons);
     this.shapeRow.hidden = true;
 
-    this.status = el('p', { className: 'editor-status', attrs: { role: 'status', 'aria-live': 'polite' } });
+    this.statusText = el('span');
+    this.adviceText = el('span');
+    this.advice = el('span', { className: 'editor-advice' }, el('strong', { text: '! ', attrs: { 'aria-hidden': 'true' } }), this.adviceText);
+    this.status = el('p', { className: 'editor-status', attrs: { role: 'status', 'aria-live': 'polite' } }, this.statusText, this.advice);
     this.palette = el('div', { className: 'editor-palette', attrs: { tabindex: '-1' } });
     this.undoButton = button('Undo', () => this.commands.execute('editor.undo', {}), 'button small');
     this.undoButton.append(' ', el('kbd', { text: undoKey() }));
@@ -136,7 +142,11 @@ export class EditorPanel {
     this.renderTools(s);
     for (const choice of BUILD_CHOICES) setPressed(this.buildButtons.get(choice.id), s.build === choice.id);
     this.renderShape(s);
-    this.status.textContent = s.status;
+    this.statusText.textContent = s.status;
+    const advice = formatAdvice(s.advice);
+    this.adviceText.textContent = advice;
+    this.advice.title = s.advice?.join(' ') ?? '';
+    this.advice.hidden = advice === '';
     this.status.classList.toggle('refusal', s.tone === 'refusal');
     if (this.paletteFor !== s.catalogue) {
       this.paletteFor = s.catalogue;

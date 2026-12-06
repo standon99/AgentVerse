@@ -1,13 +1,15 @@
 import type { EditorBridge, TilePoint, WorldFeature } from '@agent-village/protocol';
-import { World } from '@agent-village/sim';
 import { InMemoryDocumentStore, type Scheduler } from '../../core/ports.js';
 import { EditorService } from '../../core/world/editor-service.js';
 import { WorldService } from '../../core/world/world-service.js';
 import { EditorController } from '../editor/editor-controller.js';
+import { Camera } from '../game/camera.js';
+import { tileCentre } from '../game/world-geometry.js';
 import { WorldState } from '../game/world-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { VillageArt } from '../art/village-art.js';
+import { VillageScene } from '../scene/village-scene.js';
 import { el } from '../ui/dom.js';
 import { EditorButton } from '../ui/editor-button.js';
 import { EditorPanel } from '../ui/editor-panel.js';
@@ -63,13 +65,13 @@ class GalleryEditor {
   }
 
   /** A tile where a w by h footprint fits on open dry ground, for a believable allowed preview. */
-  freeSpot(w: number, h: number): TilePoint {
+  freeSpot(w: number, h: number, ground?: string): TilePoint {
     const map = this.service.world.map;
     for (let y = 3; y < map.height - h - 3; y++) {
       for (let x = 3; x < map.width - w - 3; x++) {
         let free = true;
         for (let dy = -1; dy <= h && free; dy++) for (let dx = -1; dx <= w && free; dx++) free = !map.featureAt(x + dx, y + dy) && map.waterAt(x + dx, y + dy) === 0;
-        if (free) return { x, y };
+        if (free && (ground === undefined || map.groundAt(x, y) === ground)) return { x, y };
       }
     }
     return { x: 3, y: 3 };
@@ -92,11 +94,12 @@ export class EditorGallery {
   private constructor(
     private readonly plain: GalleryEditor,
     private readonly custom: GalleryEditor,
-    private readonly icons: PaletteArt,
+    private readonly art: VillageArt,
+    private readonly icons = new PaletteArt(art),
   ) {}
 
   static async create(art: VillageArt): Promise<EditorGallery> {
-    return new EditorGallery(await GalleryEditor.create(false), await GalleryEditor.create(true), new PaletteArt(art));
+    return new EditorGallery(await GalleryEditor.create(false), await GalleryEditor.create(true), art);
   }
 
   /** The captions and builders of the editor's cells; each fills a stage with a pane in one state. */
@@ -131,6 +134,23 @@ export class EditorGallery {
           void pane(this.plain, stage, (editor) => {
             editor.chooseEntry('hut');
             editor.hover(this.plain.waterTile(), undefined);
+          }),
+      },
+      {
+        caption: 'Map editor: Place a signpost in open grass, with advice',
+        height,
+        fill: (stage) =>
+          void pane(this.plain, stage, async (editor) => {
+            const at = this.plain.freeSpot(1, 1, 'grass');
+            editor.chooseEntry('signpost');
+            editor.hover(at, undefined);
+            const scene = await VillageScene.create(stage, this.art, this.plain.world);
+            const camera = new Camera(2);
+            // Leave the signpost visible in the strip to the left of the pane.
+            camera.centerOn(tileCentre(at.x, at.y), 88, stage.clientHeight);
+            scene.applyCamera(camera);
+            scene.editor.setGhost(editor.ghost(), 0, true);
+            scene.render();
           }),
       },
       {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceableInfo } from '@agent-village/protocol';
-import { describePreview, formatCost, formatFootprint, formatWork, groupEntries, groupOf } from './editor-format.js';
+import { describePreview, formatAdvice, formatCost, formatFootprint, formatWork, groupEntries, groupOf } from './editor-format.js';
 
 const hut: PlaceableInfo = {
   id: 'hut',
@@ -30,6 +30,22 @@ describe('formatting', () => {
     expect(formatFootprint({ ...hut, footprint: { w: 1, h: 1 } })).toBe('1×1');
     expect(formatWork(40)).toBe('about 40 s');
     expect(formatWork(300)).toBe('about 5 min');
+  });
+});
+
+describe('formatAdvice', () => {
+  it('shows nothing when there is no advice', () => {
+    expect(formatAdvice(undefined)).toBe('');
+    expect(formatAdvice([])).toBe('');
+  });
+
+  it('returns one sentence as it is', () => {
+    expect(formatAdvice(['Find a road.'])).toBe('Find a road.');
+  });
+
+  it('counts the sentences after the first', () => {
+    expect(formatAdvice(['Find a road.', 'Leave room.'])).toBe('Find a road. (and 1 more)');
+    expect(formatAdvice(['Find a road.', 'Leave room.', 'Stay dry.'])).toBe('Find a road. (and 2 more)');
   });
 });
 

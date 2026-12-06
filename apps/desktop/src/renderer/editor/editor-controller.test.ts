@@ -207,7 +207,7 @@ describe('previews', () => {
     controller.hover({ x: 8, y: 8 }, undefined);
     await flush();
     const ghost = controller.ghost();
-    expect(ghost?.allowed).toBe(false);
+    expect(ghost?.state).toBe('refused');
     expect(ghost?.features).toMatchObject([{ kind: 'hut', x: 8, y: 8, w: 2, h: 2 }]);
     expect(ghost?.tiles).toHaveLength(4);
     expect(controller.snapshot()).toMatchObject({ status: 'Tile 8,8 is under water.', tone: 'refusal' });
@@ -261,7 +261,43 @@ describe('previews', () => {
     controller.setBuildMode('by-villagers');
     expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Villagers build it, about 40 s of work.');
     controller.hover({ x: 12, y: 8 }, undefined);
-    expect(controller.ghost()?.allowed).toBe(true);
+    expect(controller.ghost()?.state).toBe('allowed');
+  });
+
+  it('shows advice for the current allowed preview and still places it on a click', async () => {
+    const { controller, bridge } = await editor();
+    const at = { x: 8, y: 8 };
+    const advice = ['Find a road.', 'Leave room.'];
+    const ordinaryPreview = bridge.previewReply;
+    bridge.previewReply = (request) => request.at?.x === at.x
+      ? { ok: true, tiles: [at], tileKinds: ['hut'], cost: { wood: 6 }, workSeconds: 40, summary: '', advice }
+      : { ok: false, reason: 'The ground is under water.' };
+    controller.chooseEntry('hut');
+    controller.hover(at, undefined);
+    const pendingKey = controller.ghost()?.key;
+    await flush();
+    expect(controller.ghost()?.state).toBe('caution');
+    expect(controller.ghost()?.key).not.toBe(pendingKey);
+    expect(controller.snapshot()).toMatchObject({ status: 'Hut. Cost: 6 wood. Appears at once.', tone: 'normal', advice });
+
+    controller.hover({ x: 9, y: 8 }, undefined);
+    expect(controller.snapshot().advice).toBeUndefined();
+    expect(controller.ghost()?.state).toBe('caution');
+    await flush();
+    expect(controller.ghost()?.state).toBe('refused');
+    expect(controller.snapshot()).toMatchObject({ status: 'The ground is under water.', tone: 'refusal', advice: undefined });
+
+    controller.hover(at, undefined);
+    await flush();
+    controller.placeAt(at);
+    await flush();
+    expect(bridge.placed).toEqual([{ request: { placeable: 'hut', at }, build: 'instantly' }]);
+
+    bridge.previewReply = ordinaryPreview;
+    controller.hover(at, undefined);
+    await flush();
+    expect(controller.ghost()?.state).toBe('allowed');
+    expect(controller.snapshot().advice).toBeUndefined();
   });
 
   it('draws nothing when the pointer is off the map', async () => {
@@ -356,7 +392,7 @@ describe('moving', () => {
     expect(controller.grabStart(hut, { x: 11, y: 11 })).toBe(true);
     controller.grabMove({ x: 20, y: 20 });
     await flush();
-    expect(controller.ghost()).toMatchObject({ allowed: true, tiles: [{ x: 19, y: 19 }, { x: 20, y: 19 }, { x: 19, y: 20 }, { x: 20, y: 20 }] });
+    expect(controller.ghost()).toMatchObject({ state: 'allowed', tiles: [{ x: 19, y: 19 }, { x: 20, y: 19 }, { x: 19, y: 20 }, { x: 20, y: 20 }] });
     expect(bridge.moveChecks).toEqual([{ from: { x: 10, y: 10 }, to: { x: 19, y: 19 } }]);
     controller.grabDrop({ x: 20, y: 20 });
     await flush();
@@ -370,7 +406,7 @@ describe('moving', () => {
     controller.grabStart(tree, { x: 5, y: 5 });
     controller.grabMove({ x: 9, y: 9 });
     await flush();
-    expect(controller.ghost()?.allowed).toBe(false);
+    expect(controller.ghost()?.state).toBe('refused');
     expect(controller.snapshot()).toMatchObject({ status: 'A hut is in the way at 9,9.', tone: 'refusal' });
     controller.grabDrop({ x: 9, y: 9 });
     await flush();

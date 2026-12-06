@@ -1,5 +1,12 @@
 import type { BuildMode, PlaceableInfo, PlacementPreviewReply } from '@agent-village/protocol';
 
+/** The first recommendation, with a count of any others. */
+export function formatAdvice(advice: readonly string[] | undefined): string {
+  if (!advice?.length) return '';
+  const first = advice[0] ?? '';
+  return advice.length === 1 ? first : `${first} (and ${advice.length - 1} more)`;
+}
+
 /** "6 wood, 2 stone", or "free" when nothing is needed. */
 export function formatCost(cost: Readonly<Record<string, number>>): string {
   const parts = Object.entries(cost)

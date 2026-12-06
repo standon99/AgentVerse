@@ -1,7 +1,7 @@
 import { Container, Graphics, type Sprite } from 'pixi.js';
 import type { TilePoint, WorldFeature } from '@agent-village/protocol';
 import type { Surroundings } from '../art/feature-parts.js';
-import type { Ghost, Highlight } from '../editor/ghost.js';
+import type { Ghost, GhostState, Highlight } from '../editor/ghost.js';
 import { POP_MS, POP_STEPS, SteppedGlide, steppedProgress } from '../editor/stepped.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX } from '../game/world-geometry.js';
@@ -26,10 +26,8 @@ const WASH_ALPHA = 0.22;
 const SHADOW_ALPHA = 0.35;
 
 interface Palette {
-  readonly allowed: string;
-  readonly refused: string;
-  readonly allowedTint: string;
-  readonly refusedTint: string;
+  readonly wash: Readonly<Record<GhostState, string>>;
+  readonly tint: Readonly<Record<GhostState, string>>;
   readonly edge: string;
   readonly shadow: string;
 }
@@ -39,10 +37,8 @@ function readPalette(): Palette {
   const style = getComputedStyle(document.documentElement);
   const get = (name: string): string => style.getPropertyValue(name).trim();
   return {
-    allowed: get('--c-accent-hi'),
-    refused: get('--c-danger-hi'),
-    allowedTint: get('--c-user-hi'),
-    refusedTint: get('--c-danger-hi'),
+    wash: { allowed: get('--c-accent-hi'), caution: get('--c-gold-lo'), refused: get('--c-danger-hi') },
+    tint: { allowed: get('--c-user-hi'), caution: get('--c-gold-lo'), refused: get('--c-danger-hi') },
     edge: get('--c-ink'),
     shadow: get('--c-ink'),
   };
@@ -50,7 +46,7 @@ function readPalette(): Palette {
 
 /**
  * What the map editor draws over the village: the translucent ghost of what is about to be placed
- * or moved (real sprites, tinted by whether it is allowed, with its tiles washed and outlined), the
+ * or moved (real sprites, tinted by its preview state, with its tiles washed and outlined), the
  * eraser's highlight, and the shadow under a carried feature. Like the panels, things appear and
  * move in a few steps rather than smoothly. Rebuilds only when what is shown changes.
  */
@@ -137,7 +133,7 @@ export class EditorLayer {
       this.highlightKey = highlight.key;
       this.highlightShownAt = nowMs;
       this.highlightOutline.clear();
-      drawTiles(this.highlightOutline, highlight.tiles, this.palette.refused, this.palette.edge, WASH_ALPHA + 0.1);
+      drawTiles(this.highlightOutline, highlight.tiles, this.palette.wash.refused, this.palette.edge, WASH_ALPHA + 0.1);
     }
     this.highlightOutline.alpha = steppedProgress(nowMs - this.highlightShownAt, POP_MS, POP_STEPS);
     this.animating = this.animating || nowMs - this.highlightShownAt < POP_MS;
@@ -189,10 +185,10 @@ export class EditorLayer {
 
   private rebuildGhost(ghost: Ghost): void {
     this.clearGhostSprites();
-    const colour = ghost.allowed ? this.palette.allowed : this.palette.refused;
+    const colour = this.palette.wash[ghost.state];
     this.ghostOutline.clear();
     drawTiles(this.ghostOutline, ghost.tiles, colour, this.palette.edge, WASH_ALPHA);
-    const tint = ghost.allowed ? this.palette.allowedTint : this.palette.refusedTint;
+    const tint = this.palette.tint[ghost.state];
     const state = this.deps.state;
     const byTile = new Map<number, WorldFeature>();
     for (const feature of ghost.features) {
