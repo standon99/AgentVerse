@@ -5,10 +5,14 @@ import {
   type AgentEvent,
   type AppBridge,
   type AppSnapshot,
+  type BuildMode,
   type DirectorCommand,
   type DirectorView,
+  type EditorPlacement,
+  type PlaceableCatalogue,
   type PermissionDecision,
   type ProviderId,
+  type TilePoint,
   type TrustLevel,
   type VillagerPatch,
   type WorldIntentRequest,
@@ -23,7 +27,7 @@ export interface IpcRegistrar {
 }
 
 /** Anything the main process pushes to the view. */
-export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView;
+export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue;
 
 /** Where pushed messages go: the village window, if it is open. */
 export interface RendererSink {
@@ -69,11 +73,24 @@ export class IpcRouter {
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
 
+    this.handle(IPC.getPlaceables, () => this.service.getPlaceables());
+    this.handle(IPC.previewPlacement, (request) => this.service.previewPlacement(toPlacement(request)));
+    this.handle(IPC.placeThing, (request, build) => this.service.placeThing(toPlacement(request), toBuildMode(build)));
+    this.handle(IPC.placeNatural, (kind, at) => this.service.placeNatural(id(kind), toTilePoint(at)));
+    this.handle(IPC.cancelPlacement, (target) => this.service.cancelPlacement(id(target)));
+    this.handle(IPC.previewMove, (from, to) => this.service.previewMove(toTilePoint(from), toTilePoint(to)));
+    this.handle(IPC.moveFeature, (from, to) => this.service.moveFeature(toTilePoint(from), toTilePoint(to)));
+    this.handle(IPC.removeFeature, (at) => this.service.removeFeature(toTilePoint(at)));
+    this.handle(IPC.finishNow, (placementId) => this.service.finishNow(placementId === undefined ? undefined : id(placementId)));
+    this.handle(IPC.undoEdit, () => this.service.undoEdit());
+    this.handle(IPC.getUndoState, () => this.service.getUndoState());
+
     this.unsubscribers.push(
       this.service.onAgentEvent((event) => this.sink.send(IPC.agentEvent, event)),
       this.service.onSnapshot((snapshot) => this.sink.send(IPC.snapshot, snapshot)),
       this.service.onWorldUpdate((update) => this.sink.send(IPC.worldUpdate, update)),
       this.service.onDirectorUpdate((view) => this.sink.send(IPC.directorUpdate, view)),
+      this.service.onPlaceablesChanged((catalogue) => this.sink.send(IPC.placeablesChanged, catalogue)),
     );
   }
 
@@ -145,6 +162,45 @@ export function toTileOrNull(value: unknown): { x: number; y: number } | null {
   }
   const r = record(value, 'a tile or null');
   return { x: tile(r['x']), y: tile(r['y']) };
+}
+
+/** A tile the editor points at. */
+export function toTilePoint(value: unknown): TilePoint {
+  const r = record(value, 'a tile');
+  return { x: tile(r['x']), y: tile(r['y']) };
+}
+
+/** The most tiles a placement may span in any direction; the simulation limits it further. */
+const MAX_SPAN_TILES = 200;
+
+function span(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_SPAN_TILES) {
+    throw new TypeError('Expected a size in tiles');
+  }
+  return value;
+}
+
+/** Rebuilds an editor placement from checked fields only; the simulation validates the rest. */
+export function toPlacement(value: unknown): EditorPlacement {
+  const r = record(value, 'a placement');
+  const out: { -readonly [K in keyof EditorPlacement]: EditorPlacement[K] } = { placeable: id(r['placeable']) };
+  if (r['at'] !== undefined) out.at = toTilePoint(r['at']);
+  if (r['from'] !== undefined) out.from = toTilePoint(r['from']);
+  if (r['to'] !== undefined) out.to = toTilePoint(r['to']);
+  if (r['size'] !== undefined) {
+    const size = record(r['size'], 'a size');
+    out.size = { w: span(size['w']), h: span(size['h']) };
+  }
+  if (r['around'] !== undefined) {
+    const around = record(r['around'], 'an area');
+    out.around = { x0: tile(around['x0']), y0: tile(around['y0']), x1: tile(around['x1']), y1: tile(around['y1']) };
+  }
+  return out;
+}
+
+export function toBuildMode(value: unknown): BuildMode {
+  if (value === 'instantly' || value === 'by-villagers') return value;
+  throw new TypeError('Expected a build mode');
 }
 
 /** Rebuilds the request from checked fields only; the simulation validates the rest. */

@@ -2,11 +2,19 @@ import type {
   AgentEventListener,
   AppBridge,
   AppSnapshot,
+  BuildMode,
   CredentialStatus,
   DirectorCommand,
   DropReply,
+  EditReply,
+  EditorPlacement,
   PickUpReply,
+  PlaceableCatalogue,
+  PlaceReply,
+  PlacementPreviewReply,
   TilePoint,
+  UndoReply,
+  UndoState,
   DirectorView,
   PermissionDecision,
   PermissionRequestId,
@@ -20,6 +28,7 @@ import type {
 import type { DirectorService } from './director/director-service.js';
 import type { VillageController } from './village-controller.js';
 import { AgentWorldLink } from './world/agent-world-link.js';
+import { EditorService } from './world/editor-service.js';
 import type { WorldService } from './world/world-service.js';
 
 export interface VillageCoreDeps {
@@ -42,8 +51,11 @@ export class VillageCore implements AppBridge {
   private hostVisible = true;
   private unsubscribeLink: (() => void) | undefined;
   private link: AgentWorldLink | undefined;
+  private readonly editor: EditorService;
 
-  constructor(private readonly deps: VillageCoreDeps) {}
+  constructor(private readonly deps: VillageCoreDeps) {
+    this.editor = new EditorService(deps.world);
+  }
 
   async start(): Promise<void> {
     const { world, controller, director } = this.deps;
@@ -156,6 +168,56 @@ export class VillageCore implements AppBridge {
   async setViewVisible(visible: boolean): Promise<void> {
     this.viewVisible = visible;
     this.applyVisibility();
+  }
+
+  // ---- Map editor --------------------------------------------------------------------------
+
+  async getPlaceables(): Promise<PlaceableCatalogue> {
+    return this.editor.catalogue();
+  }
+
+  onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void {
+    return this.editor.onPlaceablesChanged(listener);
+  }
+
+  async previewPlacement(request: EditorPlacement): Promise<PlacementPreviewReply> {
+    return this.editor.preview(request);
+  }
+
+  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
+    return this.editor.place(request, build);
+  }
+
+  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
+    return this.editor.placeNatural(kind, at);
+  }
+
+  async cancelPlacement(id: string): Promise<EditReply> {
+    return this.editor.cancelPlacement(id);
+  }
+
+  async previewMove(from: TilePoint, to: TilePoint): Promise<EditReply> {
+    return this.editor.previewMove(from, to);
+  }
+
+  async moveFeature(from: TilePoint, to: TilePoint): Promise<EditReply> {
+    return this.editor.moveFeature(from, to);
+  }
+
+  async removeFeature(at: TilePoint): Promise<EditReply> {
+    return this.editor.removeFeature(at);
+  }
+
+  async finishNow(placementId?: string): Promise<EditReply> {
+    return this.editor.finishNow(placementId);
+  }
+
+  async undoEdit(): Promise<UndoReply> {
+    return this.editor.undo();
+  }
+
+  async getUndoState(): Promise<UndoState> {
+    return this.editor.undoState();
   }
 
   // ---- Director ----------------------------------------------------------------------------

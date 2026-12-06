@@ -360,6 +360,11 @@ export class WorldService {
     this.armTick(this.visible ? this.options.visibleTickMs : this.options.hiddenTickMs);
   }
 
+  /** Sends what an edit changed to the view right away, so editing feels immediate. */
+  flushNow(): void {
+    this.flushSoon();
+  }
+
   /** Sends what changed outside a tick (a command) right away rather than at the next tick. */
   private flushSoon(): void {
     this.flush(this.deps.now());

@@ -1,0 +1,416 @@
+import { describe, expect, it } from 'vitest';
+import type { BuildMode, EditorBridge, EditorPlacement, EditReply, PlaceableCatalogue, PlaceableInfo, PlaceReply, PlacementPreviewReply, TilePoint, WorldFeature, WorldView } from '@agent-village/protocol';
+import { WorldState } from '../game/world-state.js';
+import { EditorController } from './editor-controller.js';
+
+const info = (over: Partial<PlaceableInfo> & { id: string }): PlaceableInfo => ({
+  title: over.id,
+  description: '',
+  category: 'housing',
+  custom: false,
+  feature: over.id,
+  ground: null,
+  footprint: { w: 1, h: 1 },
+  modes: ['single'],
+  cost: {},
+  workSeconds: 0,
+  instantOnly: false,
+  blocksMovement: true,
+  natural: false,
+  ...over,
+});
+
+const CATALOGUE: PlaceableCatalogue = {
+  placeables: [
+    info({ id: 'hut', title: 'Hut', footprint: { w: 2, h: 2 }, cost: { wood: 6 }, workSeconds: 40 }),
+    info({ id: 'wall', title: 'Wall', modes: ['line', 'perimeter'], category: 'infrastructure' }),
+    info({ id: 'rock', title: 'Rock', natural: true, instantOnly: true, category: 'nature' }),
+    info({ id: 'custom:flag', title: 'Flag', custom: true, instantOnly: true, category: 'decoration' }),
+  ],
+};
+
+function view(features: WorldFeature[]): WorldView {
+  const size = 40;
+  return {
+    seed: 't',
+    width: size,
+    height: size,
+    timeMs: 0,
+    dayPhase: 'day',
+    ground: Array<string>(size * size).fill('grass'),
+    water: Array<number>(size * size).fill(0),
+    weather: 'clear',
+    features,
+    villagers: [],
+    featureKinds: [
+      { id: 'tree', label: 'tree', tags: ['tree'], blocksMovement: true },
+      { id: 'hut', label: 'hut', tags: ['building'], blocksMovement: true },
+      { id: 'spring', label: 'spring', tags: ['spring', 'water_source'], blocksMovement: true },
+      { id: 'construction_site', label: 'construction site', tags: ['site'], blocksMovement: false },
+    ],
+    centre: { x: 20, y: 20 },
+  };
+}
+
+class FakeBridge implements EditorBridge {
+  previews: EditorPlacement[] = [];
+  placed: { request: EditorPlacement; build: BuildMode }[] = [];
+  naturals: { kind: string; at: TilePoint }[] = [];
+  moves: { from: TilePoint; to: TilePoint }[] = [];
+  moveChecks: { from: TilePoint; to: TilePoint }[] = [];
+  removed: TilePoint[] = [];
+  cancelled: string[] = [];
+  undone = 0;
+  previewReply: (request: EditorPlacement) => PlacementPreviewReply = (request) => ({ ok: true, tiles: request.at ? [request.at] : [], cost: { wood: 6 }, workSeconds: 40, summary: '' });
+  moveReply: EditReply = { ok: true, summary: 'Moved.' };
+  depth = 0;
+  async getPlaceables(): Promise<PlaceableCatalogue> {
+    return CATALOGUE;
+  }
+  onPlaceablesChanged(): () => void {
+    return () => undefined;
+  }
+  async previewPlacement(request: EditorPlacement): Promise<PlacementPreviewReply> {
+    this.previews.push(request);
+    return this.previewReply(request);
+  }
+  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
+    this.placed.push({ request, build });
+    this.depth++;
+    return { ok: true, placementId: null, tiles: [], summary: 'Placed it.' };
+  }
+  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
+    this.naturals.push({ kind, at });
+    this.depth++;
+    return { ok: true, placementId: null, tiles: [at], summary: 'Planted.' };
+  }
+  async cancelPlacement(id: string): Promise<EditReply> {
+    this.cancelled.push(id);
+    return { ok: true, summary: 'Cancelled.' };
+  }
+  async previewMove(from: TilePoint, to: TilePoint): Promise<EditReply> {
+    this.moveChecks.push({ from, to });
+    return this.moveReply;
+  }
+  async moveFeature(from: TilePoint, to: TilePoint): Promise<EditReply> {
+    this.moves.push({ from, to });
+    return this.moveReply;
+  }
+  async removeFeature(at: TilePoint): Promise<EditReply> {
+    this.removed.push(at);
+    return { ok: true, summary: 'Removed.' };
+  }
+  async finishNow(): Promise<EditReply> {
+    return { ok: true, summary: 'Done.' };
+  }
+  async undoEdit() {
+    this.undone++;
+    this.depth = Math.max(0, this.depth - 1);
+    return { ok: true as const, summary: 'Undid it.', remaining: this.depth };
+  }
+  async getUndoState() {
+    return { depth: this.depth, next: this.depth > 0 ? 'the last thing' : null };
+  }
+}
+
+const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+async function editor(features: WorldFeature[] = []) {
+  const bridge = new FakeBridge();
+  const world = new WorldState(() => 0);
+  world.load(view(features));
+  const notices: { text: string; tone: string }[] = [];
+  const controller = new EditorController({ bridge, world, notify: (text, tone) => notices.push({ text, tone }) });
+  await controller.connect();
+  controller.setActive(true);
+  return { bridge, world, controller, notices };
+}
+
+const tree: WorldFeature = { id: 'f1', kind: 'tree', x: 5, y: 5 };
+const hut: WorldFeature = { id: 'f2', kind: 'hut', x: 10, y: 10, w: 2, h: 2 };
+
+describe('tools and the palette', () => {
+  it('starts on select; choosing a palette entry turns Place on, and putting it away turns it off', async () => {
+    const { controller } = await editor();
+    expect(controller.tool).toBe('select');
+    controller.chooseEntry('hut');
+    expect(controller.tool).toBe('place');
+    expect(controller.snapshot().entryId).toBe('hut');
+    expect(controller.dropEntry()).toBe(true);
+    expect(controller.tool).toBe('select');
+    expect(controller.dropEntry()).toBe(false);
+  });
+
+  it('choosing the chosen entry again puts it away', async () => {
+    const { controller } = await editor();
+    controller.chooseEntry('hut');
+    controller.chooseEntry('hut');
+    expect(controller.chosen).toBeUndefined();
+    expect(controller.tool).toBe('select');
+  });
+
+  it('switching to erase or select puts the chosen thing away; Place alone does nothing without one', async () => {
+    const { controller } = await editor();
+    controller.chooseEntry('hut');
+    controller.setTool('erase');
+    expect(controller.tool).toBe('erase');
+    expect(controller.chosen).toBeUndefined();
+    controller.setTool('place');
+    expect(controller.tool).toBe('erase');
+  });
+
+  it('closing the editor puts everything away', async () => {
+    const { controller } = await editor();
+    controller.chooseEntry('hut');
+    controller.setActive(false);
+    expect(controller.chosen).toBeUndefined();
+    expect(controller.ghost()).toBeUndefined();
+  });
+
+  it('lets a wall be a line or a ring but a hut only one thing', async () => {
+    const { controller } = await editor();
+    controller.chooseEntry('wall');
+    expect(controller.mode).toBe('line');
+    controller.setShape('perimeter');
+    expect(controller.mode).toBe('perimeter');
+    controller.chooseEntry('hut');
+    controller.setShape('line');
+    expect(controller.mode).toBe('single');
+  });
+});
+
+describe('previews', () => {
+  it('asks only when the tile under the cursor changes', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('hut');
+    for (let i = 0; i < 20; i++) controller.hover({ x: 8, y: 8 }, undefined);
+    await flush();
+    controller.hover({ x: 9, y: 8 }, undefined);
+    controller.hover({ x: 9, y: 8 }, undefined);
+    await flush();
+    expect(bridge.previews.map((p) => p.at)).toEqual([{ x: 8, y: 8 }, { x: 9, y: 8 }]);
+  });
+
+  it('shows a ghost of the real kind at the footprint, tinted by what the simulation said', async () => {
+    const { controller, bridge } = await editor();
+    bridge.previewReply = () => ({ ok: false, reason: 'Tile 8,8 is under water.' });
+    controller.chooseEntry('hut');
+    controller.hover({ x: 8, y: 8 }, undefined);
+    await flush();
+    const ghost = controller.ghost();
+    expect(ghost?.allowed).toBe(false);
+    expect(ghost?.features).toMatchObject([{ kind: 'hut', x: 8, y: 8, w: 2, h: 2 }]);
+    expect(ghost?.tiles).toHaveLength(4);
+    expect(controller.snapshot()).toMatchObject({ status: 'Tile 8,8 is under water.', tone: 'refusal' });
+  });
+
+  it('says cost and how it will be built when allowed, and keeps its colour while a new answer is awaited', async () => {
+    const { controller } = await editor();
+    controller.chooseEntry('hut');
+    controller.hover({ x: 8, y: 8 }, undefined);
+    await flush();
+    expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Appears at once.');
+    controller.setBuildMode('by-villagers');
+    expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Villagers build it, about 40 s of work.');
+    controller.hover({ x: 12, y: 8 }, undefined);
+    expect(controller.ghost()?.allowed).toBe(true);
+  });
+
+  it('draws nothing when the pointer is off the map', async () => {
+    const { controller } = await editor();
+    controller.chooseEntry('hut');
+    controller.hover(undefined, undefined);
+    expect(controller.ghost()).toBeUndefined();
+  });
+});
+
+describe('placing', () => {
+  it('a click places one thing and keeps the entry for the next, building as the switch says', async () => {
+    const { controller, bridge, notices } = await editor();
+    controller.chooseEntry('hut');
+    controller.placeAt({ x: 8, y: 8 });
+    await flush();
+    controller.setBuildMode('by-villagers');
+    controller.placeAt({ x: 20, y: 8 });
+    await flush();
+    expect(bridge.placed).toEqual([
+      { request: { placeable: 'hut', at: { x: 8, y: 8 } }, build: 'instantly' },
+      { request: { placeable: 'hut', at: { x: 20, y: 8 } }, build: 'by-villagers' },
+    ]);
+    expect(controller.chosen?.id).toBe('hut');
+    expect(notices.map((n) => n.text)).toEqual(['Placed it.', 'Placed it.']);
+    expect(controller.snapshot().undoDepth).toBe(2);
+  });
+
+  it('plants nature straight onto the tile', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('rock');
+    controller.placeAt({ x: 3, y: 4 });
+    await flush();
+    expect(bridge.naturals).toEqual([{ kind: 'rock', at: { x: 3, y: 4 } }]);
+    expect(bridge.placed).toEqual([]);
+  });
+
+  it('draws a run: press, drag, release, previewed live and placed from end to end', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('wall');
+    expect(controller.drawsByDragging).toBe(true);
+    controller.drawStart({ x: 2, y: 2 });
+    controller.hover({ x: 6, y: 2 }, undefined);
+    controller.hover({ x: 9, y: 2 }, undefined);
+    await flush();
+    expect(bridge.previews.length).toBeGreaterThanOrEqual(1);
+    expect(bridge.previews[bridge.previews.length - 1]).toEqual({ placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } });
+    controller.drawEnd({ x: 9, y: 2 });
+    await flush();
+    expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } }, build: 'instantly' }]);
+    expect(controller.isDrawing).toBe(false);
+  });
+
+  it('a press and release on one tile places a single piece, and Escape while drawing places nothing', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('wall');
+    controller.drawStart({ x: 2, y: 2 });
+    controller.drawEnd({ x: 2, y: 2 });
+    await flush();
+    expect(bridge.placed[0]?.request).toEqual({ placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 2, y: 2 } });
+    controller.drawStart({ x: 4, y: 4 });
+    expect(controller.dropEntry()).toBe(true);
+    controller.drawEnd({ x: 8, y: 4 });
+    await flush();
+    expect(bridge.placed).toHaveLength(1);
+    expect(controller.chosen?.id).toBe('wall');
+  });
+
+  it('rings an area for the perimeter shape', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('wall');
+    controller.setShape('perimeter');
+    controller.drawStart({ x: 4, y: 4 });
+    controller.drawEnd({ x: 8, y: 7 });
+    await flush();
+    expect(bridge.placed[0]?.request).toEqual({ placeable: 'wall', around: { x0: 4, y0: 4, x1: 8, y1: 7 } });
+  });
+
+  it('shows the simulation words as a notice when it refuses', async () => {
+    const { controller, bridge, notices } = await editor();
+    bridge.placeThing = async () => ({ ok: false, reason: 'A tree is in the way.' });
+    controller.chooseEntry('hut');
+    controller.placeAt({ x: 5, y: 5 });
+    await flush();
+    expect(notices).toEqual([{ text: 'A tree is in the way.', tone: 'refusal' }]);
+  });
+});
+
+describe('moving', () => {
+  it('lifts a feature by the tile it was gripped on and moves it as one piece', async () => {
+    const { controller, bridge } = await editor([hut]);
+    expect(controller.grabStart(hut, { x: 11, y: 11 })).toBe(true);
+    controller.grabMove({ x: 20, y: 20 });
+    await flush();
+    expect(controller.ghost()).toMatchObject({ allowed: true, tiles: [{ x: 19, y: 19 }, { x: 20, y: 19 }, { x: 19, y: 20 }, { x: 20, y: 20 }] });
+    expect(bridge.moveChecks).toEqual([{ from: { x: 10, y: 10 }, to: { x: 19, y: 19 } }]);
+    controller.grabDrop({ x: 20, y: 20 });
+    await flush();
+    expect(bridge.moves).toEqual([{ from: { x: 10, y: 10 }, to: { x: 19, y: 19 } }]);
+    expect(controller.grab).toBeUndefined();
+  });
+
+  it('shows the simulation reason when it will not fit, and puts the feature back when dropped there', async () => {
+    const { controller, bridge, notices } = await editor([tree]);
+    bridge.moveReply = { ok: false, reason: 'A hut is in the way at 9,9.' };
+    controller.grabStart(tree, { x: 5, y: 5 });
+    controller.grabMove({ x: 9, y: 9 });
+    await flush();
+    expect(controller.ghost()?.allowed).toBe(false);
+    expect(controller.snapshot()).toMatchObject({ status: 'A hut is in the way at 9,9.', tone: 'refusal' });
+    controller.grabDrop({ x: 9, y: 9 });
+    await flush();
+    expect(notices).toEqual([{ text: 'A hut is in the way at 9,9.', tone: 'refusal' }]);
+    expect(controller.grab?.phase).toBe('returning');
+    controller.finishGrab();
+    expect(controller.grab).toBeUndefined();
+  });
+
+  it('drops on its own tile, or Escape, without asking to move anything', async () => {
+    const { controller, bridge } = await editor([tree]);
+    controller.grabStart(tree, { x: 5, y: 5 });
+    controller.grabDrop({ x: 5, y: 5 });
+    expect(controller.grab?.phase).toBe('returning');
+    controller.finishGrab();
+    controller.grabStart(tree, { x: 5, y: 5 });
+    controller.grabMove({ x: 9, y: 9 });
+    controller.cancelGrab();
+    expect(controller.grab?.phase).toBe('returning');
+    await flush();
+    expect(bridge.moves).toEqual([]);
+  });
+
+  it('never lifts a spring, and only with the select tool', async () => {
+    const spring: WorldFeature = { id: 'f9', kind: 'spring', x: 1, y: 1 };
+    const { controller } = await editor([spring, tree]);
+    expect(controller.canGrab(spring)).toBe(false);
+    expect(controller.grabStart(spring, { x: 1, y: 1 })).toBe(false);
+    controller.setTool('erase');
+    expect(controller.canGrab(tree)).toBe(false);
+  });
+});
+
+describe('erasing', () => {
+  it('removes a tree at once and highlights what is under the eraser', async () => {
+    const { controller, bridge } = await editor([tree]);
+    controller.setTool('erase');
+    controller.hover({ x: 5, y: 5 }, tree);
+    expect(controller.highlight()).toMatchObject({ tiles: [{ x: 5, y: 5 }] });
+    expect(controller.erase(tree)).toBe('removed');
+    await flush();
+    expect(bridge.removed).toEqual([{ x: 5, y: 5 }]);
+  });
+
+  it('asks once before removing a building, and the answer decides', async () => {
+    const { controller, bridge } = await editor([hut]);
+    controller.setTool('erase');
+    expect(controller.erase(hut)).toBe('confirm');
+    expect(controller.pendingErase?.label).toBe('hut');
+    expect(bridge.removed).toEqual([]);
+    expect(controller.cancelErase()).toBe(true);
+    expect(controller.erase(hut)).toBe('confirm');
+    controller.confirmErase(false);
+    await flush();
+    expect(bridge.removed).toEqual([{ x: 10, y: 10 }]);
+  });
+
+  it('can cancel a whole build from one of its sites', async () => {
+    const sites: WorldFeature[] = [0, 1, 2].map((i) => ({ id: `s${i}`, kind: 'construction_site', x: i, y: 0, site: { feature: null, progress: 0, placementId: 'p1' } }));
+    const { controller, bridge } = await editor(sites);
+    controller.setTool('erase');
+    expect(controller.erase(sites[0] as WorldFeature)).toBe('confirm');
+    expect(controller.pendingErase?.siblings).toBe(2);
+    controller.confirmErase(true);
+    await flush();
+    expect(bridge.cancelled).toEqual(['p1']);
+  });
+
+  it('refuses to remove a spring', async () => {
+    const spring: WorldFeature = { id: 'f9', kind: 'spring', x: 1, y: 1 };
+    const { controller, notices } = await editor([spring]);
+    controller.setTool('erase');
+    expect(controller.erase(spring)).toBe('refused');
+    expect(notices[0]?.tone).toBe('refusal');
+    controller.hover({ x: 1, y: 1 }, spring);
+    expect(controller.highlight()).toBeUndefined();
+  });
+});
+
+describe('undo', () => {
+  it('asks the core and reports what it undid, with what it could not restore', async () => {
+    const { controller, bridge, notices } = await editor();
+    controller.chooseEntry('hut');
+    controller.placeAt({ x: 8, y: 8 });
+    await flush();
+    expect(controller.snapshot()).toMatchObject({ undoDepth: 1, undoNext: 'the last thing' });
+    bridge.undoEdit = async () => ({ ok: true as const, summary: 'Put it back.', partial: 'Its age is lost.', remaining: 0 });
+    await controller.undo();
+    expect(notices[notices.length - 1]).toEqual({ text: 'Put it back. Its age is lost.', tone: 'info' });
+  });
+});

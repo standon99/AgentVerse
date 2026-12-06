@@ -1,4 +1,5 @@
-import type { DirectorCommand, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { BuildMode, DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { EditorTool } from '../editor/editor-controller.js';
 import type { ScreenPoint } from './pointer-source.js';
 
 interface OnVillager {
@@ -54,6 +55,36 @@ export interface VillageCommands {
   'camera.panEnd': NoArgs;
   /** Close whatever transient UI is open: the conversation bubble, hover bubbles, menus, pop-ups. */
   'ui.dismiss': NoArgs;
+  /** Open or close the map editor pane. */
+  'editor.toggle': NoArgs;
+  'editor.setTool': { readonly tool: EditorTool };
+  /** Choose a palette entry; the Place tool turns on. */
+  'editor.chooseEntry': { readonly placeableId: string };
+  /** Put the chosen thing away (right-click, Escape). Only enabled when there is something to put away. */
+  'editor.escape': NoArgs;
+  /** Put the chosen thing away on purpose, with the right button. */
+  'editor.dropEntry': NoArgs;
+  /** How the chosen thing is placed, for those that can be a line or a ring. */
+  'editor.setShape': { readonly mode: PlacementMode };
+  'editor.setBuildMode': { readonly mode: BuildMode };
+  /** A click with the editor open: places a single thing, or erases what is under the pointer. */
+  'editor.click': { readonly at: ScreenPoint };
+  /** Press, drag and release to draw a run or area. */
+  'editor.drawStart': { readonly at: ScreenPoint };
+  'editor.drawMove': { readonly at: ScreenPoint };
+  'editor.drawEnd': { readonly at: ScreenPoint };
+  'editor.cancelDraw': NoArgs;
+  /** Lift the feature under the press, carry it with the pointer and put it down on release. */
+  'editor.grab': { readonly at: ScreenPoint };
+  'editor.grabMove': { readonly at: ScreenPoint };
+  'editor.grabDrop': { readonly at: ScreenPoint };
+  'editor.cancelGrab': NoArgs;
+  /** Answer the small question before removing a building: remove it (or, `whole`, its whole build). */
+  'editor.confirmErase': { readonly whole: boolean };
+  'editor.cancelErase': NoArgs;
+  'editor.undo': NoArgs;
+  /** Finish every open construction site at once. */
+  'editor.finishNow': NoArgs;
 }
 
 export type VillageCommandName = keyof VillageCommands;

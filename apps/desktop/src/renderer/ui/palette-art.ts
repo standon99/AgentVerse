@@ -1,0 +1,122 @@
+import type { PlaceableInfo } from '@agent-village/protocol';
+import { featureParts, type Surroundings } from '../art/feature-parts.js';
+import type { VillageArt } from '../art/village-art.js';
+import { TILE_PX } from '../game/world-geometry.js';
+
+/** Side of a palette icon, in CSS pixels. */
+export const ICON_SIZE = 48;
+
+/** Scales that keep pixel art crisp, from largest to smallest. */
+const SCALES = [3, 2, 1, 0.5, 1 / 3, 0.25];
+
+/** Nothing stands around a palette picture. */
+const ALONE: Surroundings = { kindAt: () => null, idAt: () => null, waterAt: () => 0 };
+
+type Pictogram = readonly string[];
+
+/** Pixel pictures for things that become ground, where there is no sprite: one character per pixel. */
+const ROAD: Pictogram = ['..........', 'wwwwwwwwww', 'wWwWwWwWwW', 'wwwwwwwwww', '..........', 'wwwwwwwwww', 'wWwWwWwWwW', 'wwwwwwwwww', '..........', '..........'];
+const PLOT: Pictogram = ['bbbbbbbbbb', 'bgbgbgbgbg', 'bbbbbbbbbb', 'bbgbgbgbgb', 'bbbbbbbbbb', 'bgbgbgbgbg', 'bbbbbbbbbb', 'bbgbgbgbgb', 'bbbbbbbbbb', 'bbbbbbbbbb'];
+/** A question mark on a plain tile: for a custom kind that has no art yet. */
+const UNKNOWN: Pictogram = ['kkkkkkkkkk', 'kssssssssk', 'ksshhhhssk', 'kshsssshsk', 'ksssssshsk', 'kssssshssk', 'ksssshsssk', 'kssssssssk', 'ksssshsssk', 'kkkkkkkkkk'];
+const COLOURS: Readonly<Record<string, string>> = {
+  w: '--c-paper-lo',
+  W: '--c-wood-hi',
+  b: '--c-wood',
+  g: '--c-accent',
+  k: '--c-ink',
+  s: '--c-slot',
+  h: '--c-slot-text',
+};
+
+/**
+ * Small pictures of what the palette offers, drawn from the same sprites as the village so a hut
+ * in the palette is the hut on the map. Things that become ground (a road, a farm plot) have no
+ * sprite and get a pixel picture in the theme's colours; a custom kind with no art yet gets a
+ * neutral tile with a question mark.
+ */
+export class PaletteArt {
+  private readonly cache = new Map<string, HTMLCanvasElement>();
+
+  constructor(private readonly art: VillageArt | undefined) {}
+
+  /** A fresh canvas holding the entry's picture (a copy, so one entry can be shown twice). */
+  icon(entry: PlaceableInfo): HTMLCanvasElement {
+    const key = `${entry.id}:${entry.feature ?? ''}:${entry.ground ?? ''}`;
+    let drawn = this.cache.get(key);
+    if (!drawn) {
+      drawn = this.draw(entry);
+      this.cache.set(key, drawn);
+    }
+    const copy = document.createElement('canvas');
+    copy.width = drawn.width;
+    copy.height = drawn.height;
+    copy.getContext('2d')?.drawImage(drawn, 0, 0);
+    copy.className = 'palette-icon-canvas';
+    copy.setAttribute('aria-hidden', 'true');
+    return copy;
+  }
+
+  private draw(entry: PlaceableInfo): HTMLCanvasElement {
+    const sprite = entry.feature !== null ? this.drawSprite(entry) : undefined;
+    if (sprite) return sprite;
+    if (entry.ground === 'road') return pictogram(ROAD);
+    if (entry.ground !== null) return pictogram(PLOT);
+    return pictogram(UNKNOWN);
+  }
+
+  private drawSprite(entry: PlaceableInfo): HTMLCanvasElement | undefined {
+    const art = this.art;
+    if (!art || entry.feature === null) return undefined;
+    const feature = { id: 'palette', kind: entry.feature, x: 0, y: 0, ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) };
+    const placed: { frame: { x: number; y: number; w: number; h: number }; left: number; top: number; deck: boolean }[] = [];
+    for (const plan of featureParts(art.manifest, art.theme, feature, ALONE)) {
+      const frame = art.sprites.frame(plan.id);
+      if (!frame) continue;
+      const [ax, ay] = plan.definition.anchor ?? [frame.w / 2, frame.h];
+      placed.push({ frame, left: plan.tileX * TILE_PX + TILE_PX / 2 - ax, top: plan.tileY * TILE_PX + TILE_PX - ay, deck: plan.layer === 'deck' });
+    }
+    if (placed.length === 0) return undefined;
+    const x0 = Math.min(...placed.map((p) => p.left));
+    const y0 = Math.min(...placed.map((p) => p.top));
+    const x1 = Math.max(...placed.map((p) => p.left + p.frame.w));
+    const y1 = Math.max(...placed.map((p) => p.top + p.frame.h));
+    const fit = ICON_SIZE / Math.max(x1 - x0, y1 - y0);
+    const scale = SCALES.find((s) => s <= fit) ?? SCALES[SCALES.length - 1] ?? 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = ICON_SIZE;
+    canvas.height = ICON_SIZE;
+    const context = canvas.getContext('2d');
+    if (!context) return canvas;
+    context.imageSmoothingEnabled = false;
+    // Centred, standing on the bottom edge like things stand on the map.
+    const offsetX = Math.floor((ICON_SIZE - (x1 - x0) * scale) / 2);
+    const offsetY = Math.floor(ICON_SIZE - (y1 - y0) * scale - 2);
+    for (const p of [...placed].sort((a, b) => Number(b.deck) - Number(a.deck))) {
+      context.drawImage(art.sprites.canvas, p.frame.x, p.frame.y, p.frame.w, p.frame.h, offsetX + (p.left - x0) * scale, offsetY + (p.top - y0) * scale, p.frame.w * scale, p.frame.h * scale);
+    }
+    return canvas;
+  }
+}
+
+/** Draws a pixel picture centred in an icon, each pixel a few canvas pixels, coloured from the theme. */
+function pictogram(map: Pictogram): HTMLCanvasElement {
+  const style = getComputedStyle(document.documentElement);
+  const canvas = document.createElement('canvas');
+  canvas.width = ICON_SIZE;
+  canvas.height = ICON_SIZE;
+  const context = canvas.getContext('2d');
+  if (!context) return canvas;
+  const size = Math.max(1, Math.floor(ICON_SIZE / Math.max(map.length, map[0]?.length ?? 1)));
+  const left = Math.floor((ICON_SIZE - (map[0]?.length ?? 0) * size) / 2);
+  const top = Math.floor((ICON_SIZE - map.length * size) / 2);
+  map.forEach((row, y) =>
+    [...row].forEach((char, x) => {
+      const variable = COLOURS[char];
+      if (!variable) return;
+      context.fillStyle = style.getPropertyValue(variable).trim();
+      context.fillRect(left + x * size, top + y * size, size, size);
+    }),
+  );
+  return canvas;
+}

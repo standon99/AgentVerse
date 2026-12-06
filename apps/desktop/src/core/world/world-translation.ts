@@ -32,7 +32,7 @@ export function siteProgress(site: { readonly needs: Readonly<Record<string, num
 /** A feature as the view needs it; footprint and site are left out when they say nothing. */
 export function toFeature(feature: FeatureView): WorldFeature {
   const site: WorldSite | undefined = feature.site
-    ? { feature: 'feature' in feature.site.becomes ? feature.site.becomes.feature : null, progress: siteProgress(feature.site) }
+    ? { feature: 'feature' in feature.site.becomes ? feature.site.becomes.feature : null, progress: siteProgress(feature.site), placementId: feature.site.placementId }
     : undefined;
   return {
     id: feature.id,

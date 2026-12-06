@@ -12,6 +12,7 @@ import type { AtlasFrame } from '../art/world-sprites.js';
 import type { Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
+import { EditorLayer } from './editor-layer.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
 import { TerrainLayer } from './terrain-layer.js';
 
@@ -39,18 +40,56 @@ export interface DropMarker {
 /** Above any depth a world sprite can have, so a carried villager is drawn in front. */
 const ON_TOP_DEPTH = 1_000_000;
 
+/** Where a sprite sits when nothing is lifting it. */
+interface Base {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
 /** One sprite of a placed feature, with what a hit test needs. */
 interface PlacedPart {
   readonly sprite: Sprite;
   readonly frame: AtlasFrame;
   /** Only depth-sorted parts can be clicked: a bridge's deck lies under the villagers and the water. */
   readonly clickable: boolean;
+  readonly base: Base;
+}
+
+/** Something drawn in code for a feature with no art (a custom kind that has none yet). */
+interface PlacedExtra {
+  readonly node: Graphics;
+  readonly base: Base;
 }
 
 interface PlacedFeature {
   readonly feature: WorldFeature;
   readonly parts: readonly PlacedPart[];
-  readonly shadows: readonly Sprite[];
+  readonly shadows: readonly { readonly sprite: Sprite; readonly base: Base }[];
+  readonly extras: readonly PlacedExtra[];
+}
+
+/** A feature raised off the map by the user's hand, shifted by (dx, dy) world pixels and lifted by `height`. */
+export interface Lift {
+  readonly featureId: string;
+  /** Where the feature stands, to tell a rebuilt one in the same place from one that moved. */
+  readonly originX: number;
+  readonly originY: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly height: number;
+}
+
+/** A sprite made for a feature part, before it is added to any layer. */
+interface MadePart {
+  readonly sprite: Sprite;
+  readonly frame: AtlasFrame;
+  readonly definition: SpriteDefinition;
+  readonly layer: 'deck' | 'sorted';
+  readonly depth: number;
+  readonly clickable: boolean;
+  readonly tileX: number;
+  readonly tileY: number;
 }
 
 interface VillagerSprites {
@@ -87,6 +126,10 @@ export class VillageScene {
   private readonly dropOutline = new Graphics();
   private dropShown: string | undefined;
   private cursor = '';
+  private lift: Lift | undefined;
+  private placeholderColours: { readonly face: string; readonly light: string; readonly dark: string; readonly edge: string } | undefined;
+  /** What the map editor draws over the village. */
+  readonly editor: EditorLayer;
   private readonly terrain: TerrainLayer;
   private readonly atlas: TextureSource;
   private readonly atlasTextures = new Map<AtlasFrame, Texture>();
@@ -107,7 +150,11 @@ export class VillageScene {
     this.terrain = new TerrainLayer(art.painter, art.terrainSheets, art.decals);
     this.atlas = TextureSource.from(art.sprites.canvas);
     this.atlas.scaleMode = 'nearest';
-    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.shadows, this.sorted, this.markers);
+    this.editor = new EditorLayer({
+      state,
+      makeParts: (feature, around) => this.makeParts(feature, around).map((part) => ({ sprite: part.sprite, depth: part.layer === 'deck' ? -1 : part.depth })),
+    });
+    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
     app.stage.addChild(this.world);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
@@ -237,8 +284,8 @@ export class VillageScene {
     this.dropOutline.rect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6).fill({ color: colour, alpha: 0.2 });
   }
 
-  /** The mouse cursor over the village: grab over a villager, grabbing while carrying one. */
-  setCursor(cursor: '' | 'grab' | 'grabbing'): void {
+  /** The mouse cursor over the village: grab over a villager, grabbing while carrying one, a cross while placing. */
+  setCursor(cursor: '' | 'grab' | 'grabbing' | 'crosshair' | 'pointer'): void {
     if (cursor === this.cursor) return;
     this.cursor = cursor;
     this.host.style.cursor = cursor;
@@ -296,6 +343,7 @@ export class VillageScene {
 
   destroy(): void {
     this.unsubscribe();
+    this.editor.destroy();
     this.terrain.destroy();
     this.app.destroy(true, { children: true, texture: true, textureSource: true });
   }
@@ -344,7 +392,8 @@ export class VillageScene {
     const old = this.placed.get(id);
     if (old) {
       for (const part of old.parts) part.sprite.destroy();
-      for (const shadow of old.shadows) shadow.destroy();
+      for (const shadow of old.shadows) shadow.sprite.destroy();
+      for (const extra of old.extras) extra.node.destroy();
       this.placed.delete(id);
     }
     this.springs.get(id)?.destroy();
@@ -374,28 +423,111 @@ export class VillageScene {
       return;
     }
     const parts: PlacedPart[] = [];
-    const shadows: Sprite[] = [];
-    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, this.surroundings())) {
-      const frame = this.art.sprites.frame(plan.id);
-      if (!frame) continue;
-      const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);
-      if (plan.layer === 'deck') {
+    const shadows: { sprite: Sprite; base: Base }[] = [];
+    for (const made of this.makeParts(feature, this.surroundings())) {
+      const { sprite } = made;
+      if (made.layer === 'deck') {
         this.decks.addChild(sprite);
       } else {
-        sprite.zIndex = plan.groundLevel ? plan.tileY * TILE_PX : spriteDepth(plan.definition, frame, plan.tileY);
+        sprite.zIndex = made.depth;
         this.sorted.addChild(sprite);
         const shadowId = this.art.theme.treeShadow;
         const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
         const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
-        if (castsTreeShadow(plan.definition) && shadowFrame && shadowDef) {
-          const shadow = this.placeSprite(shadowFrame, shadowDef, plan.tileX, plan.tileY);
+        if (castsTreeShadow(made.definition) && shadowFrame && shadowDef) {
+          const shadow = this.placeSprite(shadowFrame, shadowDef, made.tileX, made.tileY);
           this.shadows.addChild(shadow);
-          shadows.push(shadow);
+          shadows.push({ sprite: shadow, base: { x: shadow.x, y: shadow.y, z: 0 } });
         }
       }
-      parts.push({ sprite, frame, clickable: plan.layer === 'sorted' });
+      parts.push({ sprite, frame: made.frame, clickable: made.layer === 'sorted', base: { x: sprite.x, y: sprite.y, z: sprite.zIndex } });
     }
-    this.placed.set(feature.id, { feature, parts, shadows });
+    const extras = parts.length === 0 && feature.kind.startsWith('custom:') && feature.site === undefined ? [this.placeholder(feature)] : [];
+    const placed: PlacedFeature = { feature, parts, shadows, extras };
+    this.placed.set(feature.id, placed);
+    // A feature rebuilt while the hand holds it (a neighbour changed) stays in the hand; one that moved has been put down.
+    const lift = this.lift;
+    if (lift?.featureId === feature.id) {
+      if (lift.originX === feature.x && lift.originY === feature.y) this.applyLift(placed, lift);
+      else this.lift = undefined;
+    }
+  }
+
+  /** The sprites of a feature, made but not added to a layer: the village adds them, the editor's ghost adds its own. */
+  private makeParts(feature: WorldFeature, around: Surroundings): MadePart[] {
+    const made: MadePart[] = [];
+    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around)) {
+      const frame = this.art.sprites.frame(plan.id);
+      if (!frame) continue;
+      const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);
+      const depth = plan.groundLevel ? plan.tileY * TILE_PX : spriteDepth(plan.definition, frame, plan.tileY);
+      made.push({ sprite, frame, definition: plan.definition, layer: plan.layer, depth, clickable: plan.layer === 'sorted', tileX: plan.tileX, tileY: plan.tileY });
+    }
+    return made;
+  }
+
+  /**
+   * A neutral tile for a feature with no art yet, over its whole footprint, so what the user placed
+   * can be seen, picked up and removed. It is a plain slot-coloured block in the theme's colours.
+   */
+  private placeholder(feature: WorldFeature): PlacedExtra {
+    const colours = (this.placeholderColours ??= (() => {
+      const style = getComputedStyle(document.documentElement);
+      const get = (name: string): string => style.getPropertyValue(name).trim();
+      return { face: get('--c-slot'), light: get('--c-slot-hi'), dark: get('--c-slot-lo'), edge: get('--c-ink') };
+    })());
+    const w = (feature.w ?? 1) * TILE_PX;
+    const h = (feature.h ?? 1) * TILE_PX;
+    const x = feature.x * TILE_PX;
+    const y = feature.y * TILE_PX;
+    const g = new Graphics();
+    g.rect(x + 1, y + 1, w - 2, h - 2).fill({ color: colours.edge });
+    g.rect(x + 2, y + 2, w - 4, h - 4).fill({ color: colours.face });
+    g.rect(x + 2, y + 2, w - 4, 2).rect(x + 2, y + 2, 2, h - 4).fill({ color: colours.light });
+    g.rect(x + 2, y + h - 4, w - 4, 2).rect(x + w - 4, y + 2, 2, h - 4).fill({ color: colours.dark });
+    // A pixel question mark in the middle, five by seven pixels at twice the size.
+    const mark = ['01110', '10001', '00010', '00100', '00100', '00000', '00100'];
+    const px = 2;
+    const left = x + Math.floor((w - 5 * px) / 2);
+    const top = y + Math.floor((h - 7 * px) / 2);
+    mark.forEach((row, ry) => [...row].forEach((on, rx) => on === '1' && g.rect(left + rx * px, top + ry * px, px, px)));
+    g.fill({ color: colours.light });
+    g.zIndex = y + h;
+    this.sorted.addChild(g);
+    return { node: g, base: { x: 0, y: 0, z: y + h } };
+  }
+
+  /**
+   * Raises a feature off the map, shifted by a pixel offset and lifted into the air, drawn in
+   * front of everything; undefined puts it down where it stands. The editor calls it every frame
+   * while a feature is carried.
+   */
+  liftFeature(lift: Lift | undefined): void {
+    const previous = this.lift;
+    if (previous && previous.featureId !== lift?.featureId) {
+      const placed = this.placed.get(previous.featureId);
+      if (placed) this.applyLift(placed, undefined);
+    }
+    this.lift = lift;
+    const placed = lift ? this.placed.get(lift.featureId) : undefined;
+    if (placed && lift) this.applyLift(placed, lift);
+  }
+
+  private applyLift(placed: PlacedFeature, lift: Lift | undefined): void {
+    const dx = lift?.dx ?? 0;
+    const dy = lift?.dy ?? 0;
+    const height = lift?.height ?? 0;
+    const front = lift ? ON_TOP_DEPTH : 0;
+    for (const { sprite, base } of placed.parts) {
+      sprite.position.set(base.x + dx, base.y + dy - height);
+      sprite.zIndex = base.z + front;
+    }
+    // Its tree shadow stays on the ground, so it moves along but not up.
+    for (const { sprite, base } of placed.shadows) sprite.position.set(base.x + dx, base.y + dy);
+    for (const { node, base } of placed.extras) {
+      node.position.set(dx, dy - height);
+      node.zIndex = base.z + front;
+    }
   }
 
   /**

@@ -1024,21 +1024,30 @@ p {
   padding-left: var(--u6);
 }
 
-/* ---- Town hall button, top left ---- */
-.town-hall-button {
+/* ---- Town hall and map editor buttons, top left ---- */
+.corner-buttons {
   position: absolute;
   top: var(--u6);
   left: var(--u6);
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+}
+
+.town-hall-button,
+.editor-button {
   display: inline-flex;
   align-items: center;
   gap: var(--u3);
 }
 
-.town-hall-button canvas {
+.town-hall-button canvas,
+.editor-button canvas {
   image-rendering: pixelated;
 }
 
-.town-hall-button kbd {
+.town-hall-button kbd,
+.editor-button kbd {
   font-family: var(--font-display);
   font-size: var(--text-display-small);
   padding: var(--u1) var(--u2);
@@ -1118,4 +1127,200 @@ p {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-mono);
+}
+
+/* ---- Map editor pane ---- */
+.editor-panel {
+  --panel-width: 372px;
+}
+
+.editor-panel .panel-body {
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+
+.editor-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u4);
+  padding: var(--u4) var(--u5) var(--u4);
+  background: var(--c-paper-deep);
+  box-shadow: inset 0 var(--n1) 0 0 var(--c-paper-lo), inset 0 var(--u2) 0 0 var(--c-paper-hi);
+}
+
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+}
+
+.editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u2);
+}
+
+/* Place is dim until something is chosen: it is there to be found, not to be pressed. */
+.editor-row .button.is-dim {
+  --btn-text: var(--c-muted);
+}
+
+.editor-status {
+  min-height: calc(var(--text-small) * 2.7);
+  margin: 0;
+  padding: var(--u2) var(--u3);
+  font-size: var(--text-small);
+  background: var(--c-paper-hi);
+  box-shadow: var(--frame-field);
+}
+
+.editor-status.refusal {
+  color: var(--c-danger-lo);
+  background: var(--c-danger-wash);
+  box-shadow: inset var(--u2) 0 0 0 var(--c-danger), var(--outline-1);
+  padding-left: var(--u5);
+}
+
+.editor-palette {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--u4) var(--u5);
+  background: var(--c-paper);
+}
+
+.palette-group + .palette-group {
+  margin-top: var(--u5);
+}
+
+.palette-group h3 {
+  margin: 0 0 var(--u3);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+}
+
+.palette-empty {
+  margin: 0;
+  padding: var(--u3) var(--u4);
+  font-size: var(--text-small);
+  color: var(--c-muted);
+  background: var(--c-paper-deep);
+  box-shadow: var(--frame-field);
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--u3);
+  padding: var(--u1);
+}
+
+.palette-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--u1);
+  min-width: 0;
+  padding: var(--u3) var(--u2) var(--u3);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  line-height: 1.15;
+  text-align: center;
+  color: var(--c-slot-text);
+  background: var(--c-slot);
+  border: none;
+  box-shadow: var(--frame-slot-item);
+  cursor: pointer;
+  transition: background-color var(--step-pop);
+}
+
+.palette-tile:hover {
+  background: var(--c-slot-hi);
+}
+
+.palette-tile:focus-visible {
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: var(--u1);
+}
+
+.palette-tile[aria-pressed='true'] {
+  background: var(--c-slot-select);
+  color: var(--c-gold-hi);
+  box-shadow: var(--frame-slot-item), 0 0 0 var(--u1) var(--c-gold);
+}
+
+.palette-icon {
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 24);
+  height: calc(var(--px) * 24);
+}
+
+.palette-icon-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.palette-name {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.palette-meta {
+  font-size: var(--text-small);
+  color: var(--c-slot-muted);
+}
+
+.palette-tile[aria-pressed='true'] .palette-meta {
+  color: var(--c-paper-deep);
+}
+
+.editor-footer {
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--u3) var(--u5) var(--u3);
+  background: var(--c-paper-deep);
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-paper-lo), inset 0 var(--u2) 0 0 var(--c-paper-hi);
+}
+
+.editor-footer kbd {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  padding: var(--u1) var(--u2);
+  background: var(--c-paper-deep);
+  box-shadow: var(--bevel-sunken-paper);
+}
+
+/* ---- The small question before removing a building ---- */
+.inline-confirm {
+  position: absolute;
+  max-width: min(320px, 90vw);
+  padding: var(--u3) var(--u4);
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+  animation: px-pop-in var(--step-pop);
+}
+
+.inline-confirm-text {
+  margin: 0 0 var(--u3);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+}
+
+.inline-confirm-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u3);
+  justify-content: flex-end;
+}
+
+.gallery-second-row {
+  top: calc(var(--u6) + 56px);
 }

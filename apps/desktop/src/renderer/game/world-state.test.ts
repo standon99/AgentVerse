@@ -72,3 +72,25 @@ describe('WorldState features with footprints', () => {
     expect(state.weather).toBe('storm');
   });
 });
+
+describe('WorldState for the map editor', () => {
+  it('counts open construction sites, and the sites of one build', () => {
+    const state = loaded();
+    expect(state.siteCount()).toBe(1);
+    state.apply({
+      timeMs: 1100,
+      changes: [{ type: 'feature', x: 0, y: 8, feature: { id: 's2', kind: 'construction_site', x: 0, y: 8, site: { feature: null, progress: 0, placementId: 'p1' } } }],
+    });
+    expect(state.siteCount()).toBe(2);
+    expect(state.siteCountOf('p1')).toBe(1);
+    expect(state.siteCountOf('nope')).toBe(0);
+  });
+
+  it('finds a feature by id and learns kinds that appear later without replacing known ones', () => {
+    const state = loaded();
+    expect(state.featureById('hall')?.kind).toBe('town_hall');
+    state.learnKinds([{ id: 'custom:flag', label: 'flag', tags: ['custom'], blocksMovement: false }]);
+    state.learnKinds([{ id: 'custom:flag', label: 'changed', tags: [], blocksMovement: true }]);
+    expect(state.kind('custom:flag')).toMatchObject({ label: 'flag', blocksMovement: false });
+  });
+});

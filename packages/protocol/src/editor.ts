@@ -1,0 +1,136 @@
+import type { TilePoint } from './world.js';
+
+/**
+ * The map editor's side of the world: what can be placed, and the user's own edits. Everything
+ * here is done with the user's authority; the simulation still decides what is allowed and says
+ * why not, in its own words.
+ */
+
+/** Groups in the palette. `nature` is things placed straight onto the map (trees, rocks); the rest come from the simulation. */
+export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'nature';
+
+/**
+ * How a thing is put down:
+ * - `single`: one footprint on the tile (a hut, a tree);
+ * - `line`: press, drag and release draws a run between two tiles (road, wall, fence);
+ * - `rectangle`: drag out an area (a farm plot);
+ * - `perimeter`: drag out an area and the thing rings it (a wall around a yard);
+ * - `water`: on or across water (a bridge spans the water it meets, a dam sits on one tile).
+ */
+export type PlacementMode = 'single' | 'line' | 'rectangle' | 'perimeter' | 'water';
+
+/** One entry of the palette. */
+export interface PlaceableInfo {
+  /** The simulation's placeable id (`hut`, `custom:castle_tower`), or a feature kind for nature (`tree`). */
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly category: PlaceableCategoryName;
+  /** The user's own kinds, shown under "My things" whatever category they chose. */
+  readonly custom: boolean;
+  /** Feature kind a finished piece is; null for things that become ground (a road, a farm plot). */
+  readonly feature: string | null;
+  /** Ground kind a finished piece becomes; null for things that are features. */
+  readonly ground: string | null;
+  /** One piece's footprint in tiles; for a rectangle, its default size. */
+  readonly footprint: { readonly w: number; readonly h: number };
+  /** The ways it can be placed; the first is the usual one. */
+  readonly modes: readonly PlacementMode[];
+  /** Materials per piece (per tile of a run, per building, per plot). Empty when free. */
+  readonly cost: Readonly<Record<string, number>>;
+  /** Work per piece, in seconds, once the materials are there. */
+  readonly workSeconds: number;
+  /** Appears at once even when villagers are asked to build (a custom decoration); nothing for them to do. */
+  readonly instantOnly: boolean;
+  /** Nobody can walk through it. */
+  readonly blocksMovement: boolean;
+  /** Placed straight onto the map by `placeNatural`, with no construction. */
+  readonly natural: boolean;
+}
+
+/** Everything that can be placed right now, stock and custom, in palette order. */
+export interface PlaceableCatalogue {
+  readonly placeables: readonly PlaceableInfo[];
+}
+
+/**
+ * Where something goes. Which fields apply depends on the placement mode: `at` for a single
+ * thing (the top-left tile of its footprint, or the water tile for a bridge or dam), `from` and
+ * `to` for a run, `at` and `size` for a rectangle, `around` for a ring.
+ */
+export interface EditorPlacement {
+  readonly placeable: string;
+  readonly at?: TilePoint;
+  readonly from?: TilePoint;
+  readonly to?: TilePoint;
+  readonly size?: { readonly w: number; readonly h: number };
+  readonly around?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
+}
+
+/** What a placement would do, without doing it. `reason` is the simulation's own words. */
+export type PlacementPreviewReply =
+  | {
+      readonly ok: true;
+      /** Every tile it would cover. */
+      readonly tiles: readonly TilePoint[];
+      readonly cost: Readonly<Record<string, number>>;
+      /** Work in seconds once the materials are there; 0 for things that appear at once. */
+      readonly workSeconds: number;
+      readonly summary: string;
+    }
+  | { readonly ok: false; readonly reason: string };
+
+/** Whether things appear at once or become construction sites for villagers. */
+export type BuildMode = 'instantly' | 'by-villagers';
+
+export type PlaceReply =
+  | {
+      readonly ok: true;
+      /** Set when the thing became construction sites; cancel the whole build with it. */
+      readonly placementId: string | null;
+      readonly tiles: readonly TilePoint[];
+      /** "You placed a hut at 12,5" */
+      readonly summary: string;
+    }
+  | { readonly ok: false; readonly reason: string };
+
+export type EditReply = { readonly ok: true; readonly summary: string } | { readonly ok: false; readonly reason: string };
+
+/** What an undo did, or why nothing could be undone. `partial` says what could not be put back, when something could not. */
+export type UndoReply =
+  | { readonly ok: true; readonly summary: string; readonly partial?: string; readonly remaining: number }
+  | { readonly ok: false; readonly reason: string; readonly remaining: number };
+
+/** How many edits can be undone, as the core knows it. */
+export interface UndoState {
+  readonly depth: number;
+  /** What Ctrl+Z would undo next ("the hut you placed"), or null with nothing to undo. */
+  readonly next: string | null;
+}
+
+/** The map editor as the view reaches it. */
+export interface EditorBridge {
+  /** Stock and custom things that can be placed, with their nature entries. */
+  getPlaceables(): Promise<PlaceableCatalogue>;
+  /** Pushed when custom kinds are registered, updated or removed. Returns an unsubscribe function. */
+  onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void;
+  /** Works out a placement (tiles, cost) without building anything. */
+  previewPlacement(request: EditorPlacement): Promise<PlacementPreviewReply>;
+  /** Places it: at once, or as construction sites that villagers supply and build. */
+  placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply>;
+  /** Puts a tree, rock, bush or flowers straight on a tile (a natural feature never needs building). */
+  placeNatural(kind: string, at: TilePoint): Promise<PlaceReply>;
+  /** Cancels a construction site by its feature id, or every site of one placement by its placement id. */
+  cancelPlacement(id: string): Promise<EditReply>;
+  /** Whether a feature (any tile of it) could move so its top-left tile is `to`, and why not. */
+  previewMove(from: TilePoint, to: TilePoint): Promise<EditReply>;
+  /** Moves a feature with its whole footprint; `from` is any tile of it, `to` the new top-left tile. */
+  moveFeature(from: TilePoint, to: TilePoint): Promise<EditReply>;
+  /** Removes whatever stands on the tile; a construction site is cancelled and its materials returned. */
+  removeFeature(at: TilePoint): Promise<EditReply>;
+  /** Finishes construction at once, materials and work included: one placement, or every open site. */
+  finishNow(placementId?: string): Promise<EditReply>;
+  /** Undoes the last place, move or remove, as far as the simulation allows. */
+  undoEdit(): Promise<UndoReply>;
+  getUndoState(): Promise<UndoState>;
+}

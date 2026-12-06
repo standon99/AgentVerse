@@ -134,6 +134,10 @@ export class WorldState {
     return this.featuresByTile.get(this.index(x, y));
   }
 
+  featureById(id: string): WorldFeature | undefined {
+    return this.featuresById.get(id);
+  }
+
   /** Every feature once. */
   features(): IterableIterator<WorldFeature> {
     return this.featuresById.values();
@@ -141,6 +145,25 @@ export class WorldState {
 
   kind(id: string): FeatureKindInfo | undefined {
     return this.kinds.get(id);
+  }
+
+  /** Adds kinds that appeared after the world loaded (the user's own); ones already known are left as they are. */
+  learnKinds(kinds: readonly FeatureKindInfo[]): void {
+    for (const kind of kinds) if (!this.kinds.has(kind.id)) this.kinds.set(kind.id, kind);
+  }
+
+  /** How many construction sites are open. */
+  siteCount(): number {
+    let count = 0;
+    for (const feature of this.featuresById.values()) if (feature.site) count++;
+    return count;
+  }
+
+  /** How many open sites belong to one build (a road is many sites with one placement id). */
+  siteCountOf(placementId: string): number {
+    let count = 0;
+    for (const feature of this.featuresById.values()) if (feature.site?.placementId === placementId) count++;
+    return count;
   }
 
   villager(id: VillagerId): VillagerTrack | undefined {

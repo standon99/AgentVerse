@@ -50,4 +50,56 @@ describe('PointerGesture', () => {
     expect(g.move(at(150))).toEqual([]);
     expect(g.up(at(150), 'secondary')).toEqual([]);
   });
+
+  it('the middle button pans from anywhere, even over a villager', () => {
+    const g = new PointerGesture();
+    g.down(at(100), 'middle', 'mia');
+    expect(g.move(at(120))).toEqual([{ kind: 'pan', dx: 20, dy: 0 }]);
+    expect(g.up(at(120), 'middle')).toEqual([{ kind: 'pan-end' }]);
+  });
+});
+
+describe('PointerGesture in the map editor', () => {
+  it('a drawing press starts at once, follows every move and ends on release, even with no movement', () => {
+    const g = new PointerGesture();
+    expect(g.down(at(100), 'primary', undefined, 'draw')).toEqual([{ kind: 'draw-start', at: at(100) }]);
+    expect(g.move(at(101))).toEqual([{ kind: 'draw-move', at: at(101) }]);
+    expect(g.cancellable).toBe(true);
+    expect(g.up(at(140), 'primary')).toEqual([{ kind: 'draw-end', at: at(140) }]);
+    g.down(at(100), 'primary', undefined, 'draw');
+    expect(g.up(at(100), 'primary')).toEqual([{ kind: 'draw-end', at: at(100) }]);
+  });
+
+  it('drawing wins over a villager under the press, and Escape calls it off', () => {
+    const g = new PointerGesture();
+    g.down(at(100), 'primary', 'mia', 'draw');
+    expect(g.move(at(160))).toEqual([{ kind: 'draw-move', at: at(160) }]);
+    expect(g.cancel()).toEqual([{ kind: 'cancel-draw' }]);
+    expect(g.up(at(160), 'primary')).toEqual([]);
+  });
+
+  it('a press on a feature lifts it only after the slop; before that a release is a click', () => {
+    const g = new PointerGesture();
+    g.down(at(100), 'primary', undefined, 'grab');
+    expect(g.move(at(102))).toEqual([]);
+    expect(g.up(at(102), 'primary')).toEqual([{ kind: 'click', button: 'primary', at: at(102) }]);
+    g.down(at(100), 'primary', undefined, 'grab');
+    expect(g.move(at(110))).toEqual([
+      { kind: 'grab', at: at(100) },
+      { kind: 'grab-move', at: at(110) },
+    ]);
+    expect(g.cancellable).toBe(true);
+    expect(g.move(at(130))).toEqual([{ kind: 'grab-move', at: at(130) }]);
+    expect(g.up(at(131), 'primary')).toEqual([{ kind: 'grab-drop', at: at(131) }]);
+  });
+
+  it('Escape calls off a lift, and a secondary press never grabs or draws', () => {
+    const g = new PointerGesture();
+    g.down(at(100), 'primary', undefined, 'grab');
+    g.move(at(120));
+    expect(g.cancel()).toEqual([{ kind: 'cancel-grab' }]);
+    expect(g.up(at(120), 'primary')).toEqual([]);
+    expect(g.down(at(100), 'secondary', undefined, 'draw')).toEqual([]);
+    expect(g.move(at(150))).toEqual([]);
+  });
 });

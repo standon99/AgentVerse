@@ -2,11 +2,19 @@ import type {
   AgentEventListener,
   AppBridge,
   AppSnapshot,
+  BuildMode,
   CredentialStatus,
   DirectorCommand,
   DropReply,
+  EditReply,
+  EditorPlacement,
   PickUpReply,
+  PlaceableCatalogue,
+  PlaceReply,
+  PlacementPreviewReply,
   TilePoint,
+  UndoReply,
+  UndoState,
   DirectorView,
   JournalEntry,
   PermissionDecision,
@@ -19,6 +27,7 @@ import type {
   WorldUpdate,
   WorldView,
 } from '@agent-village/protocol';
+import type { CustomKindDefinition, World } from '@agent-village/sim';
 import { PreviewBrainFactory } from '../../core/director/brains.js';
 import { DirectorService } from '../../core/director/director-service.js';
 import type { CredentialManager } from '../../core/ports.js';
@@ -66,6 +75,20 @@ export function parseSeed(search: string): number | undefined {
 }
 
 /**
+ * `?customs=demo` registers a few custom pieces (a castle tower, a flag) as an agent might, with
+ * no art yet, so the editor's "My things" and the placeholder tile can be tried in the preview.
+ */
+export function parseDemoKinds(search: string): boolean {
+  return new URLSearchParams(search).get('customs') === 'demo';
+}
+
+const DEMO_KINDS: readonly CustomKindDefinition[] = [
+  { id: 'custom:castle_tower', title: 'Castle tower', description: 'A round stone tower with arrow slits.', category: 'housing', footprint: { w: 2, h: 2 }, blocksMovement: true, build: { instant: false, cost: { stone: 8 }, workSeconds: 60 } },
+  { id: 'custom:flag', title: 'Flag', description: 'A flag on a tall pole.', category: 'decoration', footprint: { w: 1, h: 1 }, blocksMovement: false, build: { instant: true } },
+  { id: 'custom:banner_hall', title: 'Banner hall', description: 'A long hall hung with banners.', category: 'housing', footprint: { w: 4, h: 2 }, blocksMovement: true, build: { instant: true } },
+];
+
+/**
  * Pretends to store a key. The browser preview never keeps the text that was typed; it only
  * remembers that something was "saved", so the settings screen can be exercised.
  */
@@ -106,7 +129,7 @@ export class SimulatedBridge implements AppBridge {
   private readonly ready: Promise<void>;
   private nextId = 1;
 
-  constructor(scenario: Scenario, seed: number | undefined) {
+  constructor(scenario: Scenario, seed: number | undefined, demoKinds = false) {
     this.seed = seed ?? Math.floor(Math.random() * 1_000_000);
     const credentials = new PretendCredentials();
     const store = new InMemoryVillageStore();
@@ -126,7 +149,15 @@ export class SimulatedBridge implements AppBridge {
       now: () => Date.now(),
       newSeed: () => this.seed,
       reportError,
-      ...(scenario === 'town' ? { prepare: buildTown } : {}),
+      ...(scenario === 'town' || demoKinds
+        ? {
+            prepare: (world: World) => {
+              const prepared = scenario === 'town' ? buildTown(world) : world;
+              if (demoKinds) for (const kind of DEMO_KINDS) prepared.registerCustomKind(kind);
+              return prepared;
+            },
+          }
+        : {}),
       log: (message) => console.info(message),
     });
     const director = new DirectorService({
@@ -239,6 +270,65 @@ export class SimulatedBridge implements AppBridge {
 
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void {
     return this.core.onDirectorUpdate(listener);
+  }
+
+  async getPlaceables(): Promise<PlaceableCatalogue> {
+    await this.ready;
+    return this.core.getPlaceables();
+  }
+
+  onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void {
+    return this.core.onPlaceablesChanged(listener);
+  }
+
+  async previewPlacement(request: EditorPlacement): Promise<PlacementPreviewReply> {
+    await this.ready;
+    return this.core.previewPlacement(request);
+  }
+
+  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
+    await this.ready;
+    return this.core.placeThing(request, build);
+  }
+
+  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
+    await this.ready;
+    return this.core.placeNatural(kind, at);
+  }
+
+  async cancelPlacement(id: string): Promise<EditReply> {
+    await this.ready;
+    return this.core.cancelPlacement(id);
+  }
+
+  async previewMove(from: TilePoint, to: TilePoint): Promise<EditReply> {
+    await this.ready;
+    return this.core.previewMove(from, to);
+  }
+
+  async moveFeature(from: TilePoint, to: TilePoint): Promise<EditReply> {
+    await this.ready;
+    return this.core.moveFeature(from, to);
+  }
+
+  async removeFeature(at: TilePoint): Promise<EditReply> {
+    await this.ready;
+    return this.core.removeFeature(at);
+  }
+
+  async finishNow(placementId?: string): Promise<EditReply> {
+    await this.ready;
+    return this.core.finishNow(placementId);
+  }
+
+  async undoEdit(): Promise<UndoReply> {
+    await this.ready;
+    return this.core.undoEdit();
+  }
+
+  async getUndoState(): Promise<UndoState> {
+    await this.ready;
+    return this.core.getUndoState();
   }
 
   /** Puts a saved villager in the store before the controller loads it. */

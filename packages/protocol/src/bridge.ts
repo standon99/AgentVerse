@@ -1,5 +1,6 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
+import type { EditorBridge } from './editor.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
 import type { DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
@@ -93,8 +94,8 @@ export interface DirectorBridge {
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void;
 }
 
-/** Everything the village view talks to: villagers and their agents, the world, the director. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge {}
+/** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
@@ -115,11 +116,23 @@ export const IPC = {
   setViewVisible: 'village:set-view-visible',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',
+  getPlaceables: 'village:get-placeables',
+  previewPlacement: 'village:preview-placement',
+  placeThing: 'village:place-thing',
+  placeNatural: 'village:place-natural',
+  cancelPlacement: 'village:cancel-placement',
+  previewMove: 'village:preview-move',
+  moveFeature: 'village:move-feature',
+  removeFeature: 'village:remove-feature',
+  finishNow: 'village:finish-now',
+  undoEdit: 'village:undo-edit',
+  getUndoState: 'village:get-undo-state',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',
   directorUpdate: 'village:director-update',
+  placeablesChanged: 'village:placeables-changed',
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate] as const;
+export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;

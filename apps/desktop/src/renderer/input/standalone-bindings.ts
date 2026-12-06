@@ -2,12 +2,19 @@ import type { VillagerId } from '@agent-village/protocol';
 import type { CommandRegistry } from './command-registry.js';
 import type { VillageCommands } from './commands.js';
 import { ClickSequence } from './click-sequence.js';
-import { PointerGesture, type Gesture } from './pointer-gesture.js';
+import { PointerGesture, type EditorPress, type Gesture } from './pointer-gesture.js';
 import type { PointerButton, PointerSource, ScreenPoint } from './pointer-source.js';
 
-/** Finds the villager drawn under a screen point. Implemented by the scene. */
+/** Finds the villager drawn under a screen point. Implemented by the app. */
 export interface HitTester {
   villagerAt(point: ScreenPoint): VillagerId | undefined;
+  /**
+   * With the map editor open: what a main-button press at the point starts (drawing a run, lifting
+   * a feature), or nothing, when the press means what it always did.
+   */
+  editorPress?(point: ScreenPoint): EditorPress | undefined;
+  /** Whether a click there belongs to the editor (placing, erasing, putting a chosen thing away) rather than to villagers and menus. */
+  editorClick?(point: ScreenPoint, button: PointerButton): boolean;
 }
 
 /** Keyboard keys the game cares about, independent of where they come from. */
@@ -20,6 +27,12 @@ export class DomKeySource implements KeySource {
 
   onKey(listener: (key: string) => void): () => void {
     const handler = (event: KeyboardEvent): void => {
+      // Undo: Ctrl+Z (Cmd+Z on a Mac), but not in a text field, which has an undo of its own.
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z' && !isEditable(event.target)) {
+        event.preventDefault();
+        listener('Mod+z');
+        return;
+      }
       // Letters typed into a field are text, not shortcuts. Escape still closes things.
       if (event.key !== 'Escape' && (isEditable(event.target) || event.ctrlKey || event.metaKey || event.altKey)) {
         return;
@@ -55,7 +68,13 @@ function isEditable(target: EventTarget | null): boolean {
  * - right-click a villager: `villager.showMenu`; right-click the ground: `world.showMenu`
  * - hovering onto a villager: `villager.inspect`
  * - wheel: `camera.zoomIn` / `camera.zoomOut` around the pointer
- * - Escape: `ui.dismiss`; T: `director.toggle` (the town hall)
+ * - Escape: `ui.dismiss`; T: `director.toggle` (the town hall); B: `editor.toggle` (the map editor);
+ *   Ctrl+Z (Cmd+Z): `editor.undo`
+ * - the middle button drags the map from anywhere
+ * - with the map editor open: a click places or erases (`editor.click`); a press where a run or area
+ *   is drawn is `editor.drawStart`, then `editor.drawMove` and `editor.drawEnd`; a drag on a feature is
+ *   `editor.grab`, then `editor.grabMove` and `editor.grabDrop`; right-click or Escape puts the
+ *   chosen thing away (`editor.escape`)
  */
 export class StandaloneBindings {
   private readonly gesture = new PointerGesture();
@@ -88,13 +107,17 @@ export class StandaloneBindings {
       }),
       this.keys.onKey((key) => {
         if (key === 'Escape') {
-          if (this.gesture.carrying) {
+          if (this.gesture.cancellable) {
             this.run(this.gesture.cancel());
-          } else {
+          } else if (!this.commands.execute('editor.escape', {})) {
             this.commands.execute('ui.dismiss', {});
           }
         } else if (key === 't' || key === 'T') {
           this.commands.execute('director.toggle', {});
+        } else if (key === 'b' || key === 'B') {
+          this.commands.execute('editor.toggle', {});
+        } else if (key === 'Mod+z') {
+          this.commands.execute('editor.undo', {});
         }
       }),
     );
@@ -135,7 +158,8 @@ export class StandaloneBindings {
 
   private onDown(point: ScreenPoint, button: PointerButton): void {
     this.touch();
-    this.run(this.gesture.down(point, button, button === 'primary' ? this.hits.villagerAt(point) : undefined));
+    const editor = button === 'primary' ? this.hits.editorPress?.(point) : undefined;
+    this.run(this.gesture.down(point, button, button === 'primary' && editor !== 'draw' ? this.hits.villagerAt(point) : undefined, editor));
   }
 
   private onUp(point: ScreenPoint, button: PointerButton): void {
@@ -169,11 +193,43 @@ export class StandaloneBindings {
         case 'cancel-carry':
           this.commands.execute('villager.cancelCarry', {});
           break;
+        case 'draw-start':
+          this.clicks.reset();
+          this.commands.execute('editor.drawStart', { at: gesture.at });
+          break;
+        case 'draw-move':
+          this.commands.execute('editor.drawMove', { at: gesture.at });
+          break;
+        case 'draw-end':
+          this.commands.execute('editor.drawEnd', { at: gesture.at });
+          break;
+        case 'cancel-draw':
+          this.commands.execute('editor.cancelDraw', {});
+          break;
+        case 'grab':
+          this.clicks.reset();
+          this.commands.execute('editor.grab', { at: gesture.at });
+          break;
+        case 'grab-move':
+          this.commands.execute('editor.grabMove', { at: gesture.at });
+          break;
+        case 'grab-drop':
+          this.commands.execute('editor.grabDrop', { at: gesture.at });
+          break;
+        case 'cancel-grab':
+          this.commands.execute('editor.cancelGrab', {});
+          break;
       }
     }
   }
 
   private click(point: ScreenPoint, button: PointerButton): void {
+    if (this.hits.editorClick?.(point, button)) {
+      this.clicks.reset();
+      if (button === 'primary') this.commands.execute('editor.click', { at: point });
+      else this.commands.execute('editor.dropEntry', {});
+      return;
+    }
     const villagerId = this.hits.villagerAt(point);
     if (button === 'primary') {
       const count = this.clicks.register(villagerId, point, this.now());

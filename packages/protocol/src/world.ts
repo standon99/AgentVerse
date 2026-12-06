@@ -31,6 +31,8 @@ export interface WorldSite {
   readonly feature: string | null;
   /** 0 to 1, whole percent: materials delivered count for the first half, work done for the rest. */
   readonly progress: number;
+  /** The build this piece belongs to: a road is many sites with one placement id. */
+  readonly placementId?: string;
 }
 
 /**
