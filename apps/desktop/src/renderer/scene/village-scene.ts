@@ -4,7 +4,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Sprite, Texture, TextureSource, TilingSprite } from 'pixi.js';
 import type { VillagerId } from '@agent-village/protocol';
 import type { Camera } from '../game/camera.js';
-import type { ActorPose, WorldBounds } from '../game/villager-actor.js';
+import type { ActorPose } from '../game/villager-actor.js';
 import {
   OLD_MARKER,
   SHADOW,
@@ -76,32 +76,31 @@ function frameFor(pose: ActorPose): VillagerFrameName {
 }
 
 /**
- * The PixiJS side of the village: a grass field and villager sprites, drawn when `render` is
+ * The PixiJS side of the village: a grass field filling the window and villager sprites, drawn when `render` is
  * called. It has no timing or input of its own; the render loop and the game decide those.
  */
 export class VillageScene {
   private readonly world = new Container({ sortableChildren: true });
   private readonly villagers = new Map<VillagerId, VillagerSprite>();
+  /**
+   * Placeholder grass that always fills the window: resized to the visible part of the world on
+   * every camera change, with the pattern pinned to world coordinates so it does not slide.
+   */
+  private readonly ground: TilingSprite;
 
   private constructor(
     private readonly app: Application,
     private readonly host: HTMLElement,
     private readonly frames: FrameTextures,
     private readonly markers: { shadow: Texture; sleep: Texture; old: Texture },
-    bounds: WorldBounds,
   ) {
-    const ground = new TilingSprite({
-      texture: canvasTexture(drawGrassTile()),
-      width: bounds.maxX - bounds.minX,
-      height: bounds.maxY - bounds.minY,
-    });
-    ground.position.set(bounds.minX, bounds.minY);
-    ground.zIndex = Number.NEGATIVE_INFINITY;
-    this.world.addChild(ground);
+    this.ground = new TilingSprite({ texture: canvasTexture(drawGrassTile()), width: 1, height: 1 });
+    this.ground.zIndex = Number.NEGATIVE_INFINITY;
+    this.world.addChild(this.ground);
     app.stage.addChild(this.world);
   }
 
-  static async create(host: HTMLElement, bounds: WorldBounds): Promise<VillageScene> {
+  static async create(host: HTMLElement): Promise<VillageScene> {
     // Pixel art must never be smoothed.
     TextureSource.defaultOptions.scaleMode = 'nearest';
     const app = new Application();
@@ -128,7 +127,7 @@ export class VillageScene {
       sleep: canvasTexture(drawPixelMap(SLEEP_MARKER)),
       old: canvasTexture(drawPixelMap(OLD_MARKER)),
     };
-    return new VillageScene(app, host, frames, markers, bounds);
+    return new VillageScene(app, host, frames, markers);
   }
 
   /** The element pointer input should be read from. */
@@ -164,6 +163,15 @@ export class VillageScene {
   applyCamera(camera: Camera): void {
     this.world.scale.set(camera.zoom);
     this.world.position.set(camera.offset.x, camera.offset.y);
+    const { width, height } = this.viewportSize;
+    const visible = camera.visibleWorld(width, height);
+    // Whole world pixels, one pixel of overdraw on each side, so no sliver of background shows.
+    const left = Math.floor(visible.minX) - 1;
+    const top = Math.floor(visible.minY) - 1;
+    this.ground.position.set(left, top);
+    this.ground.width = Math.ceil(visible.maxX) + 1 - left;
+    this.ground.height = Math.ceil(visible.maxY) + 1 - top;
+    this.ground.tilePosition.set(-left, -top);
   }
 
   render(): void {

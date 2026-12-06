@@ -6,7 +6,7 @@ export type BubbleContent =
   /** A single line: status while working, or a nudge ("needs you"). Not interactive. */
   | { readonly kind: 'line'; readonly text: string; readonly tone: 'normal' | 'alert' }
   | { readonly kind: 'approval'; readonly request: PermissionRequest; allow(): void; deny(): void }
-  | { readonly kind: 'result'; readonly text: string; openJournal(): void };
+  | { readonly kind: 'result'; readonly text: string; openChat(): void };
 
 const RESULT_PREVIEW_LENGTH = 280;
 const DETAIL_PREVIEW_LENGTH = 600;
@@ -81,7 +81,7 @@ function render(content: BubbleContent): Node[] {
       ].filter((node): node is HTMLDivElement | HTMLPreElement => node !== undefined);
     }
     case 'result': {
-      const link = button('Open journal', content.openJournal, 'link');
+      const link = button('Open chat', content.openChat, 'link');
       return [
         el('div', { className: 'bubble-title', text: 'Done' }),
         el('div', { className: 'bubble-summary', text: truncate(content.text, RESULT_PREVIEW_LENGTH) }),

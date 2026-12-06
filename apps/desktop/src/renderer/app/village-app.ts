@@ -6,21 +6,23 @@ import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { PointerSource, ScreenPoint } from '../input/pointer-source.js';
 import type { HitTester } from '../input/standalone-bindings.js';
-import type { TextEntry } from '../input/text-entry.js';
 import type { VillageScene } from '../scene/village-scene.js';
+import type { ChatPanel } from '../ui/chat-panel.js';
 import type { ContextMenu } from '../ui/context-menu.js';
-import type { JournalPanel } from '../ui/journal-panel.js';
+import type { ConversationBubble } from '../ui/conversation-bubble.js';
+import { latestResult } from '../ui/conversation-model.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
 import type { WakePopup } from '../ui/wake-popup.js';
 
+/** Where villagers roam. The camera always keeps it in view; the ground extends past it to fill the window. */
 export const WORLD_BOUNDS: WorldBounds = { minX: 0, minY: 0, maxX: 384, maxY: 256 };
 
 /** A hover bubble stays this long after the pointer leaves both villager and bubble. */
 const INSPECT_LINGER_MS = 1500;
 /** Pointer input keeps the loop at full rate for this long. */
 const ACTIVE_AFTER_INPUT_MS = 1500;
-/** Space between the top of the sprite and the bubble, in world pixels. */
+/** Space between the sprite and a bubble above its head or below its feet, in screen pixels. */
 const HEAD_ROOM = 6;
 
 interface Inspection {
@@ -44,11 +46,12 @@ export interface VillageAppDeps {
   readonly scene: VillageScene;
   readonly commands: CommandRegistry<VillageCommands>;
   readonly pointer: PointerSource;
-  readonly textEntry: TextEntry;
+  /** Layer for the passive per-villager speech bubbles. */
   readonly bubbleLayer: HTMLElement;
+  readonly conversation: ConversationBubble;
   readonly menu: ContextMenu;
   readonly wakePopup: WakePopup;
-  readonly journal: JournalPanel;
+  readonly chat: ChatPanel;
   readonly settings: SettingsPanel;
   readonly now: () => number;
   readonly random: () => number;
@@ -62,7 +65,8 @@ export interface VillageAppDeps {
 export class VillageApp implements HitTester {
   readonly camera = new Camera(3);
   private readonly slots = new Map<VillagerId, VillagerSlot>();
-  private promptFor: VillagerId | undefined;
+  /** Villagers whose result was seen and already reported, so it is reported once. */
+  private readonly seenReported = new Set<VillagerId>();
   private lastInputAt = Number.NEGATIVE_INFINITY;
   private centred = false;
 
@@ -75,13 +79,15 @@ export class VillageApp implements HitTester {
 
   /** Advances and draws one frame. Called by the render loop. */
   frame(deltaMs: number): void {
-    const { scene, pointer } = this.deps;
-    if (!this.centred) {
-      const { width, height } = scene.viewportSize;
-      if (width > 0 && height > 0) {
-        this.camera.centerOn({ x: (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2, y: (WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2 }, width, height);
+    const { scene, pointer, conversation } = this.deps;
+    const viewport = scene.viewportSize;
+    if (viewport.width > 0 && viewport.height > 0) {
+      if (!this.centred) {
+        this.camera.centerOn({ x: (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2, y: (WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2 }, viewport.width, viewport.height);
         this.centred = true;
       }
+      // Every frame rather than per command, so window resizes are covered too.
+      this.camera.keepInView(WORLD_BOUNDS, viewport.width, viewport.height);
     }
     const pointerScreen = pointer.position();
     const cursor = pointerScreen ? this.camera.screenToWorld(pointerScreen) : undefined;
@@ -90,6 +96,11 @@ export class VillageApp implements HitTester {
       slot.pose = slot.actor.pose();
       scene.setPose(id, slot.pose);
       this.updateBubble(id, slot, deltaMs, pointerScreen);
+    }
+    const talking = conversation.openFor;
+    const talkingSlot = talking ? this.slots.get(talking) : undefined;
+    if (talkingSlot) {
+      conversation.place(this.headAnchor(talkingSlot.pose), this.feetAnchor(talkingSlot.pose), viewport);
     }
     scene.applyCamera(this.camera);
     scene.render();
@@ -136,6 +147,7 @@ export class VillageApp implements HitTester {
         this.slots.set(view.profile.id, slot);
       }
       slot.actor.setActivity(view.activity, isOldVillager(view.profile.lastActiveAt, now));
+      this.acknowledgeIfSeen(view);
     });
     const ids = villagers.map((v) => v.profile.id);
     for (const [id, slot] of this.slots) {
@@ -147,23 +159,41 @@ export class VillageApp implements HitTester {
     this.deps.scene.syncVillagers(ids);
   }
 
+  /**
+   * A result that finishes while its conversation is on screen has been seen: the villager need
+   * not run over and ask for attention.
+   */
+  private acknowledgeIfSeen(view: VillagerView): void {
+    const id = view.profile.id;
+    if (view.activity !== 'has-result') {
+      this.seenReported.delete(id);
+      return;
+    }
+    const visible = this.deps.conversation.openFor === id || this.deps.chat.openFor === id;
+    if (visible && !this.seenReported.has(id)) {
+      this.seenReported.add(id);
+      void this.deps.bridge.markResultSeen(id);
+    }
+  }
+
   private headAnchor(pose: ActorPose): ScreenPoint {
     const bounds = actorBounds(pose);
     return this.camera.worldToScreen({ x: pose.position.x, y: bounds.minY - HEAD_ROOM / this.camera.zoom });
   }
 
+  private feetAnchor(pose: ActorPose): ScreenPoint {
+    const bounds = actorBounds(pose);
+    return this.camera.worldToScreen({ x: pose.position.x, y: bounds.maxY + HEAD_ROOM / this.camera.zoom });
+  }
+
   private updateBubble(id: VillagerId, slot: VillagerSlot, deltaMs: number, pointer: ScreenPoint | undefined): void {
     const view = this.deps.state.villager(id);
-    const anchor = this.headAnchor(slot.pose);
     const { bubble } = slot;
-    bubble.moveTo(anchor);
+    bubble.moveTo(this.headAnchor(slot.pose));
 
-    if (this.promptFor === id && this.deps.textEntry.isOpen) {
-      this.deps.textEntry.moveTo(anchor);
-      bubble.hide();
-      return;
-    }
-    if (!view) {
+    if (!view || this.deps.conversation.openFor === id) {
+      // The conversation bubble already shows everything the passive bubble would.
+      slot.inspection = undefined;
       bubble.hide();
       return;
     }
@@ -194,7 +224,7 @@ export class VillageApp implements HitTester {
       bubble.show({
         kind: 'result',
         text: slot.inspection.resultText,
-        openJournal: () => this.deps.commands.execute('villager.openJournal', { villagerId: id }),
+        openChat: () => this.deps.commands.execute('villager.openChat', { villagerId: id }),
       });
       return;
     }
@@ -214,28 +244,25 @@ export class VillageApp implements HitTester {
   }
 
   private registerCommands(): void {
-    const { commands, bridge, state } = this.deps;
+    const { commands, bridge, state, conversation, chat } = this.deps;
     const view = (id: VillagerId): VillagerView | undefined => state.villager(id);
     const activityOf = (id: VillagerId) => view(id)?.activity;
     const awake = (id: VillagerId): boolean => activityOf(id) !== undefined && activityOf(id) !== 'dormant';
+    const acknowledge = (id: VillagerId): void => {
+      const current = view(id);
+      if (current) this.acknowledgeIfSeen(current);
+    };
 
     commands.register('villager.primary', {
       run: ({ villagerId }) => {
-        switch (activityOf(villagerId)) {
-          case 'dormant':
-            commands.execute('villager.showWakePrompt', { villagerId });
-            return;
-          case 'idle':
-          case 'has-result':
-            commands.execute('villager.prompt', { villagerId });
-            return;
-          case 'waiting-approval':
-            commands.execute('villager.inspect', { villagerId });
-            return;
-          case 'working':
-            // It cannot take a prompt now; show what it is doing instead.
-            commands.execute('villager.openJournal', { villagerId });
-            return;
+        if (activityOf(villagerId) === 'dormant') {
+          commands.execute('villager.showWakePrompt', { villagerId });
+        } else if (chat.openFor === villagerId) {
+          // Its full chat is already open; a bubble would only repeat it.
+          chat.focusPrompt();
+        } else {
+          // Working and waiting villagers open the bubble too: it shows progress, the request and Stop.
+          commands.execute('villager.converse', { villagerId });
         }
       },
     });
@@ -244,7 +271,7 @@ export class VillageApp implements HitTester {
       run: ({ villagerId }) => {
         const current = view(villagerId);
         const slot = this.slots.get(villagerId);
-        if (!current || !slot) {
+        if (!current || !slot || conversation.openFor === villagerId) {
           return;
         }
         if (current.activity === 'waiting-approval' && current.pendingPermission) {
@@ -257,27 +284,18 @@ export class VillageApp implements HitTester {
       },
     });
 
-    commands.register('villager.prompt', {
+    commands.register('villager.converse', {
       isEnabled: ({ villagerId }) => awake(villagerId),
       run: ({ villagerId }) => {
-        const slot = this.slots.get(villagerId);
-        const current = view(villagerId);
-        if (!slot || !current) {
-          return;
+        if (conversation.openFor !== villagerId) {
+          this.closeTransientUi();
         }
-        this.closeTransientUi();
-        this.promptFor = villagerId;
-        this.deps.textEntry.open({
-          anchor: this.headAnchor(slot.pose),
-          placeholder: `Ask ${current.profile.name}…`,
-          submit: (text) => {
-            this.promptFor = undefined;
-            commands.execute('villager.send', { villagerId, text });
-          },
-          cancel: () => {
-            this.promptFor = undefined;
-          },
-        });
+        conversation.open(villagerId);
+        const slot = this.slots.get(villagerId);
+        if (slot) {
+          conversation.place(this.headAnchor(slot.pose), this.feetAnchor(slot.pose), this.deps.scene.viewportSize);
+        }
+        acknowledge(villagerId);
       },
     });
 
@@ -305,6 +323,7 @@ export class VillageApp implements HitTester {
             this.deps.wakePopup.close();
             commands.execute('villager.wake', { villagerId });
           },
+          openChat: () => commands.execute('villager.openChat', { villagerId }),
           cancel: () => this.deps.wakePopup.close(),
         });
       },
@@ -331,21 +350,20 @@ export class VillageApp implements HitTester {
       run: ({ villagerId }) => bridge.interrupt(villagerId),
     });
 
-    commands.register('villager.openJournal', {
+    commands.register('villager.openChat', {
       run: ({ villagerId }) => {
+        // Replaces the bubble (the second click of a double-click lands here after the first opened it).
         this.closeTransientUi();
         this.deps.settings.close();
-        this.deps.journal.open(villagerId);
-        if (activityOf(villagerId) === 'has-result') {
-          void bridge.markResultSeen(villagerId);
-        }
+        chat.open(villagerId);
+        acknowledge(villagerId);
       },
     });
 
     commands.register('villager.openSettings', {
       run: ({ villagerId }) => {
         this.closeTransientUi();
-        this.deps.journal.close();
+        chat.close();
         this.deps.settings.open(villagerId);
       },
     });
@@ -359,10 +377,10 @@ export class VillageApp implements HitTester {
         this.closeTransientUi();
         const args = { villagerId };
         this.deps.menu.open(at, [
-          { label: 'Journal', enabled: true, run: () => commands.execute('villager.openJournal', args) },
+          { label: 'Chat', enabled: true, run: () => commands.execute('villager.openChat', args) },
           { label: 'Settings', enabled: true, run: () => commands.execute('villager.openSettings', args) },
           {
-            label: 'Interrupt',
+            label: 'Stop',
             enabled: commands.isEnabled('villager.interrupt', args),
             run: () => commands.execute('villager.interrupt', args),
           },
@@ -377,27 +395,13 @@ export class VillageApp implements HitTester {
     commands.register('ui.dismiss', { run: () => this.closeTransientUi() });
   }
 
-  /** Closes menus, pop-ups, the prompt field and hover bubbles. Panels stay open. */
+  /** Closes menus, pop-ups, the conversation bubble and hover bubbles. Panels stay open. */
   private closeTransientUi(): void {
     this.deps.menu.close();
     this.deps.wakePopup.close();
-    if (this.deps.textEntry.isOpen) {
-      this.deps.textEntry.close();
-    }
-    this.promptFor = undefined;
+    this.deps.conversation.close();
     for (const slot of this.slots.values()) {
       slot.inspection = undefined;
     }
   }
-}
-
-/**
- * The text to show for a fresh result: what the villager said since the last prompt, or else
- * the last note (for example why the turn failed).
- */
-function latestResult(view: VillagerView): string {
-  const lastPrompt = view.journal.findLastIndex((entry) => entry.role === 'user');
-  const sinceLastPrompt = view.journal.slice(lastPrompt + 1).reverse();
-  const reply = sinceLastPrompt.find((entry) => entry.role === 'assistant') ?? sinceLastPrompt.find((entry) => entry.role === 'system');
-  return reply?.text ?? 'Finished.';
 }

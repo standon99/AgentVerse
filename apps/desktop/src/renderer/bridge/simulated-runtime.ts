@@ -31,6 +31,18 @@ interface Turn {
 
 /** Words in a prompt that make the simulated agent ask before acting. */
 const RISKY = /\b(write|run|delete|remove|install|execute)\b/i;
+/** Words that get a long, multi-paragraph reply, to exercise streaming into a scrolled view. */
+const LONG = /\b(long|explain|plan|story)\b/i;
+
+function longReply(prompt: string): string {
+  return [
+    `You asked: "${truncate(prompt, 80)}". Here is a longer answer, so you can watch it stream in and scroll.`,
+    'First, I would read through the workspace to see what is already there: notes, code, anything half-finished. Most tasks go faster once I know what exists and what the conventions are.',
+    'Second, I would make a short plan and tell you about anything risky before doing it, such as deleting files or running commands that change things. You can allow or deny each of those.',
+    'Third, I would do the work in small steps, checking each one, and keep a note of what changed so the summary at the end is accurate.',
+    'I am the simulated villager, so none of this really happened. A Claude villager would do it for real, inside its own workspace folder only.',
+  ].join('\n\n');
+}
 
 /**
  * A pretend agent for the browser preview. It follows the same event contract as the real
@@ -111,7 +123,12 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
       this.emit({ type: 'status', villagerId, kind: 'tool', text: 'Reading files in the workspace' });
       await this.wait(turn, 1000);
 
-      let reply = `You asked: "${truncate(prompt, 120)}". I am the simulated villager, so nothing real happened, but a Claude villager would now work on this inside its own workspace folder and report back here.`;
+      this.emit({ type: 'status', villagerId, kind: 'tool', text: 'Checking notes.md' });
+      await this.wait(turn, 800);
+
+      let reply = LONG.test(prompt)
+        ? longReply(prompt)
+        : `You asked: "${truncate(prompt, 120)}". I am the simulated villager, so nothing real happened, but a Claude villager would now work on this inside its own workspace folder and report back here.`;
       if (RISKY.test(prompt)) {
         const request = this.requestFor(prompt);
         let decision: PermissionDecision;

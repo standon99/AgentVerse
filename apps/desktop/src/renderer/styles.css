@@ -139,25 +139,6 @@ body {
   margin-top: 8px;
 }
 
-.text-entry {
-  width: 320px;
-  max-width: 80vw;
-}
-
-.text-entry input {
-  width: 100%;
-  font: inherit;
-  padding: 5px 6px;
-  border: 1px solid var(--paper-edge);
-  border-radius: 4px;
-}
-
-.text-entry-hint {
-  margin-top: 3px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
 /* Buttons */
 .button {
   font: inherit;
@@ -308,6 +289,27 @@ body {
   font-size: 16px;
 }
 
+.panel-heading {
+  min-width: 0;
+}
+
+.panel-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel-subtitle.alert {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.panel-close {
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 8px;
+}
+
 .panel-body {
   flex: 1;
   min-height: 0;
@@ -318,77 +320,6 @@ body {
   overflow: auto;
 }
 
-.journal-panel .panel-body {
-  overflow: hidden;
-}
-
-.journal-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.journal-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.journal-entry {
-  padding: 6px 0;
-  border-bottom: 1px dashed var(--paper-edge);
-}
-
-.journal-meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.journal-role {
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.journal-text,
-.journal-entry.streaming {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.journal-entry.user .journal-role {
-  color: var(--accent);
-}
-
-.journal-entry.status .journal-text,
-.journal-entry.system .journal-text {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.journal-entry.streaming {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.journal-composer {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.journal-prompt {
-  width: 100%;
-  resize: vertical;
-  font: inherit;
-  padding: 6px;
-  border: 1px solid var(--paper-edge);
-  border-radius: 4px;
-}
-
-.journal-actions,
 .settings-actions,
 .popup-actions {
   display: flex;
@@ -490,10 +421,387 @@ body {
   font-weight: 600;
 }
 
-.popup blockquote {
+.popup .conversation--preview {
+  max-height: 220px;
+  margin-bottom: 8px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 4px;
+  background: #fbf5e8;
+}
+
+/* Conversation: shared by the bubble, the chat window and the wake pop-up */
+.conversation {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.conversation-scroll {
+  /* Auto basis: in the bubble, which has only a max-height, a zero basis would collapse it. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* A wheel at the end of the history must not chain on to anything behind. */
+  overscroll-behavior: contain;
+  padding: 6px 2px;
+}
+
+.conversation-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.conversation-list {
+  list-style: none;
   margin: 0;
-  padding: 6px 10px;
-  border-left: 3px solid var(--paper-edge);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.conversation-live:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.conversation-list + .conversation-live {
+  margin-top: 6px;
+}
+
+.conversation-empty {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 85%;
+}
+
+.msg-text {
+  padding: 5px 9px;
+  border-radius: 10px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.msg-user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.msg-user .msg-text {
+  background: var(--accent);
+  color: white;
+  border-bottom-right-radius: 3px;
+}
+
+.msg-villager {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.msg-villager .msg-text {
+  background: #ece3cf;
+  color: var(--ink);
+  border-bottom-left-radius: 3px;
+}
+
+.msg-streaming .msg-text {
+  background: #f3ecdd;
+  border: 1px dashed #c9bb9b;
+}
+
+.msg-note {
+  align-self: center;
+  max-width: 92%;
+}
+
+.msg-note .msg-text {
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.msg-note.msg-error .msg-text {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.msg-time {
+  margin: 2px 4px 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.conversation-working {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0 4px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conversation-working > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.working-dots {
+  flex: none;
+  width: 18px;
+  height: 6px;
+  background: radial-gradient(circle, var(--muted) 2px, transparent 2.5px) 0 0 / 6px 6px repeat-x;
+  animation: working-dots 1.2s steps(3) infinite;
+}
+
+@keyframes working-dots {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.conversation-approval {
+  margin-top: 8px;
+  padding: 7px 9px;
+  background: #fff1e8;
+  border: 1px solid var(--alert);
+  border-radius: 6px;
+}
+
+.approval-title {
+  font-weight: 700;
+  color: var(--alert);
+}
+
+.approval-summary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-detail {
+  margin: 6px 0 0;
+  padding: 6px;
+  max-height: 120px;
+  overflow: auto;
+  background: #f6e6da;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.conversation-jump {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid #25578f;
+  border-radius: 10px;
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Conversation bubble: placed in whole pixels by script, always inside the window */
+.conversation-bubble {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100% - 16px));
+  max-height: min(300px, calc(100% - 16px));
+  padding: 6px 8px 5px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+
+.conversation-bubble.unplaced {
+  visibility: hidden;
+}
+
+.conversation-bubble .conversation {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cb-header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.cb-name {
+  font-weight: 700;
+}
+
+.cb-state {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cb-state[data-activity='waiting-approval'],
+.cb-state[data-activity='has-result'] {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.cb-open-chat {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.cb-close {
+  padding: 0 4px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.cb-close:hover {
+  color: var(--ink);
+}
+
+.cb-footer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-top: 5px;
+  border-top: 1px solid var(--paper-edge);
+}
+
+.cb-composer {
+  flex: 1;
+  min-width: 0;
+}
+
+.cb-hint {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* The tail points down at the villager, or up when the bubble had to go below it. */
+.cb-tail {
+  position: absolute;
+  bottom: -8px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: var(--paper);
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+.conversation-bubble.below .cb-tail {
+  top: -8px;
+  bottom: auto;
+  transform: rotate(225deg);
+}
+
+.text-entry input {
+  width: 100%;
+  font: inherit;
+  padding: 5px 6px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 4px;
+}
+
+.text-entry input:disabled {
+  background: #f1eadb;
+  font-style: italic;
+}
+
+/* Chat window */
+.chat-panel {
+  --panel-width: 420px;
+}
+
+.chat-panel .panel-body {
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+
+.chat-panel .conversation {
+  flex: 1;
+}
+
+.chat-panel .conversation-scroll {
+  padding: 10px 12px;
+}
+
+.chat-panel .msg {
+  max-width: 80%;
+}
+
+.chat-panel .conversation-jump {
+  bottom: 10px;
+}
+
+.chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--paper-edge);
+}
+
+.chat-prompt {
+  width: 100%;
+  resize: none;
+  font: inherit;
+  padding: 6px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 4px;
+}
+
+.chat-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.chat-actions .muted {
+  margin-right: auto;
+}
+
+/* Wake pop-up's recent conversation is history only, in a smaller type. */
+.conversation--preview .msg-text {
+  font-size: 13px;
 }

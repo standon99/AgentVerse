@@ -112,7 +112,8 @@ class ReductionBuilder {
     this.patchProfile({ lastActiveAt: this.context.now });
   }
 
-  journal(role: JournalEntry['role'], text: string): void {
+  /** 'status' is excluded: it remains in the protocol only so journals from older versions load. */
+  journal(role: Exclude<JournalEntry['role'], 'status'>, text: string): void {
     const trimmed = text.trim();
     if (trimmed.length === 0) {
       return;
@@ -144,7 +145,8 @@ function applyAgentEvent(next: ReductionBuilder, event: AgentEvent): void {
       next.touch();
       return;
     case 'status':
-      next.journal('status', event.text);
+      // Status lines are transient: the view shows the latest one while the turn runs. Storing
+      // them flooded the journal with dozens of lines per turn and buried the conversation.
       return;
     case 'text-delta':
       // Deltas are streamed to the view as raw events; the journal waits for the full message.
@@ -156,7 +158,8 @@ function applyAgentEvent(next: ReductionBuilder, event: AgentEvent): void {
     case 'permission-request':
       next.setPending(event.request);
       next.setActivity('waiting-approval');
-      next.journal('system', `Asks permission: ${event.request.summary}`);
+      // Not journalled: the view shows the open request inline, and the outcome line written on
+      // resolution names the same action, so a request line would only repeat it.
       return;
     case 'permission-resolved': {
       const pending = next.pending;

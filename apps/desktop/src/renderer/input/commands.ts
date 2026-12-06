@@ -17,8 +17,8 @@ export interface VillageCommands {
   'villager.primary': OnVillager;
   /** Look at a villager without committing to anything (hover in a window). */
   'villager.inspect': OnVillager;
-  /** Open the inline prompt field over the villager. */
-  'villager.prompt': OnVillager;
+  /** Open the conversation bubble over the villager: recent messages and a prompt field. */
+  'villager.converse': OnVillager;
   'villager.send': OnVillager & { readonly text: string };
   'villager.update': OnVillager & { readonly patch: VillagerPatch };
   'villager.showWakePrompt': OnVillager;
@@ -26,7 +26,8 @@ export interface VillageCommands {
   'villager.allow': OnVillager;
   'villager.deny': OnVillager;
   'villager.interrupt': OnVillager;
-  'villager.openJournal': OnVillager;
+  /** Open the full chat window on the right. */
+  'villager.openChat': OnVillager;
   'villager.openSettings': OnVillager;
   'villager.showMenu': OnVillager & { readonly at: ScreenPoint };
   'credentials.save': { readonly key: string };
@@ -34,7 +35,7 @@ export interface VillageCommands {
   'camera.zoomIn': { readonly at: ScreenPoint };
   'camera.zoomOut': { readonly at: ScreenPoint };
   'camera.pan': { readonly dx: number; readonly dy: number };
-  /** Close whatever transient UI is open: bubbles, menus, pop-ups. */
+  /** Close whatever transient UI is open: the conversation bubble, hover bubbles, menus, pop-ups. */
   'ui.dismiss': NoArgs;
 }
 

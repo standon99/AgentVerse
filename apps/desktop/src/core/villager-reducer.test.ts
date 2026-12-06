@@ -53,11 +53,18 @@ describe('villagerReducer: agent events', () => {
     expect(result.view.activity).toBe('working');
   });
 
-  it('journals status lines without changing activity', () => {
-    const result = agent(makeView({ activity: 'working' }), { type: 'status', villagerId: ID, kind: 'tool', text: ' Reading files ' });
-    expect(result.view.activity).toBe('working');
-    expect(result.appended).toEqual([{ id: 'e1', at: NOW, role: 'status', text: 'Reading files' }]);
-    expect(result.view.journal).toHaveLength(1);
+  it('keeps status lines out of the journal and pushes no snapshot for them', () => {
+    const view = makeView({ activity: 'working' });
+    const result = agent(view, { type: 'status', villagerId: ID, kind: 'tool', text: ' Reading files ' });
+    expect(result.view).toBe(view);
+    expect(result.appended).toEqual([]);
+    expect(result.profileChanged).toBe(false);
+  });
+
+  it('keeps status entries already stored by older versions', () => {
+    const legacy = makeView({ journal: [{ id: 'old', at: EARLIER, role: 'status', text: 'Reading notes.md' }] });
+    const result = agent(legacy, { type: 'message', villagerId: ID, text: 'Hi' });
+    expect(result.view.journal.map((e) => e.role)).toEqual(['status', 'assistant']);
   });
 
   it('returns the same view for text deltas, so no snapshot is pushed', () => {
@@ -83,8 +90,8 @@ describe('villagerReducer: agent events', () => {
     const result = agent(makeView({ activity: 'working' }), { type: 'permission-request', villagerId: ID, request });
     expect(result.view.activity).toBe('waiting-approval');
     expect(result.view.pendingPermission).toEqual(request);
-    expect(result.appended[0]?.role).toBe('system');
-    expect(result.appended[0]?.text).toContain('Run: npm test');
+    // The request is shown inline from pendingPermission; only its outcome is journalled.
+    expect(result.appended).toEqual([]);
   });
 
   it('returns to working when the pending request is resolved', () => {
@@ -195,7 +202,10 @@ describe('villagerReducer: agent events', () => {
       activities.push(view.activity);
     }
     expect(activities).toEqual(['working', 'working', 'working', 'waiting-approval', 'working', 'working', 'working', 'has-result']);
-    expect(view.journal.map((e) => e.role)).toEqual(['status', 'system', 'system', 'assistant']);
+    expect(view.journal.map((e) => [e.role, e.text])).toEqual([
+      ['system', 'Allowed: Run: npm test'],
+      ['assistant', 'All tests pass.'],
+    ]);
     expect(view.profile.sessionId).toBe('s1');
   });
 });

@@ -1,0 +1,131 @@
+import type { VillagerActivity, VillagerId } from '@agent-village/protocol';
+import type { CommandRegistry } from '../input/command-registry.js';
+import type { VillageCommands } from '../input/commands.js';
+import type { VillageState } from '../game/village-state.js';
+import { ConversationView, conversationContent } from './conversation-view.js';
+import { button, el } from './dom.js';
+import { SidePanel } from './side-panel.js';
+
+const ACTIVITY_TEXT: Record<VillagerActivity, string> = {
+  dormant: 'Asleep. Sending a message wakes it.',
+  idle: 'Ready',
+  working: 'Working…',
+  'waiting-approval': 'Waiting for your approval',
+  'has-result': 'Has a result for you',
+};
+
+/**
+ * The full conversation with one villager, opened by double-click or the menu: chat bubbles with
+ * timestamps, the reply streaming in, inline approval, and a multi-line prompt box.
+ */
+export class ChatPanel {
+  private readonly panel: SidePanel;
+  private readonly conversation: ConversationView;
+  private readonly prompt: HTMLTextAreaElement;
+  private readonly send: HTMLButtonElement;
+  private readonly stop: HTMLButtonElement;
+  private villagerId: VillagerId | undefined;
+
+  constructor(
+    layer: HTMLElement,
+    private readonly state: VillageState,
+    private readonly commands: CommandRegistry<VillageCommands>,
+  ) {
+    this.panel = new SidePanel(layer, 'chat-panel');
+    this.conversation = new ConversationView({
+      variant: 'chat',
+      emptyText: 'No messages yet.',
+      allow: () => this.runOnVillager('villager.allow'),
+      deny: () => this.runOnVillager('villager.deny'),
+    });
+    this.prompt = el('textarea', { className: 'chat-prompt', attrs: { rows: '3', placeholder: 'Write a message…', 'aria-label': 'Message' } });
+    this.prompt.maxLength = 20_000;
+    this.send = button('Send', () => this.submit(), 'button primary');
+    this.stop = button('Stop', () => this.runOnVillager('villager.interrupt'));
+    this.stop.title = 'Interrupt the current task';
+    const composer = el(
+      'div',
+      { className: 'chat-composer' },
+      this.prompt,
+      el('div', { className: 'chat-actions' }, el('span', { className: 'muted small', text: 'Enter to send · Shift+Enter for a new line' }), this.stop, this.send),
+    );
+    this.panel.body.append(this.conversation.element, composer);
+
+    this.prompt.addEventListener('keydown', (event) => {
+      // Not while an input method is composing: there Enter confirms the composition.
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        this.submit();
+      }
+    });
+    this.panel.onClose(() => {
+      this.villagerId = undefined;
+    });
+    state.subscribe(() => this.update());
+  }
+
+  get isOpen(): boolean {
+    return this.panel.isOpen;
+  }
+
+  /** The villager whose chat is open, if any. */
+  get openFor(): VillagerId | undefined {
+    return this.panel.isOpen ? this.villagerId : undefined;
+  }
+
+  open(villagerId: VillagerId): void {
+    const switching = this.villagerId !== villagerId;
+    if (switching) {
+      // A half-written message was meant for the previous villager.
+      this.prompt.value = '';
+    }
+    this.villagerId = villagerId;
+    this.panel.open();
+    this.update();
+    this.conversation.scrollToLatest();
+    this.prompt.focus();
+  }
+
+  focusPrompt(): void {
+    this.prompt.focus();
+  }
+
+  close(): void {
+    this.panel.close();
+  }
+
+  private update(): void {
+    const id = this.villagerId;
+    const view = id ? this.state.villager(id) : undefined;
+    if (!id || !view || !this.panel.isOpen) {
+      return;
+    }
+    this.panel.setTitle(view.profile.name);
+    const alert = view.activity === 'waiting-approval' || view.activity === 'has-result';
+    this.panel.setSubtitle(ACTIVITY_TEXT[view.activity], alert ? 'alert' : 'normal');
+    this.conversation.update(conversationContent(this.state, view));
+    const busy = view.activity === 'working' || view.activity === 'waiting-approval';
+    this.send.disabled = busy;
+    this.send.title = busy ? `${view.profile.name} is busy. Stop it or wait for it to finish.` : '';
+    this.stop.hidden = !busy;
+  }
+
+  private submit(): void {
+    const text = this.prompt.value.trim();
+    const id = this.villagerId;
+    if (!id || text.length === 0 || this.send.disabled) {
+      return;
+    }
+    if (this.commands.execute('villager.send', { villagerId: id, text })) {
+      this.prompt.value = '';
+      // Sending is a clear sign the user wants to see the answer.
+      this.conversation.scrollToLatest();
+    }
+  }
+
+  private runOnVillager(command: 'villager.interrupt' | 'villager.allow' | 'villager.deny'): void {
+    if (this.villagerId) {
+      this.commands.execute(command, { villagerId: this.villagerId });
+    }
+  }
+}

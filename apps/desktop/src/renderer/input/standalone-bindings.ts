@@ -1,6 +1,7 @@
 import type { VillagerId } from '@agent-village/protocol';
 import type { CommandRegistry } from './command-registry.js';
 import type { VillageCommands } from './commands.js';
+import { ClickSequence } from './click-sequence.js';
 import type { PointerButton, PointerSource, ScreenPoint } from './pointer-source.js';
 
 /** Finds the villager drawn under a screen point. Implemented by the scene. */
@@ -36,6 +37,9 @@ interface Press {
 /**
  * Standalone-window input bindings:
  * - left-click a villager: `villager.primary`; left-click empty ground: `ui.dismiss`
+ * - double-click a villager: `villager.openChat`. The first click is not delayed to wait for a
+ *   possible second one: it runs `villager.primary` at once (opening the bubble), and the second
+ *   click opens the chat window, which replaces the bubble.
  * - left-drag on empty ground: `camera.pan`
  * - right-click a villager: `villager.showMenu`
  * - hovering onto a villager: `villager.inspect`
@@ -47,6 +51,7 @@ export class StandaloneBindings {
   private hovered: VillagerId | undefined;
   private readonly unsubscribers: (() => void)[] = [];
   private lastInputAt = Number.NEGATIVE_INFINITY;
+  private readonly clicks = new ClickSequence();
 
   constructor(
     private readonly pointer: PointerSource,
@@ -133,7 +138,10 @@ export class StandaloneBindings {
     }
     const villagerId = this.hits.villagerAt(point);
     if (button === 'primary') {
-      if (villagerId) {
+      const count = this.clicks.register(villagerId, point, this.now());
+      if (villagerId && count === 2) {
+        this.commands.execute('villager.openChat', { villagerId });
+      } else if (villagerId) {
         this.commands.execute('villager.primary', { villagerId });
       } else {
         this.commands.execute('ui.dismiss', {});

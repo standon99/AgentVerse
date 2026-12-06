@@ -1,23 +1,30 @@
 import type { VillagerView } from '@agent-village/protocol';
-import { button, el, formatTime, truncate } from './dom.js';
+import { ConversationView } from './conversation-view.js';
+import { button, el, formatTime } from './dom.js';
 
 export interface WakePopupActions {
   wake(): void;
+  openChat(): void;
   cancel(): void;
 }
 
+/** Enough to recall what the villager was doing; the chat window has the rest. */
+const RECENT_MESSAGES = 8;
+
 /**
- * Shown when a dormant villager is clicked: who it is, when it was last active and what it last
- * said, so the user can decide whether to wake it. Waking itself spends nothing.
+ * Shown when a dormant villager is clicked: who it is, when it was last active and its recent
+ * conversation, so the user can decide whether to wake it. Waking itself spends nothing.
  */
 export class WakePopup {
   private readonly backdrop: HTMLDivElement;
   private readonly dialog: HTMLDivElement;
+  private readonly recent: ConversationView;
 
   constructor(layer: HTMLElement) {
     this.dialog = el('div', { className: 'popup', attrs: { role: 'dialog', 'aria-modal': 'true' } });
     this.backdrop = el('div', { className: 'popup-backdrop' }, this.dialog);
     this.backdrop.hidden = true;
+    this.recent = new ConversationView({ variant: 'preview', maxMessages: RECENT_MESSAGES, emptyText: 'Nothing said yet.' });
     layer.append(this.backdrop);
   }
 
@@ -26,18 +33,19 @@ export class WakePopup {
   }
 
   open(view: VillagerView, isOld: boolean, actions: WakePopupActions): void {
-    const lastLine = [...view.journal].reverse().find((entry) => entry.role === 'assistant');
     const wake = button('Wake', () => actions.wake(), 'button primary');
+    this.recent.update({ villagerId: view.profile.id, journal: view.journal, streaming: '', working: undefined, pending: undefined });
     this.dialog.replaceChildren(
       el('h2', { text: view.profile.name }),
       el('p', { className: 'muted', text: `Asleep. Last active ${formatTime(view.profile.lastActiveAt)}.` }),
       ...(isOld ? [el('p', { className: 'notice', text: 'This villager has not been used for a long time.' })] : []),
-      el('p', { className: 'label', text: 'Last said' }),
-      el('blockquote', { text: lastLine ? truncate(lastLine.text, 400) : 'Nothing yet.' }),
+      el('p', { className: 'label', text: 'Recent conversation' }),
+      this.recent.element,
       el('p', { className: 'muted small', text: 'Waking costs nothing. Its memory of earlier work is kept and used on the next prompt.' }),
-      el('div', { className: 'popup-actions' }, button('Cancel', () => actions.cancel()), wake),
+      el('div', { className: 'popup-actions' }, button('Cancel', () => actions.cancel()), button('Open chat', () => actions.openChat()), wake),
     );
     this.backdrop.hidden = false;
+    this.recent.scrollToLatest();
     wake.focus();
   }
 

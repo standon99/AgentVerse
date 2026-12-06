@@ -31,6 +31,33 @@ describe('Camera', () => {
     expect(low.zoom).toBe(MIN_ZOOM);
   });
 
+  it('keeps an area that fits on screen wholly on screen', () => {
+    const area = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+    const camera = new Camera(2);
+    camera.centerOn({ x: 50, y: 25 }, 800, 600);
+    camera.panBy(-1000, 1000);
+    camera.keepInView(area, 800, 600);
+    expect(camera.worldToScreen({ x: 0, y: 0 }).x).toBe(0);
+    expect(camera.worldToScreen({ x: 100, y: 50 }).y).toBe(600);
+  });
+
+  it('keeps the screen wholly over an area larger than it', () => {
+    const area = { minX: 0, minY: 0, maxX: 384, maxY: 256 };
+    const camera = new Camera(8);
+    camera.panBy(500, 500);
+    camera.keepInView(area, 800, 600);
+    expect(camera.offset).toEqual({ x: 0, y: 0 });
+    camera.panBy(-10_000, -10_000);
+    camera.keepInView(area, 800, 600);
+    expect(camera.worldToScreen({ x: 384, y: 256 })).toEqual({ x: 800, y: 600 });
+  });
+
+  it('reports the visible world rectangle', () => {
+    const camera = new Camera(2);
+    camera.panBy(100, 50);
+    expect(camera.visibleWorld(800, 600)).toEqual({ minX: -50, minY: -25, maxX: 350, maxY: 275 });
+  });
+
   it('pans in whole pixels', () => {
     const camera = new Camera(2);
     camera.panBy(10.4, -3.6);

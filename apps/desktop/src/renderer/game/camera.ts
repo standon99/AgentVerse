@@ -1,5 +1,5 @@
 import type { ScreenPoint } from '../input/pointer-source.js';
-import type { Vec2 } from './villager-actor.js';
+import type { Vec2, WorldBounds } from './villager-actor.js';
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
@@ -56,6 +56,36 @@ export class Camera {
     this.offsetX = Math.round(this.offsetX + dx);
     this.offsetY = Math.round(this.offsetY + dy);
   }
+
+  /** The world rectangle currently on screen, for drawing ground that fills the window. */
+  visibleWorld(viewportWidth: number, viewportHeight: number): WorldBounds {
+    const topLeft = this.screenToWorld({ x: 0, y: 0 });
+    const bottomRight = this.screenToWorld({ x: viewportWidth, y: viewportHeight });
+    return { minX: topLeft.x, minY: topLeft.y, maxX: bottomRight.x, maxY: bottomRight.y };
+  }
+
+  /**
+   * Stops panning and zooming from losing `area` (where the villagers roam). Per axis: when the
+   * area fits on screen it must stay wholly on screen; when it is larger, the screen must stay
+   * wholly over it. Call after every camera change and on resize.
+   */
+  keepInView(area: WorldBounds, viewportWidth: number, viewportHeight: number): void {
+    this.offsetX = clampAxis(this.offsetX, area.minX * this.zoomLevel, area.maxX * this.zoomLevel, viewportWidth);
+    this.offsetY = clampAxis(this.offsetY, area.minY * this.zoomLevel, area.maxY * this.zoomLevel, viewportHeight);
+  }
+}
+
+/**
+ * @param offset screen position of world 0 on this axis.
+ * @param start where the area starts and ends, in zoomed world pixels (without the offset).
+ */
+function clampAxis(offset: number, start: number, end: number, viewport: number): number {
+  const size = end - start;
+  // Offsets that put the area's start at the left edge, and its end at the right edge.
+  const startAtEdge = 0 - start;
+  const endAtEdge = viewport - end;
+  const [low, high] = size <= viewport ? [startAtEdge, endAtEdge] : [endAtEdge, startAtEdge];
+  return Math.round(Math.min(high, Math.max(low, offset)));
 }
 
 function clampZoom(zoom: number): number {

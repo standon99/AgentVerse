@@ -1,5 +1,5 @@
 import type { VillageBridge } from '@agent-village/protocol';
-import { VillageApp, WORLD_BOUNDS } from './app/village-app.js';
+import { VillageApp } from './app/village-app.js';
 import { SimulatedBridge, parseScenario } from './bridge/simulated-bridge.js';
 import { VillageState } from './game/village-state.js';
 import { CommandRegistry } from './input/command-registry.js';
@@ -9,8 +9,9 @@ import { DomKeySource, StandaloneBindings } from './input/standalone-bindings.js
 import { InlineTextEntry } from './input/text-entry.js';
 import { BrowserFrameScheduler, DocumentVisibility, RenderLoop } from './loop/render-loop.js';
 import { VillageScene } from './scene/village-scene.js';
+import { ChatPanel } from './ui/chat-panel.js';
 import { ContextMenu } from './ui/context-menu.js';
-import { JournalPanel } from './ui/journal-panel.js';
+import { ConversationBubble } from './ui/conversation-bubble.js';
 import { NoticeBanner } from './ui/notice-banner.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { WakePopup } from './ui/wake-popup.js';
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
   await state.connect();
 
   const commands = new CommandRegistry<VillageCommands>((command, error) => console.error(`Command ${command} failed`, error));
-  const scene = await VillageScene.create(stage, WORLD_BOUNDS);
+  const scene = await VillageScene.create(stage);
   const pointer = new DomPointerSource(stage);
 
   const app = new VillageApp({
@@ -42,11 +43,11 @@ async function main(): Promise<void> {
     scene,
     commands,
     pointer,
-    textEntry: new InlineTextEntry(overlay),
     bubbleLayer: overlay,
+    conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
     menu: new ContextMenu(overlay),
     wakePopup: new WakePopup(panels),
-    journal: new JournalPanel(panels, state, commands),
+    chat: new ChatPanel(panels, state, commands),
     settings: new SettingsPanel(panels, state, commands),
     now: () => Date.now(),
     random: Math.random,

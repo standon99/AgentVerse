@@ -1,12 +1,20 @@
 import type { AgentEvent, AppSnapshot, VillageBridge, VillagerId, VillagerView } from '@agent-village/protocol';
 
-/** What a villager is saying right now, built from raw agent events between snapshots. */
+/**
+ * What a villager is saying right now, built from raw agent events between snapshots. None of it
+ * is stored: completed replies reach the journal through snapshots, and status lines are
+ * deliberately transient.
+ */
 export interface LiveSpeech {
-  /** The latest status line ("Reading files"). */
+  /** The latest status line of the running turn ("Reading files"), cleared when a reply completes or the turn ends. */
   readonly status: string | undefined;
   /** Assistant text streamed so far in the current message. */
   readonly streaming: string;
+  /** The newest short thing to show over a working villager: a status, or the last line of a finished reply. */
+  readonly headline: string | undefined;
 }
+
+const SILENT: LiveSpeech = { status: undefined, streaming: '', headline: undefined };
 
 /** Longest line shown in a working villager's bubble. */
 export const BUBBLE_LINE_LENGTH = 80;
@@ -18,6 +26,12 @@ export const BUBBLE_LINE_LENGTH = 80;
 export class VillageState {
   private snapshot: AppSnapshot = { villagers: [], credentials: { hasApiKey: false, encryptionAvailable: false } };
   private readonly speech = new Map<VillagerId, LiveSpeech>();
+  /**
+   * Villagers whose streamed reply is complete but may not be in the journal yet. The `message`
+   * event arrives just before the snapshot that journals it; clearing the streamed text at the
+   * event would make the reply vanish for a moment, so it is cleared at the next snapshot.
+   */
+  private readonly settled = new Set<VillagerId>();
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribers: (() => void)[] = [];
 
@@ -44,13 +58,13 @@ export class VillageState {
   }
 
   speechOf(id: VillagerId): LiveSpeech {
-    return this.speech.get(id) ?? { status: undefined, streaming: '' };
+    return this.speech.get(id) ?? SILENT;
   }
 
-  /** One line for a working villager's bubble: the tail of streaming text, else the status. */
+  /** One line for a working villager's bubble: the tail of streaming text, else the headline. */
   bubbleLine(id: VillagerId): string | undefined {
-    const { status, streaming } = this.speechOf(id);
-    const text = streaming.length > 0 ? streaming : status;
+    const { headline, streaming } = this.speechOf(id);
+    const text = streaming.length > 0 ? streaming : headline;
     if (!text) {
       return undefined;
     }
@@ -66,24 +80,38 @@ export class VillageState {
 
   private setSnapshot(snapshot: AppSnapshot): void {
     this.snapshot = snapshot;
+    for (const id of this.settled) {
+      const previous = this.speechOf(id);
+      this.speech.set(id, { ...previous, streaming: '' });
+    }
+    this.settled.clear();
     this.notify();
   }
 
   private onAgentEvent(event: AgentEvent): void {
-    const previous = this.speechOf(event.villagerId);
+    const id = event.villagerId;
+    const previous = this.speechOf(id);
     switch (event.type) {
       case 'turn-started':
-        this.speech.set(event.villagerId, { status: undefined, streaming: '' });
+      case 'turn-finished':
+        // Nothing from one turn should linger into the next, including text cut off by an interrupt.
+        this.settled.delete(id);
+        this.speech.set(id, SILENT);
         break;
       case 'status':
+        this.settled.delete(id);
         // A new status means any previous message is complete; show the status instead.
-        this.speech.set(event.villagerId, { status: event.text, streaming: '' });
+        this.speech.set(id, { status: event.text, streaming: '', headline: event.text });
         break;
-      case 'text-delta':
-        this.speech.set(event.villagerId, { ...previous, streaming: previous.streaming + event.text });
+      case 'text-delta': {
+        // A delta after a settled reply starts the next message.
+        const base = this.settled.delete(id) ? '' : previous.streaming;
+        this.speech.set(id, { ...previous, streaming: base + event.text });
         break;
+      }
       case 'message':
-        this.speech.set(event.villagerId, { ...previous, streaming: '', status: lastLine(event.text) });
+        this.settled.add(id);
+        this.speech.set(id, { ...previous, status: undefined, headline: lastLine(event.text) });
         break;
       default:
         return;

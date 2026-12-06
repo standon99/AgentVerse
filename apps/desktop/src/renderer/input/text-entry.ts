@@ -1,55 +1,57 @@
-import type { ScreenPoint } from './pointer-source.js';
-
 export interface TextEntryRequest {
-  /** Where the field should appear: the bottom-centre of the speech bubble it belongs to. */
-  readonly anchor: ScreenPoint;
+  /**
+   * Where the field belongs: the composer row of the conversation bubble. A wallpaper host, which
+   * cannot take keyboard focus, will ignore it and open a small pop-up window instead.
+   */
+  readonly host: HTMLElement;
   readonly placeholder: string;
+  /** Called with trimmed, non-empty text. The field stays open and is cleared for the next message. */
   submit(text: string): void;
+  /** The user backed out (Escape). Not called by `close()`. */
   cancel?(): void;
 }
 
 /**
- * The game's only way to ask for a line of text. In a window it is an inline field over the
- * bubble; a wallpaper host, which cannot take keyboard focus, will open a small pop-up window.
+ * The game's only way to ask for a line of text. The conversation stays open across messages,
+ * so a request lasts until `close()` or the user cancels.
  */
 export interface TextEntry {
   open(request: TextEntryRequest): void;
-  /** Follow a moving villager. */
-  moveTo(anchor: ScreenPoint): void;
+  /**
+   * While the villager cannot take a prompt (a turn is running) the field is disabled and shows
+   * `hint`; pass undefined to accept text again.
+   */
+  setBlocked(hint: string | undefined): void;
+  focus(): void;
   close(): void;
   readonly isOpen: boolean;
 }
 
 const MAX_PROMPT_LENGTH = 4000;
 
-/** An HTML text field positioned over the game surface. Enter submits, Escape cancels. */
+/** An HTML text field placed inside the conversation bubble. Enter submits, Escape cancels. */
 export class InlineTextEntry implements TextEntry {
   private readonly form: HTMLFormElement;
   private readonly input: HTMLInputElement;
   private request: TextEntryRequest | undefined;
 
-  constructor(layer: HTMLElement) {
+  constructor() {
     this.form = document.createElement('form');
-    this.form.className = 'text-entry bubble';
-    this.form.hidden = true;
+    this.form.className = 'text-entry';
     this.input = document.createElement('input');
     this.input.type = 'text';
     this.input.maxLength = MAX_PROMPT_LENGTH;
     this.input.autocomplete = 'off';
     this.input.spellcheck = true;
     this.input.setAttribute('aria-label', 'Prompt');
-    const hint = document.createElement('div');
-    hint.className = 'text-entry-hint';
-    hint.textContent = 'Enter to send · Esc to close';
-    this.form.append(this.input, hint);
-    layer.append(this.form);
+    this.form.append(this.input);
 
     this.form.addEventListener('submit', (event) => {
       event.preventDefault();
       const text = this.input.value.trim();
       const request = this.request;
-      if (text.length > 0 && request) {
-        this.close();
+      if (text.length > 0 && request && !this.input.disabled) {
+        this.input.value = '';
         request.submit(text);
       }
     });
@@ -69,21 +71,36 @@ export class InlineTextEntry implements TextEntry {
 
   open(request: TextEntryRequest): void {
     this.request = request;
-    this.input.placeholder = request.placeholder;
     this.input.value = '';
-    this.form.hidden = false;
-    this.moveTo(request.anchor);
+    this.input.disabled = false;
+    this.input.placeholder = request.placeholder;
+    request.host.append(this.form);
     this.input.focus();
   }
 
-  moveTo(anchor: ScreenPoint): void {
-    this.form.style.left = `${Math.round(anchor.x)}px`;
-    this.form.style.top = `${Math.round(anchor.y)}px`;
+  setBlocked(hint: string | undefined): void {
+    const request = this.request;
+    if (!request) {
+      return;
+    }
+    const wasBlocked = this.input.disabled;
+    this.input.disabled = hint !== undefined;
+    this.input.placeholder = hint ?? request.placeholder;
+    // Back to typing once the villager is free, unless the user has moved focus elsewhere.
+    if (wasBlocked && hint === undefined && (document.activeElement === null || document.activeElement === document.body)) {
+      this.input.focus();
+    }
+  }
+
+  focus(): void {
+    if (this.request && !this.input.disabled) {
+      this.input.focus();
+    }
   }
 
   close(): void {
     this.request = undefined;
-    this.form.hidden = true;
     this.input.blur();
+    this.form.remove();
   }
 }

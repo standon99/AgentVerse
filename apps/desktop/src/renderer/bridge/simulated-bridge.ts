@@ -14,10 +14,23 @@ import type { CredentialManager } from '../../core/ports.js';
 import { systemClock } from '../../core/ports.js';
 import { FIRST_VILLAGER, VillageController } from '../../core/village-controller.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
+import { longHistory, shortHistory } from './seed-conversations.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
 /** Notable starting states for the browser preview, chosen with `?scenario=<name>`. */
-export const SCENARIOS = ['fresh', 'dormant', 'dormant-old', 'working', 'waiting-approval', 'has-result', 'claude-no-key'] as const;
+export const SCENARIOS = [
+  'fresh',
+  'dormant',
+  'dormant-old',
+  'working',
+  'waiting-approval',
+  'has-result',
+  'claude-no-key',
+  /** Awake, with a conversation long enough to scroll, including a multi-paragraph reply. */
+  'long-history',
+  /** Asleep, with the same long conversation, for the wake pop-up's recent messages. */
+  'dormant-long',
+] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 export function parseScenario(search: string): Scenario {
@@ -133,28 +146,29 @@ export class SimulatedBridge implements VillageBridge {
 
   /** Puts a saved villager in the store before the controller loads it. */
   private async seed(store: InMemoryVillageStore, scenario: Scenario): Promise<void> {
-    if (scenario !== 'dormant' && scenario !== 'dormant-old' && scenario !== 'claude-no-key') {
+    const seeded: readonly Scenario[] = ['dormant', 'dormant-old', 'dormant-long', 'claude-no-key', 'long-history'];
+    if (!seeded.includes(scenario)) {
       return;
     }
     const now = Date.now();
-    const lastActive = new Date(now - (scenario === 'dormant-old' ? 30 : 2) * DAY_MS).toISOString();
+    const lastActive = new Date(now - (scenario === 'dormant-old' ? 30 : scenario === 'long-history' ? 0 : 2) * DAY_MS).toISOString();
     const id = 'pip';
+    // A saved session makes the villager load asleep; without one it loads awake.
+    const asleep = scenario === 'dormant' || scenario === 'dormant-old' || scenario === 'dormant-long';
     const profile: VillagerProfile = {
       id,
       ...FIRST_VILLAGER,
-      ...(scenario === 'claude-no-key' ? { providerId: 'claude' as const } : { sessionId: 'simulated-saved-session' }),
+      ...(scenario === 'claude-no-key' ? { providerId: 'claude' as const } : {}),
+      ...(asleep ? { sessionId: 'simulated-saved-session' } : {}),
       workspaceDir: `/simulated/villagers/${id}/workspace`,
       createdAt: new Date(now - 60 * DAY_MS).toISOString(),
       lastActiveAt: lastActive,
     };
     await store.saveProfile(profile);
-    if (scenario !== 'claude-no-key') {
-      const entries: JournalEntry[] = [
-        { id: 'seed-1', at: lastActive, role: 'user', text: 'Tidy up the project notes and list what is left to do.' },
-        { id: 'seed-2', at: lastActive, role: 'status', text: 'Reading notes.md' },
-        { id: 'seed-3', at: lastActive, role: 'assistant', text: 'I merged the notes into one file. Three things are left: the README, the tests and the release checklist.' },
-      ];
-      await store.appendJournal(id, entries);
+    const journal: JournalEntry[] =
+      scenario === 'long-history' || scenario === 'dormant-long' ? longHistory(now) : scenario === 'claude-no-key' ? [] : shortHistory(lastActive);
+    if (journal.length > 0) {
+      await store.appendJournal(id, journal);
     }
   }
 
