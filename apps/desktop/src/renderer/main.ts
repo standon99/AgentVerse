@@ -1,6 +1,7 @@
 import type { AppBridge } from '@agent-village/protocol';
 import { VillageApp } from './app/village-app.js';
 import { AssetLoader } from './art/asset-loader.js';
+import { AnimalArt } from './art/animal-art.js';
 import { VillageArt } from './art/village-art.js';
 import { EditorController } from './editor/editor-controller.js';
 import { DirectorState } from './game/director-state.js';
@@ -93,6 +94,7 @@ async function main(): Promise<void> {
     director,
     scene,
     looks: art.looks,
+    animalArt: new AnimalArt(art.manifest, art.theme, art.sprites),
     animations: art.manifest.characters.animations,
     actions: art.manifest.characters.actions,
     commands,

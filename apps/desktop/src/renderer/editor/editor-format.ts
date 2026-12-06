@@ -28,6 +28,7 @@ export const GROUPS = [
   { id: 'farming', title: 'Farming' },
   { id: 'housing', title: 'Housing' },
   { id: 'decoration', title: 'Decoration' },
+  { id: 'animals', title: 'Animals' },
   { id: 'nature', title: 'Nature' },
 ] as const;
 

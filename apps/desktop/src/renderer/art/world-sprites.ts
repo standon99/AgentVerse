@@ -12,6 +12,13 @@ export interface AtlasFrame {
 
 const ATLAS_WIDTH = 1024;
 
+/** The sheet name that stands for an animal's shadow, where a variant name would go. */
+export const SHADOW = 'shadow';
+
+function animalSheetName(species: string, variant: string): string {
+  return `animal:${species}:${variant}`;
+}
+
 /**
  * Every world sprite in one canvas: trees, rocks, bushes, the dam, effect strips and the status
  * markers. One texture for all of them lets the GPU draw the whole depth-sorted layer in very few
@@ -24,6 +31,7 @@ export class WorldSprites {
     private readonly frames: ReadonlyMap<string, AtlasFrame>,
     private readonly effectStrips: ReadonlyMap<string, readonly AtlasFrame[]>,
     private readonly effectCentres: ReadonlyMap<string, { x: number; y: number }>,
+    private readonly strips: ReadonlyMap<string, readonly AtlasFrame[]>,
     private readonly alpha: Uint8ClampedArray,
   ) {}
 
@@ -38,6 +46,16 @@ export class WorldSprites {
     featureEntries.forEach(([name], i) => {
       const image = featureImages[i] as HTMLImageElement;
       sources.push({ name, image, width: image.naturalWidth, height: image.naturalHeight });
+    });
+    // Animals: one sheet per colour variant and one shadow sheet per kind.
+    const animalEntries = Object.entries(manifest.animals ?? {}).flatMap(([species, animal]) => [
+      ...Object.entries(animal.variants).map(([variant, v]) => ({ name: animalSheetName(species, variant), file: v.file })),
+      { name: animalSheetName(species, SHADOW), file: animal.shadow.file },
+    ]);
+    const animalImages = await Promise.all(animalEntries.map((entry) => loader.image(entry.file)));
+    animalEntries.forEach((entry, i) => {
+      const image = animalImages[i] as HTMLImageElement;
+      sources.push({ name: entry.name, image, width: image.naturalWidth, height: image.naturalHeight });
     });
     const effectEntries = Object.entries(manifest.effects);
     const effectImages = await Promise.all(effectEntries.map(([, def]) => loader.image(def.file)));
@@ -88,14 +106,37 @@ export class WorldSprites {
       }
       effectCentres.set(name, bounds.x1 < 0 ? { x: Math.round(frameW / 2), y: Math.round(frameH / 2) } : visualCentre(bounds));
     }
+    // An animated prop (the fountain) is packed as its whole strip. Everyone who asks for it by
+    // name gets its first frame, as a still picture; `strip` has all of them for the scene to play.
+    const strips = new Map<string, AtlasFrame[]>();
+    for (const [name, def] of featureEntries) {
+      const whole = frames.get(name);
+      if (!whole || !def.frameSize || !def.frames || def.frames < 2) continue;
+      const [frameW, frameH] = def.frameSize;
+      strips.set(
+        name,
+        Array.from({ length: def.frames }, (_, k) => ({ x: whole.x + k * frameW, y: whole.y, w: frameW, h: frameH })),
+      );
+      frames.set(name, strips.get(name)?.[0] as AtlasFrame);
+    }
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3] ?? 0;
-    return new WorldSprites(canvas, frames, effectStrips, effectCentres, alpha);
+    return new WorldSprites(canvas, frames, effectStrips, effectCentres, strips, alpha);
   }
 
   frame(name: string): AtlasFrame | undefined {
     return this.frames.get(name);
+  }
+
+  /** Every frame of an animated prop (the fountain), in order; empty for one that does not animate. */
+  strip(name: string): readonly AtlasFrame[] {
+    return this.strips.get(name) ?? [];
+  }
+
+  /** A colour variant's sheet of an animal (`SHADOW` for its shadow sheet), as one rectangle of the atlas. */
+  animalSheet(species: string, variant: string): AtlasFrame | undefined {
+    return this.frames.get(animalSheetName(species, variant));
   }
 
   effect(name: string): readonly AtlasFrame[] {

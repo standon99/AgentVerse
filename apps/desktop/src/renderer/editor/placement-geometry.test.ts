@@ -8,6 +8,7 @@ const entry = (over: Partial<PlaceableInfo>): PlaceableInfo => ({
   description: '',
   category: 'housing',
   custom: false,
+  animal: null,
   feature: 'hut',
   ground: null,
   footprint: { w: 2, h: 2 },

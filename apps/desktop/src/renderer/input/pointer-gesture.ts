@@ -14,7 +14,9 @@ export type Gesture =
   | { readonly kind: 'pan-end' }
   /** Dragging started on a villager: pick it up. */
   | { readonly kind: 'pick'; readonly villagerId: VillagerId; readonly at: ScreenPoint }
-  /** The picked-up villager follows the pointer. */
+  /** Dragging started on an animal: pick it up. */
+  | { readonly kind: 'pick-animal'; readonly animalId: string; readonly at: ScreenPoint }
+  /** The picked-up villager or animal follows the pointer. */
   | { readonly kind: 'carry'; readonly at: ScreenPoint }
   /** Released while carrying: put it down here. */
   | { readonly kind: 'drop'; readonly at: ScreenPoint }
@@ -43,6 +45,8 @@ interface Press {
   readonly start: ScreenPoint;
   /** The villager under the press, if any; pressing on one never pans. */
   readonly villagerId: VillagerId | undefined;
+  /** The animal under the press, if no villager is; pressing on one never pans either. */
+  readonly animalId: string | undefined;
   readonly editor: EditorPress | undefined;
   last: ScreenPoint;
   mode: 'pending' | 'pan' | 'carry' | 'draw' | 'grab' | 'cancelled';
@@ -77,11 +81,11 @@ export class PointerGesture {
     return mode === 'carry' || mode === 'draw' || mode === 'grab';
   }
 
-  down(at: ScreenPoint, button: PointerButton, villagerId: VillagerId | undefined, editor?: EditorPress): Gesture[] {
+  down(at: ScreenPoint, button: PointerButton, villagerId: VillagerId | undefined, editor?: EditorPress, animalId?: string): Gesture[] {
     // A second button pressed mid-drag ends nothing and starts nothing.
     if (this.press) return [];
     const drawing = editor === 'draw' && button === 'primary';
-    this.press = { button, start: at, villagerId, editor: button === 'primary' ? editor : undefined, last: at, mode: drawing ? 'draw' : 'pending' };
+    this.press = { button, start: at, villagerId, animalId, editor: button === 'primary' ? editor : undefined, last: at, mode: drawing ? 'draw' : 'pending' };
     return drawing ? [{ kind: 'draw-start', at }] : [];
   }
 
@@ -93,6 +97,9 @@ export class PointerGesture {
       if (press.button === 'primary' && press.villagerId !== undefined) {
         press.mode = 'carry';
         out.push({ kind: 'pick', villagerId: press.villagerId, at: press.start });
+      } else if (press.button === 'primary' && press.animalId !== undefined) {
+        press.mode = 'carry';
+        out.push({ kind: 'pick-animal', animalId: press.animalId, at: press.start });
       } else if (press.button === 'primary' && press.editor === 'grab') {
         press.mode = 'grab';
         out.push({ kind: 'grab', at: press.start });

@@ -1,4 +1,5 @@
 import type { PlaceableInfo } from '@agent-village/protocol';
+import { animalFrame } from '../art/animals.js';
 import { featureParts, type Surroundings } from '../art/feature-parts.js';
 import type { VillageArt } from '../art/village-art.js';
 import { TILE_PX } from '../game/world-geometry.js';
@@ -42,7 +43,7 @@ export class PaletteArt {
 
   /** A fresh canvas holding the entry's picture (a copy, so one entry can be shown twice). */
   icon(entry: PlaceableInfo): HTMLCanvasElement {
-    const key = `${entry.id}:${entry.feature ?? ''}:${entry.ground ?? ''}`;
+    const key = `${entry.id}:${entry.feature ?? ''}:${entry.ground ?? ''}:${entry.animal ?? ''}`;
     let drawn = this.cache.get(key);
     if (!drawn) {
       drawn = this.draw(entry);
@@ -58,11 +59,34 @@ export class PaletteArt {
   }
 
   private draw(entry: PlaceableInfo): HTMLCanvasElement {
+    const animal = entry.animal !== null ? this.drawAnimal(entry.animal) : undefined;
+    if (animal) return animal;
     const sprite = entry.feature !== null ? this.drawSprite(entry) : undefined;
     if (sprite) return sprite;
     if (entry.ground === 'road') return pictogram(ROAD);
     if (entry.ground !== null) return pictogram(PLOT);
     return pictogram(UNKNOWN);
+  }
+
+  /** An animal's picture: the south-facing idle frame of the first colour the theme uses. */
+  private drawAnimal(species: string): HTMLCanvasElement | undefined {
+    const art = this.art;
+    const def = art?.manifest.animals?.[art.theme.animals?.[species]?.sprite ?? species];
+    if (!art || !def) return undefined;
+    const variant = art.theme.animals?.[species]?.variants[0] ?? def.defaultVariant;
+    const sheet = art.sprites.animalSheet(species, variant);
+    if (!sheet) return undefined;
+    const f = animalFrame(def, 'idle', 's', 0, variant);
+    const fit = ICON_SIZE / Math.max(f.w, f.h);
+    const scale = SCALES.find((s) => s <= fit) ?? SCALES[SCALES.length - 1] ?? 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = ICON_SIZE;
+    canvas.height = ICON_SIZE;
+    const context = canvas.getContext('2d');
+    if (!context) return canvas;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(art.sprites.canvas, sheet.x + f.sx, sheet.y + f.sy, f.w, f.h, Math.floor((ICON_SIZE - f.w * scale) / 2), Math.floor(ICON_SIZE - f.h * scale - 2), f.w * scale, f.h * scale);
+    return canvas;
   }
 
   private drawSprite(entry: PlaceableInfo): HTMLCanvasElement | undefined {

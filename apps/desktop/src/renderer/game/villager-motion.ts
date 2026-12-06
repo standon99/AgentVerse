@@ -40,6 +40,12 @@ export class VillagerMotion {
   private facings: readonly (Facing | undefined)[] = [];
   private tile: TilePoint;
   private facing: Facing;
+  /**
+   * The way told to face (an action starting) that takes hold when the walk has been drawn to its
+   * end. The core says "arrived and turned" a little before the view has drawn the last step, and
+   * those last samples must not turn the villager back the way it was walking.
+   */
+  private endFacing: Facing | undefined;
   private offsetX = 0;
   private offsetY = 0;
   private offsetFrom = 0;
@@ -72,6 +78,7 @@ export class VillagerMotion {
     const hereY = here.y;
     this.plan = plan;
     this.facings = planFacings(plan);
+    this.endFacing = undefined;
     const last = plan.steps.at(-1);
     if (last) this.tile = { x: last.x, y: last.y };
     const target = this.planAt(nowMs, this.scratch);
@@ -92,18 +99,21 @@ export class VillagerMotion {
     const hereY = here.y;
     this.plan = null;
     this.facings = [];
+    this.endFacing = undefined;
     this.absorb(hereX - at.x, hereY - at.y, nowMs, false);
   }
 
-  /** Turns to face a direction (an action starting, a conversation). */
+  /** Turns to face a direction (an action starting, a conversation), for good once any walk drawn now is over. */
   face(facing: Facing): void {
     this.facing = facing;
+    this.endFacing = facing;
   }
 
   /** Puts the villager on a tile at once (a fresh world view). */
   place(x: number, y: number, facing: Facing, plan: MovementPlan | null): void {
     this.tile = { x, y };
     this.facing = facing;
+    this.endFacing = undefined;
     this.plan = plan;
     this.facings = plan ? planFacings(plan) : [];
     this.offsetMs = 0;
@@ -186,6 +196,9 @@ export class VillagerMotion {
     }
     out.x = fromX;
     out.y = fromY;
+    // The walk is over: the villager stands facing as it was last told.
+    if (this.endFacing) this.facing = this.endFacing;
+    out.facing = this.facing;
     return out;
   }
 }

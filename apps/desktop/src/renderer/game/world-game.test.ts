@@ -151,6 +151,7 @@ describe('WorldState', () => {
     ground: Array.from({ length: 12 }, () => 'grass'),
     water: Array.from({ length: 12 }, () => 0),
     features: [{ id: 'f1', kind: 'tree', x: 1, y: 1 }],
+    animals: [],
     villagers: [{ id: 'mia', name: 'Mia', x: 0, y: 0, facing: 's', movement: null, action: null, task: null, busy: false, held: false }],
     featureKinds: [{ id: 'tree', label: 'tree', tags: ['choppable'], blocksMovement: true }],
     centre: { x: 2, y: 1 },

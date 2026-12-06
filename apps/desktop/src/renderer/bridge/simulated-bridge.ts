@@ -1,5 +1,6 @@
 import type {
   AgentEventListener,
+  AnimalDropReply,
   AppBridge,
   AppSnapshot,
   BuildMode,
@@ -38,6 +39,7 @@ import { InMemoryVillageStore } from '../../core/village-store.js';
 import { WorldService } from '../../core/world/world-service.js';
 import { longHistory, shortHistory } from './seed-conversations.js';
 import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
+import { buildCity } from './city-scenario.js';
 import { buildTown } from './town-scenario.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
@@ -58,6 +60,8 @@ export const SCENARIOS = [
   'ui-gallery',
   /** A built-up village: roads, a bridge, farms with crops, huts, a town hall and a site being built. */
   'town',
+  /** The town grown into a city: a square, inn, shop, keep, quarry, a pen of animals, ducks and a rowboat. */
+  'city',
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -150,10 +154,10 @@ export class SimulatedBridge implements AppBridge {
       now: () => Date.now(),
       newSeed: () => this.seed,
       reportError,
-      ...(scenario === 'town' || demoKinds || sky.weather || sky.time
+      ...(scenario === 'town' || scenario === 'city' || demoKinds || sky.weather || sky.time
         ? {
             prepare: (world: World) => {
-              const prepared = scenario === 'town' ? buildTown(world) : world;
+              const prepared = scenario === 'city' ? buildCity(world) : scenario === 'town' ? buildTown(world) : world;
               if (demoKinds) for (const kind of DEMO_KINDS) prepared.registerCustomKind(kind);
               applyPreviewSky(prepared, sky);
               return prepared;
@@ -250,6 +254,21 @@ export class SimulatedBridge implements AppBridge {
     return this.core.dropVillager(villagerId, tile);
   }
 
+  async pickUpAnimal(animalId: string): Promise<PickUpReply> {
+    await this.ready;
+    return this.core.pickUpAnimal(animalId);
+  }
+
+  async dropAnimal(animalId: string, tile: TilePoint | null): Promise<AnimalDropReply> {
+    await this.ready;
+    return this.core.dropAnimal(animalId, tile);
+  }
+
+  async availableActions(villagerId: VillagerId, actionIds: readonly string[]): Promise<readonly string[]> {
+    await this.ready;
+    return this.core.availableActions(villagerId, actionIds);
+  }
+
   async cancelTask(villagerId: VillagerId): Promise<WorldIntentReply> {
     await this.ready;
     return this.core.cancelTask(villagerId);
@@ -316,6 +335,11 @@ export class SimulatedBridge implements AppBridge {
   async removeFeature(at: TilePoint): Promise<EditReply> {
     await this.ready;
     return this.core.removeFeature(at);
+  }
+
+  async removeAnimal(animalId: string): Promise<EditReply> {
+    await this.ready;
+    return this.core.removeAnimal(animalId);
   }
 
   async finishNow(placementId?: string): Promise<EditReply> {

@@ -237,10 +237,60 @@ describe('placing', () => {
     expect(editor.preview({ placeable: 'rock', at })).toMatchObject({ ok: true, tiles: [at] });
     expect(editor.placeNatural('rock', at)).toMatchObject({ ok: true });
     expect(world.map.featureAt(at.x, at.y)?.kind).toBe('rock');
-    const again = editor.placeNatural('tree', at);
-    expect(again.ok).toBe(false);
-    expect(!again.ok && again.reason).toMatch(/already holds a rock/);
+    // The simulation's own rule: the user's hand wins over what stands there, but not over water.
+    const wet = { x: 0, y: 0 };
+    for (let y = 0; y < world.map.height; y++) for (let x = 0; x < world.map.width; x++) if (world.map.waterAt(x, y) > 0) Object.assign(wet, { x, y });
+    const refused = editor.preview({ placeable: 'tree', at: wet });
+    const dry = world.previewUserEdit({ type: 'placeFeature', x: wet.x, y: wet.y, kind: 'tree' });
+    expect(refused).toEqual(dry.ok ? expect.objectContaining({ ok: true }) : { ok: false, reason: expect.stringMatching(/cannot stand in water/) });
+    expect(editor.placeNatural('tree', wet).ok).toBe(dry.ok);
     expect(editor.placeNatural('hut', at)).toMatchObject({ ok: false });
+  });
+});
+
+describe('animals and what a placement really builds', () => {
+  it('lists animals in their own category with their species', async () => {
+    const { editor } = await setup();
+    const cow = editor.catalogue().placeables.find((p) => p.id === 'cow');
+    expect(cow).toMatchObject({ category: 'animals', animal: 'cow', feature: null, ground: null, instantOnly: true });
+  });
+
+  it('places an animal on click, removes it with the eraser, and brings it back on undo', async () => {
+    const { editor, world } = await setup();
+    const at = freeSpot(world, 1, 1);
+    expect(editor.place({ placeable: 'sheep', at }, 'instantly')).toMatchObject({ ok: true });
+    expect(world.animals().filter((a) => a.species === 'sheep')).toHaveLength(1);
+    expect(editor.undo()).toMatchObject({ ok: true });
+    expect(world.animals()).toHaveLength(0);
+    editor.place({ placeable: 'dog', at }, 'instantly');
+    const dog = world.animals()[0];
+    expect(dog?.species).toBe('dog');
+    expect(editor.removeAnimal(dog?.id ?? '')).toMatchObject({ ok: true });
+    expect(world.animals()).toHaveLength(0);
+    expect(editor.undo()).toMatchObject({ ok: true });
+    expect(world.animals().map((a) => a.species)).toEqual(['dog']);
+    expect(editor.removeAnimal('nobody')).toMatchObject({ ok: false });
+  });
+
+  it('shows the gate in a wall run and the bridge in a road, from the simulation own plan', async () => {
+    const { editor, world } = await setup();
+    const at = freeSpot(world, 8, 8);
+    const wall = editor.preview({ placeable: 'wall', around: { x0: at.x, y0: at.y, x1: at.x + 5, y1: at.y + 5 } });
+    expect(wall.ok && wall.tileKinds).toContain('gate');
+    expect(wall.ok && wall.tileKinds.length).toBe(wall.ok ? wall.tiles.length : -1);
+    const road = editor.preview({ placeable: 'road', from: { x: 0, y: 0 }, to: { x: world.map.width - 1, y: world.map.height - 1 } });
+    if (road.ok) expect(road.tileKinds.every((k) => k === null || k === 'bridge')).toBe(true);
+  });
+
+  it('asks the simulation whether a move would be allowed, with its own reason', async () => {
+    const { editor, world } = await setup();
+    const tree = [...world.features()].find((f) => f.kind === 'tree');
+    const from = { x: tree?.x ?? 0, y: tree?.y ?? 0 };
+    const to = { x: 0, y: 0 };
+    const dry = world.previewUserEdit({ type: 'moveFeature', from, to });
+    const reply = editor.previewMove(from, to);
+    expect(reply.ok).toBe(dry.ok);
+    if (!dry.ok && !reply.ok) expect(reply.reason.toLowerCase()).toBe(dry.reason.toLowerCase().replace(/[.]?$/, '.'));
   });
 });
 

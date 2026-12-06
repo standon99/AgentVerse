@@ -15,6 +15,7 @@ const view: WorldView = {
   ground: Array.from({ length: 100 }, () => 'grass'),
   water: Array.from({ length: 100 }, () => 0),
   features: [hall, site],
+  animals: [],
   villagers: [{ id: 'mia', name: 'Mia', x: 0, y: 0, facing: 's', movement: null, action: null, task: null, busy: false, held: false }],
   featureKinds: [],
   centre: { x: 5, y: 5 },

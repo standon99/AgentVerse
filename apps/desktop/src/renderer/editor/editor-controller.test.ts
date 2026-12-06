@@ -10,6 +10,7 @@ const info = (over: Partial<PlaceableInfo> & { id: string }): PlaceableInfo => (
   custom: false,
   feature: over.id,
   ground: null,
+  animal: null,
   footprint: { w: 1, h: 1 },
   modes: ['single'],
   cost: {},
@@ -25,6 +26,8 @@ const CATALOGUE: PlaceableCatalogue = {
     info({ id: 'hut', title: 'Hut', footprint: { w: 2, h: 2 }, cost: { wood: 6 }, workSeconds: 40 }),
     info({ id: 'wall', title: 'Wall', modes: ['line', 'perimeter'], category: 'infrastructure' }),
     info({ id: 'rock', title: 'Rock', natural: true, instantOnly: true, category: 'nature' }),
+    info({ id: 'road', title: 'Road', feature: null, ground: 'road', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
+    info({ id: 'sheep', title: 'Sheep', feature: null, animal: 'sheep', category: 'animals', instantOnly: true, blocksMovement: false }),
     info({ id: 'custom:flag', title: 'Flag', custom: true, instantOnly: true, category: 'decoration' }),
   ],
 };
@@ -41,6 +44,7 @@ function view(features: WorldFeature[]): WorldView {
     water: Array<number>(size * size).fill(0),
     weather: 'clear',
     features,
+    animals: [],
     villagers: [],
     featureKinds: [
       { id: 'tree', label: 'tree', tags: ['tree'], blocksMovement: true },
@@ -59,9 +63,14 @@ class FakeBridge implements EditorBridge {
   moves: { from: TilePoint; to: TilePoint }[] = [];
   moveChecks: { from: TilePoint; to: TilePoint }[] = [];
   removed: TilePoint[] = [];
+  removedAnimals: string[] = [];
+  async removeAnimal(id: string): Promise<EditReply> {
+    this.removedAnimals.push(id);
+    return { ok: true, summary: 'Removed.' };
+  }
   cancelled: string[] = [];
   undone = 0;
-  previewReply: (request: EditorPlacement) => PlacementPreviewReply = (request) => ({ ok: true, tiles: request.at ? [request.at] : [], cost: { wood: 6 }, workSeconds: 40, summary: '' });
+  previewReply: (request: EditorPlacement) => PlacementPreviewReply = (request) => ({ ok: true, tiles: request.at ? [request.at] : [], tileKinds: request.at ? ['hut'] : [], cost: { wood: 6 }, workSeconds: 40, summary: '' });
   moveReply: EditReply = { ok: true, summary: 'Moved.' };
   depth = 0;
   async getPlaceables(): Promise<PlaceableCatalogue> {
@@ -202,6 +211,45 @@ describe('previews', () => {
     expect(ghost?.features).toMatchObject([{ kind: 'hut', x: 8, y: 8, w: 2, h: 2 }]);
     expect(ghost?.tiles).toHaveLength(4);
     expect(controller.snapshot()).toMatchObject({ status: 'Tile 8,8 is under water.', tone: 'refusal' });
+  });
+
+  it('draws the gate in a wall run and the bridge in a road, as the simulation planned them', async () => {
+    const { controller, bridge } = await editor();
+    bridge.previewReply = (request) => {
+      const to = request.to ?? { x: 0, y: 0 };
+      const tiles = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 5, y: 3 }, { x: to.x, y: to.y }];
+      return { ok: true, tiles, tileKinds: request.placeable === 'wall' ? ['wall', 'gate', 'wall', 'wall'] : [null, 'bridge', 'bridge', null], cost: {}, workSeconds: 0, summary: '' };
+    };
+    controller.chooseEntry('wall');
+    controller.drawStart({ x: 3, y: 3 });
+    controller.drawMove({ x: 6, y: 3 });
+    controller.hover({ x: 6, y: 3 }, undefined);
+    await flush();
+    expect(controller.ghost()?.features.map((f) => f.kind)).toEqual(['wall', 'gate', 'wall', 'wall']);
+    controller.cancelDraw();
+    controller.chooseEntry('wall');
+    controller.chooseEntry('road');
+    controller.drawStart({ x: 3, y: 3 });
+    controller.drawMove({ x: 6, y: 3 });
+    controller.hover({ x: 6, y: 3 }, undefined);
+    await flush();
+    // A road is ground; only the bridge pieces over water are things.
+    expect(controller.ghost()?.features.map((f) => `${f.kind}@${f.x}`)).toEqual(['bridge@4', 'bridge@5']);
+    expect(controller.ghost()?.tiles).toHaveLength(4);
+  });
+
+  it('places an animal on a click like another single thing, and the eraser takes one away', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('sheep');
+    expect(controller.mode).toBe('single');
+    controller.placeAt({ x: 7, y: 7 });
+    await flush();
+    expect(bridge.placed.map((p) => p.request.placeable)).toEqual(['sheep']);
+    controller.dropEntry();
+    controller.setTool('erase');
+    controller.eraseAnimal('a7');
+    await flush();
+    expect(bridge.removedAnimals).toEqual(['a7']);
   });
 
   it('says cost and how it will be built when allowed, and keeps its colour while a new answer is awaited', async () => {

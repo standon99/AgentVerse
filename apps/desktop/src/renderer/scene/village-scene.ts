@@ -35,6 +35,45 @@ export interface VillagerDrawing {
   readonly onTop?: boolean;
 }
 
+/** One picture of an animal: a rectangle of its variant's sheet in the atlas. */
+export interface AnimalPicture {
+  readonly sheet: AtlasFrame;
+  readonly sx: number;
+  readonly sy: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** How an animal is drawn this frame. */
+export interface AnimalDrawing {
+  /** Top-left of the picture in world pixels (from `animalPlacement`). */
+  readonly left: number;
+  readonly top: number;
+  /** Where its ground point sorts among villagers and features. */
+  readonly sortKey: number;
+  readonly picture: AnimalPicture | undefined;
+  /** Drawn under it, unsorted; undefined for none (a swimming duck). */
+  readonly shadow: AnimalPicture | undefined;
+  /** Pixels the body is raised off the ground (while carried); the shadow stays down. */
+  readonly lift?: number;
+  readonly onTop?: boolean;
+}
+
+interface AnimalSprites {
+  readonly body: Sprite;
+  readonly shadow: Sprite;
+  picture: AnimalPicture | undefined;
+  shadowPicture: AnimalPicture | undefined;
+}
+
+/** A sprite that plays through the frames of a strip (the fountain). */
+interface AnimatedProp {
+  readonly sprite: Sprite;
+  readonly textures: readonly Texture[];
+  readonly frameMs: number;
+  shown: number;
+}
+
 /** Where a carried villager would land, outlined on the ground. */
 export interface DropMarker {
   readonly tile: TilePoint;
@@ -94,6 +133,7 @@ interface MadePart {
   readonly clickable: boolean;
   readonly tileX: number;
   readonly tileY: number;
+  readonly artId: string;
 }
 
 interface VillagerSprites {
@@ -169,6 +209,10 @@ export class VillageScene {
   private readonly springs = new Map<string, Sprite>();
   private readonly ripples: Sprite[] = [];
   private readonly villagers = new Map<VillagerId, VillagerSprites>();
+  private readonly animals = new Map<string, AnimalSprites>();
+  private readonly pictureTextures = new Map<string, Texture>();
+  /** Animated props by feature id, so they go when the feature does. */
+  private readonly animated = new Map<string, AnimatedProp[]>();
   private readonly unsubscribe: () => void;
 
   private constructor(
@@ -294,6 +338,74 @@ export class VillageScene {
     sprites.sleep.position.set(x + 6, y - lift - 50 - (Math.floor(nowMs / 900) % 2));
     sprites.old.visible = drawing.old;
     sprites.old.position.set(x - 8, y - lift - 48);
+  }
+
+  /** Adds and removes animal sprites so there is exactly one set per id. */
+  syncAnimals(ids: readonly string[]): void {
+    const wanted = new Set(ids);
+    for (const [id, sprites] of this.animals) {
+      if (!wanted.has(id)) {
+        sprites.body.destroy();
+        sprites.shadow.destroy();
+        this.animals.delete(id);
+      }
+    }
+    for (const id of ids) {
+      if (this.animals.has(id)) continue;
+      const body = new Sprite();
+      body.visible = false;
+      const shadow = new Sprite();
+      shadow.visible = false;
+      this.shadows.addChild(shadow);
+      this.sorted.addChild(body);
+      this.animals.set(id, { body, shadow, picture: undefined, shadowPicture: undefined });
+    }
+  }
+
+  drawAnimal(id: string, drawing: AnimalDrawing): void {
+    const sprites = this.animals.get(id);
+    if (!sprites) return;
+    const { body, shadow } = sprites;
+    if (!samePicture(drawing.picture, sprites.picture)) {
+      sprites.picture = drawing.picture;
+      if (drawing.picture) body.texture = this.pictureTexture(drawing.picture);
+    }
+    body.visible = drawing.picture !== undefined;
+    const lift = drawing.lift ?? 0;
+    body.position.set(drawing.left, drawing.top - lift);
+    const depth = drawing.onTop ? ON_TOP_DEPTH : Math.round(drawing.sortKey);
+    if (body.zIndex !== depth) body.zIndex = depth;
+    if (!samePicture(drawing.shadow, sprites.shadowPicture)) {
+      sprites.shadowPicture = drawing.shadow;
+      if (drawing.shadow) shadow.texture = this.pictureTexture(drawing.shadow);
+    }
+    shadow.visible = drawing.shadow !== undefined;
+    shadow.position.set(drawing.left, drawing.top);
+  }
+
+  /**
+   * Plays the animated props (the fountain) that are on screen. Off screen they are left on the
+   * frame they last showed: nobody sees them, so nothing is done for them.
+   */
+  animateProps(nowMs: number, viewport: { width: number; height: number }): void {
+    if (this.animated.size === 0) return;
+    const left = -this.camX / this.camZoom;
+    const top = -this.camY / this.camZoom;
+    const right = left + viewport.width / this.camZoom;
+    const bottom = top + viewport.height / this.camZoom;
+    for (const props of this.animated.values()) {
+      for (const prop of props) {
+        const { sprite } = prop;
+        const x = sprite.x - sprite.anchor.x * sprite.texture.width;
+        const y = sprite.y - sprite.anchor.y * sprite.texture.height;
+        if (x > right || y > bottom || x + sprite.texture.width < left || y + sprite.texture.height < top) continue;
+        const index = Math.floor(Math.max(0, nowMs) / prop.frameMs) % prop.textures.length;
+        if (index !== prop.shown) {
+          prop.shown = index;
+          sprite.texture = prop.textures[index] as Texture;
+        }
+      }
+    }
   }
 
   /** Outlines the tile a carried villager would land on, in the theme's go or stop colour; undefined hides it. */
@@ -459,6 +571,7 @@ export class VillageScene {
     for (const id of [...this.placed.keys()]) this.removeFeature(id);
     for (const spring of this.springs.values()) spring.destroy();
     this.springs.clear();
+    this.animated.clear();
     for (const feature of state.features()) this.addFeature(feature);
   }
 
@@ -503,6 +616,7 @@ export class VillageScene {
     }
     this.springs.get(id)?.destroy();
     this.springs.delete(id);
+    this.animated.delete(id);
     this.lamps.remove(id);
   }
 
@@ -538,6 +652,12 @@ export class VillageScene {
       } else {
         sprite.zIndex = made.depth;
         this.sorted.addChild(sprite);
+        const strip = this.art.sprites.strip(made.artId);
+        if (strip.length > 1) {
+          const list = this.animated.get(feature.id) ?? [];
+          list.push({ sprite, textures: strip.map((f) => this.atlasTexture(f)), frameMs: made.definition.frameMs ?? 160, shown: 0 });
+          this.animated.set(feature.id, list);
+        }
         const shadowId = this.art.theme.treeShadow;
         const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
         const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
@@ -568,7 +688,7 @@ export class VillageScene {
       if (!frame) continue;
       const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);
       const depth = plan.groundLevel ? plan.tileY * TILE_PX : spriteDepth(plan.definition, frame, plan.tileY);
-      made.push({ sprite, frame, definition: plan.definition, layer: plan.layer, depth, clickable: plan.layer === 'sorted', tileX: plan.tileX, tileY: plan.tileY });
+      made.push({ sprite, frame, definition: plan.definition, layer: plan.layer, depth, clickable: plan.layer === 'sorted', tileX: plan.tileX, tileY: plan.tileY, artId: plan.id });
     }
     return made;
   }
@@ -670,6 +790,16 @@ export class VillageScene {
     return texture;
   }
 
+  private pictureTexture(picture: AnimalPicture): Texture {
+    const key = `${picture.sheet.x},${picture.sheet.y}|${picture.sx},${picture.sy}|${picture.w}x${picture.h}`;
+    let texture = this.pictureTextures.get(key);
+    if (!texture) {
+      texture = new Texture({ source: this.atlas, frame: new Rectangle(picture.sheet.x + picture.sx, picture.sheet.y + picture.sy, picture.w, picture.h) });
+      this.pictureTextures.set(key, texture);
+    }
+    return texture;
+  }
+
   private frameTexture(frame: FrameRef): Texture {
     let texture = this.frameTextures.get(frame);
     if (!texture) {
@@ -684,6 +814,10 @@ export class VillageScene {
     }
     return texture;
   }
+}
+
+function samePicture(a: AnimalPicture | undefined, b: AnimalPicture | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && a.sheet === b.sheet && a.sx === b.sx && a.sy === b.sy && a.w === b.w && a.h === b.h);
 }
 
 /** Depth of a sprite: where it meets the ground (`top + sortY`, per the manifest). */

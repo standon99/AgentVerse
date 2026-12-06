@@ -102,4 +102,20 @@ describe('PointerGesture in the map editor', () => {
     expect(g.down(at(100), 'secondary', undefined, 'draw')).toEqual([]);
     expect(g.move(at(150))).toEqual([]);
   });
+
+  it('picks an animal up when it is dragged, and a plain click on one is just a click', () => {
+    const gesture = new PointerGesture();
+    gesture.down({ x: 10, y: 10 }, 'primary', undefined, undefined, 'a1');
+    expect(gesture.move({ x: 30, y: 10 })).toEqual([{ kind: 'pick-animal', animalId: 'a1', at: { x: 10, y: 10 } }, { kind: 'carry', at: { x: 30, y: 10 } }]);
+    expect(gesture.up({ x: 40, y: 12 }, 'primary')).toEqual([{ kind: 'drop', at: { x: 40, y: 12 } }]);
+    gesture.down({ x: 10, y: 10 }, 'primary', undefined, undefined, 'a1');
+    expect(gesture.up({ x: 11, y: 10 }, 'primary')).toEqual([{ kind: 'click', button: 'primary', at: { x: 11, y: 10 } }]);
+  });
+
+  it('lets Escape put a carried animal back', () => {
+    const gesture = new PointerGesture();
+    gesture.down({ x: 10, y: 10 }, 'primary', undefined, undefined, 'a1');
+    gesture.move({ x: 50, y: 10 });
+    expect(gesture.cancel()).toEqual([{ kind: 'cancel-carry' }]);
+  });
 });

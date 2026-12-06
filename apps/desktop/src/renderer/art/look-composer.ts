@@ -41,10 +41,10 @@ export class LookSheet {
   ) {}
 
   /** The picture for a frame of an animation, or undefined while it is still being composed. */
-  frame(animation: string, tool: string | null, direction: SheetDirection, frameIndex: number): FrameRef | undefined {
-    const strip = this.strips.get(stripKey(animation, tool));
+  frame(animation: string, tool: string | null, direction: SheetDirection, frameIndex: number, prop: string | null = null): FrameRef | undefined {
+    const strip = this.strips.get(stripKey(animation, tool, prop));
     if (!strip) {
-      this.prepare(animation, tool);
+      this.prepare(animation, tool, prop);
       return undefined;
     }
     const cell = strip.frameToCell[frameIndex] ?? 0;
@@ -52,13 +52,13 @@ export class LookSheet {
   }
 
   /** Starts composing an animation if it is not ready yet. */
-  prepare(animation: string, tool: string | null): Promise<void> {
-    const key = stripKey(animation, tool);
+  prepare(animation: string, tool: string | null, prop: string | null = null): Promise<void> {
+    const key = stripKey(animation, tool, prop);
     if (this.strips.has(key)) return Promise.resolve();
     let pending = this.pending.get(key);
     if (!pending) {
       pending = this.composer
-        .composeStrips(withTool(this.look, tool), [animation])
+        .composeStrips(withTool(this.look, tool), [animation], prop)
         .then((strips) => {
           const strip = strips.get(animation);
           if (strip) this.strips.set(key, strip);
@@ -103,8 +103,8 @@ export class LookSheet {
   }
 }
 
-function stripKey(animation: string, tool: string | null): string {
-  return `${animation}|${tool ?? ''}`;
+function stripKey(animation: string, tool: string | null, prop: string | null = null): string {
+  return `${animation}|${tool ?? ''}${prop === null ? '' : `|${prop}`}`;
 }
 
 /**
@@ -145,8 +145,11 @@ export class LookComposer {
   }
 
   /** Composes animations into one canvas: each a band of four direction rows by its distinct pictures. */
-  async composeStrips(look: Look, animations: readonly string[]): Promise<Map<string, Strip>> {
+  async composeStrips(look: Look, animations: readonly string[], prop: string | null = null): Promise<Map<string, Strip>> {
     const C = this.manifest.characters;
+    // A prop (the book) is an overlay drawn after every layer of the frame, at the frame's top-left.
+    const overlay = prop === null ? undefined : C.props?.[prop];
+    const overlayImage = overlay ? await this.loader.image(overlay.file) : undefined;
     const plans = animations.flatMap((name) => {
       const anim = C.animations[name];
       return anim ? [{ name, anim, layout: stripLayout(anim) }] : [];
@@ -176,6 +179,12 @@ export class LookComposer {
           for (const call of calls) {
             const source = await this.recolour(call.file, colorMapFor(this.manifest, call.part, call.entry, look));
             context.drawImage(source, call.sx, call.sy, call.w, call.h, x + call.dx, y + call.dy, call.w, call.h);
+          }
+          if (overlay && overlayImage) {
+            // The overlay's column is the villager frame's own (its sit pose), its row the direction.
+            const col = anim.frames[layout.cells[cell] ?? 0]?.col ?? 0;
+            const rowIndex = Math.max(0, overlay.rows.indexOf(direction));
+            context.drawImage(overlayImage, col * overlay.frameSize, rowIndex * overlay.frameSize, overlay.frameSize, overlay.frameSize, x + offset, y + offset, overlay.frameSize, overlay.frameSize);
           }
           cells.push({ canvas, x, y, size, footX: offset + C.sheet.frameSize / 2, footY: offset + FOOT_Y_IN_64 });
         }

@@ -2,7 +2,7 @@ import type { AgentEventListener, PermissionDecision, PermissionRequest, Permiss
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditorBridge } from './editor.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -77,6 +77,15 @@ export interface WorldBridge {
   pickUpVillager(villagerId: VillagerId): Promise<PickUpReply>;
   /** Puts a carried villager down on a tile, or back where it was picked up when `tile` is null. */
   dropVillager(villagerId: VillagerId, tile: TilePoint | null): Promise<DropReply>;
+  /** The user picks an animal up: it stops where it is until put down. */
+  pickUpAnimal(animalId: string): Promise<PickUpReply>;
+  /** Puts a carried animal down on a tile, or back where it was picked up when `tile` is null. The animal is always let go. */
+  dropAnimal(animalId: string, tile: TilePoint | null): Promise<AnimalDropReply>;
+  /**
+   * Which of these actions the simulation would accept for this villager right now, by asking the
+   * simulation itself (a dry run of its own validation), so a menu offers only what can happen.
+   */
+  availableActions(villagerId: VillagerId, actionIds: readonly string[]): Promise<readonly string[]>;
   /** Stops the villager's current task in the world (not its agent turn). */
   cancelTask(villagerId: VillagerId): Promise<WorldIntentReply>;
   /**
@@ -113,6 +122,9 @@ export const IPC = {
   cancelTask: 'village:cancel-task',
   pickUpVillager: 'village:pick-up-villager',
   dropVillager: 'village:drop-villager',
+  pickUpAnimal: 'village:pick-up-animal',
+  dropAnimal: 'village:drop-animal',
+  availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',
@@ -124,6 +136,7 @@ export const IPC = {
   previewMove: 'village:preview-move',
   moveFeature: 'village:move-feature',
   removeFeature: 'village:remove-feature',
+  removeAnimal: 'village:remove-animal',
   finishNow: 'village:finish-now',
   undoEdit: 'village:undo-edit',
   getUndoState: 'village:get-undo-state',

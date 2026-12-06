@@ -35,6 +35,10 @@ export interface VillageCommands {
   'villager.pickUp': OnVillager & { readonly at: ScreenPoint };
   'villager.carry': { readonly at: ScreenPoint };
   'villager.drop': { readonly at: ScreenPoint };
+  /** Pick an animal up to move it; it follows `villager.carry` and ends as a villager's carry does. */
+  'animal.pickUp': { readonly animalId: string; readonly at: ScreenPoint };
+  /** The menu on an animal: tend it. */
+  'animal.showMenu': { readonly animalId: string; readonly at: ScreenPoint };
   /** Put the carried villager back where it was picked up. */
   'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */

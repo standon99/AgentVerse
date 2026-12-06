@@ -8,6 +8,8 @@ import type { PointerButton, PointerSource, ScreenPoint } from './pointer-source
 /** Finds the villager drawn under a screen point. Implemented by the app. */
 export interface HitTester {
   villagerAt(point: ScreenPoint): VillagerId | undefined;
+  /** The animal drawn under a screen point, when no villager is. */
+  animalAt?(point: ScreenPoint): string | undefined;
   /**
    * With the map editor open: what a main-button press at the point starts (drawing a run, lifting
    * a feature), or nothing, when the press means what it always did.
@@ -63,6 +65,8 @@ function isEditable(target: EventTarget | null): boolean {
  *   possible second one: it runs `villager.primary` at once (opening the bubble), and the second
  *   click opens the chat window, which replaces the bubble.
  * - left-drag on empty ground: `camera.pan`
+ * - left-drag an animal: `animal.pickUp`, then the same carry and drop; a plain click on one does nothing and a
+ *   right-click is `animal.showMenu`
  * - left-drag a villager: `villager.pickUp`, then `villager.carry` while moving and
  *   `villager.drop` on release; Escape while carrying: `villager.cancelCarry`
  * - right-click a villager: `villager.showMenu`; right-click the ground: `world.showMenu`
@@ -169,7 +173,10 @@ export class StandaloneBindings {
   private onDown(point: ScreenPoint, button: PointerButton): void {
     this.touch();
     const editor = button === 'primary' ? this.hits.editorPress?.(point) : undefined;
-    this.run(this.gesture.down(point, button, button === 'primary' && editor !== 'draw' ? this.hits.villagerAt(point) : undefined, editor));
+    const pressable = button === 'primary' && editor !== 'draw';
+    const villagerId = pressable ? this.hits.villagerAt(point) : undefined;
+    const animalId = pressable && villagerId === undefined ? this.hits.animalAt?.(point) : undefined;
+    this.run(this.gesture.down(point, button, villagerId, editor, animalId));
   }
 
   private onUp(point: ScreenPoint, button: PointerButton): void {
@@ -193,6 +200,10 @@ export class StandaloneBindings {
           // A drag is not a click: it must not pair with a click before it into a double-click.
           this.clicks.reset();
           this.commands.execute('villager.pickUp', { villagerId: gesture.villagerId, at: gesture.at });
+          break;
+        case 'pick-animal':
+          this.clicks.reset();
+          this.commands.execute('animal.pickUp', { animalId: gesture.animalId, at: gesture.at });
           break;
         case 'carry':
           this.commands.execute('villager.carry', { at: gesture.at });
@@ -241,6 +252,13 @@ export class StandaloneBindings {
       return;
     }
     const villagerId = this.hits.villagerAt(point);
+    const animalId = villagerId === undefined ? this.hits.animalAt?.(point) : undefined;
+    // A plain click on an animal does nothing; a right-click offers to tend it.
+    if (animalId !== undefined) {
+      this.clicks.reset();
+      if (button === 'secondary') this.commands.execute('animal.showMenu', { animalId, at: point });
+      return;
+    }
     if (button === 'primary') {
       const count = this.clicks.register(villagerId, point, this.now());
       if (villagerId && count === 2) {

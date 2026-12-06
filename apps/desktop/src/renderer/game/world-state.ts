@@ -1,11 +1,13 @@
 import type {
   ActionPlay,
+  AnimalState,
   DayPhaseName,
   FeatureKindInfo,
   TaskInfo,
   TilePoint,
   VillagerId,
   WeatherName,
+  WorldAnimal,
   WorldBridge,
   WorldFeature,
   WorldUpdate,
@@ -26,6 +28,17 @@ export interface VillagerTrack {
   held: boolean;
 }
 
+/** One animal as the view tracks it: its walk like a villager's, and what it does when it stands. */
+export interface AnimalTrack {
+  readonly id: string;
+  readonly species: string;
+  readonly motion: VillagerMotion;
+  state: AnimalState;
+  /** Simulation time the state began, to time a one-shot pose from. */
+  stateSinceMs: number;
+  held: boolean;
+}
+
 /** What changed in one update, for whoever draws it. */
 export interface WorldListener {
   /** The whole world was replaced (first load). */
@@ -36,6 +49,8 @@ export interface WorldListener {
   feature?(x: number, y: number, before: WorldFeature | undefined, after: WorldFeature | undefined): void;
   /** Villagers were added or removed. */
   population?(): void;
+  /** Animals were added or removed. */
+  animals?(): void;
   /** The weather or the time of day changed (also after a first load). */
   sky?(): void;
 }
@@ -57,6 +72,7 @@ export class WorldState {
   private readonly featuresById = new Map<string, WorldFeature>();
   private readonly kinds = new Map<string, FeatureKindInfo>();
   private readonly tracks = new Map<VillagerId, VillagerTrack>();
+  private readonly animalTracks = new Map<string, AnimalTrack>();
   private readonly listeners = new Set<WorldListener>();
   private seedValue = '';
   private centreValue: TilePoint = { x: 0, y: 0 };
@@ -176,6 +192,14 @@ export class WorldState {
     return this.tracks.values();
   }
 
+  animal(id: string): AnimalTrack | undefined {
+    return this.animalTracks.get(id);
+  }
+
+  animals(): IterableIterator<AnimalTrack> {
+    return this.animalTracks.values();
+  }
+
   /** Replaces everything with a fresh view from the core. */
   load(view: WorldView): void {
     this.widthValue = view.width;
@@ -194,6 +218,8 @@ export class WorldState {
     for (const villager of view.villagers) {
       this.tracks.set(villager.id, this.track(villager));
     }
+    this.animalTracks.clear();
+    for (const animal of view.animals) this.animalTracks.set(animal.id, this.animalTrack(animal));
     this.seedValue = view.seed;
     this.centreValue = view.centre;
     this.phase = view.dayPhase;
@@ -208,6 +234,7 @@ export class WorldState {
     const now = this.simNow();
     const tiles: TilePoint[] = [];
     let population = false;
+    let animalsChanged = false;
     let sky = false;
     for (const change of update.changes) {
       switch (change.type) {
@@ -321,6 +348,45 @@ export class WorldState {
           if (track) track.name = change.name;
           break;
         }
+        case 'animal-added':
+          this.animalTracks.set(change.animal.id, this.animalTrack(change.animal));
+          animalsChanged = true;
+          break;
+        case 'animal-removed':
+          animalsChanged = this.animalTracks.delete(change.animalId) || animalsChanged;
+          break;
+        case 'animal-movement':
+          this.animalTracks.get(change.animalId)?.motion.setPlan(change.plan, now);
+          break;
+        case 'animal-state': {
+          const track = this.animalTracks.get(change.animalId);
+          if (track) {
+            track.state = change.state;
+            track.stateSinceMs = change.atMs;
+            // A walk draws its own direction; standing or grazing faces the way the core says.
+            if (change.state !== 'walking') track.motion.face(change.facing);
+          }
+          break;
+        }
+        case 'animal-displaced': {
+          const track = this.animalTracks.get(change.animalId);
+          if (track) track.motion.place(change.to.x, change.to.y, 's', null);
+          break;
+        }
+        case 'animal-held': {
+          const track = this.animalTracks.get(change.animalId);
+          if (track) {
+            track.held = change.held;
+            // It stops where it is the moment it is picked up.
+            if (change.held) track.motion.place(change.at.x, change.at.y, track.motion.sample(now).facing, null);
+          }
+          break;
+        }
+        case 'animal-placed': {
+          const track = this.animalTracks.get(change.animalId);
+          if (track) track.motion.place(change.at.x, change.at.y, track.motion.sample(now).facing, null);
+          break;
+        }
       }
     }
     if (tiles.length > 0) {
@@ -329,9 +395,16 @@ export class WorldState {
     if (population) {
       this.listeners.forEach((l) => l.population?.());
     }
+    if (animalsChanged) {
+      this.listeners.forEach((l) => l.animals?.());
+    }
     if (sky) {
       this.listeners.forEach((l) => l.sky?.());
     }
+  }
+
+  private animalTrack(animal: WorldAnimal): AnimalTrack {
+    return { id: animal.id, species: animal.species, motion: new VillagerMotion(animal.x, animal.y, animal.facing, animal.movement), state: animal.state, stateSinceMs: animal.sinceMs, held: animal.held };
   }
 
   private addFeature(feature: WorldFeature): void {

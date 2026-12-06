@@ -69,6 +69,9 @@ export class IpcRouter {
     this.handle(IPC.cancelTask, (id) => this.service.cancelTask(str(id)));
     this.handle(IPC.pickUpVillager, (villagerId) => this.service.pickUpVillager(id(villagerId)));
     this.handle(IPC.dropVillager, (villagerId, at) => this.service.dropVillager(id(villagerId), toTileOrNull(at)));
+    this.handle(IPC.pickUpAnimal, (animalId) => this.service.pickUpAnimal(id(animalId)));
+    this.handle(IPC.dropAnimal, (animalId, at) => this.service.dropAnimal(id(animalId), toTileOrNull(at)));
+    this.handle(IPC.availableActions, (villagerId, actionIds) => this.service.availableActions(id(villagerId), ids(actionIds)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
@@ -81,6 +84,7 @@ export class IpcRouter {
     this.handle(IPC.previewMove, (from, to) => this.service.previewMove(toTilePoint(from), toTilePoint(to)));
     this.handle(IPC.moveFeature, (from, to) => this.service.moveFeature(toTilePoint(from), toTilePoint(to)));
     this.handle(IPC.removeFeature, (at) => this.service.removeFeature(toTilePoint(at)));
+    this.handle(IPC.removeAnimal, (animalId) => this.service.removeAnimal(id(animalId)));
     this.handle(IPC.finishNow, (placementId) => this.service.finishNow(placementId === undefined ? undefined : id(placementId)));
     this.handle(IPC.undoEdit, () => this.service.undoEdit());
     this.handle(IPC.getUndoState, () => this.service.getUndoState());
@@ -139,6 +143,14 @@ function id(value: unknown): string {
     throw new TypeError('Expected an id');
   }
   return value;
+}
+
+/** A short list of ids (action ids asked about together). */
+function ids(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 32) {
+    throw new TypeError('Expected a list of ids');
+  }
+  return value.map(id);
 }
 
 function tile(value: unknown): number {

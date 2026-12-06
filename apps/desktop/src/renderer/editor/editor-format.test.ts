@@ -10,6 +10,7 @@ const hut: PlaceableInfo = {
   custom: false,
   feature: 'hut',
   ground: null,
+  animal: null,
   footprint: { w: 2, h: 2 },
   modes: ['single'],
   cost: { wood: 6, stone: 2 },
@@ -37,7 +38,7 @@ describe('palette groups', () => {
     const flag: PlaceableInfo = { ...hut, id: 'custom:flag', title: 'Flag', custom: true, category: 'decoration' };
     const groups = groupEntries([hut, flag]);
     expect(groupOf(flag)).toBe('custom');
-    expect(groups.map((g) => g.title)).toEqual(['My things', 'Infrastructure', 'Farming', 'Housing', 'Decoration', 'Nature']);
+    expect(groups.map((g) => g.title)).toEqual(['My things', 'Infrastructure', 'Farming', 'Housing', 'Decoration', 'Animals', 'Nature']);
     expect(groups[0]?.entries.map((e) => e.id)).toEqual(['custom:flag']);
     expect(groups.find((g) => g.id === 'decoration')?.entries).toEqual([]);
     expect(groupEntries([hut])[0]?.entries).toEqual([]);
@@ -45,7 +46,7 @@ describe('palette groups', () => {
 });
 
 describe('describePreview', () => {
-  const ok = { ok: true as const, tiles: [{ x: 0, y: 0 }], cost: { wood: 6, stone: 2 }, workSeconds: 40, summary: '' };
+  const ok = { ok: true as const, tiles: [{ x: 0, y: 0 }], tileKinds: ['hut'], cost: { wood: 6, stone: 2 }, workSeconds: 40, summary: '' };
 
   it('says how it will be built, and what that costs', () => {
     expect(describePreview(hut, ok, 'instantly')).toBe('Hut. Cost: 6 wood, 2 stone. Appears at once.');
@@ -54,7 +55,7 @@ describe('describePreview', () => {
 
   it('counts the tiles of a run and plants nature without a cost', () => {
     const road: PlaceableInfo = { ...hut, id: 'road', title: 'Road', modes: ['line'], footprint: { w: 1, h: 1 }, cost: {} };
-    expect(describePreview(road, { ...ok, tiles: [{ x: 0, y: 0 }, { x: 1, y: 0 }], cost: {} }, 'instantly')).toBe('Road, 2 tiles. Cost: free. Appears at once.');
+    expect(describePreview(road, { ...ok, tiles: [{ x: 0, y: 0 }, { x: 1, y: 0 }], tileKinds: [null, null], cost: {} }, 'instantly')).toBe('Road, 2 tiles. Cost: free. Appears at once.');
     const tree: PlaceableInfo = { ...hut, id: 'tree', title: 'Tree', natural: true, instantOnly: true, cost: {} };
     expect(describePreview(tree, ok, 'by-villagers')).toBe('Tree. Click to plant it.');
   });

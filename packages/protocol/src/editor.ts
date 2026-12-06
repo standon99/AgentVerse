@@ -7,7 +7,7 @@ import type { TilePoint } from './world.js';
  */
 
 /** Groups in the palette. `nature` is things placed straight onto the map (trees, rocks); the rest come from the simulation. */
-export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'nature';
+export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'animals' | 'nature';
 
 /**
  * How a thing is put down:
@@ -32,6 +32,8 @@ export interface PlaceableInfo {
   readonly feature: string | null;
   /** Ground kind a finished piece becomes; null for things that are features. */
   readonly ground: string | null;
+  /** Species a finished piece is, for the animals; null for everything else. */
+  readonly animal: string | null;
   /** One piece's footprint in tiles; for a rectangle, its default size. */
   readonly footprint: { readonly w: number; readonly h: number };
   /** The ways it can be placed; the first is the usual one. */
@@ -73,6 +75,11 @@ export type PlacementPreviewReply =
       readonly ok: true;
       /** Every tile it would cover. */
       readonly tiles: readonly TilePoint[];
+      /**
+       * What would really be built on each of `tiles` (same order): the feature kind, so a wall run
+       * shows its gates and a road its bridge pieces; null where it becomes ground (a road tile).
+       */
+      readonly tileKinds: readonly (string | null)[];
       readonly cost: Readonly<Record<string, number>>;
       /** Work in seconds once the materials are there; 0 for things that appear at once. */
       readonly workSeconds: number;
@@ -128,6 +135,8 @@ export interface EditorBridge {
   moveFeature(from: TilePoint, to: TilePoint): Promise<EditReply>;
   /** Removes whatever stands on the tile; a construction site is cancelled and its materials returned. */
   removeFeature(at: TilePoint): Promise<EditReply>;
+  /** Takes an animal out of the world. */
+  removeAnimal(animalId: string): Promise<EditReply>;
   /** Finishes construction at once, materials and work included: one placement, or every open site. */
   finishNow(placementId?: string): Promise<EditReply>;
   /** Undoes the last place, move or remove, as far as the simulation allows. */

@@ -497,6 +497,12 @@ export class EditorController {
     }
   }
 
+  /** A click with the eraser on an animal: takes it out of the world. */
+  eraseAnimal(animalId: string): void {
+    if (!this.activeValue || this.tool !== 'erase') return;
+    void this.run(() => this.deps.bridge.removeAnimal(animalId));
+  }
+
   // ---- Undo and finishing --------------------------------------------------------------------
 
   async undo(): Promise<void> {
@@ -551,7 +557,9 @@ export class EditorController {
     // Until the simulation answers for this tile the ghost keeps its last colour, so it never flashes.
     const allowed = reply ? reply.ok : (this.lastAllowed ?? true);
     const tiles = reply?.ok ? reply.tiles : this.fallbackTiles(entry, request);
-    return { key: `${key}|${allowed}|${tiles.length}`, features: this.ghostFeatures(entry, request, tiles), tiles, allowed };
+    // What each tile will really be (a gate in a wall run, a bridge in a road), once the simulation has said.
+    const kinds = reply?.ok ? reply.tileKinds : undefined;
+    return { key: `${key}|${allowed}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, allowed };
   }
 
   /** The feature under the eraser, marked for removal. */
@@ -567,9 +575,16 @@ export class EditorController {
     return this.hovered;
   }
 
-  private ghostFeatures(entry: PlaceableInfo, request: EditorPlacement, tiles: readonly TilePoint[]): WorldFeature[] {
-    if (entry.feature === null) return [];
+  private ghostFeatures(entry: PlaceableInfo, request: EditorPlacement, tiles: readonly TilePoint[], kinds?: readonly (string | null)[]): WorldFeature[] {
     const mode = this.mode ?? 'single';
+    // Runs and rings are made of one-tile pieces; a bigger thing (a rowboat on water) is one feature over its tiles.
+    if (mode !== 'single' && entry.footprint.w === 1 && entry.footprint.h === 1 && kinds && kinds.length === tiles.length) {
+      return tiles.flatMap((t, i) => {
+        const kind = kinds[i];
+        return kind ? [{ id: `ghost:${i}`, kind, x: t.x, y: t.y }] : [];
+      });
+    }
+    if (entry.feature === null) return [];
     if (mode === 'single' && request.at) {
       return [{ id: 'ghost:0', kind: entry.feature, x: request.at.x, y: request.at.y, ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) }];
     }

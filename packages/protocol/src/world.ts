@@ -106,6 +106,30 @@ export interface WorldVillager {
   readonly held: boolean;
 }
 
+/**
+ * An animal: a chicken, a sheep, a dog. A different kind of thing from a villager on purpose: it
+ * has no name, task or agent, only where it is, its walk and what it is doing with its time.
+ */
+export interface WorldAnimal {
+  readonly id: string;
+  /** Simulation species id: chicken, sheep, cow, dog, cat, duck. */
+  readonly species: string;
+  /** The tile it stands on (or last stood on, while walking). */
+  readonly x: number;
+  readonly y: number;
+  readonly facing: Facing;
+  readonly movement: MovementPlan | null;
+  /** What it is doing when it is not walking: standing, or pausing to graze. */
+  readonly state: AnimalState;
+  /** When `state` began, in simulation milliseconds, so a one-shot pose can be timed from it. */
+  readonly sinceMs: number;
+  /** Being carried by the user right now. */
+  readonly held: boolean;
+}
+
+/** What an animal is doing, as the simulation reports it. */
+export type AnimalState = 'idle' | 'walking' | 'grazing';
+
 export interface WorldView {
   /** Shown in the browser preview so a world can be reproduced with `?seed=`. */
   readonly seed: string;
@@ -121,6 +145,7 @@ export interface WorldView {
   /** Every feature once, at its top-left tile. */
   readonly features: readonly WorldFeature[];
   readonly villagers: readonly WorldVillager[];
+  readonly animals: readonly WorldAnimal[];
   readonly featureKinds: readonly FeatureKindInfo[];
   /** The middle of the village, where the camera starts. */
   readonly centre: TilePoint;
@@ -159,7 +184,18 @@ export type WorldChange =
   | { readonly type: 'held'; readonly villagerId: VillagerId; readonly held: boolean }
   /** Put down by the user on a tile: it stands there now, with no walk under way. */
   | { readonly type: 'placed'; readonly villagerId: VillagerId; readonly at: TilePoint; readonly nearby: readonly VillagerId[] }
-  | { readonly type: 'renamed'; readonly villagerId: VillagerId; readonly name: string };
+  | { readonly type: 'renamed'; readonly villagerId: VillagerId; readonly name: string }
+  | { readonly type: 'animal-added'; readonly animal: WorldAnimal }
+  | { readonly type: 'animal-removed'; readonly animalId: string }
+  /** A new walk replaces any previous one. */
+  | { readonly type: 'animal-movement'; readonly animalId: string; readonly plan: MovementPlan }
+  /** It stood still, started walking or began to graze, at `at`, facing `facing`. */
+  | { readonly type: 'animal-state'; readonly animalId: string; readonly state: AnimalState; readonly at: TilePoint; readonly facing: Facing; readonly atMs: number }
+  /** The world moved an animal off a tile it can no longer stand on. */
+  | { readonly type: 'animal-displaced'; readonly animalId: string; readonly to: TilePoint }
+  | { readonly type: 'animal-held'; readonly animalId: string; readonly held: boolean; readonly at: TilePoint }
+  /** Put down by the user on a tile: it stands there now, with no walk under way. */
+  | { readonly type: 'animal-placed'; readonly animalId: string; readonly at: TilePoint };
 
 export interface WorldUpdate {
   /** Simulation time after the tick; also a heartbeat the view keeps its clock in step with. */
@@ -199,6 +235,13 @@ export interface DropReply {
    * let the user drag two villagers together to share context.
    */
   readonly nearby: readonly VillagerId[];
+}
+
+/** Where a carried animal ended up: exactly where it was dropped, or back where it was picked up. */
+export interface AnimalDropReply {
+  readonly outcome: 'placed' | 'returned';
+  readonly at: TilePoint;
+  readonly reason?: string;
 }
 
 export type WorldIntentReply =

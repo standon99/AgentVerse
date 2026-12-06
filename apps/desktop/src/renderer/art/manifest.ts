@@ -100,6 +100,12 @@ export interface SpriteDefinition {
   readonly kind?: string;
   /** Tiles it blocks, relative to its origin tile (buildings: the bottom-left footprint tile). */
   readonly footprint?: readonly (readonly [number, number])[];
+  /** An animated strip: this many frames of `frameSize` side by side, each shown for `frameMs` (the fountain). */
+  readonly frames?: number;
+  readonly frameSize?: readonly [number, number];
+  readonly frameMs?: number;
+  /** Where it may stand: `water` for the rowboat. */
+  readonly placeOn?: string;
 }
 
 /** Walls, fences, gates, bridges and construction sites: which piece to draw from the neighbours. */
@@ -144,6 +150,42 @@ export interface GrowthFamily {
 export interface ActionAnimation {
   readonly animation: string;
   readonly tool: string | null;
+  /** Which of a `poses` animation's alternative poses to hold (sit pose 1 is cross-legged, 2 is on a seat). */
+  readonly pose?: number;
+  /** A prop drawn over the villager after every layer (`characters.props`), such as the book. */
+  readonly prop?: string;
+}
+
+/** An overlay drawn over a villager frame (`characters.props.book`). */
+export interface CharacterProp {
+  readonly file: string;
+  readonly frameSize: number;
+  readonly animation: string;
+  /** Rows, in order, are directions. */
+  readonly rows: readonly SheetDirection[];
+  /** Per direction, per pose: [kind, x, y] of where the book lies; unused by the compositor, which draws the whole frame. */
+  readonly places?: Readonly<Record<string, readonly (readonly [string, number, number])[]>>;
+}
+
+export interface AnimalAnimation {
+  readonly columns: readonly number[];
+  readonly frameMs: number;
+  readonly loop: boolean;
+}
+
+/** One kind of animal's sheet layout (see assets/README.md, "Animals"). */
+export interface AnimalDefinition {
+  readonly frameSize: readonly [number, number];
+  /** The ground point under the animal, in its frame. */
+  readonly anchor: readonly [number, number];
+  readonly sortY: number;
+  readonly directions: readonly SheetDirection[];
+  readonly columns: number;
+  readonly animations: Readonly<Record<string, AnimalAnimation>>;
+  readonly grazeShows: string;
+  readonly variants: Readonly<Record<string, { readonly file: string }>>;
+  readonly defaultVariant: string;
+  readonly shadow: { readonly file: string; readonly frameSize: readonly [number, number]; readonly anchor: readonly [number, number]; readonly rows: readonly SheetDirection[] };
 }
 
 export interface EffectDefinition {
@@ -156,6 +198,8 @@ export interface ArtTheme {
   readonly ground: Readonly<Record<string, string>>;
   readonly features: Readonly<Record<string, readonly string[]>>;
   readonly treeShadow?: string;
+  /** Species to its manifest animal and the colour variants this theme uses. */
+  readonly animals?: Readonly<Record<string, { readonly sprite: string; readonly variants: readonly string[] }>>;
   /** Simulation kind to connector id (wall, fence, gate, bridge, construction_site). */
   readonly connectors?: Readonly<Record<string, string>>;
   /** Tree species by stage; the same index in every stage list is the same species. */
@@ -185,6 +229,7 @@ export interface AssetManifest {
     readonly animations: Readonly<Record<string, GameAnimation>>;
     /** Which animation and tool each game action uses (sow, harvest, build...). */
     readonly actions?: Readonly<Record<string, ActionAnimation>>;
+    readonly props?: Readonly<Record<string, CharacterProp>>;
     readonly materials: Readonly<Record<string, { readonly ramps: Readonly<Record<string, readonly string[]>> }>>;
   };
   readonly parts: Readonly<Record<string, PartDefinition>>;
@@ -195,6 +240,7 @@ export interface AssetManifest {
   readonly props?: Readonly<Record<string, SpriteDefinition>>;
   readonly connectors?: Readonly<Record<string, ConnectorDefinition>>;
   readonly effects: Readonly<Record<string, EffectDefinition>>;
+  readonly animals?: Readonly<Record<string, AnimalDefinition>>;
   readonly themes: Readonly<Record<string, ArtTheme>>;
 }
 

@@ -1,5 +1,6 @@
 import type {
   AgentEventListener,
+  AnimalDropReply,
   AppBridge,
   AppSnapshot,
   BuildMode,
@@ -161,6 +162,18 @@ export class VillageCore implements AppBridge {
     return reply;
   }
 
+  async pickUpAnimal(animalId: string): Promise<PickUpReply> {
+    return this.deps.world.pickUpAnimal(animalId);
+  }
+
+  async dropAnimal(animalId: string, tile: TilePoint | null): Promise<AnimalDropReply> {
+    return this.deps.world.dropAnimal(animalId, tile);
+  }
+
+  async availableActions(villagerId: VillagerId, actionIds: readonly string[]): Promise<readonly string[]> {
+    return this.deps.world.availableActions(villagerId, actionIds);
+  }
+
   async cancelTask(villagerId: VillagerId): Promise<WorldIntentReply> {
     return this.deps.world.cancelTask(villagerId);
   }
@@ -206,6 +219,10 @@ export class VillageCore implements AppBridge {
 
   async removeFeature(at: TilePoint): Promise<EditReply> {
     return this.editor.removeFeature(at);
+  }
+
+  async removeAnimal(animalId: string): Promise<EditReply> {
+    return this.editor.removeAnimal(animalId);
   }
 
   async finishNow(placementId?: string): Promise<EditReply> {

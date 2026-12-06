@@ -20,9 +20,6 @@ export const NATURE_KINDS: readonly string[] = ['tree', 'young_tree', 'sapling',
 /** How many edits are remembered for undo. */
 export const UNDO_LIMIT = 50;
 
-/** Ground the user cannot put an obstacle on: the planner keeps roads and farmland clear, so does the editor. */
-const KEPT_CLEAR_GROUND: ReadonlySet<string> = new Set(['road', 'tilled_soil']);
-
 /** One tile's feature before and after an edit, as the edit as a whole changed it. */
 interface NetChange {
   readonly x: number;
@@ -40,9 +37,13 @@ type UndoEntry =
       /** Ground of the tiles before, for things that become ground (a road, a farm plot). */
       readonly ground: readonly { readonly x: number; readonly y: number; readonly before: string }[];
       readonly groundTarget: string | null;
+      /** Animals the placement added, taken out again by undo. */
+      readonly animals: readonly string[];
     }
   | { readonly kind: 'move'; readonly label: string; readonly featureId: string; readonly back: TilePoint }
   | { readonly kind: 'remove'; readonly label: string; readonly feature: FeatureView }
+  /** An animal taken out: undo adds one of the same species where it stood. */
+  | { readonly kind: 'remove-animal'; readonly label: string; readonly species: string; readonly at: TilePoint }
   /** Something the simulation has no inverse for: undo says so and moves on. */
   | { readonly kind: 'final'; readonly label: string; readonly why: string };
 
@@ -59,7 +60,7 @@ export class EditorService {
 
   constructor(private readonly worlds: WorldService) {
     worlds.onSimEvent((event) => {
-      if (this.recording && event.type === 'featureChanged') this.recording.push(event);
+      if (this.recording && (event.type === 'featureChanged' || event.type === 'animalAdded')) this.recording.push(event);
       if (event.type === 'customKindChanged') {
         const catalogue = this.catalogue();
         this.catalogueListeners.forEach((listener) => listener(catalogue));
@@ -94,17 +95,26 @@ export class EditorService {
     const natural = this.naturalKind(request.placeable);
     if (natural) {
       if (!request.at) return { ok: false, reason: 'Say which tile.' };
-      const why = this.whyNaturalRefused(natural, request.at);
-      return why ? { ok: false, reason: why } : { ok: true, tiles: [request.at], cost: {}, workSeconds: 0, summary: `${capitalise(natural.label)} at ${request.at.x},${request.at.y}` };
+      // The simulation's own dry run of the edit the click would make, not a copy of its rules.
+      const dry = this.world.previewUserEdit({ type: 'placeFeature', x: request.at.x, y: request.at.y, kind: natural.id });
+      return dry.ok
+        ? { ok: true, tiles: [request.at], tileKinds: [natural.id], cost: {}, workSeconds: 0, summary: `${capitalise(natural.label)} at ${request.at.x},${request.at.y}` }
+        : { ok: false, reason: capitalise(dry.reason) };
     }
     const simRequest = this.toSimRequest(request);
     if (typeof simRequest === 'string') return { ok: false, reason: simRequest };
-    const dry = this.whyNotOnWater(request);
-    if (dry) return { ok: false, reason: dry };
     const preview = this.world.previewPlacement(simRequest);
     if (!preview.ok) return { ok: false, reason: capitalise(preview.reason) };
     const instant = this.world.placeables.get(request.placeable)?.instant === true;
-    return { ok: true, tiles: preview.tiles.map(point), cost: { ...preview.cost }, workSeconds: instant ? 0 : Math.round(preview.workMs / 1000), summary: capitalise(preview.summary) };
+    return {
+      ok: true,
+      tiles: preview.tiles.map(point),
+      // What each tile really becomes: the gate in a wall run, the bridge in a road, as the simulation worked it out.
+      tileKinds: preview.tileKinds.map((id) => this.featureOfPlaceable(id)),
+      cost: { ...preview.cost },
+      workSeconds: instant ? 0 : Math.round(preview.workMs / 1000),
+      summary: capitalise(preview.summary),
+    };
   }
 
   place(request: EditorPlacement, build: BuildMode): PlaceReply {
@@ -112,14 +122,12 @@ export class EditorService {
     if (natural) return request.at ? this.placeNatural(natural.id, request.at) : { ok: false, reason: 'Say which tile.' };
     const simRequest = this.toSimRequest(request);
     if (typeof simRequest === 'string') return { ok: false, reason: simRequest };
-    const dry = this.whyNotOnWater(request);
-    if (dry) return { ok: false, reason: dry };
     const world = this.world;
     const def = world.placeables.get(request.placeable);
     const planned = world.previewPlacement(simRequest);
     // Ground the placement will change, noted now because the change itself reports no "before".
     const ground = planned.ok ? planned.tiles.map((t) => ({ x: t.x, y: t.y, before: world.map.groundAt(t.x, t.y) })) : [];
-    const { result, changes } = this.record(() => {
+    const { result, changes, animalsAdded } = this.record(() => {
       const placed = world.place(simRequest);
       if (placed.accepted && build === 'instantly') world.completeConstructionNow(placed.placementId);
       return placed;
@@ -134,6 +142,7 @@ export class EditorService {
       changes,
       ground,
       groundTarget: def && 'ground' in def.becomes ? def.becomes.ground : null,
+      animals: animalsAdded,
     });
     return {
       ok: true,
@@ -146,12 +155,11 @@ export class EditorService {
   placeNatural(kindId: string, at: TilePoint): PlaceReply {
     const kind = this.naturalKind(kindId);
     if (!kind) return { ok: false, reason: 'That cannot be placed on the map by hand.' };
-    const why = this.whyNaturalRefused(kind, at);
-    if (why) return { ok: false, reason: why };
+    // The simulation checks the edit itself; its refusal is what the user reads.
     const { result, changes } = this.record(() => this.world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: kind.id }));
     if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
     this.worlds.flushNow();
-    this.remember({ kind: 'place', label: `the ${kind.label} you planted`, placementId: null, changes, ground: [], groundTarget: null });
+    this.remember({ kind: 'place', label: `the ${kind.label} you planted`, placementId: null, changes, ground: [], groundTarget: null, animals: [] });
     return { ok: true, placementId: null, tiles: [at], summary: `${capitalise(kind.label)} placed at ${at.x},${at.y}.` };
   }
 
@@ -172,10 +180,9 @@ export class EditorService {
   // ---- Moving and removing -------------------------------------------------------------------
 
   previewMove(from: TilePoint, to: TilePoint): EditReply {
-    const feature = this.world.map.featureAt(from.x, from.y);
-    if (!feature) return { ok: false, reason: `There is nothing to move at ${from.x},${from.y}.` };
-    const why = this.whyMoveRefused(feature, to);
-    return why ? { ok: false, reason: why } : { ok: true, summary: 'It fits there.' };
+    // The simulation's own dry run of the move, with the reason it would give.
+    const dry = this.world.previewUserEdit({ type: 'moveFeature', from, to });
+    return dry.ok ? { ok: true, summary: 'It fits there.' } : { ok: false, reason: capitalise(dry.reason) };
   }
 
   moveFeature(from: TilePoint, to: TilePoint): EditReply {
@@ -208,6 +215,18 @@ export class EditorService {
     return { ok: true, summary: `Removed the ${label}.` };
   }
 
+  /** Takes an animal out of the world; undo puts one of the same species back where it stood. */
+  removeAnimal(animalId: string): EditReply {
+    const animal = this.world.animal(animalId);
+    if (!animal) return { ok: false, reason: 'There is no such animal.' };
+    const result = this.world.applyUserEdit({ type: 'removeAnimal', id: animalId });
+    if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
+    this.worlds.flushNow();
+    const title = this.world.placeables.get(animal.species)?.title.toLowerCase() ?? animal.species;
+    this.remember({ kind: 'remove-animal', label: `the ${title} you removed`, species: animal.species, at: { x: animal.x, y: animal.y } });
+    return { ok: true, summary: `Removed the ${title}.` };
+  }
+
   // ---- Undo ----------------------------------------------------------------------------------
 
   undoState(): UndoState {
@@ -238,6 +257,13 @@ export class EditorService {
       }
       case 'remove':
         return this.undoRemove(entry, remaining);
+      case 'remove-animal': {
+        const placed = this.world.place({ placeable: entry.species, at: entry.at, source: 'user' });
+        this.worlds.flushNow();
+        return placed.accepted
+          ? { ok: true, summary: `Put ${entry.label} back.`, remaining: remaining() }
+          : { ok: false, reason: `Could not put ${entry.label} back: ${capitalise(placed.reason)}`, remaining: remaining() };
+      }
       case 'place':
         return this.undoPlace(entry, remaining);
     }
@@ -264,6 +290,7 @@ export class EditorService {
   private undoPlace(entry: Extract<UndoEntry, { kind: 'place' }>, remaining: () => number): UndoReply {
     const world = this.world;
     const problems: string[] = [];
+    for (const id of entry.animals) world.applyUserEdit({ type: 'removeAnimal', id });
     // Open sites go first, so their materials go back to the villagers.
     if (entry.placementId !== null && world.sites().some((s) => s.site?.placementId === entry.placementId)) {
       world.cancelPlacement(entry.placementId, 'user');
@@ -304,7 +331,7 @@ export class EditorService {
   }
 
   /** Runs `fn` and returns what it did to features, tile by tile, as a net before and after. */
-  private record<T>(fn: () => T): { result: T; changes: NetChange[] } {
+  private record<T>(fn: () => T): { result: T; changes: NetChange[]; animalsAdded: string[] } {
     const events: SimEvent[] = [];
     this.recording = events;
     let result: T;
@@ -321,65 +348,18 @@ export class EditorService {
       if (seen) seen.after = event.after;
       else byTile.set(key, { x: event.x, y: event.y, before: event.before, after: event.after });
     }
-    return { result, changes: [...byTile.values()].filter((c) => c.before?.id !== c.after?.id || c.before?.kind !== c.after?.kind) };
-  }
-
-  /**
-   * The simulation accepts a bridge or dam "at" a dry tile as a one-tile piece; on the map that is a
-   * bridge over grass, so the editor asks for the water it is to span.
-   */
-  private whyNotOnWater(request: EditorPlacement): string | null {
-    const def = this.world.placeables.get(request.placeable);
-    if (!def?.shapes.includes('on_water') || !request.at) return null;
-    const { x, y } = request.at;
-    return this.world.map.inBounds(x, y) && this.world.map.waterAt(x, y) === 0 ? `There is no water at ${x},${y} for a ${def.title.toLowerCase()} to cross.` : null;
+    const animalsAdded = events.flatMap((event) => (event.type === 'animalAdded' ? [event.animalId] : []));
+    return { result, changes: [...byTile.values()].filter((c) => c.before?.id !== c.after?.id || c.before?.kind !== c.after?.kind), animalsAdded };
   }
 
   private naturalKind(id: string): FeatureKind | undefined {
     return NATURE_KINDS.includes(id) ? this.world.kinds.features.get(id) : undefined;
   }
 
-  private whyNaturalRefused(kind: FeatureKind, at: TilePoint): string | null {
-    const map = this.world.map;
-    const { w, h } = footprintOf(kind);
-    for (let dy = 0; dy < h; dy++) {
-      for (let dx = 0; dx < w; dx++) {
-        const x = at.x + dx;
-        const y = at.y + dy;
-        if (!Number.isInteger(x) || !Number.isInteger(y) || !map.inBounds(x, y)) return `A ${kind.label} at ${at.x},${at.y} would run off the map.`;
-        if (map.waterAt(x, y) > 0) return `${x},${y} is under water.`;
-        const other = map.featureAt(x, y);
-        if (other) return `${x},${y} already holds a ${this.world.kinds.features.get(other.kind)?.label ?? other.kind}.`;
-        const ground = map.groundAt(x, y);
-        if (kind.blocksMovement && KEPT_CLEAR_GROUND.has(ground)) return `${x},${y} is ${ground.replace(/_/g, ' ')}, which is kept clear; plant beside it.`;
-      }
-    }
-    return null;
-  }
-
-  /** The simulation's own rules for a move, checked without moving anything (it has no dry run). */
-  private whyMoveRefused(feature: FeatureView, to: TilePoint): string | null {
-    const world = this.world;
-    const map = world.map;
-    if (!Number.isInteger(to.x) || !Number.isInteger(to.y) || !map.inBounds(to.x, to.y) || !map.inBounds(to.x + feature.w - 1, to.y + feature.h - 1)) {
-      return `The ${feature.w} by ${feature.h} footprint does not fit on the map at ${to.x},${to.y}.`;
-    }
-    if (to.x === feature.x && to.y === feature.y) return null;
-    for (let dy = 0; dy < feature.h; dy++) {
-      for (let dx = 0; dx < feature.w; dx++) {
-        const other = map.featureAt(to.x + dx, to.y + dy);
-        if (other && other.id !== feature.id) return `A ${world.kinds.features.get(other.kind)?.label ?? other.kind} is in the way at ${to.x + dx},${to.y + dy}.`;
-      }
-    }
-    const kind = world.kinds.features.get(feature.kind);
-    if (kind && !kind.placeableOnWater && kind.crossesWater !== true) {
-      for (let dy = 0; dy < feature.h; dy++) {
-        for (let dx = 0; dx < feature.w; dx++) {
-          if (map.waterAt(to.x + dx, to.y + dy) > 0) return `A ${kind.label} cannot stand in water.`;
-        }
-      }
-    }
-    return null;
+  /** The feature kind a placeable's pieces are, or null when they become ground (a road tile). */
+  private featureOfPlaceable(id: string): string | null {
+    const becomes = this.world.placeables.get(id)?.becomes;
+    return becomes !== undefined && 'feature' in becomes ? becomes.feature : null;
   }
 
   private labelOf(feature: FeatureView): string {
@@ -429,11 +409,11 @@ function describePlaceable(def: PlaceableDefinition, world: World): PlaceableInf
     id: def.id,
     title: def.title,
     description: def.description,
-    // The editor has no animals category yet; they show with the decorations until it does.
-    category: def.category === 'animals' ? 'decoration' : def.category,
+    category: def.category,
     custom: def.custom,
     feature: 'feature' in def.becomes ? def.becomes.feature : null,
     ground: 'ground' in def.becomes ? def.becomes.ground : null,
+    animal: 'animal' in def.becomes ? def.becomes.animal : null,
     footprint: { w: def.footprint.w, h: def.footprint.h },
     modes: placementModes(def),
     cost: { ...def.cost },
@@ -454,6 +434,7 @@ function describeNature(kind: FeatureKind): PlaceableInfo {
     custom: false,
     feature: kind.id,
     ground: null,
+    animal: null,
     footprint: size,
     modes: ['single'],
     cost: {},

@@ -42,6 +42,9 @@ const bridge: AppBridge = {
   cancelTask: (villagerId) => ipcRenderer.invoke(IPC.cancelTask, villagerId),
   pickUpVillager: (villagerId) => ipcRenderer.invoke(IPC.pickUpVillager, villagerId),
   dropVillager: (villagerId, tile) => ipcRenderer.invoke(IPC.dropVillager, villagerId, tile),
+  pickUpAnimal: (animalId) => ipcRenderer.invoke(IPC.pickUpAnimal, animalId),
+  dropAnimal: (animalId, tile) => ipcRenderer.invoke(IPC.dropAnimal, animalId, tile),
+  availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),
@@ -57,6 +60,7 @@ const bridge: AppBridge = {
   previewMove: (from, to) => ipcRenderer.invoke(IPC.previewMove, from, to),
   moveFeature: (from, to) => ipcRenderer.invoke(IPC.moveFeature, from, to),
   removeFeature: (at) => ipcRenderer.invoke(IPC.removeFeature, at),
+  removeAnimal: (animalId) => ipcRenderer.invoke(IPC.removeAnimal, animalId),
   finishNow: (placementId) => ipcRenderer.invoke(IPC.finishNow, placementId),
   undoEdit: () => ipcRenderer.invoke(IPC.undoEdit),
   getUndoState: () => ipcRenderer.invoke(IPC.getUndoState),

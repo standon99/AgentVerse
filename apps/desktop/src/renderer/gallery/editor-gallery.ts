@@ -55,6 +55,7 @@ class GalleryEditor {
       previewMove: async (from, to) => editor.previewMove(from, to),
       moveFeature: async (from, to) => editor.moveFeature(from, to),
       removeFeature: async (at) => editor.removeFeature(at),
+      removeAnimal: async (id) => editor.removeAnimal(id),
       finishNow: async (placementId) => editor.finishNow(placementId),
       undoEdit: async () => editor.undo(),
       getUndoState: async () => editor.undoState(),
