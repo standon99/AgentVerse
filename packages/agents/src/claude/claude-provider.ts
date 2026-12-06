@@ -41,6 +41,8 @@ export interface ClaudeProviderOptions {
   readonly query?: QueryFunction;
   /** The environment the child's is derived from. Defaults to `process.env`. */
   readonly parentEnv?: Readonly<Record<string, string | undefined>>;
+  /** The Claude Code executable to start. Undefined lets the SDK find its bundled one. */
+  readonly executablePath?: string;
   /** Extra options merged last, for diagnostics only (for example a debug file). */
   readonly extraOptions?: Partial<Options>;
 }
@@ -92,6 +94,7 @@ export class ClaudeAgentProvider implements AgentProvider {
       query: this.options.query ?? sdkQuery,
       parentEnv: this.options.parentEnv ?? process.env,
       configDir: path.join(this.options.dataDir, 'claude-config'),
+      executablePath: this.options.executablePath,
       extraOptions: this.options.extraOptions ?? {},
     });
   }
@@ -106,6 +109,7 @@ interface ClaudeSessionDeps {
   readonly query: QueryFunction;
   readonly parentEnv: Readonly<Record<string, string | undefined>>;
   readonly configDir: string;
+  readonly executablePath: string | undefined;
   readonly extraOptions: Partial<Options>;
 }
 
@@ -271,6 +275,7 @@ class ClaudeSession implements AgentSession {
         if (this.stderrTail.length > STDERR_LINES) this.stderrTail.splice(0, this.stderrTail.length - STDERR_LINES);
       },
       ...(this.sessionId !== undefined ? { resume: this.sessionId } : {}),
+      ...(this.deps.executablePath !== undefined ? { pathToClaudeCodeExecutable: this.deps.executablePath } : {}),
       ...this.deps.extraOptions,
     };
   }

@@ -110,7 +110,11 @@ interface Harness {
   setKey(key: string | undefined): void;
 }
 
-function harness(script: Script, parentEnv: Record<string, string | undefined> = { PATH: '/bin' }): Harness {
+function harness(
+  script: Script,
+  parentEnv: Record<string, string | undefined> = { PATH: '/bin' },
+  executablePath?: string,
+): Harness {
   const queries: FakeQuery[] = [];
   const events: AgentEvent[] = [];
   let key: string | undefined = DUMMY_KEY;
@@ -122,7 +126,15 @@ function harness(script: Script, parentEnv: Record<string, string | undefined> =
   };
   const home = os.homedir();
   const runtime = new AgentRuntime({
-    providers: [new ClaudeAgentProvider({ dataDir, getApiKey: async () => key, query, parentEnv })],
+    providers: [
+      new ClaudeAgentProvider({
+        dataDir,
+        getApiKey: async () => key,
+        query,
+        parentEnv,
+        ...(executablePath !== undefined ? { executablePath } : {}),
+      }),
+    ],
     policy: new TrustPolicy(PathResolver.forCurrentPlatform(home)),
     protectedDirs: defaultProtectedDirs(dataDir, home),
   });
@@ -228,6 +240,17 @@ describe('ClaudeAgentProvider', () => {
     expect(o?.resume).toBeUndefined();
     expect(o?.allowDangerouslySkipPermissions).toBeUndefined();
     expect(typeof o?.canUseTool).toBe('function');
+    // Unset, the SDK finds its own bundled Claude Code, as in a normal install.
+    expect(o?.pathToClaudeCodeExecutable).toBeUndefined();
+    await h.runtime.dispose();
+  });
+
+  it('starts the given Claude Code executable when one is set (a packaged app)', async () => {
+    const executable = path.join(os.tmpdir(), 'app.asar.unpacked', 'claude');
+    const h = harness(simpleTurn, { PATH: '/bin' }, executable);
+    await h.runtime.sendPrompt(profile(), 'hi');
+    await h.next('turn-finished');
+    expect(h.queries[0]?.options.pathToClaudeCodeExecutable).toBe(executable);
     await h.runtime.dispose();
   });
 

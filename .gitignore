@@ -24,3 +24,6 @@ Thumbs.db
 
 # Style-render outputs: third-party art that needs credits before it can be committed
 art-renders/
+
+# Packaged apps (npm run package)
+apps/desktop/release/

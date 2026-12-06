@@ -17,6 +17,8 @@
     "dev": "npm run dev -w @agent-village/desktop",
     "dev:web": "npm run dev:web -w @agent-village/desktop",
     "build": "npm run build -w @agent-village/desktop",
+    "package": "npm run package -w @agent-village/desktop",
+    "package:verify": "npm run verify:packaged -w @agent-village/desktop --",
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "assets:build": "npm install --prefix tools/asset-pipeline --no-audit --no-fund && node tools/asset-pipeline/build.mjs",

@@ -37,6 +37,7 @@ if (!app.requestSingleInstanceLock()) {
         mainDir: import.meta.dirname,
         devServerUrl: process.env['ELECTRON_RENDERER_URL'],
         platform: process.platform,
+        packaged: app.isPackaged,
       });
       // macOS keeps apps alive without windows; clicking the dock icon reopens it.
       app.on('activate', () => village?.window.open());

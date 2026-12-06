@@ -15,6 +15,12 @@ export interface AgentRuntimeOptions {
    * never cached, so removing the key takes effect immediately.
    */
   getApiKey(): Promise<string | undefined>;
+  /**
+   * Absolute path of the Claude Code executable to start. Leave undefined to let the Agent SDK
+   * find the one in its platform package, which works from a normal install. A packaged app
+   * must set it, because that copy sits outside the app archive, where the SDK does not look.
+   */
+  readonly claudeExecutablePath?: string;
 }
 
 /**

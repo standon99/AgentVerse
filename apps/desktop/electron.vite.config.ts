@@ -2,12 +2,14 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import { cspPlugin } from './tooling/csp-plugin.js';
 
-/**
- * Workspace packages export TypeScript source, so they must be bundled into each build rather
- * than left for Node to load at run time. electron-vite externalises every entry in this
- * package's `dependencies` by default, hence the explicit exclusions.
+/*
+ * What is bundled and what is loaded at run time follows this package's package.json:
+ * - `dependencies` holds only what the built app loads from node_modules at run time, which is
+ *   the Agent SDK. electron-vite leaves every entry there external, and electron-builder copies
+ *   exactly those (with their own dependencies) into the packaged app.
+ * - Everything else the app uses, the workspace packages included (they export TypeScript
+ *   source), is a dev dependency, so it is bundled into the build and not shipped separately.
  */
-const workspacePackages = ['@agent-village/protocol', '@agent-village/agents', '@agent-village/sim', '@agent-village/director'];
 
 const rendererRoot = resolve(import.meta.dirname, 'src/renderer');
 /**
@@ -20,21 +22,14 @@ const assetsDir = resolve(import.meta.dirname, '../../assets');
 // electron-vite only reads a default export from its config file.
 export default defineConfig({
   main: {
-    build: {
-      externalizeDeps: {
-        exclude: workspacePackages,
-        // The Agent SDK ships a native binary and resolves files relative to its own install
-        // location, so it must stay a real package on disk. It is a dependency of the agents
-        // package rather than of this one, so it has to be listed explicitly.
-        include: ['@anthropic-ai/claude-agent-sdk'],
-      },
-    },
+    // The Agent SDK stays external (it is in `dependencies`): it finds its native Claude Code
+    // binary relative to its own install location, so it must stay a real package on disk.
+    build: {},
   },
   preload: {
     build: {
-      // A sandboxed preload cannot load anything but `electron` at run time, so everything
-      // else (the IPC channel names) is bundled in.
-      externalizeDeps: { exclude: workspacePackages },
+      // A sandboxed preload cannot load anything but `electron` at run time. It imports only
+      // the IPC channel names from the protocol package, a dev dependency, so they are bundled.
       rolldownOptions: {
         input: { index: resolve(import.meta.dirname, 'src/preload/index.ts') },
         // Sandboxed preload scripts must be CommonJS; this package is "type": "module", so

@@ -197,7 +197,11 @@ export const createAgentRuntime: CreateAgentRuntime = (options: AgentRuntimeOpti
   return new AgentRuntime({
     providers: [
       new SimulatedAgentProvider({ dataDir: options.dataDir, delay: realDelay }),
-      new ClaudeAgentProvider({ dataDir: options.dataDir, getApiKey: () => options.getApiKey() }),
+      new ClaudeAgentProvider({
+        dataDir: options.dataDir,
+        getApiKey: () => options.getApiKey(),
+        ...(options.claudeExecutablePath !== undefined ? { executablePath: options.claudeExecutablePath } : {}),
+      }),
     ],
     policy: new TrustPolicy(PathResolver.forCurrentPlatform(homeDir)),
     protectedDirs: defaultProtectedDirs(options.dataDir, homeDir),

@@ -1,4 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ipcMain } from 'electron';
 import { createAgentRuntime } from '@agent-village/agents';
@@ -8,6 +10,7 @@ import { systemClock, timerScheduler } from '../core/ports.js';
 import { VillageController } from '../core/village-controller.js';
 import { VillageCore } from '../core/village-core.js';
 import { WorldService } from '../core/world/world-service.js';
+import { findUnpackedClaudeExecutable } from './claude-executable.js';
 import { DiskWorkspaceProvisioner } from './disk-workspace-provisioner.js';
 import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
 import { IpcRouter } from './ipc-router.js';
@@ -23,6 +26,8 @@ export interface CompositionOptions {
   readonly mainDir: string;
   readonly devServerUrl: string | undefined;
   readonly platform: NodeJS.Platform;
+  /** True in a packaged app (Electron's `app.isPackaged`), false when run from the repository. */
+  readonly packaged: boolean;
 }
 
 export interface VillageApp {
@@ -48,12 +53,19 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
   // which both read it per request, and nowhere else.
   const getApiKey = (): Promise<string | undefined> => secrets.getApiKey();
 
+  // Unpackaged, the SDK finds Claude Code itself; packaged, it has to be told (see below).
+  const claudeExecutablePath = options.packaged ? packagedClaudeExecutable(options.platform, reportError) : undefined;
+  if (claudeExecutablePath !== undefined) {
+    log(`Claude Code: ${claudeExecutablePath}`);
+  }
+
   const runtime = createAgentRuntime({
     dataDir: join(options.userDataDir, 'agents'),
     // The key file, villager list, world and journals all live here. Workspaces do too, and the
     // runtime exempts each villager's own workspace.
     protectedDirs: [options.userDataDir],
     getApiKey,
+    ...(claudeExecutablePath !== undefined ? { claudeExecutablePath } : {}),
   });
 
   const controller = new VillageController({
@@ -106,4 +118,22 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
       log('Village stopped; world and director saved.');
     },
   };
+}
+
+/**
+ * A packaged app must start Claude Code from the unpacked copy beside the app archive; see
+ * claude-executable.ts. When it is missing, Claude villagers fail with the SDK's own "binary not
+ * found" message, and the simulated agent and everything else keep working.
+ */
+function packagedClaudeExecutable(platform: NodeJS.Platform, reportError: (message: string, error: unknown) => void): string | undefined {
+  const found = findUnpackedClaudeExecutable({
+    platform,
+    arch: process.arch,
+    resolve: createRequire(import.meta.url).resolve,
+    exists: existsSync,
+  });
+  if (found === undefined) {
+    reportError('Claude Code binary not found in the packaged app for', `${platform}-${process.arch}`);
+  }
+  return found;
 }
