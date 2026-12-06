@@ -168,7 +168,12 @@ function startApp(exe, extraArgs, dataDir) {
   for (const name of Object.keys(env)) {
     if (/^(ANTHROPIC_|CLAUDE)/i.test(name) || name === 'ELECTRON_RUN_AS_NODE' || name === 'ELECTRON_RENDERER_URL') delete env[name];
   }
-  const child = spawn(exe, [...extraArgs, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], {
+  // On macOS, safeStorage keeps its encryption key in the login Keychain, and every rebuild gives
+  // the ad-hoc signed app a new code hash, so macOS asks again for Keychain access. Unattended, that
+  // dialog blocks the app at startup before its window opens. Chromium's mock keychain keeps this
+  // run out of the real Keychain; real Keychain behaviour is checked by hand (brief, section 7).
+  const platformArgs = process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
+  const child = spawn(exe, [...extraArgs, ...platformArgs, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     // Own process group on macOS and Linux, so the whole tree can be stopped if it hangs.
