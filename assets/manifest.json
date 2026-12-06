@@ -24040,6 +24040,36 @@
     254
    ],
    "sortY": 253,
+   "animations": [
+    {
+     "id": "town_hall_banner_1",
+     "file": "world/building-animations/town_hall_banner_1.png",
+     "frames": 4,
+     "frameSize": [
+      18,
+      32
+     ],
+     "frameMs": 180,
+     "offset": [
+      7,
+      192
+     ]
+    },
+    {
+     "id": "town_hall_banner_2",
+     "file": "world/building-animations/town_hall_banner_2.png",
+     "frames": 4,
+     "frameSize": [
+      18,
+      32
+     ],
+     "frameMs": 180,
+     "offset": [
+      103,
+      192
+     ]
+    }
+   ],
    "footprint": [
     [
      0,
@@ -24189,6 +24219,50 @@
      -3
     ]
    ],
+   "animations": [
+    {
+     "id": "stone_keep_flag",
+     "file": "world/building-animations/stone_keep_flag.png",
+     "frames": 4,
+     "frameSize": [
+      17,
+      15
+     ],
+     "frameMs": 180,
+     "offset": [
+      47,
+      8
+     ]
+    },
+    {
+     "id": "stone_keep_banner_1",
+     "file": "world/building-animations/stone_keep_banner_1.png",
+     "frames": 4,
+     "frameSize": [
+      18,
+      38
+     ],
+     "frameMs": 180,
+     "offset": [
+      8,
+      142
+     ]
+    },
+    {
+     "id": "stone_keep_banner_2",
+     "file": "world/building-animations/stone_keep_banner_2.png",
+     "frames": 4,
+     "frameSize": [
+      18,
+      38
+     ],
+     "frameMs": 180,
+     "offset": [
+      102,
+      142
+     ]
+    }
+   ],
    "door": [
     64,
     234
@@ -24317,6 +24391,22 @@
      1
     ]
    ],
+   "animations": [
+    {
+     "id": "chimney_smoke",
+     "file": "world/building-animations/chimney_smoke.png",
+     "frames": 6,
+     "frameSize": [
+      16,
+      32
+     ],
+     "frameMs": 220,
+     "offset": [
+      75,
+      -19
+     ]
+    }
+   ],
    "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
   },
   "shop": {
@@ -24426,6 +24516,22 @@
      1
     ]
    ],
+   "animations": [
+    {
+     "id": "chimney_smoke",
+     "file": "world/building-animations/chimney_smoke.png",
+     "frames": 6,
+     "frameSize": [
+      16,
+      32
+     ],
+     "frameMs": 220,
+     "offset": [
+      21,
+      -15
+     ]
+    }
+   ],
    "note": "open front: a villager working here stands on the entrance tile, facing north"
   },
   "watchtower": {
@@ -24476,6 +24582,22 @@
      1,
      1
     ]
+   ],
+   "animations": [
+    {
+     "id": "watchtower_flag",
+     "file": "world/building-animations/watchtower_flag.png",
+     "frames": 4,
+     "frameSize": [
+      17,
+      15
+     ],
+     "frameMs": 180,
+     "offset": [
+      45,
+      4
+     ]
+    }
    ],
    "note": "about 6.5 tiles tall; the door is in the middle of the south face"
   },
@@ -39058,6 +39180,52 @@
     }
    ]
   },
+  "world/building-animations/town_hall_banner_1.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (town_hall_banner_1)"
+     ]
+    }
+   ]
+  },
+  "world/building-animations/town_hall_banner_2.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (town_hall_banner_2)"
+     ]
+    }
+   ]
+  },
   "world/town/town_hall.png": {
    "kind": "building",
    "origin": "derived",
@@ -39184,7 +39352,7 @@
      "projectMade": true,
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (bell turret, bell and banners; the bell is drawn in three fixed gold tones outside the master palette)"
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (bell turret, bell and banner rods; the bell is drawn in three fixed gold tones outside the master palette)"
      ]
     }
    ]
@@ -40804,6 +40972,98 @@
     }
    ]
   },
+  "world/building-animations/chimney_smoke.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (chimney_smoke)"
+     ]
+    }
+   ]
+  },
+  "world/building-animations/stone_keep_flag.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (stone_keep_flag)"
+     ]
+    }
+   ]
+  },
+  "world/building-animations/stone_keep_banner_1.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (stone_keep_banner_1)"
+     ]
+    }
+   ]
+  },
+  "world/building-animations/stone_keep_banner_2.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (stone_keep_banner_2)"
+     ]
+    }
+   ]
+  },
   "world/city/stone_keep.png": {
    "kind": "building",
    "origin": "derived",
@@ -40912,7 +41172,7 @@
      "projectMade": true,
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (keep, tower and wall shapes, merlons, arrow slits, gate arch, banners and flag)"
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (keep, tower and wall shapes, merlons, arrow slits, gate arch, banner rods and flagpole)"
      ]
     }
    ]
@@ -41450,7 +41710,7 @@
       "https://opengameart.org/content/lpc-blacksmith",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by BlueCarrot. Stone reworked, coal added, and recolored by Eliza Wyatt. / credit entry \"Forge\" in Objects/Furniture/Smithing/Credits.txt / modified for Agent Village: stone chimney stack with its smoke top"
+     "notes": "Original by BlueCarrot. Stone reworked, coal added, and recolored by Eliza Wyatt. / credit entry \"Forge\" in Objects/Furniture/Smithing/Credits.txt / modified for Agent Village: stone chimney stack with the static smoke cropped out"
     },
     {
      "source": "lpc-revised/Objects/Furniture/Smithing/Furnace A.png",
@@ -41577,6 +41837,29 @@
     }
    ]
   },
+  "world/building-animations/watchtower_flag.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (watchtower_flag)"
+     ]
+    }
+   ]
+  },
   "world/city/watchtower.png": {
    "kind": "building",
    "origin": "derived",
@@ -41649,7 +41932,7 @@
      "projectMade": true,
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (tower shape, corbels, merlons, arrow slits, door arch, step and flag)"
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (tower shape, corbels, merlons, arrow slits, door arch, step and flagpole)"
      ]
     }
    ]

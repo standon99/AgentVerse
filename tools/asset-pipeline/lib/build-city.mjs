@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
+import { chimneySmoke, flutter } from './building-animations.mjs';
 import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { cropTrim, trim, hcat, vcat, texFill, outlineOutside, outlineInside, downsampleMode, recolourByLuminance, hexRgb, lum, colourCounts } from './pixel.mjs';
@@ -24,6 +25,8 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   const src = (rel) => load(path.join(root, rel));
   const pal = (ramp, step) => { const r = palette.ramps[ramp]; return hexRgb(r.colours[step < 0 ? r.count + step : Math.min(step, r.count - 1)]); };
   const OUTLINE = pal('outline', 0);
+  const smoke = chimneySmoke(outDir, files, pal);
+  const smokeAt = (x, y) => ({ ...smoke, offset: [x + smoke.offset[0], y + smoke.offset[1]] });
   const project = (what) => ({ ...PROJECT_CREDIT, sources: [`drawn in code: tools/asset-pipeline/lib/build-city.mjs (${what})`] });
   const derived = (rel, entry, change) => { const c = credit(rel, entry); return { ...c, notes: `${c.notes} / modified for Agent Village: ${change}` }; };
   const asIs = (rel, entry, what) => { const c = credit(rel, entry); return { ...c, notes: `${c.notes} / used as it is: ${what}` }; };
@@ -136,26 +139,30 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   };
   const slit = (img, x, y, h = 8) => { for (let k = 0; k < h; k++) { img.set(x, y + k, ...pal('outline', 1), 255); img.set(x + 1, y + k, ...pal('outline', 0), 255); } img.set(x, y + h, ...pal('stone', 4), 255); img.set(x + 1, y + h, ...pal('stone', 4), 255); };
   // a banner hanging from a rod: cloth ramp, gold edge and emblem, swallowtail
-  const banner = (img, bx, by, w = 12, h = 30, cloth = 'cloth_warm') => {
+  const banner = (img, id, bx, by, w, h) => {
+    const cloth = new Img(w, h);
     for (let x = -1; x <= w; x++) { img.set(bx + x, by - 1, ...pal('wood', 1), 255); img.set(bx + x, by - 2, ...OUTLINE, 255); }
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const notch = y >= h - 6 && Math.abs(x - (w - 1) / 2) < (y - (h - 7));
       if (notch) continue;
       const edge = x === 0 || x === w - 1;
-      const c = edge ? pal('highlight', 1) : y === 2 ? pal('highlight', 1) : pal(cloth, x < w / 3 ? 3 : x > (2 * w) / 3 ? 1 : 2);
-      img.set(bx + x, by + y, ...c, 255);
+      const c = edge || y === 2 ? pal('highlight', 1) : pal('cloth_warm', x < w / 3 ? 3 : x > (2 * w) / 3 ? 1 : 2);
+      cloth.set(x, y, ...c, 255);
     }
     // emblem: a small gold diamond
-    const cx = bx + Math.floor(w / 2) - 1, cy = by + Math.floor(h / 2) - 3;
-    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (Math.abs(x) + Math.abs(y) <= 3) img.set(cx + x + (w % 2 ? 0 : 0.5) | 0, cy + y, ...(Math.abs(x) + Math.abs(y) === 3 ? pal('wood', 2) : pal('sand', 0)), 255);
+    const cx = Math.floor(w / 2) - 1, cy = Math.floor(h / 2) - 3;
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (Math.abs(x) + Math.abs(y) <= 3) cloth.set(cx + x, cy + y, ...(Math.abs(x) + Math.abs(y) === 3 ? pal('wood', 2) : pal('sand', 0)), 255);
+    return flutter(outDir, files, id, cloth, bx, by + 1, true, OUTLINE);
   };
-  const flagPole = (img, x, topY, baseY, cloth = 'cloth_warm') => {
+  const flagPole = (img, id, x, topY, baseY, ramp) => {
     for (let y = topY; y < baseY; y++) { img.set(x, y, ...pal('wood', 3), 255); img.set(x + 1, y, ...pal('wood', 1), 255); }
     img.set(x, topY - 1, ...pal('sand', 0), 255); img.set(x + 1, topY - 1, ...pal('sand', 1), 255);
-    for (let y = 0; y < 9; y++) {
+    const cloth = new Img(15, 9);
+    for (let y = 0; y < cloth.h; y++) {
       const len = 14 - Math.abs(y - 4) * 2 + (y % 3 === 1 ? 1 : 0);
-      for (let k = 0; k < len; k++) img.set(x + 2 + k, topY + 1 + y, ...pal(cloth, y < 3 ? 3 : y > 6 ? 1 : 2), 255);
+      cloth.fillRect(0, y, len, 1, ...pal(ramp, y < 3 ? 3 : y > 6 ? 1 : 2), 255);
     }
+    return flutter(outDir, files, id, cloth, x + 2, topY + 1, false, OUTLINE);
   };
 
   // ======================= stone keep, 4x4: the showpiece =======================
@@ -191,7 +198,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     // a stair hut on the roof, with a door
     block(img, 74, 95, djTop - 14, 16, 10, donjonFace, capTex);
     img.drawAll(downsampleMode(door12(3), 2), 80, djTop - 14 - 24 + 0);
-    flagPole(img, 46, 10, djTop - 18, 'cloth_warm');
+    const flag = flagPole(img, 'stone_keep_flag', 46, 10, djTop - 18, 'cloth_warm');
     merlons(img, dj.x0, dj.x1, djTop + 1, donjonFace, capTex, { h: 8, d: 4 });
     for (const x of [34, 92]) slit(img, x, djTop + 24, 10);
     for (const x of [42, 70]) img.drawAll(smallArchWin(true), x, djTop + 30);
@@ -208,8 +215,8 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     block(img, cw.x0, cw.x1, F, cw.h, cw.d, stoneFace, flagTex, { band: stoneBand });
     merlons(img, cw.x0 + 2, cw.x1 - 2, F - cw.h + 1, stoneFace, capTex, { w: 6, gap: 4, h: 8, d: 4 });
     const gate = gateArch(img, W / 2, F - 1, archedSmall);
-    banner(img, 11, F - th + 14, 12, 36);
-    banner(img, W - tw + 11, F - th + 14, 12, 36);
+    const leftBanner = banner(img, 'stone_keep_banner_1', 11, F - th + 14, 12, 36);
+    const rightBanner = banner(img, 'stone_keep_banner_2', W - tw + 11, F - th + 14, 12, 36);
     img.drawAll(torch, gate.gx - torch.w - 5, F - 46); img.drawAll(torch, gate.gx + gate.w + 5, F - 46);
     outlineOutside(img, OUTLINE);
     building('stone_keep', img, [
@@ -218,9 +225,10 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
       derived(ARCHED, 'Arched Double Doors', 'closed doors downscaled by half (most-frequent-colour filter), outline redrawn, as the gate'),
       derived(WIN, 'Stone Windows A', 'lit arched window shortened and downscaled by half'),
       asIs(LIGHTS, 'Lighting, Wall', 'one lit wall torch frame beside the gate'),
-      project('keep, tower and wall shapes, merlons, arrow slits, gate arch, banners and flag'),
+      project('keep, tower and wall shapes, merlons, arrow slits, gate arch, banner rods and flagpole'),
     ], 'derived', {
       kind: 'stone_keep', footprintSize: [4, 4], anchor: [16, F], sortY: F - 1, footprint: rectFoot(4, 4),
+      animations: [flag, leftBanner, rightBanner],
       door: [W / 2, F], entrance: [[1, 1], [2, 1]], note: 'gate in the middle of the south wall; the donjon and flag reach about 3 tiles above the footprint',
     });
   }
@@ -344,7 +352,8 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     // chimney behind the right slope, its foot hidden by the roof
     const chx = RW - 32;
     let roofTop = 0; while (roofTop < roof.img.h && !roof.img.get(chx + 11, roofTop)[3]) roofTop++;
-    img.drawAll(chimneyRed, chx, Math.max(0, oy + roofTop + 12 - chimneyRed.h));
+    const chy = Math.max(0, oy + roofTop + 12 - chimneyRed.h);
+    img.drawAll(chimneyRed, chx, chy);
     // timber-framed gable and jettied upper floor
     timber(img, eave, eave + w - 1, oy + 8, oy + eaveY + 2, { bays: 4, braces: false, mask: (x, y) => y - oy > roof.bottom[x] - 2 });
     img.drawAll(roof.img, 0, oy);
@@ -370,7 +379,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
       derived(DOOR12, '12-Panel Door, 15-Panel Door', 'closed door'),
       derived(SIGN_BG, 'Sign Backgrounds A', 'light board'), derived(SIGN_IC, 'Sign Icons A', '"INN" lettering on the board'),
       project('timber framing layout, jetty shadow, iron sign bracket'),
-    ], 'derived', { kind: 'tavern', footprintSize: [3, 3], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 3), door: [eave + 48, F], entrance: [[1, 1]], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
+    ], 'derived', { kind: 'tavern', footprintSize: [3, 3], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 3), door: [eave + 48, F], entrance: [[1, 1]], animations: [smokeAt(chx + 9, chy)], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
 
   // ======================= shop, 3x2: shopfront, striped awning, sign board =======================
@@ -428,8 +437,9 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     const roof = vcat(roofW.crop(0, 0, 96, 22), roofW.crop(0, 104 - 24, 96, 24));
     const FORGE = 'Objects/Furniture/Smithing/Forge A.png', ANVIL = 'Objects/Furniture/Smithing/Anvils.png';
     const forgeSrc = src(FORGE);
-    const chim = vcat(forgeSrc.crop(326, 0, 20, 32), forgeSrc.crop(262, 44, 20, 20));
-    const postH = 64, chimTop = 6;
+    // The first 11 rows of the source crop contain only the old smoke.
+    const chim = vcat(forgeSrc.crop(326, 11, 20, 21), forgeSrc.crop(262, 44, 20, 20));
+    const postH = 64, chimTop = 17;
     const ry = chim.h - 16 + chimTop;
     const F = ry + roof.h - 2 + postH;
     const img = new Img(w, F);
@@ -459,14 +469,14 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     outlineOutside(img, OUTLINE);
     building('workshop', img, [
       derived(HIPPED, 'Hipped Shingle Roof A', 'dark brown roof panel cut to 96px'),
-      derived(FORGE, 'Forge', 'stone chimney stack with its smoke top'),
+      derived(FORGE, 'Forge', 'stone chimney stack with the static smoke cropped out'),
       derived('Objects/Furniture/Smithing/Furnace A.png', 'Furnace', 'furnace with the burning-logs insert set into its firebox'),
       asIs(ANVIL, 'Anvil', 'anvil'), asIs('Objects/Small Items/Tools, Smithing.png', 'Tools, Smithing', 'tongs, hammer and poker hung on the back wall'),
       derived(WALLS, 'Brick Wall Block Edging', 'grey brick darkened as the shaded back wall'),
       derived(GRIT, 'Gritty Dirt', 'workshop floor'),
       derived(BORDER, 'Textured Wood Border', 'timber posts'),
       project('open-fronted shed layout'),
-    ], 'derived', { kind: 'workshop', footprintSize: [3, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [w / 2, F], entrance: [[1, 1]], note: 'open front: a villager working here stands on the entrance tile, facing north' });
+    ], 'derived', { kind: 'workshop', footprintSize: [3, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [w / 2, F], entrance: [[1, 1]], animations: [smokeAt(27, chimTop)], note: 'open front: a villager working here stands on the entrance tile, facing north' });
   }
 
   // ======================= watchtower, 2x2: tall stone tower, corbelled crenellated top =======================
@@ -484,7 +494,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     for (let x = px0 + 3; x < px1 - 2; x += 6) for (let k = 0; k < 4; k++) { img.set(x, pFront + k, ...pal('stone', 3), 255); img.set(x + 1, pFront + k, ...pal('stone', 2), 255); img.set(x + 2, pFront + k, ...pal('stone', 0), 255); }
     for (let x = bx0; x <= bx1; x++) img.set(x, pFront + 4, ...pal('outline', 1), 255);
     merlons(img, px0, px1, pFront - pH + 1, stoneFace, capTex, { w: 6, gap: 3, h: 8, d: 4 });
-    flagPole(img, 44, 6, pFront - pH - pD + 10, 'cloth_cool');
+    const flag = flagPole(img, 'watchtower_flag', 44, 6, pFront - pH - pD + 10, 'cloth_cool');
     slit(img, 31, pFront + 14, 10); slit(img, 31, bodyTop + 62, 10);
     img.drawAll(smallArchWin(true), 24, bodyTop + 30);
     gateArch(img, W / 2, F - front, archedSmall);
@@ -494,8 +504,8 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
       derived(JAGGED, 'Jagged Stone Walls', 'blue-grey stone as tower faces and paving; shaded faces snapped to the Liberated Palette'),
       derived(ARCHED, 'Arched Double Doors', 'closed doors downscaled by half as the tower door'),
       derived(WIN, 'Stone Windows A', 'lit arched window shortened and downscaled by half'),
-      project('tower shape, corbels, merlons, arrow slits, door arch, step and flag'),
-    ], 'derived', { kind: 'watchtower', footprintSize: [2, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(2, 2), door: [W / 2, F - front], entrance: [[0, 1], [1, 1]], note: 'about 6.5 tiles tall; the door is in the middle of the south face' });
+      project('tower shape, corbels, merlons, arrow slits, door arch, step and flagpole'),
+    ], 'derived', { kind: 'watchtower', footprintSize: [2, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(2, 2), door: [W / 2, F - front], entrance: [[0, 1], [1, 1]], animations: [flag], note: 'about 6.5 tiles tall; the door is in the middle of the south face' });
   }
 
   // ======================= props: furniture and vehicles =======================

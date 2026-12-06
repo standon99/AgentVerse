@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
+import { flutter } from './building-animations.mjs';
 import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { trim, cropTrim, hcat, vcat, texFill, outlineInside, outlineOutside, downsampleMode, recolourByLuminance, hexRgb, lum, colourCounts } from './pixel.mjs';
@@ -364,16 +365,20 @@ export function buildTown(revRoot, outDir, files, palette) {
     img.drawAll(doors, Math.floor((W4 - doors.w) / 2), wallY + wall.h - doors.h);
     img.drawAll(steps, 16, wallY + wall.h - 8);
     // banners either side of the door (project-made)
-    for (const bx of [10, W4 - 22]) {
-      for (let y = 0; y < 30; y++) for (let x = 0; x < 12; x++) {
-        const tail = y >= 24 && Math.abs(x - 5.5) < (y - 23); // swallowtail notch
-        if (tail) continue;
-        const c = x === 0 || x === 11 || y === 0 ? pal('metal', 3) : y === 27 - 3 ? pal('cloth_warm', 1) : pal('cloth_warm', x < 4 ? 3 : x > 8 ? 1 : 2);
-        img.set(bx + x, wallY + wall.h - 62 + y, ...c, 255);
-      }
-      for (let x = -1; x < 13; x++) img.set(bx + x, wallY + wall.h - 63, ...pal('wood', 1), 255);
-      img.fillRect(bx + 4, wallY + wall.h - 54, 4, 6, ...pal('highlight', 1), 255);
+    const by = wallY + wall.h - 62;
+    const cloth = new Img(12, 30);
+    for (let y = 0; y < cloth.h; y++) for (let x = 0; x < cloth.w; x++) {
+      const tail = y >= 24 && Math.abs(x - 5.5) < (y - 23); // swallowtail notch
+      if (tail) continue;
+      const c = x === 0 || x === 11 || y === 0 ? pal('metal', 3) : y === 24 ? pal('cloth_warm', 1) : pal('cloth_warm', x < 4 ? 3 : x > 8 ? 1 : 2);
+      cloth.set(x, y, ...c, 255);
     }
+    cloth.fillRect(4, 8, 4, 6, ...pal('highlight', 1), 255);
+    const animations = [10, W4 - 22].map((bx, i) => {
+      // The strip's top outline sits immediately below the rod.
+      img.fillRect(bx - 1, by - 1, 14, 1, ...pal('wood', 1), 255);
+      return flutter(outDir, files, `town_hall_banner_${i + 1}`, cloth, bx, by + 1, true, OUTLINE);
+    });
     // bell turret (project-made) on the ridge
     const tx = W4 / 2 - 16;
     const turret = new Img(32, turretH);
@@ -393,9 +398,10 @@ export function buildTown(revRoot, outDir, files, palette) {
     building('town_hall', img, [
       derived(WALLS, 'Brick Wall Block Edging', 'beige panel widened to 128px'), derived(HIPPED, 'Hipped Shingle Roof A', 'red roof panel widened to 128px'),
       derived(ARCHED, 'Arched Double Doors', 'closed arched doors'), derived(WIN, 'Stone Windows A', 'short arched windows (top and bottom pieces joined)'), derived(STEPS, 'Short Steps A', 'wide steps'), derived(ROOF, 'Gable Shingle Roof A', 'turret roof'),
-      project('bell turret, bell and banners; the bell is drawn in three fixed gold tones outside the master palette'),
+      project('bell turret, bell and banner rods; the bell is drawn in three fixed gold tones outside the master palette'),
     ], 'derived', {
       kind: 'town_hall', footprintSize: [4, 3], anchor: [16, wallY + wall.h], sortY: wallY + wall.h - 1,
+      animations,
       footprint: [0, 1, 2, 3].flatMap((x) => [0, -1, -2].map((y) => [x, y])), door: [64, wallY + wall.h], entrance: [[1, 1], [2, 1]],
       note: 'steps hang 16px below the footprint into the entrance row',
     });

@@ -260,6 +260,16 @@ Each ring is 64px wide: `water_ripple` and `water_ripple_back` are 2 frames of 6
 `splash` and `splash_back` 6 frames of 64x32 (earlier manifests said 32px frames; that was
 wrong). Centre a frame on the point of impact: draw it at `(x - 32, y - 16)`.
 
+### Building animations
+
+`buildings[id].animations` is optional. Each entry has
+`{ id, file, frames, frameSize: [w, h], frameMs, offset: [x, y] }`.
+The file is a horizontal strip. Use `animationFrame(animation, timeMs)` and
+`animationRect(animation, frameIndex)` from `runtime/building-animations.mjs`
+to choose the looping frame and its source rectangle. Draw the base building,
+then draw each frame at `(left + x, top + y)` in the building's depth-sort pass.
+Offsets are in pixels from the base image's top-left and can be negative.
+
 ## Town pieces
 
 All in `features` (or `buildings`), placed with the anchor rule above.
