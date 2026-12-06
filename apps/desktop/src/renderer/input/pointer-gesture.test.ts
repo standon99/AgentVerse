@@ -18,7 +18,7 @@ describe('PointerGesture', () => {
     g.down(at(100), 'primary', undefined);
     expect(g.move(at(110))).toEqual([{ kind: 'pan', dx: 10, dy: 0 }]);
     expect(g.move(at(115))).toEqual([{ kind: 'pan', dx: 5, dy: 0 }]);
-    expect(g.up(at(115), 'primary')).toEqual([]);
+    expect(g.up(at(115), 'primary')).toEqual([{ kind: 'pan-end' }]);
   });
 
   it('dragging a villager picks it up, carries it and drops it, without panning', () => {

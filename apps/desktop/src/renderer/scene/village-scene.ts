@@ -10,7 +10,7 @@ import type { VillageArt } from '../art/village-art.js';
 import type { AtlasFrame } from '../art/world-sprites.js';
 import type { Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
-import { TILE_PX, type Vec2 } from '../game/world-geometry.js';
+import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
 import { TerrainLayer } from './terrain-layer.js';
 
@@ -53,6 +53,9 @@ interface VillagerSprites {
   readonly old: Sprite;
   frame: FrameRef | undefined;
 }
+
+/** The effect played on springs and where a villager fishes. */
+const RIPPLE = 'water_ripple';
 
 /** Effect frames advance this often. */
 const EFFECT_FRAME_MS = 180;
@@ -229,25 +232,25 @@ export class VillageScene {
 
   /** Ripples where villagers are fishing; springs ripple on their own. */
   drawEffects(nowMs: number, fishing: readonly TilePoint[]): void {
-    const frames = this.art.sprites.effect('water_ripple');
+    const frames = this.art.sprites.effect(RIPPLE);
     if (frames.length === 0) return;
     const index = Math.floor(nowMs / EFFECT_FRAME_MS) % frames.length;
     const texture = this.atlasTexture(frames[index] as AtlasFrame);
     for (const spring of this.springs.values()) spring.texture = texture;
     while (this.ripples.length < fishing.length) {
       const ripple = new Sprite(texture);
-      ripple.anchor.set(0.5, 0.5);
       this.effects.addChild(ripple);
       this.ripples.push(ripple);
     }
-    this.ripples.forEach((ripple, i) => {
+    for (let i = 0; i < this.ripples.length; i++) {
+      const ripple = this.ripples[i] as Sprite;
       const at = fishing[i];
       ripple.visible = at !== undefined;
       if (at) {
         ripple.texture = texture;
-        ripple.position.set((at.x + 0.5) * TILE_PX, (at.y + 0.5) * TILE_PX);
+        this.centreEffect(ripple, RIPPLE, frames[0] as AtlasFrame, tileCentre(at.x, at.y));
       }
-    });
+    }
   }
 
   /**
@@ -319,8 +322,7 @@ export class VillageScene {
       const first = this.art.sprites.effect(art.effect)[0];
       if (first) {
         const ripple = new Sprite(this.atlasTexture(first));
-        ripple.anchor.set(0.5, 0.5);
-        ripple.position.set((x + 0.5) * TILE_PX, (y + 0.5) * TILE_PX);
+        this.centreEffect(ripple, art.effect, first, tileCentre(x, y));
         this.effects.addChild(ripple);
         this.springs.set(key, ripple);
       }
@@ -341,6 +343,16 @@ export class VillageScene {
       this.shadows.addChild(shadow);
     }
     this.placed.set(key, { feature, sprite, frame, shadow });
+  }
+
+  /**
+   * Pins the middle of an effect's painted pixels (not the middle of its frame: the ripple's ring
+   * sits low in a frame twice a tile wide) on a point, so it lies on its water, not beside it.
+   */
+  private centreEffect(sprite: Sprite, effect: string, frame: AtlasFrame, at: Vec2): void {
+    const centre = this.art.sprites.effectCentre(effect) ?? { x: frame.w / 2, y: frame.h / 2 };
+    sprite.anchor.set(centre.x / frame.w, centre.y / frame.h);
+    sprite.position.set(at.x, at.y);
   }
 
   /** A sprite whose anchor pixel sits on the bottom centre of its tile (assets/README.md). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Camera, MAX_ZOOM, MIN_ZOOM } from './camera.js';
+import { Camera, MAX_ZOOM, MIN_ZOOM, ZOOM_GLIDE_MS } from './camera.js';
 
 describe('Camera', () => {
   it('round-trips between world and screen', () => {
@@ -74,3 +74,90 @@ describe('Camera', () => {
     expect(camera.offset).toEqual({ x: 10, y: -4 });
   });
 });
+
+describe('Camera glide and fling', () => {
+  it('glides to the next whole zoom around the cursor and lands on whole pixels', () => {
+    const camera = new Camera(2);
+    camera.centerOn({ x: 0, y: 0 }, 800, 600);
+    const anchor = { x: 520, y: 130 };
+    const world = camera.screenToWorld(anchor);
+    camera.glideZoomAt(anchor, 'in', 1000);
+    expect(camera.advance(1000 + ZOOM_GLIDE_MS / 2)).toBe(true);
+    expect(camera.zoom).toBeGreaterThan(2);
+    expect(camera.zoom).toBeLessThan(3);
+    camera.advance(1000 + ZOOM_GLIDE_MS);
+    expect(camera.animating).toBe(false);
+    expect(camera.zoom).toBe(3);
+    expect(Number.isInteger(camera.offset.x) && Number.isInteger(camera.offset.y)).toBe(true);
+    const after = camera.worldToScreen(world);
+    expect(Math.abs(after.x - anchor.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('adds up notches that arrive during a glide and respects the limits', () => {
+    const camera = new Camera(2);
+    camera.glideZoomAt({ x: 0, y: 0 }, 'in', 0);
+    camera.glideZoomAt({ x: 0, y: 0 }, 'in', 20);
+    camera.advance(20 + ZOOM_GLIDE_MS);
+    expect(camera.zoom).toBe(4);
+    for (let i = 0; i < 6; i++) camera.glideZoomAt({ x: 0, y: 0 }, 'in', 500);
+    camera.advance(5000);
+    expect(camera.zoom).toBe(MAX_ZOOM);
+  });
+
+  it('keeps a pan during a glide', () => {
+    const camera = new Camera(2);
+    camera.glideZoomAt({ x: 100, y: 100 }, 'in', 0);
+    camera.advance(40);
+    camera.panBy(30, 0);
+    camera.advance(ZOOM_GLIDE_MS);
+    const plain = new Camera(2);
+    plain.zoomAt({ x: 100, y: 100 }, 'in');
+    expect(camera.offset.x).toBe(plain.offset.x + 30);
+  });
+
+  it('carries on after a brisk pan, slows to a stop, and never leaves the bounds', () => {
+    const camera = new Camera(1);
+    const area = { minX: 0, minY: 0, maxX: 2000, maxY: 2000 };
+    camera.centerOn({ x: 1000, y: 1000 }, 800, 600);
+    camera.drag(-20, 0, 1000);
+    camera.drag(-20, 0, 1016);
+    camera.release(1020, true);
+    const start = camera.offset.x;
+    let now = 1020;
+    while (camera.animating && now < 5000) {
+      now += 16;
+      camera.advance(now);
+      camera.keepInView(area, 800, 600);
+    }
+    expect(camera.animating).toBe(false);
+    expect(camera.offset.x).toBeLessThan(start - 20);
+    expect(camera.offset.x).toBeGreaterThanOrEqual(800 - 2000);
+    // At the edge a fling ends rather than pushing on.
+    camera.drag(-3000, 0, 6000);
+    camera.keepInView(area, 800, 600);
+    camera.drag(-3000, 0, 6016);
+    camera.release(6020, true);
+    camera.keepInView(area, 800, 600);
+    expect(camera.advance(6040)).toBe(false);
+  });
+
+  it('does not carry on for a slow or stale release, or when motion is reduced', () => {
+    const slow = new Camera(1);
+    slow.drag(1, 0, 0);
+    slow.drag(1, 0, 16);
+    slow.release(20, true);
+    expect(slow.animating).toBe(false);
+    const stale = new Camera(1);
+    stale.drag(40, 0, 0);
+    stale.drag(40, 0, 16);
+    stale.release(500, true);
+    expect(stale.animating).toBe(false);
+    const reduced = new Camera(1);
+    reduced.drag(40, 0, 0);
+    reduced.drag(40, 0, 16);
+    reduced.release(20, false);
+    expect(reduced.animating).toBe(false);
+  });
+});
+

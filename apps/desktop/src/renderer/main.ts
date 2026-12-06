@@ -86,6 +86,7 @@ async function main(): Promise<void> {
     toasts: new Toasts(overlay),
     now: () => Date.now(),
     localNow: () => performance.now(),
+    reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   });
   new NoticeBanner(overlay, state, commands, previewLabel);
   new TownHallButton(overlay, commands);

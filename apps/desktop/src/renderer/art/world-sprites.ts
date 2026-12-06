@@ -1,4 +1,5 @@
 import type { AssetLoader } from './asset-loader.js';
+import { effectLayout, visualCentre } from './effect-layout.js';
 import type { AssetManifest } from './manifest.js';
 import { shelfPack } from './shelf-pack.js';
 
@@ -22,6 +23,7 @@ export class WorldSprites {
     readonly canvas: HTMLCanvasElement,
     private readonly frames: ReadonlyMap<string, AtlasFrame>,
     private readonly effectStrips: ReadonlyMap<string, readonly AtlasFrame[]>,
+    private readonly effectCentres: ReadonlyMap<string, { x: number; y: number }>,
     private readonly alpha: Uint8ClampedArray,
   ) {}
 
@@ -61,19 +63,34 @@ export class WorldSprites {
     });
 
     const effectStrips = new Map<string, AtlasFrame[]>();
+    const effectCentres = new Map<string, { x: number; y: number }>();
     for (const [name, def] of effectEntries) {
       const strip = frames.get(`effect:${name}`);
       if (!strip) continue;
-      const [w, h] = def.frameSize;
+      const { frameW, frameH, count } = effectLayout(name, def);
       effectStrips.set(
         name,
-        Array.from({ length: def.frames }, (_, k) => ({ x: strip.x + k * w, y: strip.y, w, h })),
+        Array.from({ length: count }, (_, k) => ({ x: strip.x + k * frameW, y: strip.y, w: frameW, h: frameH })),
       );
+      // The painted pixels of all frames together, so every frame is pinned by the same point.
+      const bounds = { x0: frameW, y0: frameH, x1: -1, y1: -1 };
+      const painted = context.getImageData(strip.x, strip.y, strip.w, strip.h).data;
+      for (let y = 0; y < strip.h; y++) {
+        for (let x = 0; x < frameW * count && x < strip.w; x++) {
+          if ((painted[(y * strip.w + x) * 4 + 3] ?? 0) <= 24) continue;
+          const inFrame = x % frameW;
+          bounds.x0 = Math.min(bounds.x0, inFrame);
+          bounds.x1 = Math.max(bounds.x1, inFrame);
+          bounds.y0 = Math.min(bounds.y0, y);
+          bounds.y1 = Math.max(bounds.y1, y);
+        }
+      }
+      effectCentres.set(name, bounds.x1 < 0 ? { x: Math.round(frameW / 2), y: Math.round(frameH / 2) } : visualCentre(bounds));
     }
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3] ?? 0;
-    return new WorldSprites(canvas, frames, effectStrips, alpha);
+    return new WorldSprites(canvas, frames, effectStrips, effectCentres, alpha);
   }
 
   frame(name: string): AtlasFrame | undefined {
@@ -82,6 +99,11 @@ export class WorldSprites {
 
   effect(name: string): readonly AtlasFrame[] {
     return this.effectStrips.get(name) ?? [];
+  }
+
+  /** The pixel of an effect's frame that belongs on the centre of its tile (the middle of what is painted). */
+  effectCentre(name: string): { readonly x: number; readonly y: number } | undefined {
+    return this.effectCentres.get(name);
   }
 
   /** Whether the pixel at (px, py) inside a frame is visibly painted. */

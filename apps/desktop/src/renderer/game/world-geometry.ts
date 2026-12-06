@@ -22,6 +22,14 @@ export function feetPixel(tileX: number, tileY: number): Vec2 {
   return { x: (tileX + 0.5) * TILE_PX, y: tileY * TILE_PX + FEET_IN_TILE };
 }
 
+/**
+ * The centre of a tile, in world pixels. The terrain's corner tiles sit half a tile up and left
+ * of the cells, but their corners are cell centres, so a cell's water is centred here too.
+ */
+export function tileCentre(tileX: number, tileY: number): Vec2 {
+  return { x: (tileX + 0.5) * TILE_PX, y: (tileY + 0.5) * TILE_PX };
+}
+
 /** The tile under a world pixel. */
 export function tileAt(world: Vec2): TilePoint {
   return { x: Math.floor(world.x / TILE_PX), y: Math.floor(world.y / TILE_PX) };

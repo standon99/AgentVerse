@@ -50,6 +50,8 @@ export interface VillageCommands {
   'camera.zoomIn': { readonly at: ScreenPoint };
   'camera.zoomOut': { readonly at: ScreenPoint };
   'camera.pan': { readonly dx: number; readonly dy: number };
+  /** The pan was let go; a brisk one carries on a little and slows down. */
+  'camera.panEnd': NoArgs;
   /** Close whatever transient UI is open: the conversation bubble, hover bubbles, menus, pop-ups. */
   'ui.dismiss': NoArgs;
 }

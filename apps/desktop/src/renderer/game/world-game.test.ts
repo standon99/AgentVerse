@@ -50,9 +50,10 @@ describe('VillagerMotion', () => {
   it('starts a new plan from where the villager is drawn, not from its last tile', () => {
     const motion = new VillagerMotion(0, 0, 's', plan);
     motion.setPlan({ startMs: 400, from: { x: 1, y: 0 }, steps: [{ x: 2, y: 0, atMs: 850 }] }, 200);
-    // It waits where it is drawn until the new walk starts, then goes on from there: no jump back.
-    expect(motion.sample(400).x).toBeCloseTo(0.5);
-    expect(motion.sample(625).x).toBeCloseTo(1.25);
+    // No jump at the moment the plan is replaced, and it joins the new plan's own timeline.
+    expect(motion.sample(200).x).toBeCloseTo(0.5);
+    expect(motion.sample(850).x).toBeCloseTo(2);
+    expect(motion.sample(2000).x).toBeCloseTo(2);
   });
 });
 

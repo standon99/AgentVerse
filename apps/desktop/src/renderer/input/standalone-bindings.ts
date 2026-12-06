@@ -152,6 +152,9 @@ export class StandaloneBindings {
         case 'pan':
           this.commands.execute('camera.pan', { dx: gesture.dx, dy: gesture.dy });
           break;
+        case 'pan-end':
+          this.commands.execute('camera.panEnd', {});
+          break;
         case 'pick':
           // A drag is not a click: it must not pair with a click before it into a double-click.
           this.clicks.reset();

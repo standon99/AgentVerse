@@ -44,6 +44,10 @@ interface Clip {
   readonly restMs?: number;
 }
 
+/** Idle starts at one of this many offsets, this far apart, chosen by the villager's seed. */
+const IDLE_PHASES = 24;
+const IDLE_PHASE_MS = 170;
+
 const IDLE: Clip = { animation: 'idle', tool: null };
 const WALK: Clip = { animation: 'walk', tool: null };
 const SIT: Clip = { animation: 'sit', tool: null };
@@ -143,6 +147,10 @@ export function choosePose(input: AnimatorInput, animations: Readonly<Record<str
   } else {
     clip = IDLE;
   }
+  if (clip === IDLE && startMs === 0) {
+    // Each villager breathes on its own beat rather than all in step.
+    startMs = -(Math.abs(input.seed) % IDLE_PHASES) * IDLE_PHASE_MS;
+  }
   const anim = animations[clip.animation] ?? animations[IDLE.animation];
   out.animation = animations[clip.animation] ? clip.animation : IDLE.animation;
   out.tool = animations[clip.animation] ? clip.tool : null;
@@ -166,4 +174,45 @@ function frameAt(anim: GameAnimation, clip: Clip, elapsedMs: number, seed: numbe
   }
   const cycle = playMs + (clip.restMs ?? 0);
   return Math.min(count - 1, Math.floor((elapsedMs % cycle) / anim.frameMs));
+}
+
+/** The longest a villager keeps its old pose, finishing the frame it is on, before the new one shows. */
+export const POSE_HOLD_MAX_MS = 120;
+
+/**
+ * Makes a villager change animation on a frame boundary instead of mid-frame. Fed each frame's
+ * chosen pose, it keeps showing the old pose until that pose's current frame has run its time
+ * (at most POSE_HOLD_MAX_MS), then lets the new one through. Starting to walk is never held, so
+ * the legs move as the villager does. One per villager; changes its fields in place and
+ * allocates nothing per frame.
+ */
+export class PoseSwitcher {
+  private animation = '';
+  private tool: string | null = null;
+  private direction: SheetDirection = 's';
+  private frame = -1;
+  /** When the frame now shown first appeared. */
+  private frameSinceMs = 0;
+  private frameMs = 0;
+
+  /** Adjusts `pose` in place to what should actually be drawn at `nowMs`. */
+  apply(pose: PoseChoice, animations: Readonly<Record<string, GameAnimation>>, nowMs: number): void {
+    const changed = pose.animation !== this.animation || pose.tool !== this.tool;
+    if (changed && this.frame >= 0 && pose.animation !== 'walk' && nowMs - this.frameSinceMs < Math.min(this.frameMs, POSE_HOLD_MAX_MS) && nowMs >= this.frameSinceMs) {
+      // Still inside the old frame: keep drawing it.
+      pose.animation = this.animation;
+      pose.tool = this.tool;
+      pose.direction = this.direction;
+      pose.frame = this.frame;
+      return;
+    }
+    if (changed || pose.frame !== this.frame || pose.direction !== this.direction) {
+      this.animation = pose.animation;
+      this.tool = pose.tool;
+      this.direction = pose.direction;
+      this.frame = pose.frame;
+      this.frameSinceMs = nowMs;
+      this.frameMs = animations[pose.animation]?.frameMs ?? 0;
+    }
+  }
 }

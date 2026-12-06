@@ -5,7 +5,7 @@ import { anchorAttention, freshAttention, updateAttention, type AttentionState }
 import { CARRY_HANG, CARRY_LIFT, canDropOn, edgeScroll } from '../game/carry.js';
 import { Camera } from '../game/camera.js';
 import type { DirectorState } from '../game/director-state.js';
-import { choosePose, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
+import { choosePose, PoseSwitcher, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
 import { groundWorldActions, villagerWorldActions } from '../game/world-actions.js';
 import { feetPixel, isOldVillager, tileAt, villagerBounds, TILE_PX, VILLAGER_BODY, type Vec2 } from '../game/world-geometry.js';
@@ -71,6 +71,8 @@ interface VillagerSlot {
   sheet: LookSheet | undefined;
   inspection: Inspection | undefined;
   attention: AttentionState | undefined;
+  /** Holds a change of animation until the frame on screen has finished. */
+  readonly poses: PoseSwitcher;
 }
 
 export interface VillageAppDeps {
@@ -96,6 +98,8 @@ export interface VillageAppDeps {
   readonly now: () => number;
   /** Monotonic local time, for throttles and timers. */
   readonly localNow: () => number;
+  /** Whether the user asked the system for less motion: the camera then never glides. */
+  readonly reducedMotion: () => boolean;
 }
 
 /**
@@ -121,7 +125,14 @@ export class VillageApp implements HitTester {
   constructor(private readonly deps: VillageAppDeps) {
     deps.state.subscribe(() => this.syncWithState());
     deps.world.subscribe({ population: () => this.syncWithState(), reset: () => this.syncWithState() });
-    deps.pointer.subscribe({ move: () => (this.lastInputAt = deps.localNow()), down: () => (this.lastInputAt = deps.localNow()) });
+    deps.pointer.subscribe({
+      move: () => (this.lastInputAt = deps.localNow()),
+      down: () => {
+        this.lastInputAt = deps.localNow();
+        // A press on the map catches a map that is still coasting.
+        this.camera.halt();
+      },
+    });
     this.registerCommands();
     this.syncWithState();
   }
@@ -130,6 +141,7 @@ export class VillageApp implements HitTester {
   frame(deltaMs: number): void {
     const { scene, pointer, conversation, world } = this.deps;
     const viewport = scene.viewportSize;
+    this.camera.advance(this.deps.localNow());
     // The part of the window not hidden by an open side panel: the villager being talked to and
     // its bubble are kept inside it.
     const open = { width: Math.max(0, viewport.width - this.coveredRight(viewport.width)), height: viewport.height };
@@ -174,6 +186,14 @@ export class VillageApp implements HitTester {
   isActive(): boolean {
     if (this.carry || this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
       return true;
+    }
+    if (this.camera.animating) {
+      return true;
+    }
+    // Anyone walking needs smooth steps, whatever the agent behind it is doing.
+    const simNow = this.deps.world.simNow();
+    for (const track of this.deps.world.villagers()) {
+      if (track.motion.isWalking(simNow) || track.motion.settling) return true;
     }
     return this.deps.state.current.villagers.some((v) => v.activity !== 'idle' && v.activity !== 'dormant');
   }
@@ -252,6 +272,7 @@ export class VillageApp implements HitTester {
       this.deps.animations,
       this.pose,
     );
+    slot.poses.apply(this.pose, this.deps.animations, simNow);
     const sheet = slot.sheet;
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
@@ -384,6 +405,7 @@ export class VillageApp implements HitTester {
           sheet: undefined,
           inspection: undefined,
           attention: undefined,
+          poses: new PoseSwitcher(),
         };
         this.slots.set(id, slot);
       }
@@ -730,11 +752,17 @@ export class VillageApp implements HitTester {
     });
     commands.register('villager.cancelCarry', { run: () => this.letGo(null) });
 
-    commands.register('camera.zoomIn', { run: ({ at }) => this.camera.zoomAt(at, 'in') });
-    commands.register('camera.zoomOut', { run: ({ at }) => this.camera.zoomAt(at, 'out') });
-    commands.register('camera.pan', { run: ({ dx, dy }) => this.camera.panBy(dx, dy) });
+    commands.register('camera.zoomIn', { run: ({ at }) => this.zoom(at, 'in') });
+    commands.register('camera.zoomOut', { run: ({ at }) => this.zoom(at, 'out') });
+    commands.register('camera.pan', { run: ({ dx, dy }) => this.camera.drag(dx, dy, this.deps.localNow()) });
+    commands.register('camera.panEnd', { run: () => this.camera.release(this.deps.localNow(), !this.deps.reducedMotion()) });
 
     commands.register('ui.dismiss', { run: () => this.closeTransientUi() });
+  }
+
+  private zoom(at: ScreenPoint, direction: 'in' | 'out'): void {
+    if (this.deps.reducedMotion()) this.camera.zoomAt(at, direction);
+    else this.camera.glideZoomAt(at, direction, this.deps.localNow());
   }
 
   /** What can be done on whatever is under a screen point: a tree, a rock, water, open ground. */

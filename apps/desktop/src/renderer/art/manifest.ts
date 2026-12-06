@@ -136,7 +136,6 @@ export interface AssetManifest {
   readonly parts: Readonly<Record<string, PartDefinition>>;
   readonly presets: Readonly<Record<string, Preset>>;
   readonly terrain: TerrainDefinition;
-  readonly autotile: { readonly table: readonly AutotileEntry[] };
   readonly features: Readonly<Record<string, SpriteDefinition>>;
   readonly effects: Readonly<Record<string, EffectDefinition>>;
   readonly themes: Readonly<Record<string, ArtTheme>>;
@@ -154,7 +153,7 @@ export function readManifest(raw: unknown): AssetManifest {
   if (record['schema'] !== MANIFEST_SCHEMA) {
     throw new Error(`The asset manifest has schema ${String(record['schema'])}; this build reads ${MANIFEST_SCHEMA}`);
   }
-  for (const key of ['characters', 'parts', 'presets', 'terrain', 'autotile', 'features', 'effects', 'themes']) {
+  for (const key of ['characters', 'parts', 'presets', 'terrain', 'features', 'effects', 'themes']) {
     if (typeof record[key] !== 'object' || record[key] === null) {
       throw new Error(`The asset manifest has no "${key}" section`);
     }
@@ -162,9 +161,6 @@ export function readManifest(raw: unknown): AssetManifest {
   const manifest = raw as AssetManifest;
   if (!manifest.themes[ART_THEME]) {
     throw new Error(`The asset manifest has no "${ART_THEME}" theme`);
-  }
-  if (manifest.autotile.table.length !== 256) {
-    throw new Error('The asset manifest autotile table must have 256 entries');
   }
   return manifest;
 }

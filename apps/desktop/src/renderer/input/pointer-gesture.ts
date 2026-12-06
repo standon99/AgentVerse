@@ -10,6 +10,8 @@ export type Gesture =
   | { readonly kind: 'click'; readonly button: PointerButton; readonly at: ScreenPoint }
   /** Dragging empty ground with the main button: pan by this much. */
   | { readonly kind: 'pan'; readonly dx: number; readonly dy: number }
+  /** The pan was released. */
+  | { readonly kind: 'pan-end' }
   /** Dragging started on a villager: pick it up. */
   | { readonly kind: 'pick'; readonly villagerId: VillagerId; readonly at: ScreenPoint }
   /** The picked-up villager follows the pointer. */
@@ -86,6 +88,7 @@ export class PointerGesture {
       case 'pending':
         return distance(at, press.start) > CLICK_SLOP ? [] : [{ kind: 'click', button, at }];
       case 'pan':
+        return [{ kind: 'pan-end' }];
       case 'cancelled':
         return [];
     }
