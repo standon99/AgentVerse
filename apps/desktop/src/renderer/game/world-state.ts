@@ -78,6 +78,7 @@ export class WorldState {
   private centreValue: TilePoint = { x: 0, y: 0 };
   private phase: DayPhaseName = 'day';
   private weatherValue: WeatherName = 'clear';
+  private weatherHeldValue = false;
   private unsubscribe: (() => void) | undefined;
 
   /** @param localNow the local monotonic clock, in milliseconds. */
@@ -129,6 +130,11 @@ export class WorldState {
 
   get weather(): WeatherName {
     return this.weatherValue;
+  }
+
+  /** The user is holding the weather: it does not change by itself. */
+  get weatherHeld(): boolean {
+    return this.weatherHeldValue;
   }
 
   /** Simulation time now, by the local clock. */
@@ -210,6 +216,7 @@ export class WorldState {
     this.featuresById.clear();
     for (const feature of view.features) this.addFeature(feature);
     this.weatherValue = view.weather;
+    this.weatherHeldValue = view.weatherHeld;
     this.kinds.clear();
     for (const kind of view.featureKinds) {
       this.kinds.set(kind.id, kind);
@@ -288,6 +295,10 @@ export class WorldState {
         }
         case 'weather':
           this.weatherValue = change.weather;
+          sky = true;
+          break;
+        case 'weather-hold':
+          this.weatherHeldValue = change.held;
           sky = true;
           break;
         case 'movement':

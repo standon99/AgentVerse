@@ -11,6 +11,8 @@ export interface GroundKind {
   readonly fertile: boolean;
   /** Prepared for crops: seeds can be sown here. */
   readonly farmland?: boolean;
+  /** Not offered for painting in the map editor: it comes from building something (a road) or is not a ground to choose. */
+  readonly unpaintable?: boolean;
 }
 
 /** What harvesting a feature gives, and what it leaves behind once used up. */
@@ -112,8 +114,8 @@ export const DEFAULT_GROUND_KINDS: readonly GroundKind[] = [
   { id: 'sand', label: 'sand', walkCost: 1.2, fertile: false },
   { id: 'stone', label: 'stone', walkCost: 1.3, fertile: false },
   // Roads halve the cost of a step, so the pathfinder prefers them.
-  { id: 'road', label: 'road', walkCost: 0.5, fertile: false },
-  { id: 'tilled_soil', label: 'tilled soil', walkCost: 1.1, fertile: false, farmland: true },
+  { id: 'road', label: 'road', walkCost: 0.5, fertile: false, unpaintable: true },
+  { id: 'tilled_soil', label: 'tilled soil', walkCost: 1.1, fertile: false, farmland: true, unpaintable: true },
 ];
 
 

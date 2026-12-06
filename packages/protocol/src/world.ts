@@ -25,6 +25,9 @@ export type TaskSource = 'user' | 'director' | 'autonomy';
 
 export type WeatherName = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
 
+/** What the user picks for the sky: one weather to hold, or `automatic` to let it change by itself again. */
+export type WeatherChoice = WeatherName | 'automatic';
+
 /** What an open construction site will become, and how far along it is. */
 export interface WorldSite {
   /** Feature kind it becomes (a hut, a bridge); null when it becomes ground (a road, a farm plot). */
@@ -142,6 +145,8 @@ export interface WorldView {
   /** Water depth per tile, row by row: 0 dry, 1 shallow, 2 or more deep. */
   readonly water: readonly number[];
   readonly weather: WeatherName;
+  /** The user is holding the weather: it does not change by itself until they choose automatic. */
+  readonly weatherHeld: boolean;
   /** Every feature once, at its top-left tile. */
   readonly features: readonly WorldFeature[];
   readonly villagers: readonly WorldVillager[];
@@ -164,6 +169,8 @@ export type WorldChange =
   /** The world moved a villager off a tile it can no longer stand on (rising water, a new building). */
   | { readonly type: 'displaced'; readonly villagerId: VillagerId; readonly to: TilePoint }
   | { readonly type: 'weather'; readonly weather: WeatherName }
+  /** The user began holding the weather, or let go of it. */
+  | { readonly type: 'weather-hold'; readonly held: boolean }
   /** A new walk replaces any previous one. */
   | { readonly type: 'movement'; readonly villagerId: VillagerId; readonly plan: MovementPlan }
   | { readonly type: 'stopped'; readonly villagerId: VillagerId; readonly at: TilePoint; readonly atMs: number }

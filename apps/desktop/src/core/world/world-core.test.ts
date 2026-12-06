@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { AppSnapshot, VillagerActivity, WorldUpdate } from '@agent-village/protocol';
+import type { AppSnapshot, VillagerActivity, WeatherChoice, WorldUpdate } from '@agent-village/protocol';
 import { World } from '@agent-village/sim';
 import { LOOK_PRESETS, pickLook } from '../looks.js';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
@@ -132,6 +132,42 @@ describe('WorldService', () => {
     expect(refused).toEqual({ accepted: false, reason: expect.stringMatching(/^There is no villager/) });
     const dam = world.submit({ actionId: 'build_dam', target: { type: 'tile', x: 0, y: 0 } });
     expect(dam.accepted).toBe(false);
+  });
+
+  it('holds the weather at once, tells the view, keeps the hold across a restart, and lets go on request', async () => {
+    const first = service();
+    await first.world.start();
+    const changes: WorldUpdate['changes'][number][] = [];
+    first.world.onUpdate((u) => changes.push(...u.changes));
+    expect(first.world.view()).toMatchObject({ weather: 'clear', weatherHeld: false });
+    expect(first.world.setWeather('storm')).toEqual({ ok: true, summary: 'The weather is held on storm.' });
+    expect(first.world.view()).toMatchObject({ weather: 'storm', weatherHeld: true });
+    expect(changes).toContainEqual({ type: 'weather', weather: 'storm' });
+    expect(changes).toContainEqual({ type: 'weather-hold', held: true });
+    // Longer than any natural spell: the storm stays.
+    first.time.advance(25 * 60_000);
+    expect(first.world.view()).toMatchObject({ weather: 'storm', weatherHeld: true });
+    await first.world.stop();
+
+    const second = service(first.store);
+    await second.world.start();
+    expect(second.world.view()).toMatchObject({ weather: 'storm', weatherHeld: true });
+    const seen: WorldUpdate['changes'][number][] = [];
+    second.world.onUpdate((u) => seen.push(...u.changes));
+    expect(second.world.setWeather('automatic')).toEqual({ ok: true, summary: 'The weather changes by itself again.' });
+    expect(second.world.view()).toMatchObject({ weather: 'storm', weatherHeld: false });
+    expect(seen).toContainEqual({ type: 'weather-hold', held: false });
+    second.time.advance(25 * 60_000);
+    expect(second.world.view().weather, 'the sky should have moved on by itself').not.toBe('storm');
+    await second.world.stop();
+  });
+
+  it('refuses a weather it does not know, with the simulation reason, and holds nothing', async () => {
+    const { world } = service();
+    await world.start();
+    expect(world.setWeather('hail' as WeatherChoice)).toEqual({ ok: false, reason: 'Unknown weather "hail".' });
+    expect(world.view().weatherHeld).toBe(false);
+    await world.stop();
   });
 
   it('adopts a villager from before the world existed', async () => {

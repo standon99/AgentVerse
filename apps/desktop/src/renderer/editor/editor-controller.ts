@@ -13,6 +13,8 @@ import type {
 } from '@agent-village/protocol';
 import { describePreview } from './editor-format.js';
 import type { Ghost, GhostState, Highlight } from './ghost.js';
+import { groundEntries, isGroundEntry } from './ground-entries.js';
+import { extendStroke, startStroke, type Stroke } from './ground-stroke.js';
 import { LatestGate } from './latest-gate.js';
 import { dropTopLeft, footprintTiles, isDrawn, placementFor, placementKey, rectTiles } from './placement-geometry.js';
 
@@ -87,6 +89,15 @@ function isSpring(kind: FeatureKindInfo | undefined): boolean {
   return kind?.tags.includes('water_source') === true || kind?.tags.includes('spring') === true;
 }
 
+/** Painting ground by dragging: the stroke under way, how many calls it has sent and whether a refusal was shown. */
+interface PaintStroke {
+  readonly stroke: Stroke;
+  calls: number;
+  refusalShown: boolean;
+}
+
+const groundKey = (ground: string, tile: TilePoint): string => `${ground}|${tile.x},${tile.y}`;
+
 /**
  * The map editor's behaviour, apart from any drawing or input: which tool and palette entry are
  * chosen, what the cursor would do, previews (asked only when the tile under the cursor changes,
@@ -109,6 +120,11 @@ export class EditorController {
   private preview: { readonly key: string; readonly reply: PlacementPreviewReply } | undefined;
   private lastPlacementState: GhostState = 'allowed';
   private lastMoveAllowed = true;
+  private paintStroke: PaintStroke | undefined;
+  /** Paint calls go one after another, so a stroke's tiles reach the simulation in the order they were drawn. */
+  private paintQueue: Promise<void> = Promise.resolve();
+  private groundPreview: { readonly key: string; readonly reply: EditReply } | undefined;
+  private lastGroundState: GhostState = 'allowed';
   private undoDepth = 0;
   private undoNext: string | null = null;
   private openSites = 0;
@@ -116,6 +132,7 @@ export class EditorController {
   private readonly listeners = new Set<() => void>();
   private readonly previews: LatestGate<EditorPlacement, PlacementPreviewReply>;
   private readonly moves: LatestGate<{ readonly from: TilePoint; readonly to: TilePoint }, EditReply>;
+  private readonly groundPreviews: LatestGate<{ readonly ground: string; readonly at: TilePoint }, EditReply>;
   private unsubscribe: (() => void) | undefined;
 
   constructor(private readonly deps: EditorDeps) {
@@ -140,6 +157,16 @@ export class EditorController {
         this.emit();
       },
       (error) => console.error('Could not preview the move', error),
+    );
+    this.groundPreviews = new LatestGate(
+      ({ ground, at }) => deps.bridge.previewGround(ground, at),
+      ({ ground, at }) => groundKey(ground, at),
+      ({ ground, at }, reply) => {
+        this.groundPreview = { key: groundKey(ground, at), reply };
+        this.lastGroundState = reply.ok ? 'allowed' : 'refused';
+        this.emit();
+      },
+      (error) => console.error('Could not preview the painting', error),
     );
   }
 
@@ -190,14 +217,14 @@ export class EditorController {
     return this.confirmValue;
   }
 
-  /** Whether a press with the main button starts drawing a run or area. */
+  /** Whether a press with the main button starts drawing a run or area, or painting ground. */
   get drawsByDragging(): boolean {
     const mode = this.mode;
-    return this.activeValue && this.tool === 'place' && mode !== undefined && isDrawn(mode);
+    return this.activeValue && this.tool === 'place' && (isGroundEntry(this.entry) || (mode !== undefined && isDrawn(mode)));
   }
 
   get isDrawing(): boolean {
-    return this.drawing !== undefined;
+    return this.drawing !== undefined || this.paintStroke !== undefined;
   }
 
   snapshot(): EditorSnapshot {
@@ -244,7 +271,7 @@ export class EditorController {
 
   /** Puts the chosen thing away, back to the select or erase tool. */
   dropEntry(): boolean {
-    if (this.drawing) {
+    if (this.drawing || this.paintStroke) {
       this.cancelDraw();
       return true;
     }
@@ -282,6 +309,8 @@ export class EditorController {
   invalidate(): void {
     this.previews.reset();
     this.preview = undefined;
+    this.groundPreviews.reset();
+    this.groundPreview = undefined;
     this.openSites = this.deps.world.siteCount();
     this.emit();
   }
@@ -296,8 +325,13 @@ export class EditorController {
     this.cursor = tile;
     this.hovered = feature;
     if (this.drawing && tile) this.drawing.end = tile;
+    // The map scrolls under a still pointer near the edge: the stroke follows the tile under it.
+    if (this.paintStroke && tile) this.paintTo(tile);
     if (this.grabValue?.phase === 'held') return;
-    if (this.tool === 'place' && this.entry && tile) this.previews.ask(this.currentRequest(tile));
+    if (this.tool === 'place' && this.entry && tile) {
+      if (isGroundEntry(this.entry)) this.groundPreviews.ask({ ground: this.entry.ground, at: tile });
+      else this.previews.ask(this.currentRequest(tile));
+    }
     if (!sameTile || !sameFeature) this.emit();
   }
 
@@ -312,16 +346,26 @@ export class EditorController {
 
   drawStart(tile: TilePoint): void {
     if (!this.entry || !this.drawsByDragging) return;
+    if (isGroundEntry(this.entry)) {
+      this.startPainting(this.entry.ground, tile);
+      return;
+    }
     this.drawing = { start: tile, end: tile };
     this.emit();
   }
 
   drawMove(tile: TilePoint): void {
-    if (this.drawing) this.drawing.end = tile;
+    if (this.paintStroke) this.paintTo(tile);
+    else if (this.drawing) this.drawing.end = tile;
   }
 
-  /** Released: places what was drawn. */
+  /** Released: places what was drawn, or ends the painting stroke. */
   drawEnd(tile: TilePoint): void {
+    if (this.paintStroke) {
+      this.paintTo(tile);
+      this.finishPainting();
+      return;
+    }
     const entry = this.entry;
     const drawing = this.drawing;
     if (!entry || !drawing) return;
@@ -329,9 +373,69 @@ export class EditorController {
     void this.place(this.requestFor(entry, drawing.start, tile));
   }
 
+  /** Called off (Esc): what was already painted stays, and one undo takes it back. */
   cancelDraw(): void {
+    if (this.paintStroke) {
+      this.finishPainting();
+      return;
+    }
     if (!this.drawing) return;
     this.drawing = undefined;
+    this.emit();
+  }
+
+  // ---- Painting ground -----------------------------------------------------------------------
+
+  /** A press with a ground chosen paints its tile at once and starts a stroke. */
+  private startPainting(ground: string, tile: TilePoint): void {
+    const { stroke, tiles } = startStroke(tile);
+    this.paintStroke = { stroke, calls: 0, refusalShown: false };
+    this.sendPaint(this.paintStroke, ground, tiles);
+    this.emit();
+  }
+
+  /** The pointer reached a tile: paints every tile of the line from the last one, so a fast drag leaves no gap. */
+  private paintTo(tile: TilePoint): void {
+    const entry = this.entry;
+    const painting = this.paintStroke;
+    if (!painting || !isGroundEntry(entry)) return;
+    const tiles = extendStroke(painting.stroke, tile);
+    if (tiles.length > 0) this.sendPaint(painting, entry.ground, tiles);
+  }
+
+  /**
+   * Sends tiles to be painted after those sent before. Only the first call of a stroke starts a
+   * new undo step; the rest join it. Painting says nothing on success (the map shows it); the first
+   * refusal of a stroke is shown once, so dragging over water does not fill the screen with notices.
+   */
+  private sendPaint(painting: PaintStroke, ground: string, tiles: readonly TilePoint[]): void {
+    const continuing = painting.calls > 0;
+    painting.calls++;
+    this.paintQueue = this.paintQueue.then(async () => {
+      try {
+        const reply = await this.deps.bridge.paintGround(ground, tiles, continuing);
+        if (!reply.ok && !painting.refusalShown) {
+          painting.refusalShown = true;
+          this.deps.notify(reply.reason, 'refusal');
+        }
+      } catch (error) {
+        console.error('Could not paint the ground', error);
+      }
+    });
+  }
+
+  /** The stroke is over: once its last tiles are painted, the undo state and previews are brought up to date. */
+  private finishPainting(): void {
+    this.paintStroke = undefined;
+    this.paintQueue = this.paintQueue.then(async () => {
+      try {
+        await this.refreshUndo();
+      } catch (error) {
+        console.error('Could not read the undo state', error);
+      } finally {
+        this.invalidate();
+      }
+    });
     this.emit();
   }
 
@@ -514,7 +618,9 @@ export class EditorController {
   // ---- Undo and finishing --------------------------------------------------------------------
 
   async undo(): Promise<void> {
-    if (this.grabValue || this.drawing) return;
+    if (this.grabValue || this.drawing || this.paintStroke) return;
+    // A stroke just released may still be on its way to the simulation; undo comes after it.
+    await this.paintQueue;
     try {
       const reply = await this.deps.bridge.undoEdit();
       if (reply.ok) {
@@ -559,6 +665,11 @@ export class EditorController {
     const entry = this.entry;
     const cursor = this.cursor;
     if (this.tool !== 'place' || !entry || !cursor) return undefined;
+    // A ground ghost is just the tile under the pointer, washed in the colour for allowed or refused.
+    if (isGroundEntry(entry)) {
+      const state = this.lastGroundState;
+      return { key: `${groundKey(entry.ground, cursor)}|${state}`, features: [], tiles: [cursor], state };
+    }
     const request = this.currentRequest(cursor);
     const key = placementKey(request);
     const reply = this.preview?.key === key ? this.preview.reply : undefined;
@@ -641,6 +752,11 @@ export class EditorController {
   private placingStatus(entry: PlaceableInfo): EditorStatus {
     const mode = this.mode ?? 'single';
     const cursor = this.cursor;
+    if (isGroundEntry(entry)) {
+      const reply = cursor && this.groundPreview?.key === groundKey(entry.ground, cursor) ? this.groundPreview.reply : undefined;
+      if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
+      return { text: `${entry.title}. Click a tile, or press and drag, to paint it. Painting is always at once: the build choices do not apply. Right-click or Esc puts it away.`, tone: 'normal' };
+    }
     if (cursor) {
       const key = placementKey(this.currentRequest(cursor));
       const reply = this.preview?.key === key ? this.preview.reply : undefined;
@@ -663,12 +779,13 @@ export class EditorController {
   }
 
   private setCatalogue(catalogue: PlaceableCatalogue): void {
-    this.catalogueValue = catalogue.placeables;
+    // The grounds that may be painted join the things to place, as the palette's Ground group.
+    this.catalogueValue = [...catalogue.placeables, ...groundEntries(catalogue.grounds)];
     this.deps.world.learnKinds(
       catalogue.placeables.flatMap((p) => (p.feature ? [{ id: p.feature, label: p.title.toLowerCase(), tags: p.custom ? ['custom'] : [], blocksMovement: p.blocksMovement }] : [])),
     );
-    if (this.entry && !catalogue.placeables.some((p) => p.id === this.entry?.id)) this.reset();
-    else if (this.entry) this.entry = catalogue.placeables.find((p) => p.id === this.entry?.id);
+    if (this.entry && !this.catalogueValue.some((p) => p.id === this.entry?.id)) this.reset();
+    else if (this.entry) this.entry = this.catalogueValue.find((p) => p.id === this.entry?.id);
     this.emit();
   }
 
@@ -677,11 +794,15 @@ export class EditorController {
     this.entry = undefined;
     this.shape = undefined;
     this.drawing = undefined;
+    this.paintStroke = undefined;
     this.confirmValue = undefined;
     if (this.grabValue && this.grabValue.phase === 'held') this.grabValue = { ...this.grabValue, target: { x: this.grabValue.feature.x, y: this.grabValue.feature.y }, phase: 'returning' };
     this.preview = undefined;
     this.lastPlacementState = 'allowed';
     this.previews.reset();
+    this.groundPreview = undefined;
+    this.lastGroundState = 'allowed';
+    this.groundPreviews.reset();
   }
 
   private emit(): void {

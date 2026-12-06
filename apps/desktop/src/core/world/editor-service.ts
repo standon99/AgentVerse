@@ -42,6 +42,8 @@ type UndoEntry =
     }
   | { readonly kind: 'move'; readonly label: string; readonly featureId: string; readonly back: TilePoint }
   | { readonly kind: 'remove'; readonly label: string; readonly feature: FeatureView }
+  /** One paint stroke: every tile it changed, with the ground each had before. Undo gives them all back. */
+  | { readonly kind: 'paint'; readonly label: string; readonly ground: string; readonly tiles: { readonly x: number; readonly y: number; readonly before: string }[] }
   /** An animal taken out: undo adds one of the same species where it stood. */
   | { readonly kind: 'remove-animal'; readonly label: string; readonly species: string; readonly at: TilePoint }
   /** Something the simulation has no inverse for: undo says so and moves on. */
@@ -57,6 +59,8 @@ export class EditorService {
   private readonly undoStack: UndoEntry[] = [];
   private readonly catalogueListeners = new Set<(catalogue: PlaceableCatalogue) => void>();
   private recording: SimEvent[] | undefined;
+  /** The undo step of the paint stroke under way, so the rest of the stroke joins it. */
+  private strokeEntry: Extract<UndoEntry, { kind: 'paint' }> | undefined;
 
   constructor(private readonly worlds: WorldService) {
     worlds.onSimEvent((event) => {
@@ -81,7 +85,8 @@ export class EditorService {
       const kind = world.kinds.features.get(id);
       return kind ? [describeNature(kind)] : [];
     });
-    return { placeables: [...stock, ...nature] };
+    const grounds = world.kinds.ground.all().map((kind) => ({ id: kind.id, label: kind.label, farmland: kind.farmland === true, unpaintable: kind.unpaintable === true }));
+    return { placeables: [...stock, ...nature], grounds };
   }
 
   onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void {
@@ -187,6 +192,50 @@ export class EditorService {
     return count === 0 ? { ok: false, reason: 'There is nothing being built.' } : { ok: true, summary: count === 1 ? 'Finished the building at once.' : `Finished ${count} pieces at once.` };
   }
 
+  // ---- Painting ground -----------------------------------------------------------------------
+
+  /** The simulation's own dry run of painting this tile, with the reason it would give. */
+  previewGround(ground: string, at: TilePoint): EditReply {
+    const dry = this.world.previewUserEdit({ type: 'setGround', x: at.x, y: at.y, ground });
+    return dry.ok ? { ok: true, summary: 'It can be painted.' } : { ok: false, reason: capitalise(dry.reason) };
+  }
+
+  /**
+   * Paints tiles, each by the simulation's own `setGround` edit; tiles it refuses are skipped.
+   * A stroke is one undo step: the first call of a stroke starts it (`continuing` false) and the
+   * calls after it add their tiles to it. Painting is always at once; there is nothing to build.
+   */
+  paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): EditReply {
+    const world = this.world;
+    if (!continuing) this.strokeEntry = undefined;
+    const changed: { x: number; y: number; before: string }[] = [];
+    let firstRefusal: string | undefined;
+    for (const tile of tiles) {
+      const before = world.map.inBounds(tile.x, tile.y) ? world.map.groundAt(tile.x, tile.y) : undefined;
+      const result = world.applyUserEdit({ type: 'setGround', x: tile.x, y: tile.y, ground });
+      if (!result.ok) {
+        firstRefusal ??= result.reason;
+        continue;
+      }
+      // Painting the ground a tile already has is the simulation's silent no-op: nothing to undo.
+      if (before !== undefined && before !== ground) changed.push({ x: tile.x, y: tile.y, before });
+    }
+    const label = world.kinds.ground.get(ground)?.label ?? ground;
+    if (changed.length === 0) {
+      return firstRefusal !== undefined ? { ok: false, reason: capitalise(firstRefusal) } : { ok: true, summary: `Already ${label}.` };
+    }
+    this.worlds.flushNow();
+    const open = this.strokeEntry;
+    if (continuing && open !== undefined && this.undoStack[this.undoStack.length - 1] === open) {
+      open.tiles.push(...changed);
+    } else {
+      const entry = { kind: 'paint' as const, label: `the ${label} you painted`, ground, tiles: changed };
+      this.strokeEntry = entry;
+      this.remember(entry);
+    }
+    return { ok: true, summary: `Painted ${changed.length} ${changed.length === 1 ? 'tile' : 'tiles'} of ${label}.` };
+  }
+
   // ---- Moving and removing -------------------------------------------------------------------
 
   previewMove(from: TilePoint, to: TilePoint): EditReply {
@@ -276,7 +325,25 @@ export class EditorService {
       }
       case 'place':
         return this.undoPlace(entry, remaining);
+      case 'paint':
+        return this.undoPaint(entry, remaining);
     }
+  }
+
+  /** Gives every tile of a stroke its earlier ground back, as the simulation allows; tiles painted again or built over since are left. */
+  private undoPaint(entry: Extract<UndoEntry, { kind: 'paint' }>, remaining: () => number): UndoReply {
+    const world = this.world;
+    let left = 0;
+    for (const tile of entry.tiles) {
+      if (world.map.groundAt(tile.x, tile.y) !== entry.ground) {
+        left++;
+        continue;
+      }
+      if (!world.applyUserEdit({ type: 'setGround', x: tile.x, y: tile.y, ground: tile.before }).ok) left++;
+    }
+    this.worlds.flushNow();
+    const partial = left > 0 ? `${left} ${left === 1 ? 'tile' : 'tiles'} had been changed again or built over and ${left === 1 ? 'was' : 'were'} left.` : undefined;
+    return { ok: true, summary: `Undid ${entry.label}.`, ...(partial ? { partial } : {}), remaining: remaining() };
   }
 
   private undoRemove(entry: Extract<UndoEntry, { kind: 'remove' }>, remaining: () => number): UndoReply {
@@ -315,7 +382,8 @@ export class EditorService {
       let kept = 0;
       for (const tile of entry.ground) {
         const now = world.map.groundAt(tile.x, tile.y);
-        if (now === entry.groundTarget && now !== tile.before) world.applyUserEdit({ type: 'setGround', x: tile.x, y: tile.y, ground: tile.before });
+        // Restoring, not painting: the ground under a road may be given back though painting it is refused.
+        if (now === entry.groundTarget && now !== tile.before) world.applyUserEdit({ type: 'restoreGround', x: tile.x, y: tile.y, ground: tile.before });
         else if (now !== tile.before) kept++;
       }
       if (kept > 0) problems.push(`${kept} tiles of ground had been changed again and were left`);

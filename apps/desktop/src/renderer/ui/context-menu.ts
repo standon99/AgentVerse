@@ -4,10 +4,12 @@ import { el } from './dom.js';
 export interface MenuItem {
   readonly label: string;
   readonly enabled: boolean;
-  readonly checked?: boolean;
+  /** A line of smaller text under the label. */
   readonly description?: Text;
   /** Starts a new group: a groove is drawn above the item. */
   readonly separatorBefore?: boolean;
+  /** For a menu of choices: true marks the current one, false leaves room for the mark. Left out in ordinary menus. */
+  readonly checked?: boolean;
   run(): void;
 }
 

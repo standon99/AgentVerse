@@ -24,6 +24,7 @@ import type {
   VillagerId,
   VillagerPatch,
   VillagerProfile,
+  WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
   WorldUpdate,
@@ -322,6 +323,11 @@ export class SimulatedBridge implements AppBridge {
     return this.core.setViewVisible(visible);
   }
 
+  async setWeather(choice: WeatherChoice): Promise<EditReply> {
+    await this.ready;
+    return this.core.setWeather(choice);
+  }
+
   async getDirector(): Promise<DirectorView> {
     await this.ready;
     return this.core.getDirector();
@@ -398,6 +404,16 @@ export class SimulatedBridge implements AppBridge {
   async getUndoState(): Promise<UndoState> {
     await this.ready;
     return this.core.getUndoState();
+  }
+
+  async previewGround(ground: string, at: TilePoint): Promise<EditReply> {
+    await this.ready;
+    return this.core.previewGround(ground, at);
+  }
+
+  async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
+    await this.ready;
+    return this.core.paintGround(ground, tiles, continuing);
   }
 
   /** Puts a saved villager in the store before the controller loads it. */

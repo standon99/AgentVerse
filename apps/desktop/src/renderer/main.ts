@@ -95,10 +95,22 @@ async function main(): Promise<void> {
     choice = selected;
     applyPerformance();
   }, choice, machine);
-  // Why the screen looks as it does: the weather and time of day, with a tooltip.
-  const skyIndicator = new SkyIndicator(corner);
-  skyIndicator.set(world.weather, world.dayPhase);
-  world.subscribe({ sky: () => skyIndicator.set(world.weather, world.dayPhase) });
+  // Why the screen looks as it does: the weather and time of day, with a tooltip. Pressing it
+  // opens a menu to hold a weather or let it change by itself again.
+  const skyIndicator = new SkyIndicator(corner, {
+    menu,
+    layer: overlay,
+    choose: (weatherChoice) =>
+      void bridge
+        .setWeather(weatherChoice)
+        .then((reply) => {
+          if (!reply.ok) toasts.show(reply.reason, 'refusal');
+        })
+        .catch((error: unknown) => console.error('Could not set the weather', error)),
+  });
+  const showSky = (): void => skyIndicator.set(world.weather, world.dayPhase, world.weatherHeld);
+  showSky();
+  world.subscribe({ sky: showSky });
 
   const app = new VillageApp({
     bridge,

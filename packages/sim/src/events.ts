@@ -159,6 +159,8 @@ export type SimEvent =
     }
   | { readonly type: 'siteCancelled'; readonly timeMs: number; readonly featureId: string; readonly placementId: string; readonly placeable: string; readonly by: PlacementSource; readonly reason: string }
   | { readonly type: 'weatherChanged'; readonly timeMs: number; readonly from: WeatherKind; readonly to: WeatherKind; readonly untilMs: number }
+  /** The user began holding the weather on `kind`, or let go of it (`held` false, `kind` what is showing then). */
+  | { readonly type: 'weatherHoldChanged'; readonly timeMs: number; readonly held: boolean; readonly kind: WeatherKind }
   | { readonly type: 'customKindChanged'; readonly timeMs: number; readonly kindId: string; readonly change: 'registered' | 'updated' | 'unregistered' }
   | {
       /**

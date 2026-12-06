@@ -37,6 +37,7 @@ export const GROUPS = [
   { id: 'decoration', title: 'Decoration' },
   { id: 'animals', title: 'Animals' },
   { id: 'nature', title: 'Nature' },
+  { id: 'ground', title: 'Ground' },
 ] as const;
 
 export type GroupId = (typeof GROUPS)[number]['id'];

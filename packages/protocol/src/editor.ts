@@ -7,7 +7,7 @@ import type { TilePoint } from './world.js';
  */
 
 /** Groups in the palette. `nature` is things placed straight onto the map (trees, rocks); the rest come from the simulation. */
-export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'animals' | 'nature';
+export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'animals' | 'nature' | 'ground';
 
 /**
  * How a thing is put down:
@@ -50,9 +50,21 @@ export interface PlaceableInfo {
   readonly natural: boolean;
 }
 
+/** A kind of ground the simulation knows. The view decides which of them to offer for painting. */
+export interface GroundInfo {
+  readonly id: string;
+  readonly label: string;
+  /** Prepared for crops (tilled soil): made by a farm plot, not painted. */
+  readonly farmland: boolean;
+  /** The theme marks it as not for painting. */
+  readonly unpaintable: boolean;
+}
+
 /** Everything that can be placed right now, stock and custom, in palette order. */
 export interface PlaceableCatalogue {
   readonly placeables: readonly PlaceableInfo[];
+  /** Every ground kind, for the palette's Ground group. */
+  readonly grounds: readonly GroundInfo[];
 }
 
 /**
@@ -143,4 +155,12 @@ export interface EditorBridge {
   /** Undoes the last place, move or remove, as far as the simulation allows. */
   undoEdit(): Promise<UndoReply>;
   getUndoState(): Promise<UndoState>;
+  /** Whether this ground could be painted on the tile, by the simulation's own dry run, with its reason when not. */
+  previewGround(ground: string, at: TilePoint): Promise<EditReply>;
+  /**
+   * Paints tiles with a ground, each as the simulation allows (the refused ones are skipped). One
+   * stroke is one undo step: the first call of a stroke has `continuing` false, the rest true.
+   * It is refused only when nothing at all could be painted, with the first reason.
+   */
+  paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply>;
 }

@@ -54,7 +54,7 @@ describe('palette groups', () => {
     const flag: PlaceableInfo = { ...hut, id: 'custom:flag', title: 'Flag', custom: true, category: 'decoration' };
     const groups = groupEntries([hut, flag]);
     expect(groupOf(flag)).toBe('custom');
-    expect(groups.map((g) => g.title)).toEqual(['My things', 'Infrastructure', 'Farming', 'Housing', 'Decoration', 'Animals', 'Nature']);
+    expect(groups.map((g) => g.title)).toEqual(['My things', 'Infrastructure', 'Farming', 'Housing', 'Decoration', 'Animals', 'Nature', 'Ground']);
     expect(groups[0]?.entries.map((e) => e.id)).toEqual(['custom:flag']);
     expect(groups.find((g) => g.id === 'decoration')?.entries).toEqual([]);
     expect(groupEntries([hut])[0]?.entries).toEqual([]);

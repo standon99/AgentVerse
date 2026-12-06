@@ -1,6 +1,7 @@
-import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
+import type { DayPhaseName, WeatherChoice, WeatherName } from '@agent-village/protocol';
+import type { ContextMenu } from './context-menu.js';
 import { el } from './dom.js';
-import { skyDescription, skyIcon, type SkyIcon } from './sky-format.js';
+import { skyDescription, skyIcon, skyMenuEntries, type SkyIcon } from './sky-format.js';
 
 const SUN = ['....y....', '.y..y..y.', '..yYYYy..', '..YYYYY..', 'yyYYYYYyy', '..YYYYY..', '..yYYYy..', '.y..y..y.', '....y....'];
 const MOON = ['..MMMM...', '.MMM.....', 'MMM......', 'MMM......', 'MMM......', 'MMMm.....', '.MMMm..mm', '..MMMMMMm', '....mmmm.'];
@@ -33,31 +34,82 @@ const COLOURS: Readonly<Record<string, string>> = {
 };
 const DUSK_COLOURS: Readonly<Record<string, string>> = { ...COLOURS, y: '--c-danger', Y: '--c-danger-hi' };
 const ICON_SCALE = 2;
+/** Space between the button and the menu below it, in pixels. */
+const MENU_GAP = 4;
+
+/** What the indicator needs to offer the weather menu; without it the button does nothing. */
+export interface SkyMenuOptions {
+  readonly menu: ContextMenu;
+  /** The layer the menu is drawn in, to place it under the button. */
+  readonly layer: HTMLElement;
+  /** Asks for a weather to be held, or for the world's own weather again. */
+  choose(choice: WeatherChoice): void;
+}
 
 /**
  * A tiny pixel icon beside the corner buttons that says why the screen looks as it does: it shows
- * the weather (or the sun or moon when clear), and its tooltip names the weather and the time of day.
+ * the weather (or the sun or moon when clear), and its tooltip names the weather and the time of
+ * day. It is a button: pressing it opens a menu to choose the weather.
  */
 export class SkyIndicator {
-  readonly element: HTMLElement;
+  readonly element: HTMLButtonElement;
   private readonly canvas: HTMLCanvasElement;
   private shown = '';
+  private weather: WeatherName = 'clear';
+  private held = false;
+  private menuIsMine = false;
 
-  constructor(layer: HTMLElement) {
+  constructor(layer: HTMLElement, private readonly options?: SkyMenuOptions) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = 9 * ICON_SCALE;
     this.canvas.height = 9 * ICON_SCALE;
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.element = el('span', { className: 'sky-indicator', attrs: { role: 'img' } }, this.canvas);
+    this.element = el('button', { className: 'sky-indicator', attrs: { type: 'button', 'aria-haspopup': 'menu' } }, this.canvas);
     layer.append(this.element);
+    if (options) {
+      this.element.addEventListener('click', () => this.toggleMenu(options));
+      // Escape and a press anywhere else close the menu. Escape is swallowed so it does not also
+      // put away whatever the map editor has chosen.
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && options.menu.isOpen) {
+          event.stopPropagation();
+          options.menu.close();
+        }
+      }, true);
+      document.addEventListener('pointerdown', (event) => {
+        if (options.menu.isOpen && event.target instanceof Node && !this.element.contains(event.target) && !options.layer.querySelector('.context-menu')?.contains(event.target)) {
+          options.menu.close();
+        }
+      }, true);
+    }
+  }
+
+  private toggleMenu(options: SkyMenuOptions): void {
+    // The menu is shared with the villager menus: a press here closes it only when this is its menu.
+    if (options.menu.isOpen && this.menuIsMine) {
+      options.menu.close();
+      return;
+    }
+    this.menuIsMine = true;
+    const button = this.element.getBoundingClientRect();
+    const layer = options.layer.getBoundingClientRect();
+    const items = skyMenuEntries(this.weather, this.held).map((entry) => ({
+      label: entry.label,
+      enabled: true,
+      checked: entry.marked,
+      run: () => options.choose(entry.choice),
+    }));
+    options.menu.open({ x: button.left - layer.left, y: button.bottom - layer.top + MENU_GAP }, items);
   }
 
   /** Shows the weather and time of day; nothing is redrawn when they have not changed. */
-  set(weather: WeatherName, phase: DayPhaseName): void {
-    const key = `${weather}|${phase}`;
+  set(weather: WeatherName, phase: DayPhaseName, held = false): void {
+    this.weather = weather;
+    this.held = held;
+    const key = `${weather}|${phase}|${held}`;
     if (key === this.shown) return;
     this.shown = key;
-    const text = skyDescription(weather, phase);
+    const text = skyDescription(weather, phase, held);
     this.element.title = text;
     this.element.setAttribute('aria-label', text);
     const icon = skyIcon(weather, phase);

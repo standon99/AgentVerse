@@ -383,6 +383,122 @@ describe('moving and removing', () => {
   });
 });
 
+describe('painting ground', () => {
+  /** A row of `n` free tiles, left to right. */
+  function row(world: World, n: number, skip = 0): TilePoint[] {
+    const a = freeSpot(world, n, 1, skip);
+    return Array.from({ length: n }, (_, i) => ({ x: a.x + i, y: a.y }));
+  }
+  const groundOf = (world: World, tiles: readonly TilePoint[]): string[] => tiles.map((t) => world.map.groundAt(t.x, t.y));
+
+  it('lists every ground kind in the catalogue and marks the ones that are not for painting', async () => {
+    const { editor } = await setup();
+    const grounds = new Map(editor.catalogue().grounds.map((g) => [g.id, g]));
+    for (const id of ['grass', 'meadow', 'dirt', 'sand', 'stone']) expect(grounds.get(id)).toMatchObject({ unpaintable: false, farmland: false });
+    expect(grounds.get('road')).toMatchObject({ unpaintable: true });
+    expect(grounds.get('tilled_soil')).toMatchObject({ unpaintable: true, farmland: true });
+  });
+
+  it('paints a stroke over several calls as one undo step, and one undo gives every tile its own earlier ground back', async () => {
+    const { editor, world, updates } = await setup();
+    const tiles = row(world, 6);
+    // Make the tiles differ, so "restores each tile's previous ground" is a real test.
+    expect(editor.paintGround('dirt', tiles.slice(0, 1), false).ok).toBe(true);
+    expect(editor.paintGround('meadow', tiles.slice(1, 2), false).ok).toBe(true);
+    const mixed = groundOf(world, tiles);
+    const depth = editor.undoState().depth;
+
+    expect(editor.paintGround('stone', tiles.slice(0, 2), false)).toMatchObject({ ok: true, summary: 'Painted 2 tiles of stone.' });
+    expect(editor.paintGround('stone', tiles.slice(2, 4), true)).toMatchObject({ ok: true });
+    expect(editor.paintGround('stone', tiles.slice(1, 6), true)).toMatchObject({ ok: true, summary: 'Painted 2 tiles of stone.' });
+    expect(groundOf(world, tiles)).toEqual(Array(6).fill('stone'));
+    expect(editor.undoState()).toEqual({ depth: depth + 1, next: 'the stone you painted' });
+    // The terrain reaches the view through the ordinary change path.
+    expect(updates.flatMap((u) => u.changes).filter((c) => c.type === 'ground' && c.ground === 'stone')).toHaveLength(6);
+
+    expect(editor.undo()).toEqual({ ok: true, summary: 'Undid the stone you painted.', remaining: depth });
+    expect(groundOf(world, tiles)).toEqual(mixed);
+  });
+
+  it('keeps two strokes apart, and a stroke whose first call painted nothing does not join the one before', async () => {
+    const { editor, world } = await setup();
+    // The hut goes first: free spots keep clear of what already stands.
+    const hut = freeSpot(world, 2, 2);
+    expect(editor.place({ placeable: 'hut', at: hut }, 'instantly').ok).toBe(true);
+    const tiles = row(world, 4);
+    const start = editor.undoState().depth;
+    const original = groundOf(world, tiles);
+    editor.paintGround('sand', [tiles[0] as TilePoint], false);
+    // A press that lands on the hut paints nothing, then the drag reaches free tiles.
+    expect(editor.paintGround('stone', [hut], false)).toMatchObject({ ok: false });
+    expect(editor.paintGround('stone', [tiles[2] as TilePoint, tiles[3] as TilePoint], true)).toMatchObject({ ok: true });
+    expect(editor.undoState().depth).toBe(start + 2);
+    editor.undo();
+    expect(groundOf(world, tiles)).toEqual(['sand', original[1], original[2], original[3]]);
+    editor.undo();
+    expect(groundOf(world, tiles)).toEqual(original);
+  });
+
+  it('refuses under a building, a road and water with the simulation reason, and skips them inside a stroke', async () => {
+    const { editor, world } = await setup();
+    // A hut, then a road, then the free tiles: each keeps clear of what is already there.
+    const hut = freeSpot(world, 2, 2);
+    editor.place({ placeable: 'hut', at: hut }, 'instantly');
+    const a = freeSpot(world, 6, 1);
+    editor.place({ placeable: 'road', from: a, to: { x: a.x + 3, y: a.y } }, 'instantly');
+    const roadTile = { x: a.x + 1, y: a.y };
+    expect(world.map.groundAt(roadTile.x, roadTile.y)).toBe('road');
+    const free = row(world, 2);
+    const water = findWater(world);
+
+    expect(editor.previewGround('sand', hut)).toEqual({ ok: false, reason: 'The ground under a hut cannot be repainted.' });
+    expect(editor.previewGround('sand', roadTile)).toEqual({ ok: false, reason: 'The ground under a road cannot be repainted.' });
+    expect(editor.previewGround('sand', water)).toEqual({ ok: false, reason: 'The ground under water cannot be repainted.' });
+    expect(editor.previewGround('sand', free[0] as TilePoint)).toMatchObject({ ok: true });
+    const depth = editor.undoState().depth;
+    expect(editor.paintGround('sand', [hut], false)).toEqual({ ok: false, reason: 'The ground under a hut cannot be repainted.' });
+    expect(editor.undoState().depth).toBe(depth);
+    // Mixed: the free tile is painted, the rest are quietly left.
+    expect(editor.paintGround('sand', [hut, roadTile, water, ...free], false)).toMatchObject({ ok: true, summary: 'Painted 2 tiles of sand.' });
+    expect(world.map.groundAt(roadTile.x, roadTile.y)).toBe('road');
+    expect(world.map.groundAt(hut.x, hut.y)).not.toBe('sand');
+  });
+
+  it('painting the ground a tile already has says so and leaves nothing to undo', async () => {
+    const { editor, world } = await setup();
+    const [tile] = row(world, 1);
+    if (!tile) throw new Error('no tile');
+    const here = world.map.groundAt(tile.x, tile.y);
+    const depth = editor.undoState().depth;
+    expect(editor.paintGround(here, [tile], false)).toEqual({ ok: true, summary: `Already ${here}.` });
+    expect(editor.undoState().depth).toBe(depth);
+  });
+
+  it('leaves a tile alone on undo when it was built over or painted again since', async () => {
+    const { editor, world } = await setup();
+    const at = freeSpot(world, 2, 2);
+    const border = { x: at.x - 1, y: at.y - 1 };
+    const original = world.map.groundAt(border.x, border.y);
+    expect(editor.paintGround('sand', [border, at], false).ok).toBe(true);
+    // Built outside the editor's journal, so the paint is the step undone next.
+    world.place({ placeable: 'hut', at, source: 'user' });
+    world.completeConstructionNow();
+    expect(world.map.featureAt(at.x, at.y)?.kind).toBe('hut');
+    const undone = editor.undo();
+    expect(undone).toMatchObject({ ok: true, partial: '1 tile had been changed again or built over and was left.' });
+    expect(world.map.groundAt(border.x, border.y)).toBe(original);
+    expect(world.map.groundAt(at.x, at.y)).toBe('sand');
+  });
+
+  it('keeps trees where they stand when their ground is painted', async () => {
+    const { editor, world } = await setup();
+    const tree = [...world.features()].find((f) => f.kind === 'tree' && world.map.waterAt(f.x, f.y) === 0 && world.map.groundAt(f.x, f.y) !== 'sand');
+    if (!tree) throw new Error('The test world has no tree on dry land');
+    expect(editor.paintGround('sand', [{ x: tree.x, y: tree.y }], false)).toMatchObject({ ok: true });
+    expect(world.map.featureAt(tree.x, tree.y)?.kind).toBe('tree');
+  });
+});
+
 describe('undo', () => {
   it('goes back through placing, moving and removing in order, and remembers at least twenty edits', async () => {
     const { editor, world } = await setup();

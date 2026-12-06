@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPlacement, toTilePoint } from './ipc-router.js';
+import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -90,6 +90,64 @@ describe('IPC argument checks', () => {
     expect(toTilePoint({ x: 4, y: 9, extra: 1 })).toEqual({ x: 4, y: 9 });
     expect(() => toTilePoint({ x: 4 })).toThrow();
     expect(() => toTilePoint('4,9')).toThrow();
+  });
+
+  it('accepts only the known weather choices', () => {
+    for (const choice of ['automatic', 'clear', 'cloudy', 'rain', 'storm', 'fog']) expect(toWeatherChoice(choice)).toBe(choice);
+    for (const bad of ['hail', '', 'Rain', 'automatic ', 4, null, undefined, { weather: 'rain' }]) expect(() => toWeatherChoice(bad)).toThrow();
+  });
+
+  it('rebuilds a list of paint tiles from checked tiles only, and caps its length', () => {
+    expect(toTileList([{ x: 1, y: 2, extra: 1 }, { x: 3, y: 4 }])).toEqual([{ x: 1, y: 2 }, { x: 3, y: 4 }]);
+    expect(toTileList([])).toEqual([]);
+    expect(() => toTileList([{ x: 1, y: 2 }, { x: -1, y: 0 }])).toThrow();
+    expect(() => toTileList([{ x: 1.5, y: 2 }])).toThrow();
+    expect(() => toTileList([{ x: 1 }])).toThrow();
+    expect(() => toTileList('1,2')).toThrow();
+    expect(() => toTileList({ length: 1 })).toThrow();
+    expect(() => toTileList(Array.from({ length: 2001 }, () => ({ x: 0, y: 0 })))).toThrow();
+    expect(toTileList(Array.from({ length: 2000 }, () => ({ x: 0, y: 0 })))).toHaveLength(2000);
+  });
+
+  it('checks the arguments of the new weather and ground calls before they reach the service', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    // Methods record their call; the `on...` listeners hand back an unsubscribe function.
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: true, summary: '' });
+              },
+      },
+    ) as unknown as AppBridge;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => true },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+    await call(IPC.setWeather, 'storm');
+    await call(IPC.previewGround, 'sand', { x: 1, y: 2, extra: 1 });
+    await call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], true);
+    expect(calls).toEqual([
+      { name: 'setWeather', args: ['storm'] },
+      { name: 'previewGround', args: ['sand', { x: 1, y: 2 }] },
+      { name: 'paintGround', args: ['sand', [{ x: 1, y: 2 }], true] },
+    ]);
+    expect(() => call(IPC.setWeather, 'hail')).toThrow();
+    expect(() => call(IPC.previewGround, '', { x: 1, y: 2 })).toThrow();
+    expect(() => call(IPC.previewGround, 'sand', { x: -1, y: 2 })).toThrow();
+    expect(() => call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], 'yes')).toThrow();
+    expect(() => call(IPC.paintGround, 'sand', [{ x: 'a', y: 2 }], false)).toThrow();
+    expect(calls).toHaveLength(3);
+    router.dispose();
   });
 
   it('accepts only known director commands', () => {

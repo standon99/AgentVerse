@@ -61,6 +61,8 @@ class GalleryEditor {
       finishNow: async (placementId) => editor.finishNow(placementId),
       undoEdit: async () => editor.undo(),
       getUndoState: async () => editor.undoState(),
+      previewGround: async (ground, at) => editor.previewGround(ground, at),
+      paintGround: async (ground, tiles, continuing) => editor.paintGround(ground, tiles, continuing),
     };
   }
 

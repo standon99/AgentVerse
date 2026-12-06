@@ -255,6 +255,7 @@ p {
   cursor: default;
 }
 
+/* A menu of choices: a mark in front of the current one, and room for it in front of the rest. */
 /* ---- Notice banner and preview tag ---- */
 .notice-banner {
   position: absolute;
@@ -1133,7 +1134,15 @@ p {
   padding: var(--u2);
   background: var(--c-slot);
   box-shadow: var(--frame-slot);
-  cursor: default;
+  border: none;
+  cursor: pointer;
+}
+
+.sky-indicator:hover,
+.sky-indicator:focus-visible {
+  outline: none;
+  background: var(--c-slot-select);
+  box-shadow: var(--frame-slot), 0 0 0 var(--u1) var(--c-gold);
 }
 
 .sky-indicator canvas {

@@ -41,6 +41,7 @@ const world: WorldView = {
   timeMs: 0,
   dayPhase: 'day',
   weather: 'clear',
+  weatherHeld: false,
   ground: Array.from({ length: 144 }, () => 'grass'),
   water: Array.from({ length: 144 }, () => 0),
   features: [],

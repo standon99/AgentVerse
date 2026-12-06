@@ -74,14 +74,21 @@ export interface WorldParts extends WorldExtensions {
 export type UserEdit =
   | { readonly type: 'placeFeature'; readonly x: number; readonly y: number; readonly kind: string }
   | { readonly type: 'removeFeature'; readonly x: number; readonly y: number }
+  /** Paints a tile's ground. Refused under water, a road or something built; a tile already of that ground is left alone. */
   | { readonly type: 'setGround'; readonly x: number; readonly y: number; readonly ground: string }
+  /** Puts back ground an earlier edit replaced (undoing a road): the painting rules do not apply, only that the tile and ground exist. */
+  | { readonly type: 'restoreGround'; readonly x: number; readonly y: number; readonly ground: string }
   | { readonly type: 'setElevation'; readonly x: number; readonly y: number; readonly elevation: number }
   | { readonly type: 'protectZone'; readonly id: string; readonly label: string; readonly rect: Rect }
   | { readonly type: 'unprotectZone'; readonly id: string }
   /** Drags a feature (any tile of it) so its top-left tile lands on `to`; the whole footprint moves. */
   | { readonly type: 'moveFeature'; readonly from: Point; readonly to: Point }
   /** Takes an animal out of the world. */
-  | { readonly type: 'removeAnimal'; readonly id: string };
+  | { readonly type: 'removeAnimal'; readonly id: string }
+  /** Shows this weather and keeps it: the world's own weather changes are suspended until released. */
+  | { readonly type: 'holdWeather'; readonly weather: string }
+  /** Lets the weather change by itself again, from where it is. */
+  | { readonly type: 'releaseWeather' };
 
 /** What became of a placement request. */
 export type PlacementResult =
@@ -127,6 +134,8 @@ export type PlaceResult =
 export const NEARBY_TILES = 2;
 /** Longest villager name accepted by `renameVillager`. */
 export const MAX_NAME_LENGTH = 40;
+/** Feature tags that mean something was built (not grown): ground under them is not repainted. Customs and sites count too. */
+const BUILT_TAGS: readonly string[] = ['built', 'custom', 'site', 'placeholder'];
 
 /** Ticks longer than this are split, so a large `step` behaves like many small ones. */
 const MAX_TICK_MS = 250;
@@ -626,10 +635,29 @@ export class World {
   /** Sets the weather for a while (the user's or a debug control); the seeded draw resumes after. */
   setWeather(kind: WeatherKind, durationMs = 5 * 60_000): EditResult {
     if (!isWeatherKind(kind)) return { ok: false, reason: `unknown weather "${String(kind)}"` };
+    const wasHeld = this.weatherSystem.held !== null;
     const change = this.weatherSystem.set(kind, this.clock.timeMs, durationMs);
     if (change.from !== change.to) this.weatherChanged(change.from, change.to);
     else this.bus.emit({ type: 'weatherChanged', timeMs: this.clock.timeMs, from: change.from, to: change.to, untilMs: this.weatherSystem.state.untilMs });
+    // A timed setting ends a hold, and whoever shows the hold is told.
+    if (wasHeld) this.bus.emit({ type: 'weatherHoldChanged', timeMs: this.clock.timeMs, held: false, kind });
     return { ok: true };
+  }
+
+  /** Holds the weather on `kind`: it changes now if it must, and then not by itself until released. */
+  private holdWeather(kind: WeatherKind): void {
+    const now = this.clock.timeMs;
+    const change = this.weatherSystem.hold(kind, now);
+    // The same change the natural path makes, so everything that reacts to weather still does.
+    if (change.from !== change.to) this.weatherChanged(change.from, change.to);
+    else this.bus.emit({ type: 'weatherChanged', timeMs: now, from: change.from, to: change.to, untilMs: this.weatherSystem.state.untilMs });
+    this.bus.emit({ type: 'weatherHoldChanged', timeMs: now, held: true, kind });
+  }
+
+  private releaseWeather(): void {
+    if (this.weatherSystem.held === null) return;
+    this.weatherSystem.release(this.clock.timeMs);
+    this.bus.emit({ type: 'weatherHoldChanged', timeMs: this.clock.timeMs, held: false, kind: this.weatherSystem.kind });
   }
 
   private weatherChanged(from: WeatherKind, to: WeatherKind): void {
@@ -714,6 +742,19 @@ export class World {
   private wetUnder(x: number, y: number, w: number, h: number): boolean {
     for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (this.grid.inBounds(x + dx, y + dy) && this.grid.waterAt(x + dx, y + dy) > 0) return true;
     return false;
+  }
+
+  /**
+   * Why the ground of this tile may not be painted, or null: water, a road or something built
+   * stands over it. Natural features (trees, flowers) do not count; they stay on repainted ground.
+   */
+  private repaintProblem(x: number, y: number): string | null {
+    if (this.grid.waterAt(x, y) > 0) return 'the ground under water cannot be repainted';
+    if (this.grid.groundAt(x, y) === 'road') return 'the ground under a road cannot be repainted';
+    const feature = this.grid.featureAt(x, y);
+    const kind = feature === undefined ? undefined : this.kinds.features.get(feature.kind);
+    if (kind !== undefined && kind.tags.some((tag) => BUILT_TAGS.includes(tag))) return `the ground under a ${kind.label} cannot be repainted`;
+    return null;
   }
 
   /** Whether every tile of the footprint holds water. */
@@ -988,13 +1029,29 @@ export class World {
         return allow(() => {
           this.animalSystem.remove(edit.id);
         });
-      case 'setGround':
+      case 'setGround': {
+        if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
+        if (!this.kinds.ground.has(edit.ground)) return refuse(`unknown ground kind "${edit.ground}"`);
+        const problem = this.repaintProblem(edit.x, edit.y);
+        if (problem !== null) return refuse(problem);
+        // Painting what is already there changes nothing and says nothing.
+        if (this.grid.groundAt(edit.x, edit.y) === edit.ground) return allow(() => undefined);
+        return allow(() => this.editor.setGround(edit.x, edit.y, edit.ground, 'user'));
+      }
+      case 'restoreGround':
         if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
         if (!this.kinds.ground.has(edit.ground)) return refuse(`unknown ground kind "${edit.ground}"`);
         return allow(() => this.editor.setGround(edit.x, edit.y, edit.ground, 'user'));
       case 'setElevation':
         if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
         return allow(() => this.editor.setElevation(edit.x, edit.y, edit.elevation, 'user'));
+      case 'holdWeather': {
+        if (!isWeatherKind(edit.weather)) return refuse(`unknown weather "${String(edit.weather)}"`);
+        const kind = edit.weather;
+        return allow(() => this.holdWeather(kind));
+      }
+      case 'releaseWeather':
+        return allow(() => this.releaseWeather());
       case 'protectZone':
         if (this.protection.zones().some((z) => z.id === edit.id)) return refuse(`zone ${edit.id} already exists`);
         return allow(() => {

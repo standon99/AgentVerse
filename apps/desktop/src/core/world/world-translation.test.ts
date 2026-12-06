@@ -47,6 +47,15 @@ describe('town events as view changes', () => {
     expect(translateEvent({ type: 'siteCancelled', timeMs: 1, featureId: 'f', placementId: 'p', placeable: 'hut', by: 'user', reason: 'x' }, never)).toEqual([]);
   });
 
+  it('says whether the weather is held, in the whole view and as a change', () => {
+    const world = town();
+    expect(buildWorldView(world, { x: 0, y: 0 }).weatherHeld).toBe(false);
+    world.applyUserEdit({ type: 'holdWeather', weather: 'fog' });
+    expect(buildWorldView(world, { x: 0, y: 0 })).toMatchObject({ weather: 'fog', weatherHeld: true });
+    expect(translateEvent({ type: 'weatherHoldChanged', timeMs: 1, held: true, kind: 'fog' }, never)).toEqual([{ type: 'weather-hold', held: true }]);
+    expect(translateEvent({ type: 'weatherHoldChanged', timeMs: 2, held: false, kind: 'fog' }, never)).toEqual([{ type: 'weather-hold', held: false }]);
+  });
+
   it('carries a finished build as a feature change at its top-left tile with the footprint', () => {
     const world = town();
     const changes: ReturnType<typeof translateEvent> = [];

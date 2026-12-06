@@ -17,6 +17,7 @@ import {
   type TilePoint,
   type TrustLevel,
   type VillagerPatch,
+  type WeatherChoice,
   type WorldIntentRequest,
   type WorldTarget,
   type WorldUpdate,
@@ -80,6 +81,7 @@ export class IpcRouter {
     this.handle(IPC.dropAnimal, (animalId, at) => this.service.dropAnimal(id(animalId), toTileOrNull(at)));
     this.handle(IPC.availableActions, (villagerId, actionIds) => this.service.availableActions(id(villagerId), ids(actionIds)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
+    this.handle(IPC.setWeather, (choice) => this.service.setWeather(toWeatherChoice(choice)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
 
@@ -95,6 +97,8 @@ export class IpcRouter {
     this.handle(IPC.finishNow, (placementId) => this.service.finishNow(placementId === undefined ? undefined : id(placementId)));
     this.handle(IPC.undoEdit, () => this.service.undoEdit());
     this.handle(IPC.getUndoState, () => this.service.getUndoState());
+    this.handle(IPC.previewGround, (ground, at) => this.service.previewGround(id(ground), toTilePoint(at)));
+    this.handle(IPC.paintGround, (ground, tiles, continuing) => this.service.paintGround(id(ground), toTileList(tiles), bool(continuing)));
 
     this.unsubscribers.push(
       this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
@@ -188,6 +192,25 @@ export function toTileOrNull(value: unknown): { x: number; y: number } | null {
 export function toTilePoint(value: unknown): TilePoint {
   const r = record(value, 'a tile');
   return { x: tile(r['x']), y: tile(r['y']) };
+}
+
+/** The most tiles one paint call may carry: a long fast drag between two samples, not a whole map. */
+const MAX_PAINT_TILES = 2000;
+
+/** The tiles of one paint call, each checked like any tile the editor points at. */
+export function toTileList(value: unknown): TilePoint[] {
+  if (!Array.isArray(value) || value.length > MAX_PAINT_TILES) {
+    throw new TypeError('Expected a list of tiles');
+  }
+  return value.map(toTilePoint);
+}
+
+const WEATHER_CHOICES: readonly WeatherChoice[] = ['automatic', 'clear', 'cloudy', 'rain', 'storm', 'fog'];
+
+/** The sky menu's choice: one of the known weathers, or `automatic`. */
+export function toWeatherChoice(value: unknown): WeatherChoice {
+  if (typeof value === 'string' && (WEATHER_CHOICES as readonly string[]).includes(value)) return value as WeatherChoice;
+  throw new TypeError('Expected a weather choice');
 }
 
 /** The most tiles a placement may span in any direction; the simulation limits it further. */

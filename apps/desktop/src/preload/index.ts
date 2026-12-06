@@ -49,6 +49,7 @@ const bridge: AppBridge = {
   dropAnimal: (animalId, tile) => ipcRenderer.invoke(IPC.dropAnimal, animalId, tile),
   availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
+  setWeather: (choice) => ipcRenderer.invoke(IPC.setWeather, choice),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),
   directorCommand: (command) => ipcRenderer.invoke(IPC.directorCommand, command),
@@ -67,6 +68,8 @@ const bridge: AppBridge = {
   finishNow: (placementId) => ipcRenderer.invoke(IPC.finishNow, placementId),
   undoEdit: () => ipcRenderer.invoke(IPC.undoEdit),
   getUndoState: () => ipcRenderer.invoke(IPC.getUndoState),
+  previewGround: (ground, at) => ipcRenderer.invoke(IPC.previewGround, ground, at),
+  paintGround: (ground, tiles, continuing) => ipcRenderer.invoke(IPC.paintGround, ground, tiles, continuing),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

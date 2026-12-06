@@ -1,6 +1,7 @@
 import type { PlaceableInfo } from '@agent-village/protocol';
 import { animalFrame } from '../art/animals.js';
 import { featureParts, type Surroundings } from '../art/feature-parts.js';
+import type { TerrainGrid } from '../art/terrain-painter.js';
 import type { VillageArt } from '../art/village-art.js';
 import { TILE_PX } from '../game/world-geometry.js';
 
@@ -10,6 +11,9 @@ export const ICON_SIZE = 48;
 /** Scales that keep pixel art crisp, from largest to smallest. */
 const SCALES = [3, 2, 1, 0.5, 1 / 3, 0.25];
 
+/** Cells each way of the small field a ground swatch is cut from. */
+const FIELD_CELLS = 3;
+
 /** Nothing stands around a palette picture. */
 const ALONE: Surroundings = { kindAt: () => null, idAt: () => null, waterAt: () => 0 };
 
@@ -18,6 +22,8 @@ type Pictogram = readonly string[];
 /** Pixel pictures for things that become ground, where there is no sprite: one character per pixel. */
 const ROAD: Pictogram = ['..........', 'wwwwwwwwww', 'wWwWwWwWwW', 'wwwwwwwwww', '..........', 'wwwwwwwwww', 'wWwWwWwWwW', 'wwwwwwwwww', '..........', '..........'];
 const PLOT: Pictogram = ['bbbbbbbbbb', 'bgbgbgbgbg', 'bbbbbbbbbb', 'bbgbgbgbgb', 'bbbbbbbbbb', 'bgbgbgbgbg', 'bbbbbbbbbb', 'bbgbgbgbgb', 'bbbbbbbbbb', 'bbbbbbbbbb'];
+/** A plain tile: for a ground when there is no tile art to cut a swatch from. */
+const PLAIN: Pictogram = Array.from({ length: 10 }, () => 'wwwwwwwwww');
 /** A question mark on a plain tile: for a custom kind that has no art yet. */
 const UNKNOWN: Pictogram = ['kkkkkkkkkk', 'kssssssssk', 'ksshhhhssk', 'kshsssshsk', 'ksssssshsk', 'kssssshssk', 'ksssshsssk', 'kssssssssk', 'ksssshsssk', 'kkkkkkkkkk'];
 const COLOURS: Readonly<Record<string, string>> = {
@@ -63,9 +69,45 @@ export class PaletteArt {
     if (animal) return animal;
     const sprite = entry.feature !== null ? this.drawSprite(entry) : undefined;
     if (sprite) return sprite;
+    if (entry.category === 'ground' && entry.ground !== null) return this.drawGround(entry.ground) ?? pictogram(PLAIN);
     if (entry.ground === 'road') return pictogram(ROAD);
     if (entry.ground !== null) return pictogram(PLOT);
     return pictogram(UNKNOWN);
+  }
+
+  /**
+   * A swatch of a ground, cut from the same tile art the map is painted with: a small field of
+   * that ground alone is painted the way the terrain layer does, and its middle tile (clear of the
+   * edge, where corner tiles would blend with nothing) is scaled up to fill the icon.
+   */
+  private drawGround(ground: string): HTMLCanvasElement | undefined {
+    const art = this.art;
+    if (!art) return undefined;
+    const tile = art.painter.tileSize;
+    const field = document.createElement('canvas');
+    field.width = tile * FIELD_CELLS;
+    field.height = tile * FIELD_CELLS;
+    const fieldContext = field.getContext('2d');
+    if (!fieldContext) return undefined;
+    fieldContext.imageSmoothingEnabled = false;
+    const grid: TerrainGrid = { width: FIELD_CELLS, height: FIELD_CELLS, ground: () => ground, depth: () => 0 };
+    for (const op of art.painter.ops(grid, { x0: 0, y0: 0, x1: FIELD_CELLS, y1: FIELD_CELLS })) {
+      if (op.kind === 'sheet') {
+        const sheet = art.terrainSheets.get(op.file);
+        if (sheet) fieldContext.drawImage(sheet, op.sx, op.sy, op.w, op.h, op.x, op.y, op.w, op.h);
+      } else {
+        const decal = art.decals.get(op.file);
+        if (decal) fieldContext.drawImage(decal, op.x, op.y);
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = ICON_SIZE;
+    canvas.height = ICON_SIZE;
+    const context = canvas.getContext('2d');
+    if (!context) return canvas;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(field, tile, tile, tile, tile, 0, 0, ICON_SIZE, ICON_SIZE);
+    return canvas;
   }
 
   /** An animal's picture: the south-facing idle frame of the first colour the theme uses. */

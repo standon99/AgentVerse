@@ -22,6 +22,7 @@ import type {
   PermissionRequestId,
   VillagerId,
   VillagerPatch,
+  WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
   WorldUpdate,
@@ -184,6 +185,10 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
     this.applyVisibility();
   }
 
+  async setWeather(choice: WeatherChoice): Promise<EditReply> {
+    return this.deps.world.setWeather(choice);
+  }
+
   // ---- Map editor --------------------------------------------------------------------------
 
   async getPlaceables(): Promise<PlaceableCatalogue> {
@@ -236,6 +241,14 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
 
   async getUndoState(): Promise<UndoState> {
     return this.editor.undoState();
+  }
+
+  async previewGround(ground: string, at: TilePoint): Promise<EditReply> {
+    return this.editor.previewGround(ground, at);
+  }
+
+  async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
+    return this.editor.paintGround(ground, tiles, continuing);
   }
 
   // ---- Director ----------------------------------------------------------------------------

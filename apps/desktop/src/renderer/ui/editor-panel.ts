@@ -140,7 +140,14 @@ export class EditorPanel {
   private render(): void {
     const s = this.editor.snapshot();
     this.renderTools(s);
-    for (const choice of BUILD_CHOICES) setPressed(this.buildButtons.get(choice.id), s.build === choice.id);
+    // Painting ground is always at once: the build choices are shown dim, not hidden, while a ground is chosen.
+    const painting = s.catalogue.find((p) => p.id === s.entryId)?.category === 'ground';
+    for (const choice of BUILD_CHOICES) {
+      const choiceButton = this.buildButtons.get(choice.id);
+      setPressed(choiceButton, s.build === choice.id);
+      choiceButton?.classList.toggle('is-dim', painting);
+      choiceButton?.setAttribute('aria-disabled', String(painting));
+    }
     this.renderShape(s);
     this.statusText.textContent = s.status;
     const advice = formatAdvice(s.advice);
@@ -208,7 +215,8 @@ export class EditorPanel {
   }
 
   private tile(entry: PlaceableInfo): HTMLButtonElement {
-    const meta = [formatFootprint(entry), ...(entry.natural ? [] : [formatCost(entry.cost)])].join(' · ');
+    // Painting has no footprint or cost to show.
+    const meta = entry.category === 'ground' ? 'paint' : [formatFootprint(entry), ...(entry.natural ? [] : [formatCost(entry.cost)])].join(' · ');
     const tile = el(
       'button',
       { className: 'palette-tile', attrs: { type: 'button', 'aria-pressed': 'false', title: entry.description } },

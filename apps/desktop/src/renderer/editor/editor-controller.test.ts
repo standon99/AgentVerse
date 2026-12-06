@@ -30,6 +30,11 @@ const CATALOGUE: PlaceableCatalogue = {
     info({ id: 'sheep', title: 'Sheep', feature: null, animal: 'sheep', category: 'animals', instantOnly: true, blocksMovement: false }),
     info({ id: 'custom:flag', title: 'Flag', custom: true, instantOnly: true, category: 'decoration' }),
   ],
+  grounds: [
+    { id: 'grass', label: 'grass', farmland: false, unpaintable: false },
+    { id: 'sand', label: 'sand', farmland: false, unpaintable: false },
+    { id: 'road', label: 'road', farmland: false, unpaintable: true },
+  ],
 };
 
 function view(features: WorldFeature[]): WorldView {
@@ -43,6 +48,7 @@ function view(features: WorldFeature[]): WorldView {
     ground: Array<string>(size * size).fill('grass'),
     water: Array<number>(size * size).fill(0),
     weather: 'clear',
+    weatherHeld: false,
     features,
     animals: [],
     villagers: [],
@@ -119,6 +125,19 @@ class FakeBridge implements EditorBridge {
   }
   async getUndoState() {
     return { depth: this.depth, next: this.depth > 0 ? 'the last thing' : null };
+  }
+  groundChecks: { ground: string; at: TilePoint }[] = [];
+  painted: { ground: string; tiles: TilePoint[]; continuing: boolean }[] = [];
+  groundCheckReply: EditReply = { ok: true, summary: 'It can be painted.' };
+  paintReply: EditReply = { ok: true, summary: 'Painted.' };
+  async previewGround(ground: string, at: TilePoint): Promise<EditReply> {
+    this.groundChecks.push({ ground, at });
+    return this.groundCheckReply;
+  }
+  async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
+    this.painted.push({ ground, tiles: [...tiles], continuing });
+    if (!continuing) this.depth++;
+    return this.paintReply;
   }
 }
 

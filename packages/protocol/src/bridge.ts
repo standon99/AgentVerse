@@ -1,8 +1,8 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
-import type { EditorBridge } from './editor.js';
+import type { EditReply, EditorBridge } from './editor.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -110,6 +110,8 @@ export interface WorldBridge {
    * the director makes no calls.
    */
   setViewVisible(visible: boolean): Promise<void>;
+  /** Holds the weather on one kind at once, or (`automatic`) lets it change by itself again from where it is. The hold is saved with the world. */
+  setWeather(choice: WeatherChoice): Promise<EditReply>;
 }
 
 /** The orchestrator panel's door to the director in the core. */
@@ -157,6 +159,7 @@ export const IPC = {
   dropAnimal: 'village:drop-animal',
   availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
+  setWeather: 'village:set-weather',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',
   getPlaceables: 'village:get-placeables',
@@ -171,6 +174,8 @@ export const IPC = {
   finishNow: 'village:finish-now',
   undoEdit: 'village:undo-edit',
   getUndoState: 'village:get-undo-state',
+  previewGround: 'village:preview-ground',
+  paintGround: 'village:paint-ground',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',

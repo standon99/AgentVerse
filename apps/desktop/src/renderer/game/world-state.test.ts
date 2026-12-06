@@ -12,6 +12,7 @@ const view: WorldView = {
   timeMs: 1000,
   dayPhase: 'day',
   weather: 'clear',
+  weatherHeld: false,
   ground: Array.from({ length: 100 }, () => 'grass'),
   water: Array.from({ length: 100 }, () => 0),
   features: [hall, site],
@@ -40,6 +41,21 @@ describe('WorldState sky', () => {
     expect(calls).toBe(3);
     expect(state.weather).toBe('rain');
     expect(state.dayPhase).toBe('night');
+  });
+
+  it('knows whether the weather is held, from a load and from changes, and tells listeners', () => {
+    const state = new WorldState(() => 0);
+    let calls = 0;
+    state.subscribe({ sky: () => calls++ });
+    state.load({ ...view, weather: 'fog', weatherHeld: true });
+    expect(state.weatherHeld).toBe(true);
+    state.apply({ timeMs: 1100, changes: [{ type: 'weather-hold', held: false }] });
+    expect(state.weatherHeld).toBe(false);
+    state.apply({ timeMs: 1200, changes: [{ type: 'weather', weather: 'rain' }, { type: 'weather-hold', held: true }] });
+    expect(state).toMatchObject({ weather: 'rain', weatherHeld: true });
+    expect(calls).toBe(3);
+    state.load(view);
+    expect(state.weatherHeld).toBe(false);
   });
 });
 

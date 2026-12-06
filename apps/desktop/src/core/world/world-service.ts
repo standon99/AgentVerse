@@ -1,8 +1,10 @@
 import type {
   AnimalDropReply,
   DropReply,
+  EditReply,
   PickUpReply,
   VillagerId,
+  WeatherChoice,
   WorldChange,
   WorldIntentReply,
   WorldIntentRequest,
@@ -298,6 +300,18 @@ export class WorldService {
     const result = this.world.cancelTask(villagerId, 'user');
     this.flushSoon();
     return result.ok ? { accepted: true, villagerId, summary: 'Stopped.' } : { accepted: false, reason: capitalise(result.reason) };
+  }
+
+  /**
+   * The user's choice of sky: holds the weather on a kind at once, or (`automatic`) lets it change
+   * by itself again from where it is. The simulation checks the choice; the hold is part of the
+   * saved world.
+   */
+  setWeather(choice: WeatherChoice): EditReply {
+    const result = this.world.applyUserEdit(choice === 'automatic' ? { type: 'releaseWeather' } : { type: 'holdWeather', weather: choice });
+    this.flushSoon();
+    if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
+    return { ok: true, summary: choice === 'automatic' ? 'The weather changes by itself again.' : `The weather is held on ${choice}.` };
   }
 
   /** Marks a villager busy (agent work, asleep) or free for village life. Idempotent. */

@@ -65,6 +65,7 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     timeMs: world.timeMs,
     dayPhase: world.clock.phase,
     weather: world.weather.kind,
+    weatherHeld: world.weather.held !== undefined,
     ground,
     water,
     features: world.features().map(toFeature),
@@ -230,6 +231,8 @@ export function translateEvent(
       return [{ type: 'displaced', villagerId: event.villagerId, to: { x: event.to.x, y: event.to.y } }];
     case 'weatherChanged':
       return event.from === event.to ? [] : [{ type: 'weather', weather: event.to }];
+    case 'weatherHoldChanged':
+      return [{ type: 'weather-hold', held: event.held }];
     case 'animalAdded': {
       const animal = animalLookup(event.animalId);
       return animal ? [{ type: 'animal-added', animal: { ...animal, sinceMs: event.timeMs } }] : [];
