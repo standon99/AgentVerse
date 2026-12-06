@@ -244,7 +244,7 @@ The asterisks mark looks the available art can only partly carry.
 
 ## Art, credits and licences
 
-**Code.** The licence for the code has not been chosen yet. Until it is, the code is published without a licence grant: you may read it, but no permission to use, copy, modify or distribute it is given.
+**Code.** The code is released under the MIT License; see [LICENSE](LICENSE). That licence covers the code only, not the art in `assets/` and `docs/images/`.
 
 **Art.** Every image in `assets/` is third-party pixel art from the Liberated Pixel Cup community (the Universal LPC Spritesheet Character Generator and ElizaWy's LPC Revised), used under attribution-only licences: CC0, OGA-BY 3.0, CC-BY 3.0 and CC-BY 4.0. The art keeps its own licences and is not covered by the code licence. Authors, sources and licences are listed in [assets/CREDITS.md](assets/CREDITS.md), with per-file details in `assets/manifest.json`. The images in `docs/images/` are screenshots and renders made from that same art.
 

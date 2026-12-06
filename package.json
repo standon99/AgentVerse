@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "AI agents as villagers in a live pixel-art village on your desktop.",
+  "license": "MIT",
   "engines": {
     "node": ">=22.12"
   },
