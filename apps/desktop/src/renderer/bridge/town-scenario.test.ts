@@ -55,6 +55,13 @@ describe('the town preview scenario', () => {
         expect(meets({ type: 'beside_road', within: 1 }, feature), feature.kind).toBe(true);
       }
     }
+    // No two signposts crowd each other: the rule measures in whole tiles square about the piece, so the larger of the two gaps is at least 6.
+    const signposts = world.features().filter((feature) => feature.kind === 'signpost');
+    for (const [index, a] of signposts.entries()) {
+      for (const b of signposts.slice(index + 1)) {
+        expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)), `signposts at ${a.x},${a.y} and ${b.x},${b.y}`).toBeGreaterThanOrEqual(6);
+      }
+    }
   });
 
   it.each([1, 2, 3, 7, 42])('keeps tree crowns clear of the finished town for seed %i', (seed) => {

@@ -10,7 +10,7 @@ import type { LandmarkIndex } from '../world/landmarks.js';
 import type { ProtectionPolicy } from '../world/protection.js';
 import { footprintTiles, type TileGrid } from '../world/tile-grid.js';
 import type { WorldEditor } from '../world/world-editor.js';
-import { assessSiting, isRoadOrBridge, sitingSentence, sitingView } from './siting.js';
+import { assessSiting, isOnDoorstep, isRoadOrBridge, sitingSentence, sitingView } from './siting.js';
 import type { PlaceableCatalog, PlaceableDefinition, PlacementForm } from './placeables.js';
 
 /** A place named by a landmark id, a villager id, or a tile. */
@@ -612,6 +612,14 @@ export class PlacementPlanner {
     const onRoad = ring.map((p) => g.inBounds(p.x, p.y) && g.groundAt(p.x, p.y) === 'road');
     const along = ring.find((_, i) => onRoad[i] === true && onRoad[(i + 1) % ring.length] === true);
     if (along !== undefined) return fail('no_room', `a ${def.title.toLowerCase()} there would run along the road at ${formatPoint(along)}; leave a tile between them`);
+    // A ring must not cross the row in front of a building's door: nobody could reach the steps.
+    const view = sitingView(g, this.d.kinds);
+    const doorstep = ring.find((p) => g.inBounds(p.x, p.y) && isOnDoorstep(view, null, p.x, p.y));
+    if (doorstep !== undefined) {
+      const building = g.featureAt(doorstep.x, doorstep.y - 1);
+      const label = building === undefined ? 'building' : (this.d.kinds.features.get(building.kind)?.label ?? building.kind);
+      return fail('no_room', `a ${def.title.toLowerCase()} there would run across the doorstep of the ${label} at ${formatPoint(doorstep)}; leave it clear`);
+    }
     const pieces: PlannedPiece[] = [];
     let crossing = false;
     for (const p of ring) {

@@ -59,7 +59,7 @@ export interface SitingReport {
   readonly penalty: number;
 }
 
-type Footprint = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+export type Footprint = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 
 export function isRoadOrBridge(view: RoadView, x: number, y: number): boolean {
   return view.inBounds(x, y) && (view.groundAt(x, y) === 'road' || view.featureAt(x, y)?.kind === 'bridge');
@@ -112,13 +112,14 @@ function withRise(f: Footprint, rise: number): Footprint {
 
 /**
  * Whether the tile is in the row just south of a building people go into, within its columns. The
- * building at the piece's own footprint is the piece itself and never counts; a building site does not.
+ * building at the piece's own footprint (`own`, or `null` for a piece with no footprint of its own, such
+ * as a ring of fence) is the piece itself and never counts; a building site does not.
  */
-function isOnDoorstep(view: SitingView, own: Footprint, x: number, y: number): boolean {
+export function isOnDoorstep(view: SitingView, own: Footprint | null, x: number, y: number): boolean {
   if (!view.inBounds(x, y - 1)) return false;
   const feature = view.featureAt(x, y - 1);
   if (feature === undefined || view.featureKind(feature.kind)?.tags.includes('shelter') !== true) return false;
-  if (feature.x === own.x && feature.y === own.y && feature.w === own.w && feature.h === own.h) return false;
+  if (own !== null && feature.x === own.x && feature.y === own.y && feature.w === own.w && feature.h === own.h) return false;
   return y === feature.y + feature.h && x >= feature.x && x < feature.x + feature.w;
 }
 

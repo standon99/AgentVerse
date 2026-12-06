@@ -100,6 +100,29 @@ describe('siting placements', () => {
     expect(world.place(request)).toMatchObject({ accepted: true, tiles: [at], advice });
   });
 
+  describe('signposts do not crowd each other', () => {
+    const crowded = 'A signpost should not stand by another signpost.';
+    it('goes to another junction or road end when one is within reach', () => {
+      // A street along row 2 with a spur south from 7,2: a junction at 7,2 and ends at 2,2, 7,5 and 21,2. The first signpost is by the junction.
+      const rows = ['.'.repeat(24), '.'.repeat(24), `..${'#'.repeat(20)}..`, ...Array.from({ length: 3 }, () => `.......#${'.'.repeat(16)}`), '.'.repeat(24)];
+      const world = sketchWorld({ rows });
+      world.applyUserEdit({ type: 'placeFeature', x: 7, y: 1, kind: 'signpost' });
+      // The crowded spots are every one within five tiles of 7,1; 1,1 is beside the end at 2,2 and six tiles away.
+      expect(world.previewPlacement({ placeable: 'signpost', near: { x: 7, y: 0 }, source: 'user' }))
+        .toEqual(expect.objectContaining({ ok: true, tiles: [{ x: 1, y: 1 }], advice: [] }));
+    });
+
+    it('is still placed, with the sentence as advice, when there is nowhere else', () => {
+      // A street with an end at each side and a signpost between them: every spot is within five tiles of that signpost.
+      const world = sketchWorld({ rows: ['.........', '.........', '.#######.', '.........', '.........'] });
+      world.applyUserEdit({ type: 'placeFeature', x: 4, y: 1, kind: 'signpost' });
+      const request = { placeable: 'signpost', near: { x: 4, y: 0 }, source: 'user' } as const;
+      const preview = world.previewPlacement(request);
+      expect(preview).toMatchObject({ ok: true, advice: expect.arrayContaining([crowded]) });
+      expect(world.place(request)).toMatchObject({ accepted: true, advice: expect.arrayContaining([crowded]) });
+    });
+  });
+
   it('refuses an exact front over water and finds a dry front for a nearby hut', () => {
     const transpose = (rows: readonly string[]): string[] =>
       Array.from({ length: rows[0]?.length ?? 0 }, (_, x) => rows.map((row) => row[x]).join(''));
@@ -224,6 +247,45 @@ describe('walls and fences', () => {
     world.place({ placeable: 'wall', from: { x: 5, y: 0 }, to: { x: 5, y: 9 }, source: 'user' });
     const atRoad = world.sites().find((s) => s.x === 5 && s.y === 5);
     expect(atRoad?.site?.placeable).toBe('gate');
+  });
+
+  describe('a ring does not run across a doorstep', () => {
+    const clear = '..............';
+    const villagers = { mia: [0, 9], otto: [13, 9] } as const;
+    /** The hut at 4,2 covers 4,2 to 5,3, so its doorstep is 4,4 and 5,4. */
+    const hutWorld = (doorstepRow = clear): World => sketchWorld({ rows: [clear, clear, '....h.........', clear, doorstepRow, clear, clear, clear, clear, clear], villagers });
+    const doorstepReason = (point: string): string => `a fence there would run across the doorstep of the hut at ${point}; leave it clear`;
+
+    it('refuses a ring whose south side crosses the hut\'s doorstep', () => {
+      // The ring is one tile out from the area: x 2 to 7, y 0 to 4. Its south side is the doorstep row.
+      expect(hutWorld().place({ placeable: 'fence', around: { x0: 3, y0: 1, x1: 6, y1: 3 }, source: 'user' }))
+        .toMatchObject({ accepted: false, code: 'no_room', reason: doorstepReason('5,4') });
+    });
+
+    it('accepts the same ring one row further south', () => {
+      expect(hutWorld().place({ placeable: 'fence', around: { x0: 3, y0: 1, x1: 6, y1: 4 }, source: 'user' })).toMatchObject({ accepted: true });
+    });
+
+    it('accepts a ring that encloses the hut well clear of its doorstep row', () => {
+      expect(hutWorld().place({ placeable: 'wall', around: { x0: 1, y0: 0, x1: 8, y1: 6 }, source: 'user' })).toMatchObject({ accepted: true });
+    });
+
+    it('accepts a ring that runs along the doorstep row outside the hut\'s columns', () => {
+      expect(hutWorld().place({ placeable: 'fence', around: { x0: 7, y0: 1, x1: 9, y1: 3 }, source: 'user' })).toMatchObject({ accepted: true });
+    });
+
+    it('refuses the whole ring even where the doorstep tile would only be a gate', () => {
+      // A road crosses the ring at 5,4, which would become a gate there.
+      expect(hutWorld('.....#........').place({ placeable: 'fence', around: { x0: 3, y0: 1, x1: 6, y1: 3 }, source: 'user' }))
+        .toMatchObject({ accepted: false, code: 'no_room', reason: doorstepReason('5,4') });
+    });
+
+    it('does not count a construction site, which has no doorstep yet', () => {
+      const world = sketchWorld({ rows: Array.from({ length: 10 }, () => clear), villagers });
+      expect(world.place({ placeable: 'hut', at: { x: 4, y: 2 }, source: 'user' })).toMatchObject({ accepted: true });
+      expect(world.sites()).toHaveLength(1);
+      expect(world.place({ placeable: 'fence', around: { x0: 3, y0: 1, x1: 6, y1: 3 }, source: 'user' })).toMatchObject({ accepted: true });
+    });
   });
 
   it('refuses rings that are too long', () => {

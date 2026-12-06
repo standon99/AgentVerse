@@ -34,6 +34,21 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
   placeNear('the statue', 'statue', { x: square.x + 3, y: square.y - 1 });
   for (const [dx, dy] of [[-2, 1], [4, 3], [-2, 4]] as const) placeNear('a bench', 'bench', { x: square.x + dx, y: square.y + dy });
 
+  // A fenced pen with a gate, holding sheep and a cow. It is laid out before the street's buildings, so none of them
+  // ends up where the fence would cross its doorstep.
+  const pen = placeNear('the pen ground', 'farm_plot', at(-6, 11));
+  if (pen) {
+    // The plot is only a clear, flat patch to measure from: the pen is fenced round it, the plot ground then put back to grass.
+    const ring = { x0: pen.x - 1, y0: pen.y - 1, x1: pen.x + 4, y1: pen.y + 3 };
+    const fenced = w.place({ placeable: 'fence', around: ring, source: 'user' });
+    if (fenced.accepted) w.completeConstructionNow(fenced.placementId);
+    else log('City scenario: no room for the pen fence, skipped.');
+    for (let y = pen.y; y < pen.y + 3; y++) for (let x = pen.x; x < pen.x + 4; x++) w.applyUserEdit({ type: 'setGround', x, y, ground: 'grass' });
+    for (const [species, dx, dy] of [['sheep', 0, 0], ['sheep', 2, 1], ['sheep', 3, 2], ['cow', 1, 2]] as const) placeNear(`a ${species}`, species, { x: pen.x + dx, y: pen.y + dy });
+  } else {
+    log('City scenario: no room for the pen, skipped.');
+  }
+
   // Give the inn, shop, townhouses and workshop reference points along the main street.
   placeNear('the tavern', 'tavern', mainAt(-9));
   placeNear('the shop', 'shop', mainAt(-4));
@@ -54,20 +69,6 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
   // The keep and its quarry, off to the north-west.
   placeNear('the keep', 'stone_keep', at(-16, -16));
   placeNear('the quarry', 'quarry', at(-9, -13));
-
-  // A fenced pen with a gate, holding sheep and a cow.
-  const pen = placeNear('the pen ground', 'farm_plot', at(-6, 11));
-  if (pen) {
-    // The plot is only a clear, flat patch to measure from: the pen is fenced round it, the plot ground then put back to grass.
-    const ring = { x0: pen.x - 1, y0: pen.y - 1, x1: pen.x + 4, y1: pen.y + 3 };
-    const fenced = w.place({ placeable: 'fence', around: ring, source: 'user' });
-    if (fenced.accepted) w.completeConstructionNow(fenced.placementId);
-    else log('City scenario: no room for the pen fence, skipped.');
-    for (let y = pen.y; y < pen.y + 3; y++) for (let x = pen.x; x < pen.x + 4; x++) w.applyUserEdit({ type: 'setGround', x, y, ground: 'grass' });
-    for (const [species, dx, dy] of [['sheep', 0, 0], ['sheep', 2, 1], ['sheep', 3, 2], ['cow', 1, 2]] as const) placeNear(`a ${species}`, species, { x: pen.x + dx, y: pen.y + dy });
-  } else {
-    log('City scenario: no room for the pen, skipped.');
-  }
 
   // Hens and hay bales by the farm (the nearest tilled soil to the village).
   const farm = nearestGround(w, 'tilled_soil', at(9, -9));

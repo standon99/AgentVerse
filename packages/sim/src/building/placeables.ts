@@ -73,7 +73,7 @@ const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
  * building or a monument (a fountain, a statue), and it counts as beside a road when its roof ends
  * just below one, so the south side of a street works too.
  */
-const backClear = (rise: number): SitingRequirement => ({ ...recommend({ type: 'back_clear', rows: rise }, 8, 'should not stand where it hides a road, a building or a monument behind it'), quiet: true });
+const backClear = (rise: number): SitingRequirement => ({ ...recommend({ type: 'back_clear', rows: rise }, 10, 'should not stand where it hides a road, a building or a monument behind it'), quiet: true });
 /** Nothing stands across the steps of a building people go into: the row just south of it is left free. */
 const offDoorstep: SitingRequirement = { ...recommend({ type: 'off_doorstep' }, 9, "should not stand on a building's doorstep"), quiet: true };
 /** Adds the doorstep recommendation to a piece's own requirements (none for a piece with no other). */
@@ -102,7 +102,10 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   watchtower: [frontClear, backClear(5), notHidden, doorstepFree, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
   stone_keep: [frontClear, backClear(4), notHidden, doorstepFree, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
-  signpost: [recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road')],
+  signpost: [
+    recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road'),
+    recommend({ type: 'away_from_feature', kinds: ['signpost'], atLeast: 6 }, 9, 'should not stand by another signpost'),
+  ],
   lamp_post: [besideRoad(1, 7, 'belongs beside a road'), recommend({ type: 'away_from_feature', kinds: ['lamp_post'], atLeast: 3 }, 3, 'should not crowd another lamp')],
   bench: [besideRoad(1, 4, 'is better beside a road or a square')],
   well: [recommend({ type: 'near_feature', kinds: houses, within: 6 }, 5, 'should be near the houses it serves')],
