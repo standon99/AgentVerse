@@ -18,6 +18,7 @@ export {
   type PlaceableUsage,
 } from './building/placeables.js';
 export { PlacementPlanner, MAX_SPAN, type PlacementRequest, type PlacementPlan, type PlannedPiece, type PlaceRef } from './building/placement-planner.js';
+export { assessSiting, isRoadNode, isRoadOrBridge, sitingSentence, sitingView, type SitingView, type SitingRule, type SitingStrength, type SitingRequirement, type SitingReport } from './building/siting.js';
 export { ConstructionService } from './building/construction.js';
 export { Stockpile, STORE_TAG, type StockLedger } from './building/stockpile.js';
 export { STOCK_SPECIES, MAX_ANIMALS, type SpeciesDefinition } from './animals/species.js';

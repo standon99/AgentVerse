@@ -470,7 +470,7 @@ export class Director {
     placeNow.forEach((placement, i) => {
       const r = sent.placements[i];
       if (r === undefined) placementOutcomes.push({ placement, status: 'rejected', code: 'unreadable', message: sent.errors.join('; ') || 'the world could not read this placement' });
-      else if (r.accepted) placementOutcomes.push({ placement, status: 'accepted', message: r.summary });
+      else if (r.accepted) placementOutcomes.push({ placement, status: 'accepted', message: [r.summary, ...r.advice].join(' ') });
       else {
         this.refused.set(describePlacement(placement), { message: r.reason, villager: '', at });
         placementOutcomes.push({ placement, status: 'rejected', code: r.code, message: r.reason });

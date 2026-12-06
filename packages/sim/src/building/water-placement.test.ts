@@ -89,7 +89,7 @@ describe('a placement preview shows the pieces that will really be built', () =>
 
   it('a building shows its own kind on every tile of its footprint', () => {
     const world = sketchWorld({ rows: ['........', '........', '........', '........'], villagers: { mia: [0, 0] } });
-    const preview = world.previewPlacement({ placeable: 'tavern', at: { x: 3, y: 1 }, source: 'user' });
+    const preview = world.previewPlacement({ placeable: 'tavern', at: { x: 3, y: 0 }, source: 'user' });
     if (!preview.ok) throw new Error(preview.reason);
     expect(preview.tileKinds).toEqual(Array(9).fill('tavern'));
   });

@@ -92,6 +92,7 @@ export type PlacementResult =
       readonly siteIds: readonly string[];
       /** "a road (12 tiles with 2 bridge tiles) at 10,4; needs 4 wood and about 52 s of work" */
       readonly summary: string;
+      readonly advice: readonly string[];
       readonly tiles: readonly Point[];
       readonly cost: Readonly<Record<string, number>>;
     }
@@ -103,7 +104,7 @@ export type PlacementResult =
  * order the construction sites would be made.
  */
 export type PlacementPreview =
-  | { readonly ok: true; readonly placeable: string; readonly tiles: readonly Point[]; readonly tileKinds: readonly string[]; readonly pieces: number; readonly cost: Readonly<Record<string, number>>; readonly workMs: number; readonly summary: string }
+  | { readonly ok: true; readonly placeable: string; readonly tiles: readonly Point[]; readonly tileKinds: readonly string[]; readonly pieces: number; readonly cost: Readonly<Record<string, number>>; readonly workMs: number; readonly summary: string; readonly advice: readonly string[] }
   | { readonly ok: false; readonly code: PlacementRejection; readonly reason: string };
 
 /** Customs past this many are counted rather than listed to the orchestrator. */
@@ -555,7 +556,7 @@ export class World {
     this.bus.emit({ type: 'placementAccepted', timeMs, placementId, placeable: plan.placeable, source: request.source, siteIds, tiles: plan.tiles, cost: plan.cost, summary });
     this.note(`${request.source === 'user' ? 'User' : 'Director'} placed ${this.placeables.get(plan.placeable)?.title.toLowerCase() ?? plan.placeable} at ${formatPoint(plan.tiles[0] ?? { x: 0, y: 0 })}`);
     this.displaceStranded();
-    return { accepted: true, placementId, placeable: plan.placeable, siteIds, summary: plan.summary, tiles: plan.tiles, cost: plan.cost };
+    return { accepted: true, placementId, placeable: plan.placeable, siteIds, summary: plan.summary, advice: plan.advice, tiles: plan.tiles, cost: plan.cost };
   }
 
   /** Works out a placement without building anything: which tiles, what cost, or why not. */
@@ -563,7 +564,7 @@ export class World {
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return outcome;
     const p: PlacementPlan = outcome.plan;
-    return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, pieces: p.pieces.length, cost: p.cost, workMs: p.workMs, summary: p.summary };
+    return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, pieces: p.pieces.length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
   }
 
   /**

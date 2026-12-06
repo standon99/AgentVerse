@@ -54,7 +54,7 @@ describe('placing things: the world works out the tiles', () => {
   });
 
   it('never puts a building where it would cut the village in two', () => {
-    const world = sketchWorld({ rows: ['oooooooo', '........', '........', 'oooooooo'], villagers: { mia: [0, 1], otto: [7, 2] } });
+    const world = sketchWorld({ rows: ['oooooooo', '........', '........', '.....ooo'], villagers: { mia: [0, 1], otto: [7, 2] } });
     const r = world.place({ placeable: 'hut', at: { x: 3, y: 1 }, source: 'user' });
     expect(r).toMatchObject({ accepted: false, reason: expect.stringContaining('cut off') });
     // Near Mia, the only spot that cuts nobody off is the dead end she stands in; she steps aside.
@@ -82,6 +82,59 @@ describe('placing things: the world works out the tiles', () => {
     expect(p).toMatchObject({ ok: true, placeable: 'road' });
     if (p.ok) expect(p.tiles.length).toBeGreaterThan(8);
     expect(JSON.stringify(world.snapshot())).toBe(before);
+  });
+});
+
+describe('siting placements', () => {
+  it('steers a nearby signpost to a junction, while exact placement reports advice', () => {
+    const world = sketchWorld({
+      rows: ['..............', '..............', '..##########..', '.......#......', '.......#......', '.......#......', '..............', '..............', '..............'],
+    });
+    const at = { x: 7, y: 0 };
+    const near = world.previewPlacement({ placeable: 'signpost', near: at, source: 'user' });
+    expect(near).toEqual(expect.objectContaining({ ok: true, tiles: [{ x: 7, y: 1 }], advice: [] }));
+
+    const request = { placeable: 'signpost', at, source: 'user' } as const;
+    const advice = ['A signpost belongs at a junction or the end of a road.'];
+    expect(world.previewPlacement(request)).toMatchObject({ ok: true, tiles: [at], advice });
+    expect(world.place(request)).toMatchObject({ accepted: true, tiles: [at], advice });
+  });
+
+  it('refuses an exact front over water and finds a dry front for a nearby hut', () => {
+    const transpose = (rows: readonly string[]): string[] =>
+      Array.from({ length: rows[0]?.length ?? 0 }, (_, x) => rows.map((row) => row[x]).join(''));
+    const world = sketchWorld({ rows: transpose(RIVER.rows), elevation: transpose(RIVER.elevation ?? []), villagers: { mia: [3, 3] } });
+    expect(world.map.waterAt(3, 8)).toBeGreaterThan(0);
+    const exact = world.previewPlacement({ placeable: 'hut', at: { x: 3, y: 6 }, source: 'user' });
+    expect(exact).toMatchObject({ ok: false, reason: 'A hut needs clear ground in front of its door.' });
+    const near = world.previewPlacement({ placeable: 'hut', near: { x: 3, y: 7 }, source: 'user' });
+    expect(near).toMatchObject({ ok: true });
+    if (near.ok) {
+      const first = near.tiles[0];
+      expect(first?.y).toBe(5);
+    }
+  });
+});
+
+describe('road routing costs', () => {
+  const from = { x: 1, y: 2 };
+  const to = { x: 10, y: 2 };
+  const request = { placeable: 'road', from, to, source: 'user' } as const;
+
+  it('joins a parallel existing road at both ends and reuses it', () => {
+    const world = sketchWorld({ rows: ['............', '............', '............', '############', '............'] });
+    expect(world.previewPlacement(request)).toMatchObject({ ok: true, tiles: [from, to] });
+  });
+
+  it.each(['............', '.....T......'])('routes straight and deterministically across %s', (row) => {
+    const world = sketchWorld({ rows: ['............', '............', row, '............', '............'] });
+    const expected = Array.from({ length: 10 }, (_, index) => ({ x: index + 1, y: 2 }));
+    expect(world.previewPlacement(request)).toMatchObject({ ok: true, tiles: expected });
+    expect(world.previewPlacement(request)).toEqual(world.previewPlacement(request));
+    expect(world.place(request)).toMatchObject({ accepted: true, tiles: expected });
+    world.completeConstructionNow();
+    expect(world.map.featureAt(5, 2)).toBeUndefined();
+    expect(world.map.groundAt(5, 2)).toBe('road');
   });
 });
 

@@ -10,6 +10,7 @@ import type { LandmarkIndex } from '../world/landmarks.js';
 import type { ProtectionPolicy } from '../world/protection.js';
 import { footprintTiles, type TileGrid } from '../world/tile-grid.js';
 import type { WorldEditor } from '../world/world-editor.js';
+import { assessSiting, isRoadOrBridge, sitingSentence, sitingView } from './siting.js';
 import type { PlaceableCatalog, PlaceableDefinition, PlacementForm } from './placeables.js';
 
 /** A place named by a landmark id, a villager id, or a tile. */
@@ -19,7 +20,7 @@ export type PlaceRef = string | Point;
 export interface PlacementRequest {
   readonly placeable: string;
   readonly source: PlacementSource;
-  readonly near?: string;
+  readonly near?: PlaceRef;
   readonly at?: Point;
   readonly from?: PlaceRef;
   readonly to?: PlaceRef;
@@ -52,6 +53,7 @@ export interface PlacementPlan {
   readonly cost: Readonly<Record<string, number>>;
   readonly workMs: number;
   readonly summary: string;
+  readonly advice: readonly string[];
 }
 
 export type PlanOutcome = { readonly ok: true; readonly plan: PlacementPlan } | { readonly ok: false; readonly code: PlacementRejection; readonly reason: string };
@@ -82,7 +84,7 @@ export interface PlannerDeps {
  * the user) only picks what and roughly where; this decides the geometry:
  *
  * - buildings and farm plots: the nearest free spot that fits, reachable on foot, and (for things
- *   that block walking) never cutting anyone off;
+ *   that block walking) never cutting anyone off, with siting rules guiding the choice;
  * - bridges: the narrowest straight crossing near the place, up to `MAX_SPAN` tiles;
  * - roads: a route that prefers existing roads, avoids farms and obstacles, and turns water
  *   crossings into bridge pieces;
@@ -110,7 +112,7 @@ export class PlacementPlanner {
 
     const result = this.dispatch(def, form, req);
     if (!result.ok) return result;
-    return { ok: true, plan: this.finish(def, form, result.pieces, result.note) };
+    return { ok: true, plan: this.finish(def, form, result.pieces, result.note, result.advice) };
   }
 
   private dispatch(def: PlaceableDefinition, form: PlacementForm, req: PlacementRequest): Pieces {
@@ -119,7 +121,7 @@ export class PlacementPlanner {
       return this.line(def, req.from, req.to, req.source);
     }
     if (form === 'around') return this.perimeter(def, req.around as string | Rect, req.source);
-    const ref = form === 'at' ? (req.at as Point) : this.resolve(req.near as string);
+    const ref = form === 'at' ? (req.at as Point) : this.resolve(req.near as PlaceRef);
     if (typeof ref === 'string') return fail('bad_request', ref);
     if (!this.d.grid.inBounds(ref.x, ref.y) || !Number.isInteger(ref.x) || !Number.isInteger(ref.y)) return fail('bad_request', `tile ${ref.x},${ref.y} is off the map`);
     if ('animal' in def.becomes) return this.animal(def, def.becomes.animal, ref, form === 'at');
@@ -230,15 +232,20 @@ export class PlacementPlanner {
     const blocks = 'feature' in def.becomes && this.d.kinds.features.get(def.becomes.feature)?.blocksMovement === true;
     const reach = this.reach();
     const candidates: Point[] = [];
+    const centerX = (size.w - 1) / 2;
+    const centerY = (size.h - 1) / 2;
+    const distanceSquared = (p: Point): number => (p.x + centerX - ref.x) ** 2 + (p.y + centerY - ref.y) ** 2;
     if (exact) candidates.push(ref);
     else {
-      for (let dy = -NEAR_RADIUS; dy <= NEAR_RADIUS; dy++) for (let dx = -NEAR_RADIUS; dx <= NEAR_RADIUS; dx++) candidates.push({ x: ref.x + dx - Math.floor((size.w - 1) / 2), y: ref.y + dy - Math.floor((size.h - 1) / 2) });
-      const cx = (size.w - 1) / 2;
-      const cy = (size.h - 1) / 2;
-      candidates.sort((a, b) => (a.x + cx - ref.x) ** 2 + (a.y + cy - ref.y) ** 2 - ((b.x + cx - ref.x) ** 2 + (b.y + cy - ref.y) ** 2) || a.y - b.y || a.x - b.x);
+      for (let dy = -NEAR_RADIUS; dy <= NEAR_RADIUS; dy++) for (let dx = -NEAR_RADIUS; dx <= NEAR_RADIUS; dx++) candidates.push({ x: ref.x + dx - Math.floor(centerX), y: ref.y + dy - Math.floor(centerY) });
+      candidates.sort((a, b) => distanceSquared(a) - distanceSquared(b) || a.y - b.y || a.x - b.x);
     }
+    const view = sitingView(g, this.d.kinds);
     let firstWhy: string | null = null;
+    let best: { score: number; footprint: PlannedPiece; advice: readonly string[] } | undefined;
     for (const c of candidates) {
+      const distanceCost = Math.sqrt(distanceSquared(c)) * 0.5;
+      if (best && distanceCost > best.score) break;
       if (!g.inBounds(c.x, c.y) || !g.inBounds(c.x + size.w - 1, c.y + size.h - 1)) {
         firstWhy ??= `a ${size.w} by ${size.h} footprint at ${formatPoint(c)} runs off the map`;
         continue;
@@ -256,6 +263,16 @@ export class PlacementPlanner {
         firstWhy ??= why;
         continue;
       }
+      const footprint = { ...c, ...size, placeable: def.id };
+      const report = assessSiting(view, def.siting, footprint);
+      const broken = report.broken[0];
+      if (broken !== undefined) {
+        const sentence = sitingSentence(def.title, broken);
+        firstWhy ??= exact ? sentence : sentence.charAt(0).toLowerCase() + sentence.slice(1, -1);
+        continue;
+      }
+      const score = distanceCost + report.penalty;
+      if (best && score >= best.score) continue;
       const set = new Set(tiles);
       // Builders need somewhere reachable to stand beside it.
       if (!this.ring(c, size).some((i) => reach.tiles[i] === 1 && !set.has(i))) {
@@ -266,8 +283,9 @@ export class PlacementPlanner {
         firstWhy ??= `a ${def.title.toLowerCase()} at ${formatPoint(c)} would cut off part of the village`;
         continue;
       }
-      return { ok: true, pieces: [{ x: c.x, y: c.y, w: size.w, h: size.h, placeable: def.id }], note: '' };
+      best = { score, footprint, advice: report.unmet.map((requirement) => sitingSentence(def.title, requirement)) };
     }
+    if (best) return { ok: true, pieces: [best.footprint], note: '', advice: best.advice };
     if (exact) return fail('no_room', firstWhy ?? 'that spot does not fit');
     return fail('no_room', `no free spot for a ${size.w} by ${size.h} ${def.title.toLowerCase()} within ${NEAR_RADIUS} tiles of ${formatPoint(ref)}${firstWhy === null ? '' : ` (e.g. ${firstWhy})`}`);
   }
@@ -447,7 +465,7 @@ export class PlacementPlanner {
     const a = this.endpoint(from, step);
     const b = this.endpoint(to, step);
     if (a === null || b === null) return fail('no_room', `no open ground to start or end the ${def.title.toLowerCase()} at ${formatPoint(a === null ? from : to)}`);
-    const route = this.route(a, b, step);
+    const route = this.route(a, b, step, isRoad);
     if (route === null) return fail('unreachable', `no route for a ${def.title.toLowerCase()} from ${formatPoint(from)} to ${formatPoint(to)}`);
     if (route.length > MAX_LINE) return fail('too_big', `that ${def.title.toLowerCase()} would be ${route.length} tiles long; the most is ${MAX_LINE}`);
     const pieces: PlannedPiece[] = [];
@@ -478,17 +496,19 @@ export class PlacementPlanner {
       // Existing crossings and the same kind of line are passed over without building anything.
       if (isRoad && (kind.crossesWater === true || hasTag(kind, 'crossing') || kind.blocksWater)) return { cost: 0.3, piece: null };
       if (!isRoad && 'feature' in def.becomes && (kind.id === def.becomes.feature || kind.id === 'gate')) return { cost: 0.3, piece: null };
-      if (!(isClearable(kind) && (f?.placedBy !== 'user' || source === 'user'))) return null;
+      const clearable = isClearable(kind) || (isRoad && isRoadClearable(kind));
+      if (!(clearable && (f?.placedBy !== 'user' || source === 'user'))) return null;
     }
     const protectedWhy = this.d.protection.reasonIfProtected(x, y, source);
+    const clearingCost = kind === undefined ? 0 : 1.5;
     if (g.waterAtIndex(i) > 0) {
       if (!isRoad || protectedWhy !== null) return null;
-      return { cost: g.waterAtIndex(i) >= 2 ? 9 : 5, piece: 'bridge' };
+      return { cost: (g.waterAtIndex(i) >= 2 ? 9 : 5) + clearingCost, piece: 'bridge' };
     }
     if (isRoad) {
       if (isRoadTile) return { cost: 0.3, piece: null };
       if (protectedWhy !== null || this.d.kinds.ground.get(ground)?.farmland === true) return null;
-      return { cost: 1, piece: def.id };
+      return { cost: 1 + clearingCost, piece: def.id };
     }
     if (protectedWhy !== null) return null;
     // A wall meeting a road gets a gate there rather than cutting the road.
@@ -513,12 +533,16 @@ export class PlacementPlanner {
   }
 
   /** Cheapest orthogonal route (lines look right with straight steps), A* by Manhattan distance. */
-  private route(a: Point, b: Point, step: (i: number) => { cost: number; piece: string | null } | null): number[] | null {
+  private route(a: Point, b: Point, step: (i: number) => { cost: number; piece: string | null } | null, isRoad: boolean): number[] | null {
     const g = this.d.grid;
-    const start = g.index(a.x, a.y);
+    // Road costs depend on how a tile was entered. The start has no incoming direction.
+    const directions = isRoad ? ORTHOGONAL.length : 1;
+    const startTile = g.index(a.x, a.y);
     const goal = g.index(b.x, b.y);
-    const cost = new Float64Array(g.size).fill(Infinity);
-    const prev = new Int32Array(g.size).fill(-1);
+    const start = g.size * directions;
+    const cost = new Float64Array(start + 1).fill(Infinity);
+    const prev = new Int32Array(start + 1).fill(-1);
+    const tileOf = (state: number): number => state === start ? startTile : Math.floor(state / directions);
     const heap = new MinHeap();
     cost[start] = 0;
     heap.push(start, 0);
@@ -526,28 +550,43 @@ export class PlacementPlanner {
       const p = g.pointOf(i);
       return (Math.abs(p.x - b.x) + Math.abs(p.y - b.y)) * 0.3;
     };
-    for (let c = heap.pop(); c !== undefined; c = heap.pop()) {
-      if (c === goal) break;
-      const p = g.pointOf(c);
-      for (const o of ORTHOGONAL) {
+    for (let current = heap.pop(); current !== undefined; current = heap.pop()) {
+      const tile = tileOf(current);
+      if (tile === goal) {
+        const out: number[] = [];
+        for (let state = current; state !== -1; state = prev[state] as number) out.push(tileOf(state));
+        return out.reverse();
+      }
+      const p = g.pointOf(tile);
+      for (const [direction, o] of ORTHOGONAL.entries()) {
         const nx = p.x + o.dx;
         const ny = p.y + o.dy;
         if (!g.inBounds(nx, ny)) continue;
         const ni = g.index(nx, ny);
         const s = step(ni);
         if (s === null) continue;
-        const nc = (cost[c] as number) + s.cost;
-        if (nc < (cost[ni] as number)) {
-          cost[ni] = nc;
-          prev[ni] = c;
-          heap.push(ni, nc + h(ni));
+        const next = ni * directions + (isRoad ? direction : 0);
+        const turn = isRoad && current !== start && current % directions !== direction ? 2 : 0;
+        const parallel = isRoad && s.piece !== null ? this.parallelRoadCost(nx, ny, o.dx, o.dy) : 0;
+        const nextCost = (cost[current] as number) + s.cost + turn + parallel;
+        if (nextCost < (cost[next] as number)) {
+          cost[next] = nextCost;
+          prev[next] = current;
+          heap.push(next, nextCost + h(ni));
         }
       }
     }
-    if (!Number.isFinite(cost[goal] as number)) return null;
-    const out: number[] = [];
-    for (let c = goal; c !== -1; c = prev[c] as number) out.push(c);
-    return out.reverse();
+    return null;
+  }
+
+  /** Joining an existing road head-on is free; running alongside costs six steps. */
+  private parallelRoadCost(x: number, y: number, dx: number, dy: number): number {
+    const g = this.d.grid;
+    if (isRoadOrBridge(g, x + dx, y + dy) || isRoadOrBridge(g, x - dx, y - dy)) return 0;
+    for (const side of [-2, -1, 1, 2]) {
+      if (isRoadOrBridge(g, x + side * dy, y + side * dx)) return 6;
+    }
+    return 0;
   }
 
   // ---- Perimeters ---------------------------------------------------------------------------
@@ -623,7 +662,7 @@ export class PlacementPlanner {
 
   // ---- Totals -------------------------------------------------------------------------------
 
-  private finish(def: PlaceableDefinition, form: PlacementForm, pieces: readonly PlannedPiece[], note: string): PlacementPlan {
+  private finish(def: PlaceableDefinition, form: PlacementForm, pieces: readonly PlannedPiece[], note: string, advice: readonly string[] = []): PlacementPlan {
     const cost: Record<string, number> = {};
     let workMs = 0;
     const tiles: Point[] = [];
@@ -645,7 +684,7 @@ export class PlacementPlanner {
     const size = 'feature' in def.becomes ? footprintOf(this.d.kinds.features.get(def.becomes.feature)) : null;
     const shape = note !== '' ? ` (${note})` : size !== null && (size.w > 1 || size.h > 1) ? ` (${size.w} by ${size.h})` : '';
     const summary = def.instant ? `a ${def.title.toLowerCase()}${shape}${where}; appears at once` : `a ${def.title.toLowerCase()}${shape}${where}; needs ${costText} and about ${Math.round(workMs / 1000)} s of work`;
-    return { placeable: def.id, form, pieces, tiles, tileKinds, cost, workMs, summary };
+    return { placeable: def.id, form, pieces, tiles, tileKinds, cost, workMs, summary, advice };
   }
 }
 
@@ -658,7 +697,12 @@ function isClearable(kind: FeatureKind): boolean {
   return hasTag(kind, 'decoration') || hasTag(kind, 'stump') || hasTag(kind, 'plant');
 }
 
-type Pieces = { readonly ok: true; readonly pieces: PlannedPiece[]; readonly note: string } | { readonly ok: false; readonly code: PlacementRejection; readonly reason: string };
+/** Roads can also cut through natural trees, bushes and rocks. */
+function isRoadClearable(kind: FeatureKind): boolean {
+  return !hasTag(kind, 'built') && (hasTag(kind, 'tree') || hasTag(kind, 'bush') || hasTag(kind, 'rock'));
+}
+
+type Pieces = { readonly ok: true; readonly pieces: PlannedPiece[]; readonly note: string; readonly advice?: readonly string[] } | { readonly ok: false; readonly code: PlacementRejection; readonly reason: string };
 
 function fail(code: PlacementRejection, reason: string): { ok: false; code: PlacementRejection; reason: string } {
   return { ok: false, code, reason };

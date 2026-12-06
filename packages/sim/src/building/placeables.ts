@@ -1,3 +1,4 @@
+import type { SitingRequirement, SitingRule } from './siting.js';
 import { Registry } from '../core/registry.js';
 import type { FeatureKind, KindRegistries } from '../world/kinds.js';
 import type { SpeciesDefinition } from '../animals/species.js';
@@ -48,11 +49,51 @@ export interface PlaceableDefinition {
   readonly instant: boolean;
   /** Set for kinds the user or their agents registered at run time. */
   readonly custom: boolean;
+  readonly siting: readonly SitingRequirement[];
 }
 
 const S = 1000;
 
-export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = [
+const frontClear: SitingRequirement = {
+  rule: { type: 'front_clear' }, strength: 'constraint', weight: 1, say: 'needs clear ground in front of its door',
+};
+
+function recommend(rule: SitingRule, weight: number, say: string): SitingRequirement {
+  return { rule, strength: 'recommendation', weight, say };
+}
+
+const besideRoad = (within: number, weight: number, say: string): SitingRequirement => recommend({ type: 'beside_road', within }, weight, say);
+const houses = ['hut', 'townhouse'];
+const houseRoad = besideRoad(2, 6, 'is better beside a road');
+const streetRoad = besideRoad(2, 8, 'should stand on a road');
+const squareRoad = besideRoad(3, 4, 'suits a square by the road');
+const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
+
+const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
+  hut: [frontClear, houseRoad],
+  townhouse: [frontClear, houseRoad],
+  town_hall: [frontClear, streetRoad],
+  tavern: [frontClear, streetRoad],
+  shop: [frontClear, streetRoad],
+  workshop: [frontClear, streetRoad],
+  storehouse: [frontClear, streetRoad],
+  watchtower: [frontClear, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
+  stone_keep: [frontClear, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
+  quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
+  signpost: [recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road')],
+  lamp_post: [besideRoad(1, 7, 'belongs beside a road'), recommend({ type: 'away_from_feature', kinds: ['lamp_post'], atLeast: 3 }, 3, 'should not crowd another lamp')],
+  bench: [besideRoad(1, 4, 'is better beside a road or a square')],
+  well: [recommend({ type: 'near_feature', kinds: houses, within: 6 }, 5, 'should be near the houses it serves')],
+  fountain: [squareRoad],
+  statue: [squareRoad],
+  hay_bale: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs by a field')],
+  cart: [vehicleRoad],
+  wagon: [vehicleRoad],
+  market_stall: [streetRoad, recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
+  farm_plot: [recommend({ type: 'near_water', within: 8 }, 3, 'grows better near water')],
+};
+
+const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   {
     id: 'bridge',
     title: 'Bridge',
@@ -174,7 +215,12 @@ export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = [
   },
 ];
 
-function decoration(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): PlaceableDefinition {
+export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = stockPlaceables.map((piece) => ({
+  ...piece,
+  siting: stockSiting[piece.id] ?? [],
+}));
+
+function decoration(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): Omit<PlaceableDefinition, 'siting'> {
   return { ...housing(id, title, description, footprint, cost, workSeconds), category: 'decoration' };
 }
 
@@ -193,10 +239,11 @@ export function animalPlaceable(species: SpeciesDefinition): PlaceableDefinition
     workMs: 0,
     instant: true,
     custom: false,
+    siting: [],
   };
 }
 
-function housing(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): PlaceableDefinition {
+function housing(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): Omit<PlaceableDefinition, 'siting'> {
   return { id, title, description, category: 'housing', becomes: { feature: id }, footprint, shapes: ['free_ground'], forms: ['near', 'at'], cost, workMs: workSeconds * S, instant: false, custom: false };
 }
 
@@ -286,6 +333,7 @@ export function customPlaceable(def: CustomKindDefinition): PlaceableDefinition 
     workMs: def.build.instant ? 0 : Math.round(def.build.workSeconds * S),
     instant: def.build.instant,
     custom: true,
+    siting: [],
   };
 }
 

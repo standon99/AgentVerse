@@ -114,6 +114,7 @@ export class EditorService {
       cost: { ...preview.cost },
       workSeconds: instant ? 0 : Math.round(preview.workMs / 1000),
       summary: capitalise(preview.summary),
+      advice: preview.advice,
     };
   }
 

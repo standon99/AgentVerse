@@ -1,4 +1,4 @@
-import { World } from '@agent-village/sim';
+import { assessSiting, sitingView, World, type FeatureView, type SitingRule } from '@agent-village/sim';
 import { describe, expect, it } from 'vitest';
 import { buildTown } from './town-scenario.js';
 
@@ -21,4 +21,36 @@ describe('the town preview scenario', () => {
     const b = buildTown(World.generate({ seed: 3, villagerCount: 8 }));
     expect(JSON.stringify(a.snapshot().features)).toBe(JSON.stringify(b.snapshot().features));
   });
+
+  it.each([1, 2, 3, 7, 42])('sites pieces along connected streets for seed %i', (seed) => {
+    const world = buildTown(World.generate({ seed, villagerCount: 8 }));
+    expect(parallelRoadPairs(world)).toBe(0);
+    const view = sitingView(world.map, world.kinds);
+    const meets = (rule: SitingRule, feature: FeatureView): boolean =>
+      assessSiting(view, [{ rule, strength: 'recommendation', weight: 1, say: '' }], feature).penalty === 0;
+    const housing = world.features().filter((feature) => world.placeables.get(feature.kind)?.category === 'housing');
+    expect(housing.length).toBeGreaterThan(0);
+    expect(housing.filter((feature) => meets({ type: 'beside_road', within: 2 }, feature)).length / housing.length).toBeGreaterThanOrEqual(0.75);
+    for (const feature of world.features()) {
+      if (feature.kind === 'signpost') expect(meets({ type: 'at_junction', within: 1 }, feature), feature.kind).toBe(true);
+      if (['lamp_post', 'cart', 'wagon'].includes(feature.kind)) {
+        expect(meets({ type: 'beside_road', within: 1 }, feature), feature.kind).toBe(true);
+      }
+    }
+  });
 });
+
+function parallelRoadPairs(world: World): number {
+  const { map } = world;
+  let pairs = 0;
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (map.groundAt(x, y) !== 'road') continue;
+      for (const [dx, dy] of [[0, -1], [-1, 0]] as const) {
+        if (!map.inBounds(x + 2 * dx, y + 2 * dy) || map.groundAt(x + 2 * dx, y + 2 * dy) !== 'road') continue;
+        if (map.groundAt(x + dx, y + dy) !== 'road' && map.waterAt(x + dx, y + dy) === 0 && map.featureAt(x + dx, y + dy)?.kind !== 'bridge') pairs++;
+      }
+    }
+  }
+  return pairs;
+}

@@ -125,7 +125,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld({ ...YARD, rows: YARD.rows.map((r) => r.replace(/[To]/g, '.')) });
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { wood: 10, stone: 30 } } });
-    expect(world.place({ placeable: 'stone_keep', at: { x: 2, y: 4 }, source: 'user' })).toMatchObject({ accepted: true });
+    expect(world.place({ placeable: 'stone_keep', at: { x: 2, y: 3 }, source: 'user' })).toMatchObject({ accepted: true });
     for (let i = 0; i < 40 && world.sites().length > 0; i++) {
       world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });
       runUntil(world, () => world.villager('mia')?.task === null, 600_000);

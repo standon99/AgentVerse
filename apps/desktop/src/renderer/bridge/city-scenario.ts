@@ -1,5 +1,5 @@
 import type { Point, World } from '@agent-village/sim';
-import { buildTown } from './town-scenario.js';
+import { buildTownLayout, nearestStreetTile } from './town-scenario.js';
 
 /**
  * A town grown into a small city for the browser preview (`?scenario=city`): the town scenario
@@ -13,25 +13,16 @@ import { buildTown } from './town-scenario.js';
 type Log = (line: string) => void;
 
 export function buildCity(world: World, log: Log = (line) => console.info(line)): World {
-  const town = buildTown(world);
-  const { x: cx, y: cy } = town.snapshot().start;
+  const { world: w, main, nodes } = buildTownLayout(world);
+  const { x: cx, y: cy } = w.snapshot().start;
   const at = (dx: number, dy: number): Point => ({ x: cx + dx, y: cy + dy });
-  const w = town;
+  const mainAt = (dx: number): Point => nearestStreetTile(main, at(dx, 1));
 
-  /** Places one piece at the wanted tile or the nearest the simulation accepts, finished at once; logs when none. */
-  const put = (label: string, placeable: string, wanted: Point, reach = 6): Point | undefined => {
-    for (let r = 0; r <= reach; r++) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const spot = { x: wanted.x + dx, y: wanted.y + dy };
-          if (!w.previewPlacement({ placeable, at: spot, source: 'user' }).ok) continue;
-          const result = w.place({ placeable, at: spot, source: 'user' });
-          if (!result.accepted) continue;
-          w.completeConstructionNow(result.placementId);
-          return spot;
-        }
-      }
+  const placeNear = (label: string, placeable: string, near: Point): Point | undefined => {
+    const result = w.place({ placeable, near, source: 'user' });
+    if (result.accepted) {
+      w.completeConstructionNow(result.placementId);
+      return result.tiles[0];
     }
     log(`City scenario: no room for ${label}, skipped.`);
     return undefined;
@@ -39,29 +30,31 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
 
   // The square, with its fountain and statue, and the seats and signs round it.
   const square = at(2, 5);
-  put('the fountain', 'fountain', square);
-  put('the statue', 'statue', { x: square.x + 3, y: square.y - 1 });
-  for (const [dx, dy] of [[-2, 1], [4, 3], [-2, 4]] as const) put('a bench', 'bench', { x: square.x + dx, y: square.y + dy }, 3);
-  put('a signpost', 'signpost', at(-1, 2), 3);
-  put('a signpost', 'signpost', at(12, 2), 4);
+  placeNear('the fountain', 'fountain', square);
+  placeNear('the statue', 'statue', { x: square.x + 3, y: square.y - 1 });
+  for (const [dx, dy] of [[-2, 1], [4, 3], [-2, 4]] as const) placeNear('a bench', 'bench', { x: square.x + dx, y: square.y + dy });
+  for (const dx of [0, 16]) {
+    if (nodes.length > 0) placeNear('a signpost', 'signpost', nearestStreetTile(nodes, mainAt(dx)));
+    else log('City scenario: no road junction or end for a signpost, skipped.');
+  }
 
-  // Along the main street: the inn, the shop and two townhouses on its north side, the workshop on its south.
-  put('the tavern', 'tavern', at(-9, -3), 7);
-  put('the shop', 'shop', at(-4, -3), 7);
-  put('a townhouse', 'townhouse', at(4, -3), 7);
-  put('a townhouse', 'townhouse', at(7, -3), 7);
-  put('the workshop', 'workshop', at(10, 3), 7);
+  // Give the inn, shop, townhouses and workshop reference points along the main street.
+  placeNear('the tavern', 'tavern', mainAt(-9));
+  placeNear('the shop', 'shop', mainAt(-4));
+  placeNear('a townhouse', 'townhouse', mainAt(4));
+  placeNear('a townhouse', 'townhouse', mainAt(7));
+  placeNear('the workshop', 'workshop', mainAt(10));
 
   // By the bridge (where the main street crosses the water), a watchtower.
   const bridge = [...w.features()].find((f) => f.kind === 'bridge');
-  put('the watchtower', 'watchtower', bridge ? { x: bridge.x + 3, y: bridge.y - 3 } : at(15, -3), 8);
+  placeNear('the watchtower', 'watchtower', bridge ? { x: bridge.x + 3, y: bridge.y - 3 } : at(15, -3));
 
   // The keep and its quarry, off to the north-west.
-  put('the keep', 'stone_keep', at(-16, -16), 9);
-  put('the quarry', 'quarry', at(-9, -13), 9);
+  placeNear('the keep', 'stone_keep', at(-16, -16));
+  placeNear('the quarry', 'quarry', at(-9, -13));
 
   // A fenced pen with a gate, holding sheep and a cow.
-  const pen = put('the pen ground', 'farm_plot', at(-6, 11), 6);
+  const pen = placeNear('the pen ground', 'farm_plot', at(-6, 11));
   if (pen) {
     // The plot is only a clear, flat patch to measure from: the pen is fenced round it, the plot ground then put back to grass.
     const ring = { x0: pen.x - 1, y0: pen.y - 1, x1: pen.x + 4, y1: pen.y + 3 };
@@ -69,7 +62,7 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
     if (fenced.accepted) w.completeConstructionNow(fenced.placementId);
     else log('City scenario: no room for the pen fence, skipped.');
     for (let y = pen.y; y < pen.y + 3; y++) for (let x = pen.x; x < pen.x + 4; x++) w.applyUserEdit({ type: 'setGround', x, y, ground: 'grass' });
-    for (const [species, dx, dy] of [['sheep', 0, 0], ['sheep', 2, 1], ['sheep', 3, 2], ['cow', 1, 2]] as const) put(`a ${species}`, species, { x: pen.x + dx, y: pen.y + dy }, 0);
+    for (const [species, dx, dy] of [['sheep', 0, 0], ['sheep', 2, 1], ['sheep', 3, 2], ['cow', 1, 2]] as const) placeNear(`a ${species}`, species, { x: pen.x + dx, y: pen.y + dy });
   } else {
     log('City scenario: no room for the pen, skipped.');
   }
@@ -77,28 +70,28 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
   // Hens and hay bales by the farm (the nearest tilled soil to the village).
   const farm = nearestGround(w, 'tilled_soil', at(9, -9));
   const byFarm = farm ? { x: farm.x - 3, y: farm.y + 2 } : at(5, -9);
-  put('a hay bale', 'hay_bale', byFarm, 4);
-  put('a hay bale', 'hay_bale', { x: byFarm.x + 1, y: byFarm.y }, 4);
-  for (const [dx, dy] of [[2, 1], [3, 2], [1, 3]] as const) put('a hen', 'chicken', { x: byFarm.x + dx, y: byFarm.y + dy }, 3);
+  placeNear('a hay bale', 'hay_bale', byFarm);
+  placeNear('a hay bale', 'hay_bale', { x: byFarm.x + 1, y: byFarm.y });
+  for (const [dx, dy] of [[2, 1], [3, 2], [1, 3]] as const) placeNear('a hen', 'chicken', { x: byFarm.x + dx, y: byFarm.y + dy });
 
   // A dog and a cat on the square.
-  put('the dog', 'dog', at(0, 6), 4);
-  put('the cat', 'cat', at(5, 7), 4);
+  placeNear('the dog', 'dog', at(0, 6));
+  placeNear('the cat', 'cat', at(5, 7));
 
   // Ducks and a rowboat on the water.
   const pond = wettestTile(w, cx, cy);
   if (pond) {
-    put('the rowboat', 'rowboat', pond, 6);
-    put('a duck', 'duck', { x: pond.x + 2, y: pond.y + 1 }, 4);
-    put('a duck', 'duck', { x: pond.x - 2, y: pond.y }, 4);
-    put('a duck', 'duck', { x: pond.x, y: pond.y - 2 }, 4);
+    placeNear('the rowboat', 'rowboat', pond);
+    placeNear('a duck', 'duck', { x: pond.x + 2, y: pond.y + 1 });
+    placeNear('a duck', 'duck', { x: pond.x - 2, y: pond.y });
+    placeNear('a duck', 'duck', { x: pond.x, y: pond.y - 2 });
   } else {
     log('City scenario: no water for the rowboat and ducks, skipped.');
   }
 
   // A cart on the street and a wagon at the road's end.
-  put('a cart', 'cart', at(-5, 0), 4);
-  put('a wagon', 'wagon', at(12, 0), 5);
+  placeNear('a cart', 'cart', mainAt(-5));
+  placeNear('a wagon', 'wagon', mainAt(12));
   return w;
 }
 

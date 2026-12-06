@@ -84,6 +84,7 @@ export type PlacementPreviewReply =
       /** Work in seconds once the materials are there; 0 for things that appear at once. */
       readonly workSeconds: number;
       readonly summary: string;
+      readonly advice?: readonly string[];
     }
   | { readonly ok: false; readonly reason: string };
 

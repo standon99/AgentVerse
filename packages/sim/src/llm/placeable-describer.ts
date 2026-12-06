@@ -1,4 +1,5 @@
 import type { PlaceableCatalog, PlaceableDefinition } from '../building/placeables.js';
+import { sitingSentence } from '../building/siting.js';
 import { MAX_SPAN } from '../building/placement-planner.js';
 import type { JsonSchema, JsonValue } from './action-describer.js';
 
@@ -8,6 +9,8 @@ export interface PlaceableSummary {
   readonly title: string;
   readonly description: string;
   readonly category: string;
+  /** Siting sentences, constraints first. */
+  readonly siting?: readonly string[];
   /** Request forms it takes: "near | at", "from-to | around". */
   readonly where: string;
   /** "2x2"; for lines and rings, per tile. */
@@ -55,7 +58,7 @@ export class PlaceableDescriber {
       moreCustom,
       help:
         'You choose WHAT to place and roughly WHERE; the world finds the exact tiles, checks them, and makes construction sites. ' +
-        `Forms: {"place":k,"near":place} (nearest free spot), {"place":k,"at":{"x":..,"y":..}}, {"place":k,"from":place,"to":place} (roads, walls, fences follow a route), {"place":k,"around":place} (walls, fences ring it). ` +
+        `Forms: {"place":k,"near":place} (a nearby spot guided by siting rules), {"place":k,"at":{"x":..,"y":..}}, {"place":k,"from":place,"to":place} (roads, walls, fences follow a route), {"place":k,"around":place} (walls, fences ring it). ` +
         `Roads get bridges where they cross water (up to ${MAX_SPAN} tiles); walls and fences get gates so nobody is shut in. ` +
         'Idle villagers gather the materials and build sites on their own; you do not need to send them.',
       placementSchema: this.schema(listed, scope),
@@ -70,6 +73,7 @@ export class PlaceableDescriber {
       id: p.id,
       title: p.title,
       description: p.description,
+      siting: [...p.siting.filter((r) => r.strength === 'constraint'), ...p.siting.filter((r) => r.strength === 'recommendation')].map((r) => sitingSentence(p.title, r)),
       category: p.category,
       where,
       size,

@@ -28,6 +28,7 @@ describe('buildPrompt', () => {
     expect(system).toContain('id in "completed" only when it is fully done');
     // The sim's own explanation of target forms is passed through.
     expect(system).toContain(world.describeActions().targetHelp);
+    expect(system).toMatch(/- signpost .*belongs at a junction/);
     for (const a of world.describeActions().actions) expect(system).toContain(`- ${a.id} ${a.seconds}s`);
     expect(system).toContain('costs 2 wood + 1 stone');
     expect(system).toContain('Reply format:');
@@ -67,7 +68,7 @@ describe('buildPrompt', () => {
     expect(context).toContain('Standing instructions: none.');
   });
 
-  it('stays around 4,000 tokens per call for a 30-villager world, even with a busy context', () => {
+  it('stays under 4,500 tokens per call for a 30-villager world, even with a busy context', () => {
     const big = World.generate({ seed: 'digest', villagerCount: 30 });
     big.step(10 * 60_000);
     const villagers = big.villagers();
@@ -105,8 +106,8 @@ describe('buildPrompt', () => {
       `prompt size, 30 villagers: system ${prompt.system.length} chars ~${system} tokens; busy context ${prompt.context.length} chars ~${context} tokens (total ~${system + context}); ` +
         `typical context ${typical.context.length} chars ~${typicalContext} tokens (total ~${system + typicalContext})`,
     );
-    expect(system + context).toBeLessThan(4100);
-    expect(system + typicalContext).toBeLessThan(3800);
+    expect(system + context).toBeLessThan(4500);
+    expect(system + typicalContext).toBeLessThan(4200);
     // Above the 512-token minimum Haiku 5.5 needs before it caches a prefix.
     expect(system).toBeGreaterThan(512);
   });

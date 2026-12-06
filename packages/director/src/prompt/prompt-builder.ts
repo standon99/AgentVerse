@@ -89,7 +89,7 @@ function actionLine(a: ActionSummary): string {
 
 function placeableLine(p: PlaceableSummary): string {
   const cost = p.cost === undefined ? 'free' : Object.entries(p.cost).map(([k, n]) => `${n} ${k}`).join(' + ');
-  return `- ${p.id} ${p.size} [${p.where}]; ${p.instant === true ? 'appears at once' : `${cost}; ${p.workSeconds}s`}: ${firstSentence(p.description)}`;
+  return `- ${p.id} ${p.size} [${p.where}]; ${p.instant === true ? 'appears at once' : `${cost}; ${p.workSeconds}s`}: ${[firstSentence(p.description), ...(p.siting ?? [])].join(' ')}`;
 }
 
 /** The catalogue's first sentence says what a thing does; the rest is advice the rules already give. */

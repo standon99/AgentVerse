@@ -59,6 +59,7 @@ describe('placements in director plans', () => {
     await live(world, time, director, 1000, () => false);
     const context = model.requests[1]?.context ?? '';
     expect(context).toContain(`Your last placements: place hut near ${anchor} -> a hut (2 by 2)`);
+    expect(context).toContain('A hut is better beside a road.');
     expect(context).toContain(`place castle near ${anchor}: REFUSED unknown_placeable`);
     expect(context).toMatch(/Being built \(placement kind@x,y/);
     const second = events.filter((e) => e.type === 'planApplied')[1];
@@ -79,7 +80,7 @@ describe('placements in director plans', () => {
 });
 
 describe('prompt size for a busy 30-villager town', () => {
-  it('stays under about 4,000 tokens with sites, farms, bridges, weather and custom kinds', () => {
+  it('stays under 4,500 tokens with sites, farms, bridges, weather and custom kinds', () => {
     const world = World.generate({ seed: 3, villagerCount: 30 });
     const a = world.villagers()[0]?.id ?? '';
     const stream = world.landmarks().find((l) => l.kind === 'stream')?.id ?? '';
@@ -113,7 +114,7 @@ describe('prompt size for a busy 30-villager town', () => {
     expect(prompt.context).toContain('Weather: rain');
     expect(prompt.context).toContain("The user's own placeables");
     expect(prompt.context).toContain('(+2 more custom kinds');
-    expect(system + context).toBeLessThan(4100);
+    expect(system + context).toBeLessThan(4500);
   });
 });
 
