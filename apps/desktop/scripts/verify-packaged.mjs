@@ -169,9 +169,10 @@ function startApp(exe, extraArgs, dataDir) {
     if (/^(ANTHROPIC_|CLAUDE)/i.test(name) || name === 'ELECTRON_RUN_AS_NODE' || name === 'ELECTRON_RENDERER_URL') delete env[name];
   }
   // On macOS, safeStorage keeps its encryption key in the login Keychain, and every rebuild gives
-  // the ad-hoc signed app a new code hash, so macOS asks again for Keychain access. Unattended, that
-  // dialog blocks the app at startup before its window opens. Chromium's mock keychain keeps this
-  // run out of the real Keychain; real Keychain behaviour is checked by hand (brief, section 7).
+  // the ad-hoc signed app a new code hash, so macOS asks again for Keychain access the first time a
+  // key is saved or used (the --claude check's dummy key). Unattended, that dialog blocks the save,
+  // and a quit while it is pending hangs. Chromium's mock keychain keeps this run, and the dummy key,
+  // out of the real Keychain; real Keychain behaviour is checked by hand (brief, section 7).
   const platformArgs = process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
   const child = spawn(exe, [...extraArgs, ...platformArgs, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], {
     env,
