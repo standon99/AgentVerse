@@ -27529,6 +27529,24 @@
    ],
    "frames": 6,
    "note": "splash, back part; 6 frames of 64x32"
+  },
+  "water_glint": {
+   "file": "world/effects/water_glint.png",
+   "frameSize": [
+    12,
+    6
+   ],
+   "frames": 6,
+   "frameMs": 200
+  },
+  "water_wave": {
+   "file": "world/effects/water_wave.png",
+   "frameSize": [
+    20,
+    5
+   ],
+   "frames": 6,
+   "frameMs": 240
   }
  },
  "themes": {
@@ -38042,6 +38060,52 @@
       "https://github.com/ElizaWy/LPC"
      ],
      "notes": "Original by Eliza Wyatt. / credit entry \"Splash\" in FX/Credits.txt"
+    }
+   ]
+  },
+  "world/effects/water_glint.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/water-shimmer.mjs (water_glint)"
+     ]
+    }
+   ]
+  },
+  "world/effects/water_wave.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/water-shimmer.mjs (water_wave)"
+     ]
     }
    ]
   },

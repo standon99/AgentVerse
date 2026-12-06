@@ -211,6 +211,7 @@ export interface EffectDefinition {
   readonly file: string;
   readonly frameSize: readonly [number, number];
   readonly frames: number;
+  readonly frameMs?: number;
 }
 
 export interface ArtTheme {

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
 import { parseCredits } from './revised.mjs';
+import { buildWaterShimmer } from './water-shimmer.mjs';
 import { normaliseLicence } from '../runtime/licences.mjs';
 
 const REPO = 'https://github.com/ElizaWy/LPC';
@@ -41,7 +42,7 @@ export function makeRevisedCredit(revRoot) {
   };
 }
 
-export function buildWorld(revRoot, outDir, files) {
+export function buildWorld(revRoot, outDir, files, palette) {
   const root = path.resolve(revRoot);
   const credit = makeRevisedCredit(root);
 
@@ -194,6 +195,7 @@ export function buildWorld(revRoot, outDir, files) {
   strip('water_ripple_back', 'FX/WaterRipple_Back.png', 'Water Ripple', 128, 32, 2, 'back part of the ripple, draw behind an object in the water; 2 frames of 64x32');
   strip('splash', 'FX/Splash.png', 'Splash', 384, 32, 6, 'splash, front part; 6 frames of 64x32');
   strip('splash_back', 'FX/Splash_Back.png', 'Splash', 384, 32, 6, 'splash, back part; 6 frames of 64x32');
+  Object.assign(effects, buildWaterShimmer(outDir, files, palette));
   features['spring'] = { kind: 'spring', effect: 'water_ripple', placeOn: 'water', footprint: [[0, 0]], standIn: 'no spring sprite: play the water_ripple effect on a water tile' };
 
   // ---------- buildings ----------

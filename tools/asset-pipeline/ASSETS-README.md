@@ -264,11 +264,21 @@ mottle and clutter layers.
   (repeated), `h_right`; vertical runs `v_top`, `v_middle`, `v_bottom`; `post`
   stands alone.
 
-`effects[id]`: `{ file, frameSize: [w, h], frames, note }`: horizontal strips.
+`effects[id]`: horizontal strips with `file`, `frameSize: [w, h]`, `frames`
+and optional `frameMs` and `note`.
 `*_back` parts go behind an object standing in the water, the others in front.
 Each ring is 64px wide: `water_ripple` and `water_ripple_back` are 2 frames of 64x32,
 `splash` and `splash_back` 6 frames of 64x32 (earlier manifests said 32px frames; that was
 wrong). Centre a frame on the point of impact: draw it at `(x - 32, y - 16)`.
+
+- `water_glint` has six 12x6 frames at 200 ms per frame.
+- `water_wave` has six 20x5 frames at 240 ms per frame.
+
+### Water shimmer
+
+Shimmer appears on empty water tiles with water on at least two sides, so along one-tile rivers too (about one in three gets a glint, one in eight a wave). A tile hash
+picks the strip, position, phase and rest between plays. Weather uses the same
+hash to thin the shimmer. See `runtime/water-shimmer.mjs` for the reference.
 
 ### Building animations
 

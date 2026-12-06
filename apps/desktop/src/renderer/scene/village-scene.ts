@@ -19,6 +19,7 @@ import { LampLights } from './lamp-lights.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
 import { TallTrees } from './tall-trees.js';
 import { TerrainLayer } from './terrain-layer.js';
+import { WaterShimmer } from './water-shimmer.js';
 import { drawWeatherArt } from './weather-art.js';
 import { WeatherLayer, type SkyView } from './weather-layer.js';
 
@@ -191,6 +192,7 @@ export class VillageScene {
   private drawnViaTexture = false;
   private readonly background: string | undefined;
   private readonly effects = new Container();
+  private readonly waterShimmer: WaterShimmer;
   /** Bridge decks: with the ground, so villagers walk over them. */
   private readonly decks = new Container();
   private readonly shadows = new Container();
@@ -229,6 +231,11 @@ export class VillageScene {
     this.terrain = new TerrainLayer(art.painter, art.terrainSheets, art.decals);
     this.atlas = TextureSource.from(art.sprites.canvas);
     this.atlas.scaleMode = 'nearest';
+    this.waterShimmer = new WaterShimmer(state, {
+      glint: art.sprites.effect('water_glint').map((frame) => this.atlasTexture(frame)),
+      wave: art.sprites.effect('water_wave').map((frame) => this.atlasTexture(frame)),
+    });
+    this.effects.addChild(this.waterShimmer.container);
     this.editor = new EditorLayer({
       state,
       makeParts: (feature, around) => this.makeParts(feature, around).flatMap((part) => [
@@ -248,6 +255,7 @@ export class VillageScene {
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
       tiles: (changed) => {
+        this.waterShimmer.invalidate();
         this.terrain.update(changed);
         // A bridge's ends and orientation follow the water around it.
         for (const tile of changed) this.refreshAround(tile.x, tile.y);
@@ -392,13 +400,14 @@ export class VillageScene {
   }
 
   /**
-   * Updates the props and trees on screen and reports whether a visible tree is still fading.
+   * Updates the props, water and trees on screen and reports whether a visible tree is still fading.
    */
   animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, reducedMotion: boolean): boolean {
     const left = -this.camX / this.camZoom;
     const top = -this.camY / this.camZoom;
     const right = left + viewport.width / this.camZoom;
     const bottom = top + viewport.height / this.camZoom;
+    this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, reducedMotion);
     for (const props of this.animated.values()) {
       for (const prop of props) {
         const { sprite } = prop;
@@ -589,6 +598,7 @@ export class VillageScene {
   }
 
   private rebuild(): void {
+    this.waterShimmer.invalidate();
     const state = this.state;
     this.terrain.build({ width: state.width, height: state.height, ground: (x, y) => state.groundAt(x, y), depth: (x, y) => state.waterAt(x, y) });
     for (const id of [...this.placed.keys()]) this.removeFeature(id);
@@ -600,6 +610,7 @@ export class VillageScene {
 
   /** The feature at a tile changed (or moved, or grew): redraw it and whatever looks at it. */
   private changeFeature(before: WorldFeature | undefined, after: WorldFeature | undefined): void {
+    this.waterShimmer.invalidate();
     if (before) this.removeFeature(before.id);
     if (after) this.addFeature(after);
     for (const feature of [before, after]) {

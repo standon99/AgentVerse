@@ -67,8 +67,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const files = {};
 
 const chars = buildCharacters(GEN, OUT, files);
-const world = buildWorld(REV, OUT, files);
 const palette = measurePalette(path.resolve(REV));
+const world = buildWorld(REV, OUT, files, palette);
 buildNature(OUT, files, palette, world);
 const town = buildTown(REV, OUT, files, palette);
 Object.assign(world.terrain.sets, town.terrainSets);
