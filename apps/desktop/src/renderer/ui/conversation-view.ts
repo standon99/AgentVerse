@@ -112,6 +112,11 @@ export class ConversationView {
     }
   }
 
+  /** How much taller the history is than its visible part: what a taller view would reveal. */
+  get overflowHeight(): number {
+    return Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight);
+  }
+
   /** Scrolls to the newest message and resumes following. Call after the view becomes visible. */
   scrollToLatest(): void {
     this.scroller.scrollTop = this.scroller.scrollHeight;
@@ -167,8 +172,8 @@ export class ConversationView {
       el(
         'div',
         { className: 'approval-actions' },
-        allow ? button('Allow', allow, 'button primary small') : undefined,
-        deny ? button('Deny', deny, 'button small') : undefined,
+        allow ? button('Allow', allow, 'button primary') : undefined,
+        deny ? button('Deny', deny, 'button danger') : undefined,
       ),
     );
   }

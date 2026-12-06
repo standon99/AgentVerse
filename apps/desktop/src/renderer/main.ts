@@ -8,6 +8,7 @@ import { DomPointerSource } from './input/pointer-source.js';
 import { DomKeySource, StandaloneBindings } from './input/standalone-bindings.js';
 import { InlineTextEntry } from './input/text-entry.js';
 import { BrowserFrameScheduler, DocumentVisibility, RenderLoop } from './loop/render-loop.js';
+import { villagerPortrait } from './scene/portraits.js';
 import { VillageScene } from './scene/village-scene.js';
 import { ChatPanel } from './ui/chat-panel.js';
 import { ContextMenu } from './ui/context-menu.js';
@@ -28,7 +29,15 @@ async function main(): Promise<void> {
 
   // In Electron the preload provides the real bridge; in a plain browser, simulate one.
   const simulated = window.village === undefined;
-  const bridge: VillageBridge = window.village ?? new SimulatedBridge(parseScenario(window.location.search));
+  const scenario = parseScenario(window.location.search);
+  if (simulated && scenario === 'ui-gallery') {
+    // A review page of every UI component, without the village. Loaded on demand so the
+    // village itself never carries it.
+    const { showGallery } = await import('./gallery/ui-gallery.js');
+    await showGallery(document.body);
+    return;
+  }
+  const bridge: VillageBridge = window.village ?? new SimulatedBridge(scenario);
 
   const state = new VillageState(bridge);
   await state.connect();
@@ -46,7 +55,7 @@ async function main(): Promise<void> {
     bubbleLayer: overlay,
     conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
     menu: new ContextMenu(overlay),
-    wakePopup: new WakePopup(panels),
+    wakePopup: new WakePopup(panels, villagerPortrait),
     chat: new ChatPanel(panels, state, commands),
     settings: new SettingsPanel(panels, state, commands),
     now: () => Date.now(),

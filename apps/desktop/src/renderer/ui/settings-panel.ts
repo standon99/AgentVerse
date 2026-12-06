@@ -49,7 +49,7 @@ export class SettingsPanel {
       attrs: { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'sk-ant-…', 'aria-label': 'Anthropic API key' },
     });
     this.keySave = button('Save key', () => this.saveKey(), 'button primary');
-    this.keyRemove = button('Remove key', () => this.commands.execute('credentials.clear', {}));
+    this.keyRemove = button('Remove key', () => this.commands.execute('credentials.clear', {}), 'button danger');
 
     this.panel.body.append(
       el(
@@ -96,6 +96,11 @@ export class SettingsPanel {
 
   get isOpen(): boolean {
     return this.panel.isOpen;
+  }
+
+  /** Pixels at the right of the window hidden by this panel; see SidePanel.coveredWidth. */
+  coveredWidth(viewportWidth: number): number {
+    return this.panel.coveredWidth(viewportWidth);
   }
 
   open(villagerId: VillagerId): void {

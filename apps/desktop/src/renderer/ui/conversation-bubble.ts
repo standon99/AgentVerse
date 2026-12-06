@@ -8,10 +8,12 @@ import { placeBubble, type Size } from './bubble-placement.js';
 import { ConversationView, conversationContent } from './conversation-view.js';
 import { button, el } from './dom.js';
 
-/** Kept clear between the bubble and the window edge. */
-const EDGE_MARGIN = 8;
-/** Room between the bubble body and the villager for the tail. */
+/** Kept clear between the bubble and the window edge: room for the frame's outline and shadow. */
+const EDGE_MARGIN = 12;
+/** Room between the bubble body and the villager for the pixel tail (three rows of 2 px, plus air). */
 const TAIL_GAP = 10;
+/** The tallest the bubble grows; matches the CSS max-height. Longer history scrolls inside it. */
+const MAX_HEIGHT = 300;
 /** Enough for the last few exchanges; older ones are in the chat window. */
 const MAX_MESSAGES = 60;
 
@@ -46,7 +48,7 @@ export class ConversationBubble {
   ) {
     this.name = el('span', { className: 'cb-name' });
     this.stateLabel = el('span', { className: 'cb-state' });
-    const close = button('×', () => this.close(), 'cb-close');
+    const close = button('×', () => this.close(), 'pixel-close cb-close');
     close.setAttribute('aria-label', 'Close');
     close.title = 'Close (Esc)';
     const header = el(
@@ -65,7 +67,7 @@ export class ConversationBubble {
       allow: () => this.onVillager('villager.allow'),
       deny: () => this.onVillager('villager.deny'),
     });
-    this.stop = button('Stop', () => this.onVillager('villager.interrupt'), 'button small');
+    this.stop = button('Stop', () => this.onVillager('villager.interrupt'), 'button danger small');
     this.stop.title = 'Interrupt the current task';
     this.composer = el('div', { className: 'cb-composer' });
     const footer = el('div', { className: 'cb-footer' }, this.composer, this.stop);
@@ -131,19 +133,24 @@ export class ConversationBubble {
   /**
    * Positions the bubble for this frame.
    * @param above the point just above the villager's head; @param below just below its feet.
+   * @param viewport the area it may use: the window less any open side panel.
    */
   place(above: ScreenPoint, below: ScreenPoint, viewport: Size): void {
     if (this.villagerId === undefined) {
       return;
     }
+    // The height the bubble wants, independent of any max-height set on an earlier frame, so the
+    // choice of side does not flip-flop as the bubble shrinks and grows.
+    const natural = Math.min(MAX_HEIGHT, this.element.offsetHeight + this.conversation.overflowHeight);
     const placement = placeBubble({
       above,
       below,
-      bubble: { width: this.element.offsetWidth, height: this.element.offsetHeight },
+      bubble: { width: this.element.offsetWidth, height: natural },
       viewport,
       margin: EDGE_MARGIN,
       tailGap: TAIL_GAP,
     });
+    this.element.style.maxHeight = `${Math.min(MAX_HEIGHT, placement.maxHeight)}px`;
     this.element.style.left = `${placement.left}px`;
     this.element.style.top = `${placement.top}px`;
     this.element.classList.toggle('below', placement.side === 'below');

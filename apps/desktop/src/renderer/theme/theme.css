@@ -1,0 +1,504 @@
+/*
+ * Pixel UI design system: palette, type, the base pixel unit, and reusable primitives.
+ *
+ * Everything visual is a custom property here, so a world theme (medieval, city…) can swap the
+ * palette and fonts by overriding :root (or a wrapper) without touching component styles.
+ * Component styles in styles.css must use these variables, never literal colours or fonts.
+ *
+ * Technique: frames and bevels are stacks of hard-edged box-shadows (no blur, no radius, no
+ * gradients), so they scale with --px, need no images, and stay themeable. Outlines are four
+ * shadows each shifted one unit, whose union leaves the corner pixel empty: the notched corner
+ * typical of pixel-art windows.
+ *
+ * Fonts are bundled from @fontsource packages (all SIL Open Font License 1.1); nothing is
+ * fetched at run time.
+ */
+@import '@fontsource/silkscreen/400.css';
+@import '@fontsource/silkscreen/700.css';
+@import '@fontsource/pixelify-sans/400.css';
+@import '@fontsource/pixelify-sans/600.css';
+@import '@fontsource/vt323/400.css';
+
+:root {
+  /* ---- Base pixel unit: every border, bevel and shadow is a whole multiple of it. ---- */
+  --px: 2px;
+  --u1: var(--px);
+  --u2: calc(var(--px) * 2);
+  --u3: calc(var(--px) * 3);
+  --u4: calc(var(--px) * 4);
+  --u5: calc(var(--px) * 5);
+  --u6: calc(var(--px) * 6);
+  --n1: calc(var(--px) * -1);
+  --n2: calc(var(--px) * -2);
+  --n3: calc(var(--px) * -3);
+
+  /* ---- Palette (original; tuned for warm daylight. A world theme overrides these.) ---- */
+  --c-ink: #2b1b14;
+  --c-ink-soft: #5a4231;
+  --c-drop: rgba(24, 12, 6, 0.45);
+  --c-world: #2f5d2a;
+  --c-backdrop: rgba(24, 12, 6, 0.4);
+  --c-gallery: #8a9a83;
+
+  --c-paper: #f2e3bf;
+  --c-paper-hi: #fcf3dc;
+  --c-paper-lo: #d4bb8a;
+  --c-paper-deep: #e6d1a3;
+
+  --c-wood: #9c6034;
+  --c-wood-hi: #cf8f55;
+  --c-wood-lo: #5f361d;
+
+  --c-slot: #3b3042;
+  --c-slot-hi: #5c4d66;
+  --c-slot-lo: #221a28;
+  --c-slot-text: #f1e6d0;
+  --c-slot-muted: #b5a6b8;
+  --c-slot-select: #6d5a2a;
+
+  --c-button: #d9c49a;
+  --c-button-hi: #f6e7c3;
+  --c-button-lo: #8f7652;
+
+  --c-accent: #3f8d55;
+  --c-accent-hi: #6dbb7c;
+  --c-accent-lo: #255a35;
+  --c-accent-text: #f6fbef;
+
+  --c-gold: #e5ab3c;
+  --c-gold-hi: #f8d77a;
+  --c-gold-lo: #9c6a19;
+
+  --c-danger: #b9442f;
+  --c-danger-hi: #e07457;
+  --c-danger-lo: #74261a;
+  --c-danger-text: #fff2ea;
+  --c-danger-wash: #f6d6c4;
+
+  --c-user: #cfe3c0;
+  --c-user-hi: #ebf5df;
+  --c-user-lo: #7fa56c;
+
+  --c-text: var(--c-ink);
+  --c-muted: #7a6450;
+  --c-focus: var(--c-gold);
+
+  /* ---- Type ---- */
+  /* Display: headings, buttons, labels. Body: anything longer than a phrase, chosen for reading comfort. */
+  --font-display: 'Silkscreen', 'Courier New', monospace;
+  --font-body: 'Pixelify Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'VT323', 'Cascadia Mono', Consolas, monospace;
+  /* Integer sizes only; Silkscreen is drawn on an 8 px grid, so it is crispest at 8 or 16. */
+  --text-display: 16px;
+  --text-display-small: 8px;
+  --text-body: 16px;
+  --text-small: 13px;
+  --text-mono: 18px;
+  --line-body: 1.35;
+
+  /* ---- Frames (box-shadow stacks). Topmost layer first. ---- */
+
+  /* Notched one-unit ink outline. */
+  --outline-1: 0 var(--n1) 0 0 var(--c-ink), 0 var(--u1) 0 0 var(--c-ink), var(--n1) 0 0 0 var(--c-ink), var(--u1) 0 0 0 var(--c-ink);
+
+  /* Raised: light top-left edge, dark bottom-right edge, outline, hard drop shadow. */
+  --bevel-raised-paper: inset var(--u1) var(--u1) 0 0 var(--c-paper-hi), inset var(--n1) var(--n1) 0 0 var(--c-paper-lo);
+  --bevel-sunken-paper: inset var(--u1) var(--u1) 0 0 var(--c-paper-lo), inset var(--n1) var(--n1) 0 0 var(--c-paper-hi);
+
+  /* Parchment in a wooden frame: for reading. 1u bevel inside, 4u wood with its own bevel, notched ink, drop shadow. */
+  --frame-wood:
+    var(--bevel-raised-paper),
+    0 0 0 var(--u1) var(--c-wood-lo),
+    0 0 0 var(--u3) var(--c-wood),
+    var(--n1) var(--n1) 0 var(--u3) var(--c-wood-hi),
+    var(--u1) var(--u1) 0 var(--u3) var(--c-wood-lo),
+    0 var(--n1) 0 var(--u4) var(--c-ink),
+    0 var(--u1) 0 var(--u4) var(--c-ink),
+    var(--n1) 0 0 var(--u4) var(--c-ink),
+    var(--u1) 0 0 var(--u4) var(--c-ink),
+    var(--u3) var(--u3) 0 var(--u4) var(--c-drop);
+
+  /* Plain parchment card (bubbles, plaques): bevel, notched outline, short drop shadow. */
+  --frame-paper: var(--bevel-raised-paper), var(--outline-1), var(--u2) var(--u2) 0 0 var(--c-drop);
+
+  /* Dark slot: for menus and list items. Sunken: dark top-left, light bottom-right. */
+  --frame-slot:
+    inset var(--u1) var(--u1) 0 0 var(--c-slot-lo),
+    inset var(--n1) var(--n1) 0 0 var(--c-slot-hi),
+    var(--outline-1),
+    var(--u2) var(--u2) 0 0 var(--c-drop);
+  --frame-slot-item: inset var(--u1) var(--u1) 0 0 var(--c-slot-lo), inset var(--n1) var(--n1) 0 0 var(--c-slot-hi);
+
+  /* Inset field: a hole in the paper. */
+  --frame-field: inset var(--u1) var(--u1) 0 0 var(--c-paper-lo), inset var(--u2) var(--u2) 0 0 var(--c-paper-deep), var(--outline-1);
+
+  /* ---- Motion ---- */
+  --step-slide: 220ms steps(5, end);
+  --step-pop: 160ms steps(3, end);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --step-slide: 0ms linear;
+    --step-pop: 0ms linear;
+  }
+}
+
+/* ---- Typography ---- */
+.pixel-ui,
+:root {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--line-body);
+  color: var(--c-text);
+  /* Keep glyph edges hard where the platform allows it (macOS; Windows ignores these). */
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+}
+
+h1,
+h2,
+h3,
+.display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+code,
+pre,
+kbd,
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1.1;
+}
+
+/* ---- Frame utilities (also used by the gallery) ---- */
+.frame-wood {
+  background: var(--c-paper);
+  box-shadow: var(--frame-wood);
+}
+
+.frame-paper {
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+}
+
+.frame-slot {
+  background: var(--c-slot);
+  color: var(--c-slot-text);
+  box-shadow: var(--frame-slot);
+}
+
+/* ---- Buttons: raised bevel that presses in ---- */
+.button {
+  --btn-face: var(--c-button);
+  --btn-hi: var(--c-button-hi);
+  --btn-lo: var(--c-button-lo);
+  --btn-text: var(--c-ink);
+  position: relative;
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: 1;
+  padding: var(--u3) var(--u5) var(--u3);
+  margin: var(--u1);
+  border: none;
+  border-radius: 0;
+  background: var(--btn-face);
+  color: var(--btn-text);
+  cursor: pointer;
+  box-shadow:
+    inset var(--u1) var(--u1) 0 0 var(--btn-hi),
+    inset var(--n1) var(--n2) 0 0 var(--btn-lo),
+    var(--outline-1),
+    0 var(--u2) 0 0 var(--c-ink);
+  transform: translateY(0);
+}
+
+.button:hover:not(:disabled) {
+  --btn-face: var(--c-button-hi);
+}
+
+.button:active:not(:disabled),
+.button.is-pressed {
+  transform: translateY(var(--u1));
+  box-shadow:
+    inset var(--u1) var(--u2) 0 0 var(--btn-lo),
+    inset var(--n1) var(--n1) 0 0 var(--btn-hi),
+    var(--outline-1),
+    0 var(--u1) 0 0 var(--c-ink);
+}
+
+.button:focus-visible {
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: var(--u2);
+}
+
+.button.primary {
+  --btn-face: var(--c-accent);
+  --btn-hi: var(--c-accent-hi);
+  --btn-lo: var(--c-accent-lo);
+  --btn-text: var(--c-accent-text);
+}
+
+.button.primary:hover:not(:disabled) {
+  --btn-face: var(--c-accent-hi);
+}
+
+.button.danger {
+  --btn-face: var(--c-danger);
+  --btn-hi: var(--c-danger-hi);
+  --btn-lo: var(--c-danger-lo);
+  --btn-text: var(--c-danger-text);
+}
+
+.button.danger:hover:not(:disabled) {
+  --btn-face: var(--c-danger-hi);
+}
+
+.button:disabled {
+  --btn-face: var(--c-paper-deep);
+  --btn-hi: var(--c-paper-deep);
+  --btn-lo: var(--c-paper-lo);
+  --btn-text: var(--c-muted);
+  cursor: default;
+}
+
+.button.small {
+  font-size: var(--text-display-small);
+  padding: var(--u2) var(--u3);
+}
+
+/* A flat button that only shows its bevel when hovered. */
+.button.quiet {
+  --btn-face: transparent;
+  box-shadow: none;
+}
+
+.button.quiet:hover:not(:disabled) {
+  --btn-face: var(--c-paper-deep);
+}
+
+.link {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--c-accent-lo);
+  text-decoration: underline;
+  text-decoration-thickness: var(--u1);
+  text-underline-offset: var(--u1);
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--c-accent);
+}
+
+/* Close button: a small square tile with a pixel cross drawn from two bars of hard pixels. */
+.pixel-close {
+  position: relative;
+  flex: none;
+  width: calc(var(--px) * 10);
+  height: calc(var(--px) * 10);
+  padding: 0;
+  border: none;
+  background: var(--c-danger);
+  color: transparent;
+  font-size: 0;
+  cursor: pointer;
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-danger-hi), inset var(--n1) var(--n1) 0 0 var(--c-danger-lo), var(--outline-1);
+}
+
+.pixel-close::before {
+  /* One pixel at the cross's top-left; the shadows below paint the rest of the X. */
+  content: '';
+  position: absolute;
+  left: var(--u2);
+  top: var(--u2);
+  width: var(--u1);
+  height: var(--u1);
+  background: var(--c-danger-text);
+  box-shadow:
+    var(--u1) var(--u1) 0 0 var(--c-danger-text),
+    var(--u2) var(--u2) 0 0 var(--c-danger-text),
+    var(--u3) var(--u3) 0 0 var(--c-danger-text),
+    var(--u4) var(--u4) 0 0 var(--c-danger-text),
+    var(--u5) var(--u5) 0 0 var(--c-danger-text),
+    var(--u5) 0 0 0 var(--c-danger-text),
+    var(--u4) var(--u1) 0 0 var(--c-danger-text),
+    var(--u1) var(--u4) 0 0 var(--c-danger-text),
+    0 var(--u5) 0 0 var(--c-danger-text);
+}
+
+.pixel-close:hover {
+  background: var(--c-danger-hi);
+}
+
+.pixel-close:active {
+  transform: translateY(var(--u1));
+}
+
+.pixel-close:focus-visible {
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: var(--u1);
+}
+
+/* ---- Fields ---- */
+.field-input,
+.pixel-ui input[type='text'],
+.pixel-ui input[type='password'],
+.pixel-ui textarea {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--line-body);
+  color: var(--c-ink);
+  padding: var(--u3) var(--u3);
+  border: none;
+  border-radius: 0;
+  background: var(--c-paper-hi);
+  box-shadow: var(--frame-field);
+  margin: var(--u1);
+  outline: none;
+}
+
+.pixel-ui input:focus-visible,
+.pixel-ui textarea:focus-visible {
+  box-shadow: var(--frame-field), 0 0 0 var(--u2) var(--c-focus);
+}
+
+.pixel-ui input:disabled,
+.pixel-ui textarea:disabled {
+  background: var(--c-paper-deep);
+  color: var(--c-muted);
+}
+
+.pixel-ui ::placeholder {
+  color: var(--c-muted);
+  opacity: 1;
+}
+
+/* Select: a raised tile with a stepped pixel arrow built from three hard-edged bars. */
+.pixel-ui select {
+  appearance: none;
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  color: var(--c-ink);
+  padding: var(--u3) calc(var(--px) * 12) var(--u3) var(--u3);
+  margin: var(--u1);
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  background:
+    linear-gradient(var(--c-ink), var(--c-ink)) right calc(var(--px) * 4) top calc(50% - var(--px)) / calc(var(--px) * 5) var(--u1) no-repeat,
+    linear-gradient(var(--c-ink), var(--c-ink)) right calc(var(--px) * 5) top 50% / var(--u3) var(--u1) no-repeat,
+    linear-gradient(var(--c-ink), var(--c-ink)) right calc(var(--px) * 6) top calc(50% + var(--px)) / var(--u1) var(--u1) no-repeat,
+    var(--c-button);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-button-hi), inset var(--n1) var(--n1) 0 0 var(--c-button-lo), var(--outline-1);
+  outline: none;
+}
+
+.pixel-ui select:focus-visible {
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-button-hi), inset var(--n1) var(--n1) 0 0 var(--c-button-lo), var(--outline-1), 0 0 0 var(--u2) var(--c-focus);
+}
+
+/* Checkbox: a sunken square; checked shows a pixel tick. */
+.pixel-ui input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  width: calc(var(--px) * 9);
+  height: calc(var(--px) * 9);
+  margin: var(--u1);
+  vertical-align: middle;
+  background: var(--c-paper-hi);
+  box-shadow: var(--frame-field);
+  cursor: pointer;
+}
+
+.pixel-ui input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: var(--u2);
+  top: calc(var(--px) * 4);
+  width: var(--u1);
+  height: var(--u1);
+  background: var(--c-accent-lo);
+  box-shadow:
+    var(--u1) var(--u1) 0 0 var(--c-accent-lo),
+    var(--u2) var(--u2) 0 0 var(--c-accent-lo),
+    var(--u3) var(--u1) 0 0 var(--c-accent-lo),
+    var(--u4) 0 0 0 var(--c-accent-lo),
+    var(--u5) var(--n1) 0 0 var(--c-accent-lo),
+    var(--u5) var(--n2) 0 0 var(--c-accent-lo);
+}
+
+.pixel-ui input[type='checkbox']:focus-visible {
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: var(--u2);
+}
+
+/* ---- Divider: a carved groove, dark over light ---- */
+.pixel-divider,
+.pixel-ui hr {
+  height: var(--u2);
+  margin: var(--u3) 0;
+  border: none;
+  background: var(--c-paper-lo);
+  box-shadow: 0 var(--u1) 0 0 var(--c-paper-hi);
+}
+
+/* ---- Scrollbars: a sunken track and a raised, notched thumb. Chromium (Electron) only. ---- */
+.pixel-ui ::-webkit-scrollbar {
+  width: calc(var(--px) * 7);
+  height: calc(var(--px) * 7);
+}
+
+.pixel-ui ::-webkit-scrollbar-track {
+  background: var(--c-paper-deep);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-paper-lo);
+}
+
+.pixel-ui ::-webkit-scrollbar-thumb {
+  background: var(--c-wood);
+  border: var(--u1) solid var(--c-ink);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-wood-hi), inset var(--n1) var(--n1) 0 0 var(--c-wood-lo);
+}
+
+.pixel-ui ::-webkit-scrollbar-thumb:hover {
+  background: var(--c-wood-hi);
+}
+
+.pixel-ui ::-webkit-scrollbar-button {
+  display: none;
+}
+
+.pixel-ui ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.pixel-ui .frame-slot::-webkit-scrollbar-track,
+.pixel-ui .frame-slot ::-webkit-scrollbar-track {
+  background: var(--c-slot-lo);
+  box-shadow: none;
+}
+
+/* ---- Small text helpers ---- */
+.muted {
+  color: var(--c-muted);
+}
+
+.small {
+  font-size: var(--text-small);
+}
+
+.label {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+}

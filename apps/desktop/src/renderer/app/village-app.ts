@@ -24,6 +24,10 @@ const INSPECT_LINGER_MS = 1500;
 const ACTIVE_AFTER_INPUT_MS = 1500;
 /** Space between the sprite and a bubble above its head or below its feet, in screen pixels. */
 const HEAD_ROOM = 6;
+/** The drop shadow under a villager's feet reaches this far below them, in world pixels. */
+const SHADOW_DEPTH = 2;
+/** How far inside the uncovered area the focused villager is kept, in screen pixels. */
+const FOCUS_MARGIN = 48;
 
 interface Inspection {
   readonly kind: 'approval' | 'result';
@@ -81,29 +85,49 @@ export class VillageApp implements HitTester {
   frame(deltaMs: number): void {
     const { scene, pointer, conversation } = this.deps;
     const viewport = scene.viewportSize;
-    if (viewport.width > 0 && viewport.height > 0) {
-      if (!this.centred) {
-        this.camera.centerOn({ x: (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2, y: (WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2 }, viewport.width, viewport.height);
-        this.centred = true;
-      }
-      // Every frame rather than per command, so window resizes are covered too.
-      this.camera.keepInView(WORLD_BOUNDS, viewport.width, viewport.height);
-    }
+    // The part of the window not hidden by an open side panel: the villager being talked to and
+    // its bubble are kept inside it.
+    const open = { width: Math.max(0, viewport.width - this.coveredRight(viewport.width)), height: viewport.height };
     const pointerScreen = pointer.position();
     const cursor = pointerScreen ? this.camera.screenToWorld(pointerScreen) : undefined;
     for (const [id, slot] of this.slots) {
       slot.actor.update(deltaMs, cursor);
       slot.pose = slot.actor.pose();
       scene.setPose(id, slot.pose);
+    }
+    this.updateCamera(viewport, open);
+    for (const [id, slot] of this.slots) {
       this.updateBubble(id, slot, deltaMs, pointerScreen);
     }
     const talking = conversation.openFor;
     const talkingSlot = talking ? this.slots.get(talking) : undefined;
     if (talkingSlot) {
-      conversation.place(this.headAnchor(talkingSlot.pose), this.feetAnchor(talkingSlot.pose), viewport);
+      conversation.place(this.headAnchor(talkingSlot.pose), this.feetAnchor(talkingSlot.pose), open);
     }
     scene.applyCamera(this.camera);
     scene.render();
+  }
+
+  private updateCamera(viewport: { width: number; height: number }, open: { width: number; height: number }): void {
+    if (viewport.width <= 0 || viewport.height <= 0) {
+      return;
+    }
+    if (!this.centred) {
+      this.camera.centerOn({ x: (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2, y: (WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2 }, viewport.width, viewport.height);
+      this.centred = true;
+    }
+    // Keep the villager the user is talking to on screen and out from under a side panel.
+    const focus = this.deps.conversation.openFor ?? this.deps.chat.openFor;
+    const focusSlot = focus ? this.slots.get(focus) : undefined;
+    if (focusSlot && open.width > 0) {
+      this.camera.panToShow(focusSlot.pose.position, open.width, open.height, FOCUS_MARGIN);
+    }
+    // Every frame rather than per command, so window resizes and panels opening are covered too.
+    this.camera.keepInView(WORLD_BOUNDS, open.width > 0 ? open.width : viewport.width, viewport.height);
+  }
+
+  private coveredRight(viewportWidth: number): number {
+    return Math.max(this.deps.chat.coveredWidth(viewportWidth), this.deps.settings.coveredWidth(viewportWidth));
   }
 
   /** True when the loop should run at full rate. */
@@ -182,8 +206,9 @@ export class VillageApp implements HitTester {
   }
 
   private feetAnchor(pose: ActorPose): ScreenPoint {
-    const bounds = actorBounds(pose);
-    return this.camera.worldToScreen({ x: pose.position.x, y: bounds.maxY + HEAD_ROOM / this.camera.zoom });
+    // Measured from the ground, not the (possibly hopping) feet, and below the shadow, so a bubble
+    // placed under the villager never overlaps any of it.
+    return this.camera.worldToScreen({ x: pose.position.x, y: pose.position.y + SHADOW_DEPTH + HEAD_ROOM / this.camera.zoom });
   }
 
   private updateBubble(id: VillagerId, slot: VillagerSlot, deltaMs: number, pointer: ScreenPoint | undefined): void {

@@ -112,7 +112,8 @@ export class VillageScene {
       roundPixels: true,
       resolution: window.devicePixelRatio || 1,
       autoDensity: true,
-      background: '#2f5d2a',
+      // From the theme, so a world theme recolours the canvas behind the ground as well.
+      background: getComputedStyle(document.documentElement).getPropertyValue('--c-world').trim() || '#2f5d2a',
       // Input reaches the game through PointerSource only, so PixiJS's own event system,
       // accessibility overlay and filters are not loaded at all.
       skipExtensionImports: true,

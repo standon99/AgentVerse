@@ -13,7 +13,7 @@ export class SidePanel {
     this.subtitle = el('p', { className: 'panel-subtitle' });
     this.subtitle.hidden = true;
     this.body = el('div', { className: 'panel-body' });
-    const close = button('×', () => this.close(), 'button quiet panel-close');
+    const close = button('×', () => this.close(), 'pixel-close panel-close');
     close.setAttribute('aria-label', 'Close');
     close.title = 'Close (Esc)';
     const header = el('header', { className: 'panel-header' }, el('div', { className: 'panel-heading' }, this.title, this.subtitle), close);
@@ -29,6 +29,17 @@ export class SidePanel {
 
   get isOpen(): boolean {
     return this.element.classList.contains('open');
+  }
+
+  /**
+   * How many pixels at the right of a viewport this panel hides, including its frame and margin.
+   * Follows the slide animation, so whatever avoids the panel moves with it.
+   */
+  coveredWidth(viewportWidth: number): number {
+    if (!this.isOpen) {
+      return 0;
+    }
+    return Math.max(0, Math.ceil(viewportWidth - this.element.getBoundingClientRect().left));
   }
 
   setTitle(text: string): void {

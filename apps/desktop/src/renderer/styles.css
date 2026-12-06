@@ -1,18 +1,9 @@
-/* Placeholder styling for milestone 0. System fonts only; no downloaded assets. */
-
-:root {
-  --ink: #1f2a1c;
-  --paper: #fffaf0;
-  --paper-edge: #d9ccb0;
-  --muted: #6b6457;
-  --accent: #2f6db5;
-  --alert: #c0532b;
-  --ok: #2e7d32;
-  --panel-width: 380px;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
-  font-size: 14px;
-  color: var(--ink);
-}
+/*
+ * Component styles for the village view. Every colour, font and size comes from the design
+ * system in theme/theme.css; nothing here is a literal colour, so a world theme only has to
+ * override the variables there.
+ */
+@import './theme/theme.css';
 
 * {
   box-sizing: border-box;
@@ -23,7 +14,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #2f5d2a;
+  background: var(--c-world);
 }
 
 #village-root {
@@ -63,29 +54,70 @@ body {
   display: none !important;
 }
 
-/* Speech bubbles: anchored by their bottom centre just above a villager's head. */
+p {
+  margin: 0 0 var(--u3);
+}
+
+@keyframes px-pop-in {
+  from {
+    transform: translateY(var(--u3));
+    opacity: 0;
+  }
+}
+
+@keyframes px-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes px-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/*
+ * Pixel speech-bubble tails, drawn as a 6 x 3 grid of unit squares with box-shadows. The
+ * element itself is the top-left ink pixel; row 0 lies over the bubble's outline and paints
+ * it paper, which opens the bubble into the tail.
+ */
+:root {
+  --tail-down:
+    var(--u1) 0 0 0 var(--c-paper), var(--u2) 0 0 0 var(--c-paper), var(--u3) 0 0 0 var(--c-paper), var(--u4) 0 0 0 var(--c-paper),
+    var(--u5) 0 0 0 var(--c-ink),
+    var(--u1) var(--u1) 0 0 var(--c-ink), var(--u2) var(--u1) 0 0 var(--c-paper), var(--u3) var(--u1) 0 0 var(--c-paper),
+    var(--u4) var(--u1) 0 0 var(--c-ink),
+    var(--u2) var(--u2) 0 0 var(--c-ink), var(--u3) var(--u2) 0 0 var(--c-ink),
+    var(--u2) var(--u3) 0 0 var(--c-drop), var(--u3) var(--u3) 0 0 var(--c-drop);
+  --tail-up:
+    var(--u1) 0 0 0 var(--c-paper), var(--u2) 0 0 0 var(--c-paper), var(--u3) 0 0 0 var(--c-paper), var(--u4) 0 0 0 var(--c-paper),
+    var(--u5) 0 0 0 var(--c-ink),
+    var(--u1) var(--n1) 0 0 var(--c-ink), var(--u2) var(--n1) 0 0 var(--c-paper), var(--u3) var(--n1) 0 0 var(--c-paper),
+    var(--u4) var(--n1) 0 0 var(--c-ink),
+    var(--u2) var(--n2) 0 0 var(--c-ink), var(--u3) var(--n2) 0 0 var(--c-ink);
+}
+
+/* ---- Hover speech bubbles: anchored by their bottom centre just above a villager's head ---- */
 .bubble {
   position: absolute;
-  transform: translate(-50%, -100%);
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  padding: 6px 9px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, calc(-100% - var(--u3)));
   max-width: 340px;
+  padding: var(--u3) var(--u4);
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+  animation: px-fade-in var(--step-pop);
 }
 
 .bubble::after {
   content: '';
   position: absolute;
-  left: 50%;
-  bottom: -8px;
-  width: 10px;
-  height: 10px;
-  background: var(--paper);
-  border-right: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
-  transform: translateX(-50%) rotate(45deg);
+  left: calc(50% - var(--u3));
+  top: 100%;
+  width: var(--u1);
+  height: var(--u1);
+  background: var(--c-ink);
+  box-shadow: var(--tail-down);
 }
 
 #overlay > .bubble.passive {
@@ -93,13 +125,12 @@ body {
 }
 
 .bubble.alert {
-  border-color: var(--alert);
-  font-weight: 600;
-  color: var(--alert);
+  color: var(--c-danger);
 }
 
-.bubble.alert::after {
-  border-color: var(--alert);
+.bubble.alert .bubble-line {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
 }
 
 .bubble-line {
@@ -107,12 +138,12 @@ body {
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
 }
 
 .bubble-title {
-  font-weight: 700;
-  margin-bottom: 2px;
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  margin-bottom: var(--u1);
 }
 
 .bubble-summary {
@@ -120,173 +151,152 @@ body {
   overflow-wrap: anywhere;
 }
 
-.bubble-detail {
-  margin: 6px 0 0;
-  padding: 6px;
+.bubble-detail,
+.approval-detail {
+  margin: var(--u3) 0 0;
+  padding: var(--u2) var(--u3);
   max-height: 140px;
   overflow: auto;
-  background: #f1eadb;
-  border-radius: 4px;
-  font-size: 12px;
+  background: var(--c-slot);
+  color: var(--c-slot-text);
+  box-shadow: var(--frame-slot-item);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .bubble-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--u3);
   justify-content: flex-end;
-  margin-top: 8px;
+  align-items: center;
+  margin-top: var(--u4);
 }
 
-/* Buttons */
-.button {
-  font: inherit;
-  padding: 4px 12px;
-  border: 1px solid #8c8270;
-  border-radius: 4px;
-  background: #f4efe3;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled) {
-  background: #ebe3d0;
-}
-
-.button.primary {
-  background: var(--accent);
-  border-color: #25578f;
-  color: white;
-}
-
-.button.primary:hover:not(:disabled) {
-  background: #285f9f;
-}
-
-.button.quiet {
-  border-color: transparent;
-  background: transparent;
-}
-
-.button.small {
-  padding: 2px 8px;
-  font-size: 12px;
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.link {
-  font: inherit;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-/* Context menu */
+/* ---- Context menu: a dark slot list ---- */
 .context-menu {
   position: absolute;
   margin: 0;
-  padding: 4px 0;
+  padding: var(--u2);
   list-style: none;
-  min-width: 140px;
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  min-width: 160px;
+  background: var(--c-slot);
+  box-shadow: var(--frame-slot);
+  animation: px-fade-in var(--step-pop);
+}
+
+.context-menu li + li {
+  margin-top: var(--u1);
 }
 
 .context-menu button {
   display: block;
   width: 100%;
-  font: inherit;
+  padding: var(--u3) var(--u4);
+  font-family: var(--font-display);
+  font-size: var(--text-display);
   text-align: left;
-  padding: 5px 12px;
   border: none;
-  background: none;
+  background: var(--c-slot);
+  color: var(--c-slot-text);
+  box-shadow: var(--frame-slot-item);
   cursor: pointer;
 }
 
 .context-menu button:hover:not(:disabled),
 .context-menu button:focus-visible {
-  background: #ebe3d0;
+  outline: none;
+  background: var(--c-slot-select);
+  color: var(--c-gold-hi);
+  box-shadow: var(--frame-slot-item), 0 0 0 var(--u1) var(--c-gold);
 }
 
 .context-menu button:disabled {
-  color: #a69f92;
+  color: var(--c-slot-muted);
   cursor: default;
 }
 
-/* Banner and preview tag */
+/* ---- Notice banner and preview tag ---- */
 .notice-banner {
   position: absolute;
-  top: 10px;
+  top: var(--u6);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 10px;
+  gap: var(--u5);
   align-items: center;
   max-width: min(720px, 90vw);
-  padding: 7px 12px;
-  background: #fff1e8;
-  border: 2px solid var(--alert);
-  border-radius: 6px;
-  color: #7a2f12;
-  font-weight: 600;
+  padding: var(--u3) var(--u5) var(--u3) var(--u6);
+  background: var(--c-danger-wash);
+  color: var(--c-danger-lo);
+  box-shadow: inset var(--u3) 0 0 0 var(--c-danger), var(--frame-paper);
 }
 
 .preview-tag {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
-  padding: 3px 8px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #f4f4f4;
-  border-radius: 4px;
-  font-size: 12px;
+  left: var(--u6);
+  bottom: var(--u6);
+  padding: var(--u2) var(--u4);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  background: var(--c-slot);
+  color: var(--c-slot-text);
+  box-shadow: var(--frame-slot);
   pointer-events: none;
 }
 
-/* Side panels slide in from the right */
+/* ---- Side panels: a wooden frame sliding in from the right, in a few hard steps ---- */
 .side-panel {
+  --panel-width: 380px;
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: var(--u6);
+  right: var(--u6);
+  bottom: var(--u6);
   width: var(--panel-width);
-  max-width: 100vw;
+  max-width: calc(100vw - var(--u6) * 2);
   display: flex;
   flex-direction: column;
-  background: var(--paper);
-  border-left: 2px solid var(--ink);
-  box-shadow: -4px 0 0 rgba(0, 0, 0, 0.15);
-  transform: translateX(105%);
-  transition: transform 180ms ease-out;
+  padding: var(--u3) var(--u4) var(--u4);
+  background: var(--c-wood);
+  box-shadow:
+    inset var(--u1) var(--u1) 0 0 var(--c-wood-hi),
+    inset var(--n1) var(--n1) 0 0 var(--c-wood-lo),
+    var(--outline-1),
+    var(--u3) var(--u3) 0 0 var(--c-drop);
+  transform: translateX(calc(100% + var(--u6) * 2));
+  transition:
+    transform var(--step-slide),
+    visibility 0s linear 220ms;
   visibility: hidden;
 }
 
 .side-panel.open {
   transform: translateX(0);
   visibility: visible;
+  transition:
+    transform var(--step-slide),
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-panel,
+  .side-panel.open {
+    transition: none;
+  }
 }
 
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--paper-edge);
+  gap: var(--u4);
+  padding: var(--u1) var(--u1) var(--u4);
+  color: var(--c-paper-hi);
 }
 
 .panel-header h2 {
   margin: 0;
-  font-size: 16px;
+  /* Carved into the wood: a hard dark offset under light text. */
+  text-shadow: var(--u1) var(--u1) 0 var(--c-wood-lo);
 }
 
 .panel-heading {
@@ -294,20 +304,13 @@ body {
 }
 
 .panel-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--muted);
+  margin: var(--u1) 0 0;
+  font-size: var(--text-small);
+  color: var(--c-paper-deep);
 }
 
 .panel-subtitle.alert {
-  color: var(--alert);
-  font-weight: 600;
-}
-
-.panel-close {
-  font-size: 20px;
-  line-height: 1;
-  padding: 2px 8px;
+  color: var(--c-gold-hi);
 }
 
 .panel-body {
@@ -315,121 +318,14 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
-  gap: 8px;
+  padding: var(--u5) var(--u5);
+  gap: var(--u4);
   overflow: auto;
+  background: var(--c-paper);
+  box-shadow: var(--bevel-sunken-paper), 0 0 0 var(--u1) var(--c-wood-lo);
 }
 
-.settings-actions,
-.popup-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.settings-actions .muted {
-  margin-right: auto;
-}
-
-/* Settings */
-.settings-section {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--paper-edge);
-}
-
-.settings-section h3 {
-  margin: 4px 0 8px;
-  font-size: 14px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 10px;
-}
-
-.field-label {
-  font-weight: 600;
-}
-
-.field input,
-.field select,
-.settings-section input[type='password'] {
-  font: inherit;
-  padding: 5px 6px;
-  border: 1px solid var(--paper-edge);
-  border-radius: 4px;
-  width: 100%;
-}
-
-.settings-section input[type='password'] {
-  margin-bottom: 8px;
-}
-
-.key-status {
-  font-weight: 600;
-}
-
-.key-status.ok {
-  color: var(--ok);
-}
-
-.notice {
-  color: #7a2f12;
-  background: #fff1e8;
-  border: 1px solid #f0c4ad;
-  border-radius: 4px;
-  padding: 6px 8px;
-  margin: 0 0 8px;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.small {
-  font-size: 12px;
-}
-
-/* Wake pop-up */
-.popup-backdrop {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.3);
-}
-
-.popup {
-  width: min(420px, 90vw);
-  padding: 14px 18px;
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-}
-
-.popup h2 {
-  margin: 0 0 4px;
-}
-
-.popup .label {
-  margin: 10px 0 2px;
-  font-weight: 600;
-}
-
-.popup .conversation--preview {
-  max-height: 220px;
-  margin-bottom: 8px;
-  border: 1px solid var(--paper-edge);
-  border-radius: 4px;
-  background: #fbf5e8;
-}
-
-/* Conversation: shared by the bubble, the chat window and the wake pop-up */
+/* ---- Conversation: shared by the bubble, the chat window and the wake pop-up ---- */
 .conversation {
   position: relative;
   display: flex;
@@ -444,12 +340,12 @@ body {
   overflow-y: auto;
   /* A wheel at the end of the history must not chain on to anything behind. */
   overscroll-behavior: contain;
-  padding: 6px 2px;
+  padding: var(--u3) var(--u3);
 }
 
 .conversation-scroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: calc(var(--px) * -1);
 }
 
 .conversation-list {
@@ -458,7 +354,7 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--u5);
 }
 
 .conversation-live:not(:has(> :not([hidden]))) {
@@ -466,92 +362,117 @@ body {
 }
 
 .conversation-list + .conversation-live {
-  margin-top: 6px;
+  margin-top: var(--u5);
 }
 
 .conversation-empty {
-  margin: 4px 0;
-  color: var(--muted);
-  font-size: 12px;
+  margin: var(--u2) 0;
+  color: var(--c-muted);
+  font-size: var(--text-small);
   text-align: center;
 }
 
 .msg {
   display: flex;
   flex-direction: column;
-  max-width: 85%;
+  max-width: 86%;
+  /* Room for the notched outline and hard shadow, which sit outside the box. */
+  margin: var(--u1) var(--u2) var(--u1) var(--u1);
 }
 
 .msg-text {
-  padding: 5px 9px;
-  border-radius: 10px;
+  padding: var(--u3) var(--u4);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.35;
 }
 
-.msg-user {
-  align-self: flex-end;
-  align-items: flex-end;
-}
-
-.msg-user .msg-text {
-  background: var(--accent);
-  color: white;
-  border-bottom-right-radius: 3px;
-}
-
+/* The villager speaks on parchment with a wooden spine on the left... */
 .msg-villager {
   align-self: flex-start;
   align-items: flex-start;
 }
 
 .msg-villager .msg-text {
-  background: #ece3cf;
-  color: var(--ink);
-  border-bottom-left-radius: 3px;
+  padding-left: var(--u6);
+  background: var(--c-paper-hi);
+  color: var(--c-ink);
+  box-shadow:
+    inset var(--u3) 0 0 0 var(--c-wood),
+    inset var(--u1) var(--u1) 0 0 var(--c-wood-hi),
+    inset var(--n1) var(--n1) 0 0 var(--c-paper-lo),
+    var(--outline-1),
+    var(--u2) var(--u2) 0 0 var(--c-drop);
 }
 
-.msg-streaming .msg-text {
-  background: #f3ecdd;
-  border: 1px dashed #c9bb9b;
+/* ...the user on a leaf-green tile with a green spine on the right. */
+.msg-user {
+  align-self: flex-end;
+  align-items: flex-end;
 }
 
+.msg-user .msg-text {
+  padding-right: var(--u6);
+  background: var(--c-user);
+  color: var(--c-ink);
+  box-shadow:
+    inset var(--n3) 0 0 0 var(--c-accent),
+    inset var(--u1) var(--u1) 0 0 var(--c-user-hi),
+    inset var(--n1) var(--n1) 0 0 var(--c-user-lo),
+    var(--outline-1),
+    var(--u2) var(--u2) 0 0 var(--c-drop);
+}
+
+/* The reply being written: a blinking pixel caret at the end. */
+.msg-streaming .msg-text::after {
+  content: '';
+  display: inline-block;
+  width: var(--u3);
+  height: 0.9em;
+  margin-left: var(--u1);
+  vertical-align: -0.1em;
+  background: var(--c-ink);
+  animation: px-blink 900ms steps(1, end) infinite;
+}
+
+/* Notes are small wooden plaques in the middle. */
 .msg-note {
   align-self: center;
   max-width: 92%;
 }
 
 .msg-note .msg-text {
-  padding: 1px 6px;
-  font-size: 11px;
-  color: var(--muted);
+  padding: var(--u1) var(--u4);
+  font-size: var(--text-small);
   text-align: center;
+  background: var(--c-wood);
+  color: var(--c-paper-hi);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-wood-hi), inset var(--n1) var(--n1) 0 0 var(--c-wood-lo), var(--outline-1);
 }
 
 .msg-note.msg-error .msg-text {
-  color: var(--alert);
-  font-weight: 600;
+  background: var(--c-danger);
+  color: var(--c-danger-text);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-danger-hi), inset var(--n1) var(--n1) 0 0 var(--c-danger-lo), var(--outline-1);
 }
 
 .msg-time {
-  margin: 2px 4px 0;
-  font-size: 10px;
-  color: var(--muted);
+  margin: var(--u2) var(--u2) 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1;
+  color: var(--c-muted);
 }
 
 .conversation-working {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 6px 0 0;
-  padding: 0 4px;
-  font-size: 12px;
-  font-style: italic;
-  color: var(--muted);
+  gap: var(--u3);
+  margin: var(--u4) 0 0;
+  padding: 0 var(--u2);
+  font-size: var(--text-small);
+  color: var(--c-muted);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .conversation-working > span:last-child {
@@ -559,11 +480,15 @@ body {
   text-overflow: ellipsis;
 }
 
+/* Three square dots revealed one at a time. */
 .working-dots {
   flex: none;
-  width: 18px;
-  height: 6px;
-  background: radial-gradient(circle, var(--muted) 2px, transparent 2.5px) 0 0 / 6px 6px repeat-x;
+  width: calc(var(--px) * 11);
+  height: var(--u3);
+  background:
+    linear-gradient(var(--c-muted), var(--c-muted)) 0 0 / var(--u3) var(--u3) no-repeat,
+    linear-gradient(var(--c-muted), var(--c-muted)) var(--u4) 0 / var(--u3) var(--u3) no-repeat,
+    linear-gradient(var(--c-muted), var(--c-muted)) calc(var(--px) * 8) 0 / var(--u3) var(--u3) no-repeat;
   animation: working-dots 1.2s steps(3) infinite;
 }
 
@@ -576,71 +501,85 @@ body {
   }
 }
 
+/* Inline approval: a gold-headed card that cannot be mistaken for a message. */
 .conversation-approval {
-  margin-top: 8px;
-  padding: 7px 9px;
-  background: #fff1e8;
-  border: 1px solid var(--alert);
-  border-radius: 6px;
+  margin: var(--u5) var(--u2) var(--u2) var(--u1);
+  padding: 0 0 var(--u3);
+  background: var(--c-paper-hi);
+  box-shadow: inset 0 0 0 var(--u1) var(--c-gold-lo), var(--outline-1), var(--u2) var(--u2) 0 0 var(--c-drop);
 }
 
 .approval-title {
-  font-weight: 700;
-  color: var(--alert);
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  padding: var(--u2) var(--u4);
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  background: var(--c-gold);
+  color: var(--c-ink);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-gold-hi), inset 0 var(--n1) 0 0 var(--c-gold-lo);
+}
+
+/* A pixel "!" badge in front of "May I?". */
+.approval-title::before {
+  content: '!';
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--px) * 9);
+  height: calc(var(--px) * 9);
+  background: var(--c-danger);
+  color: var(--c-danger-text);
+  box-shadow: var(--outline-1);
 }
 
 .approval-summary {
+  padding: var(--u3) var(--u4) 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .approval-detail {
-  margin: 6px 0 0;
-  padding: 6px;
-  max-height: 120px;
-  overflow: auto;
-  background: #f6e6da;
-  border-radius: 4px;
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  margin: var(--u3) var(--u4) 0;
 }
 
 .approval-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--u4);
   justify-content: flex-end;
-  margin-top: 6px;
+  padding: var(--u4) var(--u4) 0;
 }
 
 .conversation-jump {
   position: absolute;
   left: 50%;
-  bottom: 6px;
+  bottom: var(--u4);
   transform: translateX(-50%);
-  padding: 2px 10px;
-  font: inherit;
-  font-size: 11px;
-  border: 1px solid #25578f;
-  border-radius: 10px;
-  background: var(--accent);
-  color: white;
+  padding: var(--u2) var(--u4);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  border: none;
+  background: var(--c-gold);
+  color: var(--c-ink);
+  box-shadow: inset var(--u1) var(--u1) 0 0 var(--c-gold-hi), inset var(--n1) var(--n1) 0 0 var(--c-gold-lo), var(--outline-1), 0 var(--u2) 0 0 var(--c-ink);
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-/* Conversation bubble: placed in whole pixels by script, always inside the window */
+.conversation-jump:active {
+  transform: translate(-50%, var(--u1));
+}
+
+/* ---- Conversation bubble: placed in whole pixels by script, always inside the window ---- */
 .conversation-bubble {
   position: absolute;
   display: flex;
   flex-direction: column;
-  width: min(340px, calc(100% - 16px));
-  max-height: min(300px, calc(100% - 16px));
-  padding: 6px 8px 5px;
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  width: min(340px, calc(100% - 28px));
+  max-height: min(300px, calc(100% - 28px));
+  padding: var(--u3) var(--u4) var(--u2);
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+  animation: px-pop-in var(--step-pop);
 }
 
 .conversation-bubble.unplaced {
@@ -654,53 +593,48 @@ body {
 
 .cb-header {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid var(--paper-edge);
+  align-items: center;
+  gap: var(--u3);
+  padding-bottom: var(--u3);
+  margin-bottom: var(--u1);
+  box-shadow: 0 var(--u1) 0 0 var(--c-paper-lo), 0 var(--u2) 0 0 var(--c-paper-hi);
 }
 
 .cb-name {
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: var(--text-display);
 }
 
 .cb-state {
-  font-size: 11px;
-  color: var(--muted);
+  padding: var(--u1) var(--u2);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+  background: var(--c-slot);
+  color: var(--c-slot-text);
 }
 
 .cb-state[data-activity='waiting-approval'],
 .cb-state[data-activity='has-result'] {
-  color: var(--alert);
-  font-weight: 600;
+  background: var(--c-danger);
+  color: var(--c-danger-text);
+}
+
+.cb-state[data-activity='working'] {
+  background: var(--c-gold);
+  color: var(--c-ink);
 }
 
 .cb-open-chat {
   margin-left: auto;
-  font-size: 12px;
-}
-
-.cb-close {
-  padding: 0 4px;
-  font: inherit;
-  font-size: 16px;
-  line-height: 1;
-  border: none;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.cb-close:hover {
-  color: var(--ink);
 }
 
 .cb-footer {
   display: flex;
-  gap: 6px;
+  gap: var(--u3);
   align-items: center;
-  padding-top: 5px;
-  border-top: 1px solid var(--paper-edge);
+  padding-top: var(--u3);
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-paper-lo);
 }
 
 .cb-composer {
@@ -709,46 +643,38 @@ body {
 }
 
 .cb-hint {
-  margin-top: 3px;
-  font-size: 10px;
-  color: var(--muted);
+  margin-top: var(--u2);
+  font-size: var(--text-small);
+  color: var(--c-muted);
 }
 
-/* The tail points down at the villager, or up when the bubble had to go below it. */
 .cb-tail {
   position: absolute;
-  bottom: -8px;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  background: var(--paper);
-  border-right: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
-  transform: rotate(45deg);
+  top: 100%;
+  margin-left: var(--n3);
+  width: var(--u1);
+  height: var(--u1);
+  background: var(--c-ink);
+  box-shadow: var(--tail-down);
 }
 
+/* Below the villager the tail points up from the top edge. */
 .conversation-bubble.below .cb-tail {
-  top: -8px;
-  bottom: auto;
-  transform: rotate(225deg);
+  top: var(--n1);
+  box-shadow: var(--tail-up);
 }
 
 .text-entry input {
-  width: 100%;
-  font: inherit;
-  padding: 5px 6px;
-  border: 1px solid var(--paper-edge);
-  border-radius: 4px;
+  width: calc(100% - var(--u2));
 }
 
 .text-entry input:disabled {
-  background: #f1eadb;
-  font-style: italic;
+  font-size: var(--text-small);
 }
 
-/* Chat window */
+/* ---- Chat window ---- */
 .chat-panel {
-  --panel-width: 420px;
+  --panel-width: 440px;
 }
 
 .chat-panel .panel-body {
@@ -762,37 +688,30 @@ body {
 }
 
 .chat-panel .conversation-scroll {
-  padding: 10px 12px;
+  padding: var(--u5) var(--u5);
 }
 
 .chat-panel .msg {
-  max-width: 80%;
-}
-
-.chat-panel .conversation-jump {
-  bottom: 10px;
+  max-width: 82%;
 }
 
 .chat-composer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 10px;
-  border-top: 1px solid var(--paper-edge);
+  gap: var(--u3);
+  padding: var(--u4) var(--u4) var(--u4);
+  background: var(--c-paper-deep);
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-paper-lo), inset 0 var(--u2) 0 0 var(--c-paper-hi);
 }
 
 .chat-prompt {
-  width: 100%;
+  width: calc(100% - var(--u2));
   resize: none;
-  font: inherit;
-  padding: 6px;
-  border: 1px solid var(--paper-edge);
-  border-radius: 4px;
 }
 
 .chat-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--u4);
   justify-content: flex-end;
   align-items: center;
 }
@@ -801,7 +720,258 @@ body {
   margin-right: auto;
 }
 
+/* ---- Settings ---- */
+.settings-actions,
+.popup-actions {
+  display: flex;
+  gap: var(--u4);
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.settings-actions .muted {
+  margin-right: auto;
+}
+
+.settings-section {
+  padding-bottom: var(--u6);
+  box-shadow: 0 var(--u1) 0 0 var(--c-paper-lo), 0 var(--u2) 0 0 var(--c-paper-hi);
+}
+
+.settings-section + .settings-section {
+  margin-top: var(--u3);
+}
+
+.settings-section h3 {
+  margin: var(--u2) 0 var(--u4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  margin-bottom: var(--u5);
+}
+
+.field-label {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+}
+
+.field input,
+.field select,
+.settings-section input[type='password'] {
+  width: calc(100% - var(--u2));
+}
+
+.settings-section input[type='password'] {
+  margin-bottom: var(--u4);
+}
+
+.key-status {
+  font-weight: 600;
+}
+
+.key-status.ok {
+  color: var(--c-accent-lo);
+}
+
+.notice {
+  color: var(--c-danger-lo);
+  background: var(--c-danger-wash);
+  padding: var(--u3) var(--u4) var(--u3) var(--u6);
+  margin: var(--u1) var(--u1) var(--u4);
+  box-shadow: inset var(--u2) 0 0 0 var(--c-danger), var(--outline-1);
+}
+
+/* ---- Wake pop-up ---- */
+.popup-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--c-backdrop);
+}
+
+.popup {
+  width: min(460px, calc(100vw - 40px));
+  padding: var(--u6) calc(var(--px) * 8) var(--u6);
+  background: var(--c-paper);
+  box-shadow: var(--frame-wood);
+  animation: px-pop-in var(--step-pop);
+}
+
+.popup-head {
+  display: flex;
+  gap: var(--u6);
+  align-items: center;
+  margin-bottom: var(--u4);
+}
+
+.popup h2 {
+  margin: 0 0 var(--u2);
+}
+
+.popup-head p {
+  margin: 0;
+}
+
+/* The portrait sits in a dark inventory slot, scaled up with nearest-neighbour. */
+.portrait-slot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: var(--u3);
+  background: var(--c-slot);
+  box-shadow: var(--frame-slot);
+}
+
+.portrait-slot canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.popup .label {
+  margin: var(--u4) 0 var(--u2);
+}
+
+.popup .conversation--preview {
+  max-height: 240px;
+  margin: var(--u1) var(--u1) var(--u5);
+  background: var(--c-paper-deep);
+  box-shadow: var(--frame-field);
+}
+
 /* Wake pop-up's recent conversation is history only, in a smaller type. */
 .conversation--preview .msg-text {
-  font-size: 13px;
+  font-size: var(--text-small);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-streaming .msg-text::after,
+  .working-dots {
+    animation: none;
+  }
+}
+
+/* Inside a hover bubble the approval title is a full-width strip across the top. */
+.bubble .approval-title {
+  margin: var(--n3) calc(var(--px) * -4) var(--u3);
+}
+
+/* ---- UI gallery (?scenario=ui-gallery): a review page, not part of the village ---- */
+.ui-gallery {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: var(--u6) calc(var(--px) * 10) calc(var(--px) * 20);
+  background: var(--c-gallery);
+}
+
+.gallery-title {
+  margin: var(--u2) 0 var(--u6);
+  color: var(--c-paper-hi);
+  text-shadow: var(--u1) var(--u1) 0 var(--c-ink);
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  gap: calc(var(--px) * 10);
+  align-items: start;
+}
+
+.gallery-caption {
+  margin: 0 0 var(--u4);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+  color: var(--c-ink);
+}
+
+.gallery-stage {
+  position: relative;
+  overflow: hidden;
+  background: var(--c-world);
+  box-shadow: var(--outline-1);
+}
+
+.gallery-pad {
+  padding: var(--u5) var(--u6);
+  margin: var(--u4);
+}
+
+.gallery-row {
+  display: flex;
+  gap: var(--u6);
+  align-items: stretch;
+}
+
+.gallery-half {
+  flex: 1;
+}
+
+.gallery-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u4);
+  align-items: center;
+  padding: var(--u2);
+}
+
+.gallery-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u3);
+}
+
+.gallery-stack input[type='text'],
+.gallery-stack textarea {
+  width: calc(100% - var(--u2));
+}
+
+.gallery-check {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+}
+
+.gallery-scroll {
+  height: 160px;
+  overflow: auto;
+  white-space: pre;
+}
+
+.gallery-slots {
+  list-style: none;
+  margin: var(--u4);
+  padding: var(--u2);
+}
+
+.gallery-slot-item {
+  padding: var(--u3) var(--u4);
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  box-shadow: var(--frame-slot-item);
+}
+
+.gallery-slot-item + .gallery-slot-item {
+  margin-top: var(--u1);
+}
+
+.gallery-slot-item.selected {
+  background: var(--c-slot-select);
+  color: var(--c-gold-hi);
+  box-shadow: var(--frame-slot-item), 0 0 0 var(--u1) var(--c-gold);
+}
+
+.gallery-slot-item.disabled {
+  color: var(--c-slot-muted);
+}
+
+.gallery-stand-in {
+  position: absolute;
+  image-rendering: pixelated;
 }

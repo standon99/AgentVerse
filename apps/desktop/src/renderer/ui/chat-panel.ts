@@ -41,7 +41,7 @@ export class ChatPanel {
     this.prompt = el('textarea', { className: 'chat-prompt', attrs: { rows: '3', placeholder: 'Write a message…', 'aria-label': 'Message' } });
     this.prompt.maxLength = 20_000;
     this.send = button('Send', () => this.submit(), 'button primary');
-    this.stop = button('Stop', () => this.runOnVillager('villager.interrupt'));
+    this.stop = button('Stop', () => this.runOnVillager('villager.interrupt'), 'button danger');
     this.stop.title = 'Interrupt the current task';
     const composer = el(
       'div',
@@ -66,6 +66,11 @@ export class ChatPanel {
 
   get isOpen(): boolean {
     return this.panel.isOpen;
+  }
+
+  /** Pixels at the right of the window hidden by this panel; see SidePanel.coveredWidth. */
+  coveredWidth(viewportWidth: number): number {
+    return this.panel.coveredWidth(viewportWidth);
   }
 
   /** The villager whose chat is open, if any. */

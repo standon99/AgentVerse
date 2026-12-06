@@ -58,6 +58,16 @@ describe('Camera', () => {
     expect(camera.visibleWorld(800, 600)).toEqual({ minX: -50, minY: -25, maxX: 350, maxY: 275 });
   });
 
+  it('pans just enough to bring a point into a narrowed view, and not at all when it is visible', () => {
+    const camera = new Camera(2);
+    // World x 400 is at screen 800: under a panel that leaves only 560 px.
+    camera.panToShow({ x: 400, y: 100 }, 560, 600, 40);
+    expect(camera.worldToScreen({ x: 400, y: 100 }).x).toBe(520);
+    const before = camera.offset;
+    camera.panToShow({ x: 350, y: 100 }, 560, 600, 40);
+    expect(camera.offset).toEqual(before);
+  });
+
   it('pans in whole pixels', () => {
     const camera = new Camera(2);
     camera.panBy(10.4, -3.6);

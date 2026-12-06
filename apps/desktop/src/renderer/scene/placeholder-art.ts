@@ -68,6 +68,25 @@ export function drawPixelMap(rows: readonly string[]): HTMLCanvasElement {
   return canvas;
 }
 
+/**
+ * One villager frame drawn into its own canvas at `scale` canvas pixels per art pixel, for UI
+ * portraits. Scaled here with smoothing off rather than by CSS, so it stays crisp even where
+ * `image-rendering: pixelated` is not honoured.
+ */
+export function drawVillagerPortrait(frame: VillagerFrameName, scale: number): HTMLCanvasElement {
+  const source = drawPixelMap(VILLAGER_FRAMES[frame]);
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width * scale;
+  canvas.height = source.height * scale;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('2D canvas is not available');
+  }
+  context.imageSmoothingEnabled = false;
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 /** A 16 by 16 grass tile with deterministic speckles, so it tiles without visible seams. */
 export function drawGrassTile(): HTMLCanvasElement {
   const size = 16;

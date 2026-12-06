@@ -30,6 +30,8 @@ export const SCENARIOS = [
   'long-history',
   /** Asleep, with the same long conversation, for the wake pop-up's recent messages. */
   'dormant-long',
+  /** Not a village: a page laying out every UI component and state, for reviewing the look. */
+  'ui-gallery',
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 

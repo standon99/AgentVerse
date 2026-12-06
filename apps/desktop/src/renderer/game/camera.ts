@@ -57,6 +57,19 @@ export class Camera {
     this.offsetY = Math.round(this.offsetY + dy);
   }
 
+  /**
+   * Pans the least amount that puts `world` at least `margin` pixels inside a viewport of the
+   * given size (for example the part of the window not covered by a side panel).
+   */
+  panToShow(world: Vec2, viewportWidth: number, viewportHeight: number, margin: number): void {
+    const screen = this.worldToScreen(world);
+    const dx = shortfall(screen.x, margin, viewportWidth - margin);
+    const dy = shortfall(screen.y, margin, viewportHeight - margin);
+    if (dx !== 0 || dy !== 0) {
+      this.panBy(dx, dy);
+    }
+  }
+
   /** The world rectangle currently on screen, for drawing ground that fills the window. */
   visibleWorld(viewportWidth: number, viewportHeight: number): WorldBounds {
     const topLeft = this.screenToWorld({ x: 0, y: 0 });
@@ -73,6 +86,14 @@ export class Camera {
     this.offsetX = clampAxis(this.offsetX, area.minX * this.zoomLevel, area.maxX * this.zoomLevel, viewportWidth);
     this.offsetY = clampAxis(this.offsetY, area.minY * this.zoomLevel, area.maxY * this.zoomLevel, viewportHeight);
   }
+}
+
+/** How far `value` must move to lie within [low, high]; centred when the range is empty. */
+function shortfall(value: number, low: number, high: number): number {
+  if (high < low) {
+    return (low + high) / 2 - value;
+  }
+  return value < low ? low - value : value > high ? high - value : 0;
 }
 
 /**

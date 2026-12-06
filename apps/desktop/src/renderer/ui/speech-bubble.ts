@@ -74,10 +74,10 @@ function render(content: BubbleContent): Node[] {
     case 'approval': {
       const { request } = content;
       return [
-        el('div', { className: 'bubble-title', text: 'May I?' }),
+        el('div', { className: 'approval-title', text: 'May I?' }),
         el('div', { className: 'bubble-summary', text: request.summary }),
-        request.detail ? el('pre', { className: 'bubble-detail', text: truncate(request.detail, DETAIL_PREVIEW_LENGTH) }) : undefined,
-        el('div', { className: 'bubble-actions' }, button('Allow', content.allow, 'button primary'), button('Deny', content.deny)),
+        request.detail ? el('pre', { className: 'bubble-detail', text: truncate(request.detail, DETAIL_PREVIEW_LENGTH, false) }) : undefined,
+        el('div', { className: 'bubble-actions' }, button('Allow', content.allow, 'button primary'), button('Deny', content.deny, 'button danger')),
       ].filter((node): node is HTMLDivElement | HTMLPreElement => node !== undefined);
     }
     case 'result': {

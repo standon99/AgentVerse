@@ -8,6 +8,12 @@ export interface WakePopupActions {
   cancel(): void;
 }
 
+/**
+ * Draws a villager's portrait into a fresh canvas. Supplied by the composition root from the
+ * scene's art, so the pop-up does not depend on how villagers are drawn.
+ */
+export type PortraitPainter = (view: VillagerView) => HTMLCanvasElement;
+
 /** Enough to recall what the villager was doing; the chat window has the rest. */
 const RECENT_MESSAGES = 8;
 
@@ -20,7 +26,10 @@ export class WakePopup {
   private readonly dialog: HTMLDivElement;
   private readonly recent: ConversationView;
 
-  constructor(layer: HTMLElement) {
+  constructor(
+    layer: HTMLElement,
+    private readonly portrait: PortraitPainter,
+  ) {
     this.dialog = el('div', { className: 'popup', attrs: { role: 'dialog', 'aria-modal': 'true' } });
     this.backdrop = el('div', { className: 'popup-backdrop' }, this.dialog);
     this.backdrop.hidden = true;
@@ -34,10 +43,16 @@ export class WakePopup {
 
   open(view: VillagerView, isOld: boolean, actions: WakePopupActions): void {
     const wake = button('Wake', () => actions.wake(), 'button primary');
+    const picture = this.portrait(view);
+    picture.setAttribute('aria-hidden', 'true');
     this.recent.update({ villagerId: view.profile.id, journal: view.journal, streaming: '', working: undefined, pending: undefined });
     this.dialog.replaceChildren(
-      el('h2', { text: view.profile.name }),
-      el('p', { className: 'muted', text: `Asleep. Last active ${formatTime(view.profile.lastActiveAt)}.` }),
+      el(
+        'div',
+        { className: 'popup-head' },
+        el('div', { className: 'portrait-slot' }, picture),
+        el('div', {}, el('h2', { text: view.profile.name }), el('p', { className: 'muted', text: `Asleep. Last active ${formatTime(view.profile.lastActiveAt)}.` })),
+      ),
       ...(isOld ? [el('p', { className: 'notice', text: 'This villager has not been used for a long time.' })] : []),
       el('p', { className: 'label', text: 'Recent conversation' }),
       this.recent.element,
