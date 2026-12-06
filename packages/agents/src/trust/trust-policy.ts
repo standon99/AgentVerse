@@ -24,6 +24,11 @@ export interface TrustContext {
   readonly trust: TrustLevel;
   /** Denied at every trust level, reads included: the runtime's data and Claude Code's own config. */
   readonly protectedDirs: readonly string[];
+  /**
+   * The host app's own data folders. Protected like the above, except that a villager may use
+   * its own workspace when that workspace lies inside one of them.
+   */
+  readonly appDataDirs?: readonly string[];
 }
 
 export interface TrustJudgement {
@@ -94,7 +99,15 @@ export class TrustPolicy {
 
     const examine = (raw: string, writes: boolean, confirmedWrite = writes): void => {
       const abs = this.paths.resolve(raw, context.workspaceDir);
-      if (context.protectedDirs.some((dir) => this.paths.isInside(abs, dir))) {
+      // A workspace may be carved out of an app data folder (the app keeps villager workspaces
+      // inside its own data folder). The exemption only applies in that direction: an app data
+      // folder that sits inside a workspace stays protected.
+      const insideOwnWorkspace = this.paths.isInside(abs, context.workspaceDir);
+      const inAppData = (context.appDataDirs ?? []).some(
+        (dir) =>
+          this.paths.isInside(abs, dir) && !(insideOwnWorkspace && this.paths.isInside(context.workspaceDir, dir)),
+      );
+      if (inAppData || context.protectedDirs.some((dir) => this.paths.isInside(abs, dir))) {
         denyReasons.push('touches a protected directory');
       }
       if (confirmedWrite && this.isPermissionFile(abs)) {

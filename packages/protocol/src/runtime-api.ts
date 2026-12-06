@@ -5,6 +5,12 @@ export interface AgentRuntimeOptions {
   /** App-owned directory for provider state: session stores and provider configuration. */
   readonly dataDir: string;
   /**
+   * The host app's own data folders. No villager may read or write them at any trust level,
+   * except its own workspace when that lies inside one of them. `dataDir` itself is always
+   * protected with no exemption.
+   */
+  readonly protectedDirs?: readonly string[];
+  /**
    * Returns the user's API key, or undefined when none is stored. Called for every turn and
    * never cached, so removing the key takes effect immediately.
    */

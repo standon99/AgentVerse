@@ -25,6 +25,8 @@ export interface AgentRuntimeDeps {
   readonly policy: TrustPolicy;
   /** Denied to every villager at every trust level. */
   readonly protectedDirs: readonly string[];
+  /** The host app's data folders: protected, except for a villager's own workspace inside them. */
+  readonly appDataDirs?: readonly string[];
   readonly newId?: () => string;
 }
 
@@ -139,7 +141,12 @@ export class AgentRuntime implements AgentRuntimeApi {
       policy: this.deps.policy,
       context: () => {
         const current = holder.villager?.profile ?? profile;
-        return { workspaceDir: current.workspaceDir, trust: current.trust, protectedDirs: this.deps.protectedDirs };
+        return {
+          workspaceDir: current.workspaceDir,
+          trust: current.trust,
+          protectedDirs: this.deps.protectedDirs,
+          appDataDirs: this.deps.appDataDirs ?? [],
+        };
       },
       emit: (event) => this.emit(event),
       newId: this.newId,
@@ -194,6 +201,7 @@ export const createAgentRuntime: CreateAgentRuntime = (options: AgentRuntimeOpti
     ],
     policy: new TrustPolicy(PathResolver.forCurrentPlatform(homeDir)),
     protectedDirs: defaultProtectedDirs(options.dataDir, homeDir),
+    appDataDirs: (options.protectedDirs ?? []).map((dir) => path.resolve(dir)),
   });
 };
 

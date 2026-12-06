@@ -179,6 +179,31 @@ function runSuite(label: string, env: typeof POSIX, cases: readonly Case[]): voi
 runSuite('POSIX paths', POSIX, POSIX_CASES);
 runSuite('Windows paths', WIN, WIN_CASES);
 
+describe('TrustPolicy with a workspace inside a protected directory', () => {
+  const policy = new TrustPolicy(WIN.resolver);
+  const appData = 'C:\\Users\\U\\AppData\\Roaming\\Agent Village';
+  const workspace = `${appData}\\villagers\\v1\\workspace`;
+  const verdict = (file_path: string, workspaceDir = workspace, appDataDirs = [appData]) =>
+    policy.judge(
+      { toolName: 'Read', input: { file_path } },
+      { workspaceDir, trust: 'free-rein', protectedDirs: [], appDataDirs },
+    ).verdict;
+
+  it('lets a villager use its own workspace', () => {
+    expect(verdict('notes.md')).toBe('allow');
+  });
+
+  it('still denies the rest of the app data, including by traversal', () => {
+    expect(verdict(`${appData}\\credentials\\anthropic-api-key.bin`)).toBe('deny');
+    expect(verdict('..\\journal.jsonl')).toBe('deny');
+    expect(verdict(`${appData}\\villagers\\v2\\workspace\\notes.md`)).toBe('deny');
+  });
+
+  it('does not exempt app data that sits inside the workspace', () => {
+    expect(verdict(`${appData}\\villagers.json`, 'C:\\Users\\U')).toBe('deny');
+  });
+});
+
 describe('TrustPolicy descriptions', () => {
   const policy = new TrustPolicy(POSIX.resolver);
   const judge = (tool: string, input: Record<string, unknown>) =>
