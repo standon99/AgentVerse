@@ -2,6 +2,7 @@ import { formatPoint, type Point } from '../core/geometry.js';
 import { Registry } from '../core/registry.js';
 import { NEED_IDS, type NeedId, type TaskTarget } from '../villagers/villager.js';
 import type { Feature, Placer } from '../world/tile-grid.js';
+import { treeRoomView, whatTreeWouldCover } from '../world/tree-room.js';
 import type { RuleParams } from './action-types.js';
 import type { ActionContext, SimServices } from './sim-services.js';
 
@@ -285,13 +286,14 @@ const TILE_RULES: readonly TileRule[] = [
   },
   {
     id: 'plantable',
-    describe: 'an empty, dry, fertile tile',
+    describe: 'an empty, dry, fertile tile with room for a tree clear of roads and buildings',
     check: (sim, x, y) => {
       const where = formatPoint({ x, y });
       if (sim.grid.featureAt(x, y) !== undefined) return `tile ${where} is already occupied`;
       if (sim.grid.waterAt(x, y) > 0) return `tile ${where} is under water`;
       if (sim.kinds.ground.get(sim.grid.groundAt(x, y))?.fertile !== true) return `nothing grows on the ${sim.grid.groundAt(x, y)} at ${where}`;
-      return null;
+      const covered = whatTreeWouldCover(treeRoomView(sim.grid, sim.kinds), x, y);
+      return covered === null ? null : `a tree at ${where} would grow over ${covered.label} at ${formatPoint(covered)}`;
     },
   },
   {

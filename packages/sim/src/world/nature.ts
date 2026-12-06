@@ -1,5 +1,6 @@
 import type { SimServices } from '../actions/sim-services.js';
 import { hasTag } from './kinds.js';
+import { treeRoomView, whatTreeWouldCover } from './tree-room.js';
 
 export interface NatureState {
   readonly nextGrowthMs: number;
@@ -73,6 +74,7 @@ export class NatureSystem {
 
   private grow(at: number): void {
     const { grid, kinds, rng, protection, editor } = this.sim;
+    const view = treeRoomView(grid, kinds);
     // Kinds with a tag below grow back only while the world holds fewer than its cap of them.
     const caps = [
       { tag: 'tree', max: this.config.maxTrees },
@@ -111,6 +113,7 @@ export class NatureSystem {
       const allowed = transition.into.filter((o) => {
         if (o.kind === null) return true;
         const into = kinds.features.require(o.kind);
+        if (hasTag(into, 'tree') && !hasTag(kind, 'tree') && whatTreeWouldCover(view, f.x, f.y) !== null) return false;
         return !caps.some((c) => hasTag(into, c.tag) && !hasTag(kind, c.tag) && count(c.tag) >= c.max);
       });
       const outcome = rng.weighted(allowed, (o) => o.weight);
@@ -131,6 +134,7 @@ export class NatureSystem {
     const { grid, kinds, rng, protection, editor } = this.sim;
     let trees = this.treeCount();
     if (trees >= this.config.maxTrees) return;
+    const view = treeRoomView(grid, kinds);
     const minutes = this.config.spreadEveryMs / 60_000;
     for (const f of grid.allFeatures()) {
       const spec = kinds.features.get(f.kind)?.spread;
@@ -139,6 +143,7 @@ export class NatureSystem {
       const y = f.y + rng.int(-spec.radius, spec.radius + 1);
       if (!grid.inBounds(x, y) || grid.featureAt(x, y) !== undefined || grid.waterAt(x, y) > 0) continue;
       if (kinds.ground.get(grid.groundAt(x, y))?.fertile !== true || protection.isProtected(x, y, 'world')) continue;
+      if (whatTreeWouldCover(view, x, y) !== null) continue;
       editor.placeFeature(x, y, spec.kind, 'world');
       if (++trees >= this.config.maxTrees) return;
     }

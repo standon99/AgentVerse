@@ -10,7 +10,9 @@ import { WorldWalkability } from '../villagers/pathfinder.js';
 /** Land smaller than this beyond water is left as an island rather than bridged. */
 const MIN_BRIDGED_LAND = 20;
 import { NO_FLOW, OFF_MAP, WaterSystem, type WaterField } from '../water/water-system.js';
+import { clearTreesCoveringTile } from '../world/clear-tree-room.js';
 import type { KindRegistries } from '../world/kinds.js';
+import { ProtectionPolicy } from '../world/protection.js';
 import { SimClock } from '../world/sim-clock.js';
 import { TileGrid } from '../world/tile-grid.js';
 import { WorldEditor } from '../world/world-editor.js';
@@ -63,6 +65,14 @@ export class WorldGenerator {
     const start = this.clearOpenings(editor, theme, root.fork('clearings'));
     this.bridgeLand(editor, start);
     this.connect(editor, kinds, start);
+    const protection = new ProtectionPolicy(grid);
+    for (let index = 0; index < grid.size; index++) {
+      const { x, y } = grid.pointOf(index);
+      const feature = grid.featureAtIndex(index);
+      if (grid.groundAt(x, y) === 'road' || (feature !== undefined && kinds.features.require(feature.kind).tags.includes('built'))) {
+        clearTreesCoveringTile(editor, protection, x, y);
+      }
+    }
     const spawnPoints = this.spawnPoints(grid, kinds, start, options.villagerCount);
     const treeTarget = grid.allFeatures().filter((f) => kinds.features.get(f.kind)?.tags.includes('tree') === true).length;
     const rockTarget = grid.allFeatures().filter((f) => kinds.features.get(f.kind)?.tags.includes('rock') === true).length;

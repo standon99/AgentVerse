@@ -4,7 +4,9 @@ import { formatPoint } from '../core/geometry.js';
 import type { IdSource } from '../core/id-source.js';
 import type { PlacementSource, SimEvent } from '../events.js';
 import type { Villager } from '../villagers/villager.js';
+import { clearTreesCoveringTile } from '../world/clear-tree-room.js';
 import { hasTag, type KindRegistries } from '../world/kinds.js';
+import type { ProtectionPolicy } from '../world/protection.js';
 import type { SimClock } from '../world/sim-clock.js';
 import { footprintTiles, type Feature, type Placer, type TileGrid } from '../world/tile-grid.js';
 import type { WorldEditor } from '../world/world-editor.js';
@@ -16,6 +18,7 @@ export interface ConstructionDeps {
   readonly grid: TileGrid;
   readonly kinds: KindRegistries;
   readonly editor: WorldEditor;
+  readonly protection: ProtectionPolicy;
   readonly catalog: PlaceableCatalog;
   readonly bus: EventBus<SimEvent>;
   readonly clock: SimClock;
@@ -24,6 +27,7 @@ export interface ConstructionDeps {
   readonly animals: AnimalSystem;
   readonly stock: Stockpile;
   readonly note: (line: string) => void;
+  readonly endTasksOn: (featureId: string, reason: string) => void;
 }
 
 /**
@@ -173,12 +177,7 @@ export class ConstructionService {
     const by = f.placedBy;
     const at = { x: f.x, y: f.y };
     const piece = { x: f.x, y: f.y, w: f.w, h: f.h };
-    if ('feature' in site.becomes) {
-      this.d.editor.changeFeature(f, site.becomes.feature, by);
-    } else {
-      this.d.editor.changeFeature(f, null, by);
-      this.finishInto(piece, site.becomes, by);
-    }
+    this.finishInto(piece, site.becomes, by, f);
     const placementDone = !this.openSites().some((s) => s.site?.placementId === site.placementId);
     this.d.bus.emit({ type: 'siteCompleted', timeMs: this.d.clock.timeMs, featureId: f.id, placementId: site.placementId, placeable: site.placeable, partOf: site.partOf, placementDone, at, placedBy: by });
     // One line per placement, when its last piece is done, so a long road is one note.
@@ -212,14 +211,26 @@ export class ConstructionService {
     return by === 'user' || f.placedBy !== 'user';
   }
 
-  private finishInto(piece: { x: number; y: number; w: number; h: number }, becomes: { feature: string } | { ground: string }, by: Placer): void {
+  private finishInto(piece: { x: number; y: number; w: number; h: number }, becomes: { feature: string } | { ground: string }, by: Placer, site?: Feature): void {
+    const { editor, grid, kinds, protection } = this.d;
+    const tiles = footprintTiles(piece, grid.width);
     if ('feature' in becomes) {
-      this.d.editor.placeFeature(piece.x, piece.y, becomes.feature, by, { size: { w: piece.w, h: piece.h } });
-      return;
+      if (site === undefined) editor.placeFeature(piece.x, piece.y, becomes.feature, by, { size: { w: piece.w, h: piece.h } });
+      else editor.changeFeature(site, becomes.feature, by);
+      if (!hasTag(kinds.features.require(becomes.feature), 'built')) return;
+    } else {
+      if (site !== undefined) editor.changeFeature(site, null, by);
+      for (const index of tiles) {
+        const { x, y } = grid.pointOf(index);
+        editor.setGround(x, y, becomes.ground, by, false);
+      }
+      if (becomes.ground !== 'road') return;
     }
-    for (const i of footprintTiles(piece, this.d.grid.width)) {
-      const p = this.d.grid.pointOf(i);
-      this.d.editor.setGround(p.x, p.y, becomes.ground, by, false);
+    for (const index of tiles) {
+      const { x, y } = grid.pointOf(index);
+      for (const featureId of clearTreesCoveringTile(editor, protection, x, y)) {
+        this.d.endTasksOn(featureId, 'the tree was cleared for construction');
+      }
     }
   }
 

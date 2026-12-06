@@ -237,6 +237,7 @@ export class World {
       grid: this.grid,
       kinds: this.kinds,
       editor: this.editor,
+      protection: this.protection,
       catalog: this.placeables,
       bus: this.bus,
       clock: this.clock,
@@ -245,6 +246,7 @@ export class World {
       animals: this.animalSystem,
       stock: this.stockpile,
       note: (line) => this.note(line),
+      endTasksOn: (featureId, reason) => this.endTasksOn(featureId, reason),
     });
     this.sim = {
       grid: this.grid,

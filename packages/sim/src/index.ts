@@ -57,6 +57,7 @@ export { createDefaultKinds, DEFAULT_FEATURE_KINDS, DEFAULT_GROUND_KINDS, DEFAUL
 export { defaultLandmarkDetectors, LandmarkIndex, type Landmark, type LandmarkDetector, type LandmarkSource } from './world/landmarks.js';
 export type { MapView } from './world/map-view.js';
 export type { ProtectedZone } from './world/protection.js';
+export { CROWN, crownTiles, treeRoomView, treeSpotsCoveringTile, whatTreeWouldCover, type TreeRoomView } from './world/tree-room.js';
 export { SimClock, DEFAULT_CLOCK, type ClockConfig, type DayPhase } from './world/sim-clock.js';
 export { TileGrid, copyFeature, footprintTiles, type Feature, type FeatureView, type Placer, type SiteState } from './world/tile-grid.js';
 

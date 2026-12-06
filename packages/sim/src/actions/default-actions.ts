@@ -117,7 +117,7 @@ export const DEFAULT_ACTIONS: readonly ActionDefinition[] = [
   {
     id: 'plant_sapling',
     title: 'Plant a sapling',
-    description: 'Plant a sapling on an empty, dry, fertile tile; it grows into a tree over time.',
+    description: 'Plant a sapling on an empty, dry, fertile tile clear of roads and buildings.',
     target: { accepts: ['tile', 'landmark', 'none'], tileRule: 'plantable', whenNone: 'nearest', searchRadius: 6, stand: 'adjacent' },
     durationMs: 6 * S,
     preconditions: [],

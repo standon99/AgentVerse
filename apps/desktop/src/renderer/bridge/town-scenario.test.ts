@@ -1,4 +1,4 @@
-import { assessSiting, sitingView, World, type FeatureView, type SitingRule } from '@agent-village/sim';
+import { assessSiting, sitingView, treeRoomView, whatTreeWouldCover, World, type FeatureView, type SitingRule } from '@agent-village/sim';
 import { describe, expect, it } from 'vitest';
 import { buildTown } from './town-scenario.js';
 
@@ -44,6 +44,17 @@ describe('the town preview scenario', () => {
       if (['lamp_post', 'cart', 'wagon'].includes(feature.kind)) {
         expect(meets({ type: 'beside_road', within: 1 }, feature), feature.kind).toBe(true);
       }
+    }
+  });
+
+  it.each([1, 2, 3, 7, 42])('keeps tree crowns clear of the finished town for seed %i', (seed) => {
+    const world = buildTown(World.generate({ seed, villagerCount: 8 }));
+    // The preview deliberately leaves a hut in progress. Finish it before checking the built layout.
+    world.completeConstructionNow();
+    const view = treeRoomView(world.map, world.kinds);
+    for (const feature of world.features()) {
+      if (feature.placedBy === 'user' || !world.kinds.features.require(feature.kind).tags.includes('tree')) continue;
+      expect(whatTreeWouldCover(view, feature.x, feature.y), `tree at ${feature.x},${feature.y}`).toBeNull();
     }
   });
 });
