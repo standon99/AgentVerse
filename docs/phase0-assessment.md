@@ -36,6 +36,15 @@ This section records what was decided after the first read. Where it conflicts w
 16. **Pixel-art UI.** Menus, bubbles and the chat window are drawn as chunky pixel-art panels and buttons with pixel fonts, in the spirit of farming-sim and sandbox-game menus but with original artwork. All colours and fonts come from theme variables.
 17. **Art style B is approved** (three candidates were rendered and compared): characters composed from the Universal LPC generator's layered parts, on LPC Revised terrain and buildings, using attribution-only parts. Of the generator's 657 parts, 528 are usable under those licences. Known gaps to draw or generate ourselves: a town hall, construction stages, and UI frames.
 
+### Added after the first test on a Mac
+
+18. **Water blocks walking.** Villagers cross water only on bridges (and dams). Bridges are a buildable thing with their own art.
+19. **A catalogue of things that can be placed.** Roads, bridges, walls, fences, farm plots, huts and town furniture are data in one list with costs and placement rules. The orchestrator is given that list alongside the action list, and that is how its building work is structured: it picks what to place and roughly where; the app works out the geometry (a road's route, a wall's perimeter, a free spot for a plot) and turns it into a construction site that villagers supply and build.
+20. **A working town.** Villagers sow and harvest crops, replant, build walls and roads. The aim is a bustling settlement, not a meadow with a few walkers.
+21. **The user can rearrange the world.** In an edit mode, trees, rocks and other things can be dragged to a new place, and things from the catalogue can be placed directly.
+22. **Weather.** Rain, storms and fog as world events with visible effects and small consequences (rain helps crops, storms send villagers to shelter).
+23. **Missing art may be generated.** Where the open art has no piece for something (a bridge that fits a one-tile stream, wall segments, crops), it is drawn for the project and marked as project-made in the credits.
+
 Items 9 to 11 move the world simulation and the orchestrator ahead of the remaining villager features in the milestone order below.
 
 ### Does standalone-first change the development path?
