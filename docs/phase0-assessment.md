@@ -2,6 +2,94 @@
 
 Date: 2026-12-05. Status: for review. No app code has been written.
 
+## Decisions after review (2026-12-05)
+
+This section records what was decided after the first read. Where it conflicts with the sections below, this section wins.
+
+### Decided
+
+1. **Standalone app first, wallpaper later.** The game is built and released as a normal window. Desktop presence (desktop-layer window, true wallpaper, messenger overlay) becomes the last milestone.
+2. **First runnable build: one real villager.** A plain window, a placeholder sprite, a real agent behind it.
+3. **Performance target: both machines**, this desktop and a 6 GB laptop, with performance levels that adapt to the machine (below).
+4. **Old villagers carry a marker.** A dormant villager untouched for a long time shows a small icon over its head. Clicking it opens a pop-up with its title, summary, last-active date and estimated wake cost, and two buttons: wake with full memory, or wake with a summary.
+5. **Art direction is a gate.** Two or three candidate style renders are shown for approval before the asset pipeline is built.
+
+### Still open
+
+- **Stack.** Electron is recommended; the comparison below adds the portability detail that was asked for.
+- **Credentials.** See the credentials note below.
+
+### Does standalone-first change the development path?
+
+Not significantly. The game is the same; wallpaper is a host around it (section 4). Deferring it costs nothing later provided four rules hold from the first commit:
+
+1. The game reads the pointer through an interface, never from browser mouse events directly.
+2. Text entry goes through one text-input component. In a window it is an inline field; on a wallpaper it becomes a pop-up window.
+3. Nothing essential depends on right-click or the mouse wheel. Both may exist as shortcuts, but every action is reachable by left-click, because true wallpaper mode has neither.
+4. The renderer can be stopped and resumed at any moment while the simulation and agents carry on.
+
+What deferring does cost: the limits of wallpaper mode (input quirks, the performance floor of an always-on window) are learned late. A one-day throwaway check before the v1 input design is frozen would remove most of that risk.
+
+Reaching you while the window is hidden still matters in standalone mode. For v1 that is a Windows notification plus a taskbar badge. The messenger overlay arrives with desktop presence.
+
+### Revised milestones
+
+| # | Milestone | You can run | Size |
+|---|---|---|---|
+| 0 | One real villager | A window with one placeholder sprite backed by an agent: prompt it, watch status stream, approve a request, quit, relaunch, resume | M |
+| 1 | Art style gate (parallel with 0) | Two or three mock village scenes to choose between | S |
+| 2 | Walking skeleton | A small fixed village with the module boundaries of section 6, tests, CI, README | L |
+| 3 | Villager lifecycle | Spawn, remove, name, customise; dormant villagers in huts; old-villager marker and wake pop-up; town register and whistle search | L |
+| 4 | Working with several | Trust levels, approval queue, notifications, box-select and fan-out, context sharing, worksites, spend caps | L |
+| 5 | Base building | Terrain, streams, paths, buildings, save and load; huts built over time | L |
+| 6 | Life, director, performance levels | Scripted daily life; director on cloud or local; play and pause; adaptive performance | M |
+| 7 | v1 standalone release | Installer, credits screen, budget met on both target machines | M |
+| 8 | Desktop presence | Desktop-layer window and true wallpaper hosts, messenger overlay | M to L |
+
+### Performance levels
+
+Because this will run on other people's machines, the app picks a level automatically and lets the user override it.
+
+| Level | Chosen when | Rendering | Simulation and director | Agents |
+|---|---|---|---|---|
+| Eco | On battery, battery saver on, integrated graphics, or under 8 GB RAM | 10 frames a second ambient, no water or particle effects, fewer visible villagers | Slow tick; director off or cloud only | 1 to 2 running |
+| Balanced | Default on mains power | 20 ambient, 60 while interacting | Normal tick; director event-driven | 4 running |
+| Full | Discrete GPU with spare VRAM, mains power, user opted in | 60 throughout, all effects | Faster director cadence; local model allowed | 6 or more running |
+
+Signals: power source and battery saver, GPU type and VRAM, installed RAM, and whether a fullscreen app is in front. A level change takes effect immediately, so unplugging a laptop drops to Eco without a restart.
+
+### Stack comparison: portability and performance
+
+Statements about Linux desktop behaviour are from my own knowledge, not researched this session.
+
+| | Electron + PixiJS | Godot 4 + Node sidecar | Tauri + PixiJS + sidecar |
+|---|---|---|---|
+| Windows, macOS, Linux as a standalone app | All three, one bundled browser engine everywhere, so it behaves the same | All three | All three, but a different browser engine on each (WebView2, WebKit, WebKitGTK), so three sets of rendering quirks; the Linux one is the weakest |
+| Agent runtime on macOS and Linux | Same code. Claude Code also has an OS sandbox there, which native Windows lacks [A10] | Same sidecar | Same sidecar |
+| Wallpaper mode on macOS | Custom native code using public APIs | Custom native code | An existing plugin covers it [S4] |
+| Wallpaper mode on Linux | Works on X11; on Wayland it depends on the desktop, and GNOME has no supported way | Same | Same; the plugin covers X11 [S4] |
+| Idle RAM | About 250 to 350 MB | About 200 to 400 MB reported [S1] | About the same as Electron on Windows, much lower on macOS [S2] |
+| CPU and GPU for this game | Negligible in all three; a few hundred pixel sprites is trivial work | Negligible; the fastest renderer, which does not matter at this scale | Negligible |
+| Installer | 85 to 200 MB | About 30 MB plus the sidecar | A few MB plus the sidecar |
+| Languages | One: TypeScript | Two: GDScript or C#, and TypeScript | Two: TypeScript and some Rust |
+| Text input and UI screens | Easiest (HTML) | Adequate, more work | Easiest (HTML) |
+| Level and tile editing tools | None built in; we use the free Tiled editor or build our own | Excellent built-in editor | None built in |
+| Main risk | RAM floor | Two codebases to keep in step | Engine differences per OS |
+
+The recommendation stays Electron: the cheapest path to all three operating systems, and the only one where the agents and the game share one language. Godot is the better choice only if the game side were the hard part, and here it is not.
+
+### Credentials
+
+Read from Anthropic's legal and Agent SDK pages on 2026-12-05 [A1][A9]:
+
+- An API key costs nothing to hold. Usage is billed per token to the key's owner, separately from any claude.ai subscription. A dormant villager makes no requests and so costs nothing.
+- The app runs the Claude Code program underneath either way. The question is only which credentials that program uses.
+- A third-party app may not offer claude.ai sign-in itself, route requests through subscription credentials on a user's behalf, or collect, store or relay those credentials.
+- The legal page also says the policy does not stop an end user from signing in to the unmodified Claude Code program with their own subscription, including where a product runs or preinstalls it, provided the program is unmodified and no sign-in method is removed.
+- The Agent SDK page is worded more strictly for products built on the SDK, and neither page says how a program started by the SDK is treated. Advertised subscription limits also assume ordinary individual use, and several villagers working in parallel would exhaust them quickly.
+
+Consequence for the design: API key is the supported default and the only mode the app sets up. Using an existing Claude Code sign-in untouched is plausibly allowed by the legal page, but should be confirmed with Anthropic before it is offered as a feature. This replaces the stricter wording in section 7. A simulated agent that needs no credentials exists for development and demos.
+
 ## 0. How to read this
 
 Every claim that depends on how things work today was researched on the web on 2026-12-05 and carries a source number such as [W1]; the list is in section 15. Three labels show how much weight a claim can bear:
