@@ -1,0 +1,17 @@
+# Secrets: users bring their own API keys; none belong in the repo
+.env
+.env.*
+*.key
+
+# Dependencies and build output
+node_modules/
+dist/
+out/
+
+# Local data and editor files
+*.sqlite
+*.log
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
