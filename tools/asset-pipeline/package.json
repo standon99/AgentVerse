@@ -1,0 +1,16 @@
+{
+  "name": "agent-village-asset-pipeline",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Builds assets/ (villager parts, terrain, world sprites, manifest, credits) from local LPC sources, and checks it.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node check.mjs",
+    "test": "node --test runtime/",
+    "review": "node review.mjs"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0"
+  }
+}
