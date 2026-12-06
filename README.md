@@ -214,7 +214,7 @@ Platforms: developed and run on Windows 11 only. It is built from cross-platform
 
 Known limitations:
 
-- No installer or packaged build yet.
+- `npm run package` builds a local, unsigned app for the system it runs on (output in `apps/desktop/release/`). It has been verified on Windows only, including the bundled Claude Code program starting from inside the package. There is no installer, signing, notarisation or auto-update, and no app icon yet.
 - Switching a villager between the simulated and Claude providers starts a new session; the previous provider's conversation memory is no longer used.
 - Trust rules do not follow symbolic links, and shell commands are classified by pattern. It is not a sandbox.
 - An interrupted turn relies on Claude Code sending a final result; there is no timeout.
