@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '@agent-village/sim';
+import { buildPrompt, estimateTokens, type PromptInput } from './prompt-builder.js';
+
+function input(world: World, overrides: Partial<PromptInput> = {}): PromptInput {
+  return { description: world.describeActions(), theme: '', instructions: [], lastOutcomes: [], since: [], digest: world.digest(), ...overrides };
+}
+
+describe('buildPrompt', () => {
+  const world = World.generate({ seed: 3, villagerCount: 6 });
+
+  it('puts role, rules, the whole catalogue and the reply format in the stable system text', () => {
+    const { system } = buildPrompt(input(world));
+    expect(system).toMatch(/^You direct a simulated village/);
+    // Working around the user, and why refusals happen.
+    expect(system).toContain('never touch what the user protected, never assign a BUSY(...) villager (it is doing real work for the user)');
+    expect(system).toContain('refuses what is impossible; refusals come back to you as feedback');
+    expect(system).toContain('Never repeat a refused intent unchanged');
+    // Landmarks, "nearest", splitting work, empty plans, completion.
+    expect(system).toContain('A landmark target means the nearest suitable thing there');
+    expect(system).toContain('Omit the target on none=nearest actions');
+    expect(system).toContain('Split work across villagers');
+    expect(system).toContain('Return {"intents":[]} when nothing needs doing');
+    expect(system).toContain('id in "completed" only when it is fully done');
+    // The sim's own explanation of target forms is passed through.
+    expect(system).toContain(world.describeActions().targetHelp);
+    for (const a of world.describeActions().actions) expect(system).toContain(`- ${a.id} ${a.seconds}s`);
+    expect(system).toContain('costs 2 wood + 1 stone');
+    expect(system).toContain('Reply format:');
+  });
+
+  it('keeps the system text identical across calls whatever changes, so it caches', () => {
+    const a = buildPrompt(input(world)).system;
+    world.step(60_000);
+    const b = buildPrompt(input(world, { theme: 'medieval', instructions: [{ id: 'i1', text: 'dam it', progress: {} }], since: ['x'] })).system;
+    expect(b).toBe(a);
+  });
+
+  it('orders the changing context: theme, instructions with progress, feedback, then the digest', () => {
+    const { context } = buildPrompt(
+      input(world, {
+        theme: 'a quiet medieval village',
+        instructions: [{ id: 'i3', text: 'dam the stream by forest_2', progress: { chop_tree: 2 } }],
+        lastOutcomes: [
+          { intent: { villager: 'mia', action: 'chop_tree', target: { landmark: 'forest_2' } }, status: 'accepted', message: 'Mia will chop a tree' },
+          { intent: { villager: 'tom', action: 'build_dam', target: { landmark: 'stream_1' } }, status: 'rejected', code: 'missing_resources', message: 'Tom needs 2 wood' },
+          { intent: { villager: 'ada', action: 'fish' }, status: 'repeat', message: 'refused last time: no water' },
+        ],
+        since: ['Mia chopped down the tree at 12,5 (+2 wood)'],
+      }),
+    );
+    const order = ['Theme from the user', 'i3: "dam the stream by forest_2" | chop_tree x2', 'Your last plan: started mia chop_tree @forest_2', 'Since then:', 'World now:'].map((s) => context.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    expect(context).toContain('tom build_dam @stream_1: REFUSED missing_resources - Tom needs 2 wood');
+    expect(context).toContain('ada fish: NOT SENT, you repeated a refused intent');
+    expect(context.endsWith(world.digest())).toBe(true);
+  });
+
+  it('says so when there is no theme and no instruction', () => {
+    const { context } = buildPrompt(input(world));
+    expect(context).toContain('Theme: none set');
+    expect(context).toContain('Standing instructions: none.');
+  });
+
+  it('stays comfortably under 2,500 tokens per call for a 30-villager world with a busy context', () => {
+    const big = World.generate({ seed: 'digest', villagerCount: 30 });
+    big.step(10 * 60_000);
+    const villagers = big.villagers();
+    const prompt = buildPrompt(
+      input(big, {
+        theme: 'a quiet medieval village with tidy fields, a mill pond and woods kept thin near the houses',
+        instructions: [
+          { id: 'i1', text: 'dam the stream by forest_2 so a mill pond forms', progress: { chop_tree: 2, gather_stone: 1 } },
+          { id: 'i2', text: 'replant the forest north of the lake', progress: { plant_sapling: 4 } },
+          { id: 'i3', text: 'everyone fish at the lake at dusk', progress: {} },
+        ],
+        lastOutcomes: villagers.slice(0, 12).map((v, i) => ({
+          intent: { villager: v.id, action: 'chop_tree', target: { landmark: 'forest_1' } },
+          status: i % 3 === 0 ? ('rejected' as const) : ('accepted' as const),
+          code: 'target_reserved',
+          message: `${v.name} will chop a tree: tree at 12,${i} after a 7-step walk`,
+        })),
+        since: villagers.slice(0, 8).map((v) => `${v.name} chopped down the tree at 12,5 (+2 wood)`),
+      }),
+    );
+    const system = estimateTokens(prompt.system);
+    const context = estimateTokens(prompt.context);
+    // A typical call: one instruction, a short last plan.
+    const typical = buildPrompt(
+      input(big, {
+        theme: 'a quiet medieval village',
+        instructions: [{ id: 'i1', text: 'dam the stream by forest_2', progress: { chop_tree: 1 } }],
+        lastOutcomes: [{ intent: { villager: villagers[0]?.id ?? '', action: 'chop_tree', target: { landmark: 'forest_1' } }, status: 'accepted', message: 'ok' }],
+        since: ['Mia chopped down the tree at 12,5 (+2 wood)'],
+      }),
+    );
+    const typicalContext = estimateTokens(typical.context);
+    // Recorded for the report (run with --silent=false); the meter records the API's real counts.
+    console.info(
+      `prompt size, 30 villagers: system ${prompt.system.length} chars ~${system} tokens; busy context ${prompt.context.length} chars ~${context} tokens (total ~${system + context}); ` +
+        `typical context ${typical.context.length} chars ~${typicalContext} tokens (total ~${system + typicalContext})`,
+    );
+    expect(system + context).toBeLessThan(2500);
+    expect(system + typicalContext).toBeLessThan(2200);
+    // Above the 512-token minimum Haiku 5.5 needs before it caches a prefix.
+    expect(system).toBeGreaterThan(512);
+  });
+});

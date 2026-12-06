@@ -1,0 +1,21 @@
+{
+  "name": "@agent-village/director",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The orchestrator: turns the user's instructions and a theme into villager intents, with a cloud, local or scripted model behind one interface.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "demo": "node demo/run-demo.mjs"
+  },
+  "dependencies": {
+    "@agent-village/sim": "*",
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

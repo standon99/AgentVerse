@@ -1,0 +1,11 @@
+{
+  // Node types because the network models use `fetch` and the demo reads argv and the environment.
+  // The director itself never touches the file system. `erasableSyntaxOnly` keeps every file runnable
+  // by Node's type stripping, which the terminal demo relies on (as in the sim).
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "demo"]
+}
