@@ -24,7 +24,8 @@ Reference logic you can port (plain JS, no dependencies, with tests):
 | `tools/asset-pipeline/runtime/town.mjs` | walls, fences, gates, construction sites from a 4-neighbour mask; bridge pieces from the water around them |
 | `tools/asset-pipeline/runtime/pixelgrid.mjs` | palette-index grid <-> RGBA pixels (custom art) |
 | `tools/asset-pipeline/runtime/animations.mjs` | animation data (also copied into the manifest) |
-| `tools/asset-pipeline/review.mjs`, `review-town.mjs` | draw the review images from `assets/` only; worked examples of all of the above |
+| `tools/asset-pipeline/runtime/animals.mjs` | `animalFrame` (frame from animation, direction and time), `animalPlacement`, `animalShadow`, `pickVariant`, `facing`, `stripFrame` (animated props) |
+| `tools/asset-pipeline/review.mjs`, `review-town.mjs`, `review-city.mjs` | draw the review images from `assets/` only; worked examples of all of the above |
 
 Run the tests with `node --test tools/asset-pipeline/runtime/`.
 
@@ -43,6 +44,7 @@ Run the tests with `node --test tools/asset-pipeline/runtime/`.
 | `autotile` | the corner-based (dual grid) table and its key; the older cell table under `legacyCellTable` |
 | `features` | trees (by growth stage), stumps, rocks, bushes, flowers, water plants, dam, spring, crops, and every town piece (walls, fences, gates, bridge pieces, construction tiles) |
 | `buildings`, `props`, `effects` | sprites with anchors and footprints; effects are animation strips |
+| `animals` | animal sprite sheets: frame size, anchor, directions, animations, colour variants, ground shadow |
 | `connectors` | walls, fences, gates, bridges, construction sites: which piece to draw from the neighbours |
 | `growth` | sapling / young / mature sprite per tree family |
 | `customArt` | master palette, drawing conventions and worked examples for user-made pieces |
@@ -254,6 +256,9 @@ dams that reroute a stream.
 
 `effects[id]`: `{ file, frameSize: [w, h], frames, note }`: horizontal strips.
 `*_back` parts go behind an object standing in the water, the others in front.
+Each ring is 64px wide: `water_ripple` and `water_ripple_back` are 2 frames of 64x32,
+`splash` and `splash_back` 6 frames of 64x32 (earlier manifests said 32px frames; that was
+wrong). Centre a frame on the point of impact: draw it at `(x - 32, y - 16)`.
 
 ## Town pieces
 
@@ -317,6 +322,81 @@ Pieces come back as `{ id, dx, dy, layer }`, anchored on tile `(x+dx, y+dy)`.
   to the bottom-left footprint tile (the origin), `anchor` = `[16, row of the
   footprint's bottom edge]`, `door` (pixel) and `entrance` tiles. The town hall's
   steps hang 16px below its footprint.
+
+## City pieces
+
+Buildings (`buildings`, placed like the town buildings: anchor on the bottom-centre of the
+front-left footprint tile, `footprint` relative to it, `door` in pixels, `entrance` tiles in
+front of the door, `sortY` = the footprint's front edge):
+
+| id | footprint | made of |
+|---|---|---|
+| `shop` | 3x2 | pale blue siding, blue-grey hipped roof, widened lit display window with produce, striped awning (white and red awning canvas), potion sign board, basket |
+| `tavern` | 3x3 | stone ground floor, jettied timber-framed upper floor and gable (plaster and LPC timber), dark gable roof, red chimney, lit windows, "INN" hanging sign on an iron bracket |
+| `townhouse` | 2x2 | two storeys of red brick, steep red gable, lit gable window, flower box, blue door |
+| `workshop` | 3x2 | open-fronted smithy: roof on posts, shaded back wall, furnace with burning logs, anvil, tools on the wall, stone chimney with smoke |
+| `watchtower` | 2x2 | blue-grey stone tower with a corbelled, crenellated parapet, arrow slits, a lit window, arched door, blue flag |
+| `stone_keep` | 4x4 | donjon with a roof hut and flag behind a crenellated curtain wall between two corner towers; arched gate (downscaled LPC arched doors), torches, red banners |
+| `quarry` | 2x2 | grey rock with cut benches, dressed blocks, rubble and a timber hoist; `workFrom` says where the miner stands |
+
+`tavern` and `townhouse` roofs overhang their footprint by 4px each side, so their anchor is
+`[20, ...]` (the image starts 4px left of the footprint).
+
+Props (`props`): `fountain` (2x2, a strip of 3 frames: `frames`, `frameSize`, `frameMs`; use
+`stripFrame`), `statue` (1x1), `bench` (1x1; `seat` says how to sit a villager on it),
+`signpost` (1x1), `hay_bale` (1x1), `cart` and `wagon` (2x1, drawn facing east; mirror the
+image for west and keep the same left edge: the footprint does not move), `rowboat` (2x1,
+`placeOn: water`, its foam ring is the waterline, bow east; mirror for west).
+
+## Animals (`animals`)
+
+`animals[id]` for `chicken`, `duck`, `cat`, `dog`, `sheep`, `cow`:
+
+```
+{
+  frameSize: [w, h], anchor: [ax, ay], sortY,   // anchor = the ground point under the animal
+  directions: ['n', 'w', 's', 'e'],             // one row per direction, in this order
+  columns,                                      // frames per row
+  animations: { walk: { columns: [0,1,2,3], frameMs, loop }, idle: {...}, graze: {...},
+                swim?: {...}, dabble?: {...} }, // duck only: swim and dabble
+  grazeShows,                                   // what the graze pose is for this animal
+  variants: { <name>: { file, ramps } }, defaultVariant,
+  shadow: { file, frameSize, anchor, rows }     // one shadow frame per direction
+}
+```
+
+| id | frame | anchor | variants | graze shows |
+|---|---|---|---|---|
+| chicken | 24x24 | 12, 21 | white, brown | pecking (alternate graze and idle 0 to peck) |
+| duck | 24x24 | 12, 20 | white, mallard | preening; plus `swim` (2) and `dabble` (1) on water |
+| cat | 32x28 | 16, 24 | ginger, black, grey | sitting, tail round the paws |
+| dog | 32x32 | 16, 28 | brown, collie, golden | sniffing the ground |
+| sheep | 40x36 | 20, 32 | cream, dark | grazing |
+| cow | 64x52 | 32, 47 | holstein, brown | grazing |
+
+Columns: walk 0-3, idle 4-5, graze 6 (duck: swim 7-8, dabble 9). Suggested frame times are in
+`frameMs` (walk 110-200 ms, idle 650 ms). Animals move between tiles freely: place the anchor
+on the ground point (`animalPlacement`), depth-sort by that point's y with villagers, and
+draw the shadow (`animalShadow`, translucent like the villager shadow) before the sorted pass.
+Swimming ducks have no shadow; their sheet already has the wake. `variants[v].ramps` lists each
+material's colours (all from the Liberated Palette) for anyone recolouring further;
+`themes.medieval.animals` lists the variants to choose from (`pickVariant` by animal id).
+The animals are project-made: modelled as a few ellipsoids per animal and ray-cast with the
+LPC three-quarter view, shading quantised to 4-step palette ramps, inner lines and a 1px
+selective outline (`lib/animal-models.mjs`, `lib/animal-render.mjs`).
+
+## Character props: the book (`characters.props.book`)
+
+The `read` action is the `sit` animation with an open book drawn over the villager:
+`characters/props/book.sit.png` has the sit layout (3 columns = sit poses 0, 1, 2; 4 rows =
+n, w, s, e; 64x64). Draw the frame for the villager's pose and direction at the villager
+frame's top-left, after every villager layer. It is an overlay, not a part (no recolour). Seen
+from the north a held book would be hidden, so there it lies open on the ground (poses 0, 1)
+or on the bench (pose 2). Pose 1 (cross-legged) suits reading under a tree, pose 2 a bench.
+
+`characters.actions` also names the animation for `sit_bench` (sit pose 2), `watch_water`
+(idle), `draw_water` (watering, no tool), `browse_market` (emote), `tend_animals` (watering,
+no tool) and `admire` (emote); `mine` is the pickaxe with the `tool_axe` swing.
 
 ## Custom art kit (`customArt`)
 

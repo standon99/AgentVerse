@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { buildCharacters } from './lib/build-characters.mjs';
 import { buildWorld } from './lib/build-world.mjs';
 import { buildTown } from './lib/build-town.mjs';
+import { buildCity } from './lib/build-city.mjs';
+import { buildAnimals } from './lib/build-animals.mjs';
+import { drawBookSheet, BOOK_PLACES } from './lib/book.mjs';
+import { composeFrame } from './runtime/compose.mjs';
+import { Img } from './lib/img.mjs';
 import { measurePalette, CONVENTIONS, writeExamples } from './lib/kit.mjs';
 import { PROJECT_CREDIT, PROJECT_AUTHOR } from './runtime/licences.mjs';
 import { PRESETS, ARCHETYPE_GAPS } from './lib/presets.mjs';
@@ -24,10 +29,17 @@ const ACTIONS = {
   harvest: { animation: 'tool_axe', tool: null, note: 'the two-handed downward swing with no tool reads as cutting or pulling a crop; there is no sickle or scythe under a permissive licence' },
   build: { animation: 'tool_hammer', tool: 'tool.hammer' },
   chop: { animation: 'tool_axe', tool: 'tool.axe' },
-  mine: { animation: 'tool_axe', tool: 'tool.pickaxe' },
+  mine: { animation: 'tool_axe', tool: 'tool.pickaxe', note: 'the pickaxe swung with the tool_axe body frames; at a quarry stand on an entrance tile facing north (buildings.quarry.workFrom), or beside a rock facing it' },
   fish: { animation: 'tool_rod', tool: 'tool.fishing_rod' },
   carry: { animation: 'walk', tool: null, note: 'add back.basket.round to the look while carrying (walk frames only)' },
   rest: { animation: 'sit', tool: null },
+  read: { animation: 'sit', tool: null, pose: 1, prop: 'book', note: 'sit pose 1 (cross-legged; pose 2 on a bench) with characters.props.book drawn over the villager; under a tree, face south, east or west so the open book shows' },
+  sit_bench: { animation: 'sit', tool: null, pose: 2, note: 'pose 2 is the seated-on-a-seat pose; stand the villager on the bench tile facing south and draw it after the bench (props.bench.seat)' },
+  watch_water: { animation: 'idle', tool: null, note: 'stand on the bank facing the water' },
+  draw_water: { animation: 'watering', tool: null, note: 'at the well, facing it: reaching down and forward reads as lowering and hauling the bucket' },
+  browse_market: { animation: 'emote', tool: null, note: 'facing the stall or shop window; the emote poses read as pointing and weighing goods' },
+  tend_animals: { animation: 'watering', tool: null, note: 'facing the animal or trough; reaching down to feed' },
+  admire: { animation: 'emote', tool: null, note: 'facing the statue, fountain or keep' },
   celebrate: { animation: 'hop', tool: null },
 };
 
@@ -61,6 +73,24 @@ Object.assign(world.terrain.sets, town.terrainSets);
 Object.assign(world.terrain.grounds, town.grounds);
 Object.assign(world.terrain.waterBanks, town.waterBanks);
 const examples = writeExamples(palette, OUT, files, { ...PROJECT_CREDIT });
+// city buildings, furniture, vehicles and the quarry; the statue is a villager look cast in stone
+const charManifest = { parts: chars.parts, presets: PRESETS, characters: { directions: DIRECTIONS, sheet: BASE_SHEET, animations: GAME_ANIMATIONS, materials: chars.materials } };
+const outCache = new Map();
+const loadOut = (rel) => { if (!outCache.has(rel)) outCache.set(rel, Img.load(path.join(OUT, rel))); const i = outCache.get(rel); return { width: i.w, height: i.h, data: i.data }; };
+const city = buildCity(REV, OUT, files, palette, { manifest: charManifest, loadImg: loadOut, compose: composeFrame });
+const animals = buildAnimals(OUT, files);
+// the open book drawn over a seated villager (the read action)
+const bookFile = 'characters/props/book.sit.png';
+drawBookSheet().save(path.join(OUT, bookFile));
+files[bookFile] = { kind: 'character-prop', origin: 'project', credits: [{ ...PROJECT_CREDIT, sources: ['drawn in code: tools/asset-pipeline/lib/book.mjs (open book)'] }] };
+const characterProps = {
+  book: {
+    file: bookFile, frameSize: 64, animation: 'sit', columns: 'sit pose 0, 1, 2: the same column as the villager frame', rows: DIRECTIONS,
+    drawOrder: 'after every layer of the villager frame, at the same top-left (an overlay, not a part: it has no recolour slots)',
+    places: BOOK_PLACES,
+    note: 'n: the reader faces away, so the book lies open on the ground (poses 0, 1) or the bench (pose 2) beside them; w, e, s: open in the hands on the lap',
+  },
+};
 const extraFiles = Object.values(examples).map((e) => e.grid);
 
 // presets must use only imported parts and valid ramps; validated here
@@ -80,6 +110,7 @@ const manifest = {
     animations: GAME_ANIMATIONS,
     materials: chars.materials,
     actions: ACTIONS,
+    props: characterProps,
   },
   parts: chars.parts,
   presets: PRESETS,
@@ -95,10 +126,11 @@ const manifest = {
     legacyCellTable: { note: 'the earlier cell-based 256-mask table; no longer used by the renderer, kept for reference', table: AUTOTILE_TABLE, quadrantTypes: describeTable() },
   },
   features: { ...world.features, ...town.features },
-  buildings: { ...world.buildings, ...town.buildings },
+  buildings: { ...world.buildings, ...town.buildings, ...city.buildings },
   connectors: town.connectors,
   growth: town.growth,
-  props: world.props,
+  props: { ...world.props, ...city.props },
+  animals,
   effects: world.effects,
   themes: THEMES,
   customArt: { palette, conventions: CONVENTIONS, examples, projectAuthor: PROJECT_AUTHOR, dataFiles: extraFiles },
@@ -147,6 +179,10 @@ function validateThemes(m) {
     for (const fam of t.growthFamilies || []) for (const id of Object.values(fam)) if (!m.features[id]) throw new Error(`theme ${tid}: growth family -> unknown ${id}`);
     for (const [g, id] of Object.entries(t.ground)) if (!m.terrain.grounds[id]) throw new Error(`theme ${tid}: ground ${g} -> unknown ${id}`);
     for (const id of t.buildings) if (!m.buildings[id]) throw new Error(`theme ${tid}: unknown building ${id}`);
+    for (const [kind, a] of Object.entries(t.animals || {})) {
+      if (!m.animals[a.sprite]) throw new Error(`theme ${tid}: animal ${kind} -> unknown ${a.sprite}`);
+      for (const v of a.variants) if (!m.animals[a.sprite].variants[v]) throw new Error(`theme ${tid}: animal ${kind} has no variant ${v}`);
+    }
     for (const id of t.presets) if (!m.presets[id]) throw new Error(`theme ${tid}: unknown preset ${id}`);
   }
 }

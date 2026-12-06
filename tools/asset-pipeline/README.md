@@ -21,6 +21,7 @@ node --test tools/asset-pipeline/runtime/
 # review images into art-renders/ (read assets/ only)
 node tools/asset-pipeline/review.mjs
 node tools/asset-pipeline/review-town.mjs
+node tools/asset-pipeline/review-city.mjs
 ```
 
 Sources: the Universal LPC Spritesheet Character Generator repository
@@ -57,6 +58,12 @@ without a URL only in exactly that form.
 - `lib/build-characters.mjs`, `lib/build-world.mjs`: the importers.
 - `lib/build-town.mjs`: road and tilled-soil sets, walls, fences, gates, bridges, crops,
   town buildings, construction stages and young trees (source, derived or project-made art).
+- `lib/build-city.mjs`: shop, tavern, townhouse, workshop, watchtower, stone keep, quarry,
+  fountain, statue, bench, signpost, hay bale, cart, wagon, rowboat (assembled from LPC Revised
+  parts; shapes drawn in code where nothing exists).
+- `lib/animal-models.mjs`, `lib/animal-render.mjs`, `lib/build-animals.mjs`: project-made
+  animals (ellipsoid models ray-cast in the LPC view onto palette ramps) and their sheets.
+- `lib/book.mjs`: the open book drawn over a seated villager (the read action).
 - `lib/kit.mjs`: the master palette (measured from LPC Revised), drawing conventions and
   the worked examples for user-made art.
 - `lib/pixel.mjs`: small pixel helpers (trim, outline, mode downscale, recolour by luminance).

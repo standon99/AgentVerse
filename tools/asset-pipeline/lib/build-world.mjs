@@ -187,10 +187,13 @@ export function buildWorld(revRoot, outDir, files) {
     files[file] = { kind: 'effect', credits: [credit(rel, entry)] };
     effects[id] = { file, frameSize: [w / frames, h], frames, note };
   };
-  strip('water_ripple', 'FX/WaterRipple.png', 'Water Ripple', 128, 32, 4, 'ripple ring on water (fishing line, rain); front part');
-  strip('water_ripple_back', 'FX/WaterRipple_Back.png', 'Water Ripple', 128, 32, 4, 'back part of the ripple, draw behind an object in the water');
-  strip('splash', 'FX/Splash.png', 'Splash', 384, 32, 12, 'splash, front part');
-  strip('splash_back', 'FX/Splash_Back.png', 'Splash', 384, 32, 12, 'splash, back part');
+  // Each ring is 64px wide (measured: the ripple's two rings centre at x 32 and 96, the splash's
+  // six stages at x 32, 96, ... 352), so the strips are 2 and 6 frames of 64x32, centred on the
+  // point of impact: draw frame i at (x - 32, y - 16) for a ring centred on (x, y).
+  strip('water_ripple', 'FX/WaterRipple.png', 'Water Ripple', 128, 32, 2, 'ripple ring on water (fishing line, rain); front part; 2 frames of 64x32');
+  strip('water_ripple_back', 'FX/WaterRipple_Back.png', 'Water Ripple', 128, 32, 2, 'back part of the ripple, draw behind an object in the water; 2 frames of 64x32');
+  strip('splash', 'FX/Splash.png', 'Splash', 384, 32, 6, 'splash, front part; 6 frames of 64x32');
+  strip('splash_back', 'FX/Splash_Back.png', 'Splash', 384, 32, 6, 'splash, back part; 6 frames of 64x32');
   features['spring'] = { kind: 'spring', effect: 'water_ripple', placeOn: 'water', footprint: [[0, 0]], standIn: 'no spring sprite: play the water_ripple effect on a water tile' };
 
   // ---------- buildings ----------

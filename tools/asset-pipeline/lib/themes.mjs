@@ -7,6 +7,9 @@
 // Town kinds (also in packages/sim): ground road, tilled_soil; features crop_seedling,
 // crop_growing, crop_ripe, hut, storehouse, well, market_stall, lamp_post, town_hall (sprites);
 // wall, fence, gate, bridge, construction_site (connectors: pieces chosen from neighbours).
+// City kinds: shop, tavern, townhouse, workshop, watchtower, stone_keep, quarry (buildings);
+// fountain, statue, bench, signpost, hay_bale, cart, wagon, rowboat (props); animals chicken,
+// duck, cat, dog, sheep, cow (sprite sheets with colour variants: pick one per animal, by id hash).
 export const THEMES = {
   medieval: {
     name: 'Medieval village (LPC Revised, summer)',
@@ -32,6 +35,21 @@ export const THEMES = {
       flowers: ['flowers.0', 'flowers.1', 'flowers.2', 'flowers.3', 'flowers.4', 'flowers.5'],
       dam: ['dam.planks'],
       spring: ['spring'],
+      shop: ['shop'],
+      tavern: ['tavern'],
+      townhouse: ['townhouse'],
+      workshop: ['workshop'],
+      watchtower: ['watchtower'],
+      stone_keep: ['stone_keep'],
+      quarry: ['quarry'],
+      fountain: ['fountain'],
+      statue: ['statue'],
+      bench: ['bench'],
+      signpost: ['signpost'],
+      hay_bale: ['hay_bale'],
+      cart: ['cart'],
+      wagon: ['wagon'],
+      rowboat: ['rowboat'],
     },
     connectors: { wall: 'wall_stone', fence: 'fence_wood', gate: 'gate_wood', bridge: 'bridge_wood', construction_site: 'construction' },
     growthFamilies: [
@@ -42,6 +60,14 @@ export const THEMES = {
       { sapling: 'tree.pine_sapling', young: 'tree.pine_young', mature: 'tree.pine_tall' },
     ],
     treeShadow: 'shadow.tree',
+    animals: {
+      chicken: { sprite: 'chicken', variants: ['white', 'brown'] },
+      duck: { sprite: 'duck', variants: ['white', 'mallard'] },
+      cat: { sprite: 'cat', variants: ['ginger', 'black', 'grey'] },
+      dog: { sprite: 'dog', variants: ['brown', 'collie', 'golden'] },
+      sheep: { sprite: 'sheep', variants: ['cream', 'dark'] },
+      cow: { sprite: 'cow', variants: ['holstein', 'brown'] },
+    },
     buildings: ['house.brick_large', 'house.brick_small'],
     presets: ['knight', 'office_worker', 'night_hero', 'wizard', 'pirate', 'chef', 'farmer', 'professor', 'ninja', 'royalty', 'blacksmith', 'explorer', 'viking', 'admiral', 'festive_elf', 'villager'],
   },

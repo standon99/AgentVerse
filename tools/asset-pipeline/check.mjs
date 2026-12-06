@@ -86,6 +86,30 @@ for (const [k, group] of [['features', m.features], ['buildings', m.buildings], 
     for (const f of Object.values(e.layers || {})) need(f, `${k}.${id}`);
     if (!e.file && !e.layers && !e.effect) err(`${k}.${id}: no file, layers or effect`);
   }
+// animals: one sheet per colour variant (rows = directions, columns = every animation's frames) and a shadow strip
+const sizeOf = (f) => (onDisk.includes(f) ? pngSize(path.join(ROOT, f)) : null);
+for (const [id, a] of Object.entries(m.animals || {})) {
+  const [fw, fh] = a.frameSize;
+  for (const [vid, v] of Object.entries(a.variants || {})) {
+    need(v.file, `animals.${id}.${vid}`);
+    const s = sizeOf(v.file);
+    if (s && (s[0] !== a.columns * fw || s[1] !== a.directions.length * fh)) err(`animals.${id}.${vid}: ${v.file} is ${s}, expected ${a.columns * fw}x${a.directions.length * fh}`);
+  }
+  need(a.shadow.file, `animals.${id}.shadow`);
+  for (const [an, def] of Object.entries(a.animations)) for (const c of def.columns) if (c < 0 || c >= a.columns) err(`animals.${id}.${an}: column ${c} outside the sheet`);
+  if (!a.variants?.[a.defaultVariant]) err(`animals.${id}: default variant ${a.defaultVariant} missing`);
+}
+for (const [id, p] of Object.entries(m.characters.props || {})) need(p.file, `characters.props.${id}`);
+// animated sprites (the fountain): a horizontal strip of frames
+for (const [k, group] of [['features', m.features], ['buildings', m.buildings], ['props', m.props]])
+  for (const [id, e] of Object.entries(group)) if (e.frames && e.frameSize && e.file) {
+    const s = sizeOf(e.file);
+    if (s && (s[0] !== e.frames * e.frameSize[0] || s[1] !== e.frameSize[1])) err(`${k}.${id}: ${e.file} is ${s}, expected ${e.frames} frames of ${e.frameSize}`);
+  }
+for (const [id, e] of Object.entries(m.effects || {})) {
+  const s = sizeOf(e.file);
+  if (s && (s[0] !== e.frames * e.frameSize[0] || s[1] !== e.frameSize[1])) err(`effects.${id}: ${e.file} is ${s}, expected ${e.frames} frames of ${e.frameSize}`);
+}
 for (const f of onDisk) if (f.endsWith('.png') && !named.has(f)) err(`${f}: on disk but not used by the manifest`);
 
 if (errors.length) {

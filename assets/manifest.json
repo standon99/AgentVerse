@@ -1200,7 +1200,8 @@
    },
    "mine": {
     "animation": "tool_axe",
-    "tool": "tool.pickaxe"
+    "tool": "tool.pickaxe",
+    "note": "the pickaxe swung with the tool_axe body frames; at a quarry stand on an entrance tile facing north (buildings.quarry.workFrom), or beside a rock facing it"
    },
    "fish": {
     "animation": "tool_rod",
@@ -1215,9 +1216,133 @@
     "animation": "sit",
     "tool": null
    },
+   "read": {
+    "animation": "sit",
+    "tool": null,
+    "pose": 1,
+    "prop": "book",
+    "note": "sit pose 1 (cross-legged; pose 2 on a bench) with characters.props.book drawn over the villager; under a tree, face south, east or west so the open book shows"
+   },
+   "sit_bench": {
+    "animation": "sit",
+    "tool": null,
+    "pose": 2,
+    "note": "pose 2 is the seated-on-a-seat pose; stand the villager on the bench tile facing south and draw it after the bench (props.bench.seat)"
+   },
+   "watch_water": {
+    "animation": "idle",
+    "tool": null,
+    "note": "stand on the bank facing the water"
+   },
+   "draw_water": {
+    "animation": "watering",
+    "tool": null,
+    "note": "at the well, facing it: reaching down and forward reads as lowering and hauling the bucket"
+   },
+   "browse_market": {
+    "animation": "emote",
+    "tool": null,
+    "note": "facing the stall or shop window; the emote poses read as pointing and weighing goods"
+   },
+   "tend_animals": {
+    "animation": "watering",
+    "tool": null,
+    "note": "facing the animal or trough; reaching down to feed"
+   },
+   "admire": {
+    "animation": "emote",
+    "tool": null,
+    "note": "facing the statue, fountain or keep"
+   },
    "celebrate": {
     "animation": "hop",
     "tool": null
+   }
+  },
+  "props": {
+   "book": {
+    "file": "characters/props/book.sit.png",
+    "frameSize": 64,
+    "animation": "sit",
+    "columns": "sit pose 0, 1, 2: the same column as the villager frame",
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "drawOrder": "after every layer of the villager frame, at the same top-left (an overlay, not a part: it has no recolour slots)",
+    "places": {
+     "s": [
+      [
+       "open",
+       26,
+       48
+      ],
+      [
+       "open",
+       26,
+       46
+      ],
+      [
+       "open",
+       26,
+       42
+      ]
+     ],
+     "w": [
+      [
+       "side",
+       19,
+       47
+      ],
+      [
+       "side",
+       19,
+       46
+      ],
+      [
+       "side",
+       18,
+       41
+      ]
+     ],
+     "n": [
+      [
+       "ground",
+       41,
+       55
+      ],
+      [
+       "ground",
+       41,
+       55
+      ],
+      [
+       "ground",
+       42,
+       45
+      ]
+     ],
+     "e": [
+      [
+       "side",
+       37,
+       47
+      ],
+      [
+       "side",
+       37,
+       46
+      ],
+      [
+       "side",
+       38,
+       41
+      ]
+     ]
+    },
+    "note": "n: the reader faces away, so the book lies open on the ground (poses 0, 1) or the bench (pose 2) beside them; w, e, s: open in the hands on the lap"
    }
   }
  },
@@ -23980,6 +24105,426 @@
     ]
    ],
    "note": "steps hang 16px below the footprint into the entrance row"
+  },
+  "stone_keep": {
+   "file": "world/city/stone_keep.png",
+   "size": [
+    128,
+    234
+   ],
+   "origin": "derived",
+   "kind": "stone_keep",
+   "footprintSize": [
+    4,
+    4
+   ],
+   "anchor": [
+    16,
+    234
+   ],
+   "sortY": 233,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     3,
+     -1
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     2,
+     -2
+    ],
+    [
+     3,
+     -2
+    ],
+    [
+     0,
+     -3
+    ],
+    [
+     1,
+     -3
+    ],
+    [
+     2,
+     -3
+    ],
+    [
+     3,
+     -3
+    ]
+   ],
+   "door": [
+    64,
+    234
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "note": "gate in the middle of the south wall; the donjon and flag reach about 3 tiles above the footprint"
+  },
+  "townhouse": {
+   "file": "world/city/townhouse.png",
+   "size": [
+    72,
+    188
+   ],
+   "origin": "derived",
+   "kind": "townhouse",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    20,
+    188
+   ],
+   "sortY": 187,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "door": [
+    24,
+    188
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ]
+   ],
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
+  },
+  "tavern": {
+   "file": "world/city/tavern.png",
+   "size": [
+    104,
+    223
+   ],
+   "origin": "derived",
+   "kind": "tavern",
+   "footprintSize": [
+    3,
+    3
+   ],
+   "anchor": [
+    20,
+    223
+   ],
+   "sortY": 222,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     2,
+     -2
+    ]
+   ],
+   "door": [
+    52,
+    223
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ],
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
+  },
+  "shop": {
+   "file": "world/city/shop.png",
+   "size": [
+    96,
+    108
+   ],
+   "origin": "derived",
+   "kind": "shop",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    16,
+    108
+   ],
+   "sortY": 107,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    72,
+    108
+   ],
+   "entrance": [
+    [
+     2,
+     1
+    ]
+   ]
+  },
+  "workshop": {
+   "file": "world/city/workshop.png",
+   "size": [
+    96,
+    150
+   ],
+   "origin": "derived",
+   "kind": "workshop",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    16,
+    150
+   ],
+   "sortY": 149,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    48,
+    150
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ],
+   "note": "open front: a villager working here stands on the entrance tile, facing north"
+  },
+  "watchtower": {
+   "file": "world/city/watchtower.png",
+   "size": [
+    64,
+    214
+   ],
+   "origin": "derived",
+   "kind": "watchtower",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    16,
+    214
+   ],
+   "sortY": 213,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "door": [
+    32,
+    204
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "note": "about 6.5 tiles tall; the door is in the middle of the south face"
+  },
+  "quarry": {
+   "file": "world/city/quarry.png",
+   "size": [
+    64,
+    104
+   ],
+   "origin": "derived",
+   "kind": "quarry",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    16,
+    104
+   ],
+   "sortY": 103,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "workFrom": "a miner stands on an entrance tile facing north and plays tool_axe with tool.pickaxe"
   }
  },
  "connectors": {
@@ -24566,44 +25111,1482 @@
    "walkable": true,
    "note": "Spans 3 tiles east-west, deck bottom on the anchor. Draw \"back\" with the ground, villagers, then \"front\" over villagers standing on it.",
    "proof": "back+front equals the railed sprite pixel for pixel; near rail found at offset 0,16; 1002 pixels behind the near rail filled from the no-rails deck (offset 32)"
+  },
+  "fountain": {
+   "file": "world/city/fountain.png",
+   "size": [
+    192,
+    96
+   ],
+   "origin": "derived",
+   "kind": "fountain",
+   "frames": 3,
+   "frameSize": [
+    64,
+    96
+   ],
+   "frameMs": 160,
+   "loop": true,
+   "anchor": [
+    16,
+    92
+   ],
+   "sortY": 90,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "footprintSize": [
+    2,
+    2
+   ],
+   "note": "horizontal strip of 3 frames; the basin sits on the 2x2 footprint, the spray rises into the tile behind"
+  },
+  "statue": {
+   "file": "world/city/statue.png",
+   "size": [
+    32,
+    83
+   ],
+   "origin": "derived",
+   "kind": "statue",
+   "anchor": [
+    16,
+    82
+   ],
+   "sortY": 81,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "bench": {
+   "file": "world/city/bench.png",
+   "size": [
+    32,
+    26
+   ],
+   "origin": "derived",
+   "kind": "bench",
+   "anchor": [
+    16,
+    25
+   ],
+   "sortY": 20,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "seat": {
+    "note": "a villager sitting here plays sit pose 2 (column 2) facing south, anchored on the bench tile with feet at its front edge, drawn after the bench"
+   }
+  },
+  "signpost": {
+   "file": "world/city/signpost.png",
+   "size": [
+    32,
+    50
+   ],
+   "origin": "derived",
+   "kind": "signpost",
+   "anchor": [
+    16,
+    48
+   ],
+   "sortY": 47,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "hay_bale": {
+   "file": "world/city/hay_bale.png",
+   "size": [
+    32,
+    30
+   ],
+   "origin": "derived",
+   "kind": "hay_bale",
+   "anchor": [
+    16,
+    29
+   ],
+   "sortY": 28,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "cart": {
+   "file": "world/city/cart.png",
+   "size": [
+    64,
+    40
+   ],
+   "origin": "derived",
+   "kind": "cart",
+   "anchor": [
+    16,
+    38
+   ],
+   "sortY": 37,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "facing": "e",
+   "flipForWest": true
+  },
+  "wagon": {
+   "file": "world/city/wagon.png",
+   "size": [
+    64,
+    52
+   ],
+   "origin": "derived",
+   "kind": "wagon",
+   "anchor": [
+    16,
+    51
+   ],
+   "sortY": 50,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "facing": "e",
+   "flipForWest": true
+  },
+  "rowboat": {
+   "file": "world/city/rowboat.png",
+   "size": [
+    64,
+    32
+   ],
+   "origin": "derived",
+   "kind": "rowboat",
+   "placeOn": "water",
+   "anchor": [
+    16,
+    24
+   ],
+   "sortY": 22,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "facing": "e",
+   "flipForWest": true,
+   "note": "sits on water: the foam ring is the waterline; no ground shadow"
+  }
+ },
+ "animals": {
+  "chicken": {
+   "name": "Chicken",
+   "origin": "project",
+   "frameSize": [
+    24,
+    24
+   ],
+   "anchor": [
+    12,
+    21
+   ],
+   "sortY": 21,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 7,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 110,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 650,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6
+     ],
+     "frameMs": 1000,
+     "loop": false
+    }
+   },
+   "grazeShows": "pecking the ground (play graze and idle frame 0 alternately, about 220 ms each, to peck)",
+   "variants": {
+    "white": {
+     "file": "world/animals/chicken.white.png",
+     "ramps": {
+      "body": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "comb": {
+       "outline": "#3e111a",
+       "colours": [
+        "#6a1d16",
+        "#c7341b",
+        "#e95a4d",
+        "#e95a4d"
+       ]
+      },
+      "beak": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#a16018",
+        "#d19428",
+        "#f3c35f",
+        "#f4e48d"
+       ]
+      },
+      "leg": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#a16018",
+        "#d19428",
+        "#f3c35f",
+        "#f4e48d"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "brown": {
+     "file": "world/animals/chicken.brown.png",
+     "ramps": {
+      "body": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#6b3c2e",
+        "#965b38",
+        "#c07a4b",
+        "#e4a47c"
+       ]
+      },
+      "comb": {
+       "outline": "#3e111a",
+       "colours": [
+        "#6a1d16",
+        "#c7341b",
+        "#e95a4d",
+        "#e95a4d"
+       ]
+      },
+      "beak": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#a16018",
+        "#d19428",
+        "#f3c35f",
+        "#f4e48d"
+       ]
+      },
+      "leg": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#a16018",
+        "#d19428",
+        "#f3c35f",
+        "#f4e48d"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "white",
+   "shadow": {
+    "file": "world/animals/chicken.shadow.png",
+    "frameSize": [
+     24,
+     24
+    ],
+    "anchor": [
+     12,
+     21
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
+  },
+  "duck": {
+   "name": "Duck",
+   "origin": "project",
+   "frameSize": [
+    24,
+    24
+   ],
+   "anchor": [
+    12,
+    20
+   ],
+   "sortY": 20,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 10,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 150,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 650,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6
+     ],
+     "frameMs": 1000,
+     "loop": false
+    },
+    "swim": {
+     "columns": [
+      7,
+      8
+     ],
+     "frameMs": 400,
+     "loop": true
+    },
+    "dabble": {
+     "columns": [
+      9
+     ],
+     "frameMs": 1200,
+     "loop": false
+    }
+   },
+   "grazeShows": "preening: head turned back into the wing",
+   "variants": {
+    "white": {
+     "file": "world/animals/duck.white.png",
+     "ramps": {
+      "body": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "breast": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "wing": {
+       "outline": "#52414b",
+       "colours": [
+        "#ad988e",
+        "#c4b59f",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "neck": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "head": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "bill": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#c3511a",
+        "#e56010",
+        "#ff8a00",
+        "#f8bc76"
+       ]
+      },
+      "foot": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#c3511a",
+        "#e56010",
+        "#ff8a00",
+        "#f8bc76"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      },
+      "wake": {
+       "outline": "#73bed3",
+       "colours": [
+        "#a4dddb",
+        "#e0f2f3",
+        "#e0f2f3"
+       ]
+      }
+     }
+    },
+    "mallard": {
+     "file": "world/animals/duck.mallard.png",
+     "ramps": {
+      "body": {
+       "outline": "#382b33",
+       "colours": [
+        "#6f6464",
+        "#958080",
+        "#ad988e",
+        "#c4b59f"
+       ]
+      },
+      "breast": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#5e3349",
+        "#6b3c2e",
+        "#965b38",
+        "#ae6b3f"
+       ]
+      },
+      "wing": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#7f4c31",
+        "#a2794b",
+        "#ad844f"
+       ]
+      },
+      "neck": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "head": {
+       "outline": "#0d1d15",
+       "colours": [
+        "#1c4525",
+        "#25562e",
+        "#3b7330",
+        "#468232"
+       ]
+      },
+      "bill": {
+       "outline": "#2b2511",
+       "colours": [
+        "#8b7949",
+        "#bfa63f",
+        "#c7c65a",
+        "#d0da91"
+       ]
+      },
+      "foot": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#c3511a",
+        "#e56010",
+        "#ff8a00",
+        "#f8bc76"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      },
+      "wake": {
+       "outline": "#73bed3",
+       "colours": [
+        "#a4dddb",
+        "#e0f2f3",
+        "#e0f2f3"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "white",
+   "shadow": {
+    "file": "world/animals/duck.shadow.png",
+    "frameSize": [
+     24,
+     24
+    ],
+    "anchor": [
+     12,
+     20
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": [],
+   "swimming": {
+    "animations": [
+     "swim",
+     "dabble"
+    ],
+    "note": "drawn with the body on the water line and a wake ring; place the anchor on a water tile; no ground shadow on water"
+   }
+  },
+  "cat": {
+   "name": "Cat",
+   "origin": "project",
+   "frameSize": [
+    32,
+    28
+   ],
+   "anchor": [
+    16,
+    24
+   ],
+   "sortY": 24,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 7,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 150,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 650,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6
+     ],
+     "frameMs": 1000,
+     "loop": false
+    }
+   },
+   "grazeShows": "sitting upright with the tail wrapped round the paws",
+   "variants": {
+    "ginger": {
+     "file": "world/animals/cat.ginger.png",
+     "ramps": {
+      "body": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#794117",
+        "#a16018",
+        "#d19428",
+        "#f3c35f"
+       ]
+      },
+      "stripe": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#794117",
+        "#a16018",
+        "#d19428"
+       ]
+      },
+      "muzzle": {
+       "outline": "#52414b",
+       "colours": [
+        "#ad988e",
+        "#c4b59f",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "nose": {
+       "outline": "#5e3349",
+       "colours": [
+        "#a1626b",
+        "#d9ada9",
+        "#f78f8a",
+        "#f9d5ba"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "black": {
+     "file": "world/animals/cat.black.png",
+     "ramps": {
+      "body": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b",
+        "#6f6464"
+       ]
+      },
+      "stripe": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "muzzle": {
+       "outline": "#52414b",
+       "colours": [
+        "#ad988e",
+        "#c4b59f",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "nose": {
+       "outline": "#5e3349",
+       "colours": [
+        "#a1626b",
+        "#d9ada9",
+        "#f78f8a",
+        "#f9d5ba"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "grey": {
+     "file": "world/animals/cat.grey.png",
+     "ramps": {
+      "body": {
+       "outline": "#251f25",
+       "colours": [
+        "#484152",
+        "#595e70",
+        "#818e97",
+        "#a8b3b8"
+       ]
+      },
+      "stripe": {
+       "outline": "#251f25",
+       "colours": [
+        "#382b33",
+        "#484152",
+        "#595e70",
+        "#6a7587"
+       ]
+      },
+      "muzzle": {
+       "outline": "#52414b",
+       "colours": [
+        "#ad988e",
+        "#c4b59f",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "nose": {
+       "outline": "#5e3349",
+       "colours": [
+        "#a1626b",
+        "#d9ada9",
+        "#f78f8a",
+        "#f9d5ba"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "ginger",
+   "shadow": {
+    "file": "world/animals/cat.shadow.png",
+    "frameSize": [
+     32,
+     28
+    ],
+    "anchor": [
+     16,
+     24
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
+  },
+  "dog": {
+   "name": "Dog",
+   "origin": "project",
+   "frameSize": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    28
+   ],
+   "sortY": 28,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 7,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 150,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 650,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6
+     ],
+     "frameMs": 1000,
+     "loop": false
+    }
+   },
+   "grazeShows": "nose to the ground, sniffing, tail up",
+   "variants": {
+    "brown": {
+     "file": "world/animals/dog.brown.png",
+     "ramps": {
+      "body": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#7f4c31",
+        "#ae6b3f",
+        "#d38b59"
+       ]
+      },
+      "muzzle": {
+       "outline": "#3e361d",
+       "colours": [
+        "#946b44",
+        "#bf9d5b",
+        "#ccaf64",
+        "#eecc8c"
+       ]
+      },
+      "ear": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#442725",
+        "#603429",
+        "#7f4c31",
+        "#ae6b3f"
+       ]
+      },
+      "nose": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "collie": {
+     "file": "world/animals/dog.collie.png",
+     "ramps": {
+      "body": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b",
+        "#6f6464"
+       ]
+      },
+      "muzzle": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "ear": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b",
+        "#6f6464"
+       ]
+      },
+      "nose": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "golden": {
+     "file": "world/animals/dog.golden.png",
+     "ramps": {
+      "body": {
+       "outline": "#3e361d",
+       "colours": [
+        "#946b44",
+        "#bf9d5b",
+        "#ccaf64",
+        "#eecc8c"
+       ]
+      },
+      "muzzle": {
+       "outline": "#52414b",
+       "colours": [
+        "#ad988e",
+        "#c4b59f",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "ear": {
+       "outline": "#3e361d",
+       "colours": [
+        "#75502d",
+        "#946b44",
+        "#bf9d5b",
+        "#ccaf64"
+       ]
+      },
+      "nose": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "brown",
+   "shadow": {
+    "file": "world/animals/dog.shadow.png",
+    "frameSize": [
+     32,
+     32
+    ],
+    "anchor": [
+     16,
+     28
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
+  },
+  "sheep": {
+   "name": "Sheep",
+   "origin": "project",
+   "frameSize": [
+    40,
+    36
+   ],
+   "anchor": [
+    20,
+    32
+   ],
+   "sortY": 32,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 7,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 170,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 650,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6
+     ],
+     "frameMs": 1000,
+     "loop": false
+    }
+   },
+   "grazeShows": "head down, grazing",
+   "variants": {
+    "cream": {
+     "file": "world/animals/sheep.cream.png",
+     "ramps": {
+      "wool": {
+       "outline": "#52414b",
+       "colours": [
+        "#ad988e",
+        "#c4b59f",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "face": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "dark": {
+     "file": "world/animals/sheep.dark.png",
+     "ramps": {
+      "wool": {
+       "outline": "#1a1213",
+       "colours": [
+        "#382b33",
+        "#52414b",
+        "#6f6464",
+        "#867e7f"
+       ]
+      },
+      "face": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#75502d",
+        "#946b44",
+        "#bf9d5b",
+        "#ccaf64"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "cream",
+   "shadow": {
+    "file": "world/animals/sheep.shadow.png",
+    "frameSize": [
+     40,
+     36
+    ],
+    "anchor": [
+     20,
+     32
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
+  },
+  "cow": {
+   "name": "Cow",
+   "origin": "project",
+   "frameSize": [
+    64,
+    52
+   ],
+   "anchor": [
+    32,
+    47
+   ],
+   "sortY": 47,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 7,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 200,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 650,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6
+     ],
+     "frameMs": 1000,
+     "loop": false
+    }
+   },
+   "grazeShows": "head down, grazing",
+   "variants": {
+    "holstein": {
+     "file": "world/animals/cow.holstein.png",
+     "ramps": {
+      "blaze": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "body": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "patch": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "head": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "leg": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "muzzle": {
+       "outline": "#5e3349",
+       "colours": [
+        "#a1626b",
+        "#d9ada9",
+        "#f78f8a",
+        "#f9d5ba"
+       ]
+      },
+      "horn": {
+       "outline": "#5b4f55",
+       "colours": [
+        "#ad988e",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "hoof": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "nose": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    },
+    "brown": {
+     "file": "world/animals/cow.brown.png",
+     "ramps": {
+      "blaze": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "body": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#7f4c31",
+        "#ae6b3f",
+        "#c07a4b"
+       ]
+      },
+      "patch": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#7f4c31",
+        "#ae6b3f",
+        "#c07a4b"
+       ]
+      },
+      "head": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#7f4c31",
+        "#ae6b3f",
+        "#c07a4b"
+       ]
+      },
+      "leg": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#603429",
+        "#7f4c31",
+        "#ae6b3f",
+        "#c07a4b"
+       ]
+      },
+      "muzzle": {
+       "outline": "#5e3349",
+       "colours": [
+        "#a1626b",
+        "#d9ada9",
+        "#f78f8a",
+        "#f9d5ba"
+       ]
+      },
+      "horn": {
+       "outline": "#5b4f55",
+       "colours": [
+        "#ad988e",
+        "#d8d4c0",
+        "#ebede9"
+       ]
+      },
+      "hoof": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "nose": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b"
+       ]
+      },
+      "eye": {
+       "outline": "#1a1213",
+       "colours": [
+        "#1a1213",
+        "#1a1213"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "holstein",
+   "shadow": {
+    "file": "world/animals/cow.shadow.png",
+    "frameSize": [
+     64,
+     52
+    ],
+    "anchor": [
+     32,
+     47
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
   }
  },
  "effects": {
   "water_ripple": {
    "file": "world/effects/water_ripple.png",
    "frameSize": [
-    32,
+    64,
     32
    ],
-   "frames": 4,
-   "note": "ripple ring on water (fishing line, rain); front part"
+   "frames": 2,
+   "note": "ripple ring on water (fishing line, rain); front part; 2 frames of 64x32"
   },
   "water_ripple_back": {
    "file": "world/effects/water_ripple_back.png",
    "frameSize": [
-    32,
+    64,
     32
    ],
-   "frames": 4,
-   "note": "back part of the ripple, draw behind an object in the water"
+   "frames": 2,
+   "note": "back part of the ripple, draw behind an object in the water; 2 frames of 64x32"
   },
   "splash": {
    "file": "world/effects/splash.png",
    "frameSize": [
-    32,
+    64,
     32
    ],
-   "frames": 12,
-   "note": "splash, front part"
+   "frames": 6,
+   "note": "splash, front part; 6 frames of 64x32"
   },
   "splash_back": {
    "file": "world/effects/splash_back.png",
    "frameSize": [
-    32,
+    64,
     32
    ],
-   "frames": 12,
-   "note": "splash, back part"
+   "frames": 6,
+   "note": "splash, back part; 6 frames of 64x32"
   }
  },
  "themes": {
@@ -24700,6 +26683,51 @@
     ],
     "spring": [
      "spring"
+    ],
+    "shop": [
+     "shop"
+    ],
+    "tavern": [
+     "tavern"
+    ],
+    "townhouse": [
+     "townhouse"
+    ],
+    "workshop": [
+     "workshop"
+    ],
+    "watchtower": [
+     "watchtower"
+    ],
+    "stone_keep": [
+     "stone_keep"
+    ],
+    "quarry": [
+     "quarry"
+    ],
+    "fountain": [
+     "fountain"
+    ],
+    "statue": [
+     "statue"
+    ],
+    "bench": [
+     "bench"
+    ],
+    "signpost": [
+     "signpost"
+    ],
+    "hay_bale": [
+     "hay_bale"
+    ],
+    "cart": [
+     "cart"
+    ],
+    "wagon": [
+     "wagon"
+    ],
+    "rowboat": [
+     "rowboat"
     ]
    },
    "connectors": {
@@ -24737,6 +26765,52 @@
     }
    ],
    "treeShadow": "shadow.tree",
+   "animals": {
+    "chicken": {
+     "sprite": "chicken",
+     "variants": [
+      "white",
+      "brown"
+     ]
+    },
+    "duck": {
+     "sprite": "duck",
+     "variants": [
+      "white",
+      "mallard"
+     ]
+    },
+    "cat": {
+     "sprite": "cat",
+     "variants": [
+      "ginger",
+      "black",
+      "grey"
+     ]
+    },
+    "dog": {
+     "sprite": "dog",
+     "variants": [
+      "brown",
+      "collie",
+      "golden"
+     ]
+    },
+    "sheep": {
+     "sprite": "sheep",
+     "variants": [
+      "cream",
+      "dark"
+     ]
+    },
+    "cow": {
+     "sprite": "cow",
+     "variants": [
+      "holstein",
+      "brown"
+     ]
+    }
+   },
    "buildings": [
     "house.brick_large",
     "house.brick_small"
@@ -38681,6 +40755,2244 @@
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/kit.mjs (market_cart)"
+     ]
+    }
+   ]
+  },
+  "world/city/stone_keep.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: blue-grey stone cut into wall faces, foot course and paving, drawn onto keep, towers and curtain wall; shaded and lit faces snapped to the Liberated Palette"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-animated-doors",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: a door downscaled by half for the stair hut on the roof"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/64x64px Arched Doors/Arched Double Doors A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original door design by Lanea Zimmerman. Opening Animation by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Arched Double Doors\" in Structure/Doors/Credits.txt / modified for Agent Village: closed doors downscaled by half (most-frequent-colour filter), outline redrawn, as the gate"
+    },
+    {
+     "source": "lpc-revised/Structure/Windows/Stone Windows A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Blue and yellow glow and emission map by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Stone Windows A\" in Structure/Windows/Credits.txt / modified for Agent Village: lit arched window shortened and downscaled by half"
+    },
+    {
+     "source": "lpc-revised/Objects/Wall Items/Lighting, Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-modified-base-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Lighting, Wall\" in Objects/Wall Items/Credits.txt / used as it is: one lit wall torch frame beside the gate"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (keep, tower and wall shapes, merlons, arrow slits, gate arch, banners and flag)"
+     ]
+    }
+   ]
+  },
+  "world/city/townhouse.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Brick Wall Block Edging.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: red panel cut to two storeys and a gable infill"
+    },
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: red steep gable cut to 72px"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: white casement window cut out; one copy with lit panes"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House B.png",
+     "authors": [
+      "Lanea Zimmerman",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House B\" in Structure/Structures/Credits.txt / modified for Agent Village: small gable window cut out, panes lit"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-animated-doors",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: blue closed door"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (string course and flower box)"
+     ]
+    }
+   ]
+  },
+  "world/city/tavern.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Brick Wall Block Edging.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: beige panel as the stone ground floor"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: cream plaster between the timbers"
+    },
+    {
+     "source": "lpc-revised/Structure/Wall Borders/Textured Wood Border.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-modified-base-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling and recolored by Eliza Wyatt. / credit entry \"Textured Wood Border\" in Structure/Wall Borders/Credits.txt / modified for Agent Village: dark timber cut into beams and braces for the framing"
+    },
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: dark brown steep gable cut to 104px"
+    },
+    {
+     "source": "lpc-revised/Structure/Roofing/Brick Chimney A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for alternative roof slants and recolors by Eliza Wyatt. / credit entry \"Brick Chimney A\" in Structure/Roofing/Credits.txt / modified for Agent Village: red chimney stack"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: white casement windows, panes lit"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House B.png",
+     "authors": [
+      "Lanea Zimmerman",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House B\" in Structure/Structures/Credits.txt / modified for Agent Village: small gable window, panes lit"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-animated-doors",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: closed door"
+    },
+    {
+     "source": "lpc-revised/Structure/Signs/Sign Backgrounds A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Sign Backgrounds A\" in Structure/Signs/Credits.txt / modified for Agent Village: light board"
+    },
+    {
+     "source": "lpc-revised/Structure/Signs/Sign Icons A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Inn, Potion, Sword icons by Lanea Zimmerman, recolored by Eliza Wyatt. Pub and Shield icons by Eliza Wyatt / credit entry \"Sign Icons A\" in Structure/Signs/Credits.txt / modified for Agent Village: \"INN\" lettering on the board"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (timber framing layout, jetty shadow, iron sign bracket)"
+     ]
+    }
+   ]
+  },
+  "world/city/shop.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Siding, Plain.png",
+     "authors": [
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Eliza Wyatt. / credit entry \"Siding, Plain\" in Structure/Walls/Credits.txt / modified for Agent Village: pale blue boards and corner trim as the walls"
+    },
+    {
+     "source": "lpc-revised/Structure/Roofing/Hipped Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Hipped Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: blue-grey roof panel cut to 96px"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: casement window widened into a display window, panes lit"
+    },
+    {
+     "source": "lpc-revised/Structure/Windows/Window Awnings A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-adobe-building-set",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Window Awnings A\" in Structure/Windows/Credits.txt / modified for Agent Village: white and red canvas cut into stripes for a striped awning"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-animated-doors",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: green closed door"
+    },
+    {
+     "source": "lpc-revised/Structure/Signs/Sign Backgrounds A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Sign Backgrounds A\" in Structure/Signs/Credits.txt / modified for Agent Village: board"
+    },
+    {
+     "source": "lpc-revised/Structure/Signs/Sign Icons A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Inn, Potion, Sword icons by Lanea Zimmerman, recolored by Eliza Wyatt. Pub and Shield icons by Eliza Wyatt / credit entry \"Sign Icons A\" in Structure/Signs/Credits.txt / modified for Agent Village: potion icon on the board"
+    },
+    {
+     "source": "lpc-revised/Objects/Small Items/Food/Fruit A.png",
+     "authors": [
+      "BlueCarrot16",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0 (Original art CC0)"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-meals",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Orange by Eliza Wyatt, other fruit and slices by BlueCarrot16. Recolored by Eliza Wyatt. / credit entry \"Fruit A\" in Objects/Small Items/Food/Credits.txt / modified for Agent Village: produce in the window and in a basket"
+    },
+    {
+     "source": "lpc-revised/Objects/Small Items/Baskets A.png",
+     "authors": [
+      "BlueCarrot16",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-tailor",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by BlueCarrot16. Fabric rolls removed and back filled in by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Baskets\" in Objects/Small Items/Credits.txt / modified for Agent Village: basket by the window"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: stone course along the foot of the wall"
+    }
+   ]
+  },
+  "world/city/workshop.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Hipped Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Hipped Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: dark brown roof panel cut to 96px"
+    },
+    {
+     "source": "lpc-revised/Objects/Furniture/Smithing/Forge A.png",
+     "authors": [
+      "BlueCarrot16",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-blacksmith",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by BlueCarrot. Stone reworked, coal added, and recolored by Eliza Wyatt. / credit entry \"Forge\" in Objects/Furniture/Smithing/Credits.txt / modified for Agent Village: stone chimney stack with its smoke top"
+    },
+    {
+     "source": "lpc-revised/Objects/Furniture/Smithing/Furnace A.png",
+     "authors": [
+      "BlueCarrot16",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-blacksmith",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by BlueCarrot. Stone reworked, coal added, and recolored by Eliza Wyatt. / credit entry \"Furnace\" in Objects/Furniture/Smithing/Credits.txt / modified for Agent Village: furnace with the burning-logs insert set into its firebox"
+    },
+    {
+     "source": "lpc-revised/Objects/Furniture/Smithing/Anvils.png",
+     "authors": [
+      "BlueCarrot16"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-blacksmith",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by BlueCarrot. Recolored by Eliza Wyatt. / credit entry \"Anvil\" in Objects/Furniture/Smithing/Credits.txt / used as it is: anvil"
+    },
+    {
+     "source": "lpc-revised/Objects/Small Items/Tools, Smithing.png",
+     "authors": [
+      "BlueCarrot16"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-blacksmith",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by BlueCarrot. Recolored by Eliza Wyatt. / credit entry \"Tools, Smithing\" in Objects/Small Items/Credits.txt / used as it is: tongs, hammer and poker hung on the back wall"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Brick Wall Block Edging.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: grey brick darkened as the shaded back wall"
+    },
+    {
+     "source": "lpc-revised/Structure/Floor/Gritty Dirt.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-dungeon-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Gritty Dirt\" in Structure/Floor/Credits.txt / modified for Agent Village: workshop floor"
+    },
+    {
+     "source": "lpc-revised/Structure/Wall Borders/Textured Wood Border.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-modified-base-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling and recolored by Eliza Wyatt. / credit entry \"Textured Wood Border\" in Structure/Wall Borders/Credits.txt / modified for Agent Village: timber posts"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (open-fronted shed layout)"
+     ]
+    }
+   ]
+  },
+  "world/city/watchtower.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: blue-grey stone as tower faces and paving; shaded faces snapped to the Liberated Palette"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/64x64px Arched Doors/Arched Double Doors A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original door design by Lanea Zimmerman. Opening Animation by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Arched Double Doors\" in Structure/Doors/Credits.txt / modified for Agent Village: closed doors downscaled by half as the tower door"
+    },
+    {
+     "source": "lpc-revised/Structure/Windows/Stone Windows A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Blue and yellow glow and emission map by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Stone Windows A\" in Structure/Windows/Credits.txt / modified for Agent Village: lit arched window shortened and downscaled by half"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (tower shape, corbels, merlons, arrow slits, door arch, step and flag)"
+     ]
+    }
+   ]
+  },
+  "world/city/fountain.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Misc/Fountain A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Fountain A\" in Structure/Misc/Credits.txt / modified for Agent Village: three animation frames made by scrolling the water pixels 2px a frame inside the water"
+    }
+   ]
+  },
+  "world/city/statue.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Pillars/Stone Pillar A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Variations and recolors by Eliza Wyatt. / credit entry \"Stone Pillar A\" in Structure/Pillars/Credits.txt / modified for Agent Village: pillar base as the plinth"
+    },
+    {
+     "authors": [
+      "bluecarrot16",
+      "JaidynReiman",
+      "Benjamin K. Smith (BenCreating)",
+      "Evert",
+      "Eliza Wyatt (ElizaWy)",
+      "TheraHedwig",
+      "MuffinElZangano",
+      "Durrani",
+      "Johannes Sjölund (wulax)",
+      "Stephen Challener (Redshrike)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "https://opengameart.org/content/lpc-male-jumping-animation-by-durrani",
+      "https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle",
+      "https://opengameart.org/content/lpc-revised-character-basics",
+      "https://opengameart.org/content/lpc-be-seated",
+      "https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads",
+      "https://opengameart.org/content/lpc-jump-expanded",
+      "https://opengameart.org/content/lpc-character-bases"
+     ],
+     "notes": "see details at https://opengameart.org/content/lpc-character-bases; 'Thick' Male Revised Run/Climb by JaidynReiman (based on ElizaWy's LPC Revised) / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/body/bodies/male/idle.png",
+      "lpc-generator/spritesheets/body/bodies/male/walk.png",
+      "lpc-generator/spritesheets/body/bodies/male/sit.png",
+      "lpc-generator/spritesheets/body/bodies/male/jump.png",
+      "lpc-generator/spritesheets/body/bodies/male/emote.png",
+      "lpc-generator/spritesheets/body/bodies/male/thrust.png",
+      "lpc-generator/spritesheets/body/bodies/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Benjamin K. Smith (BenCreating)",
+      "bluecarrot16",
+      "TheraHedwig",
+      "Evert",
+      "MuffinElZangano",
+      "Durrani",
+      "Pierre Vigier (pvigier)",
+      "ElizaWy",
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)",
+      "Stephen Challener (Redshrike)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "https://opengameart.org/content/lpc-ladies",
+      "https://opengameart.org/content/lpc-7-womens-shirts",
+      "https://opengameart.org/content/lpc-jump-expanded",
+      "https://opengameart.org/content/lpc-be-seated",
+      "https://opengameart.org/content/lpc-revised-character-basics",
+      "https://gitlab.com/vagabondgame/lpc-characters",
+      "https://opengameart.org/content/lpc-male-jumping-animation-by-durrani",
+      "https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle"
+     ],
+     "notes": "see details at https://opengameart.org/content/lpc-character-bases / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/body/bodies/female/idle.png",
+      "lpc-generator/spritesheets/body/bodies/female/walk.png",
+      "lpc-generator/spritesheets/body/bodies/female/sit.png",
+      "lpc-generator/spritesheets/body/bodies/female/jump.png",
+      "lpc-generator/spritesheets/body/bodies/female/emote.png",
+      "lpc-generator/spritesheets/body/bodies/female/thrust.png",
+      "lpc-generator/spritesheets/body/bodies/female/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "bluecarrot16",
+      "Benjamin K. Smith (BenCreating)",
+      "Stephen Challener (Redshrike)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://opengameart.org/content/lpc-character-bases"
+     ],
+     "notes": "original head by Redshrike, tweaks by BenCreating, modular version by bluecarrot16 / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/head/heads/human/male/idle.png",
+      "lpc-generator/spritesheets/head/heads/human/male/walk.png",
+      "lpc-generator/spritesheets/head/heads/human/male/sit.png",
+      "lpc-generator/spritesheets/head/heads/human/male/jump.png",
+      "lpc-generator/spritesheets/head/heads/human/male/emote.png",
+      "lpc-generator/spritesheets/head/heads/human/male/thrust.png",
+      "lpc-generator/spritesheets/head/heads/human/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "ElizaWy"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC/tree/main/Characters/Hair",
+      "https://opengameart.org/content/lpc-expanded-sit-run-jump-more"
+     ],
+     "notes": "modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/idle.png",
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/walk.png",
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/sit.png",
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/jump.png",
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/emote.png",
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/thrust.png",
+      "lpc-generator/spritesheets/eyes/eyebrows/thick/adult/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Johannes Sjölund (wulax)",
+      "Napsio (Vitruvian Studio)",
+      "JaidynReiman"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites"
+     ],
+     "notes": "minor edits by bluecarrot16, reduced colors by Napsio, adjusted Male colors and Idle/Sit/Emote/Climb/Run by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/torso/chainmail/male/idle.png",
+      "lpc-generator/spritesheets/torso/chainmail/male/walk.png",
+      "lpc-generator/spritesheets/torso/chainmail/male/sit.png",
+      "lpc-generator/spritesheets/torso/chainmail/male/jump.png",
+      "lpc-generator/spritesheets/torso/chainmail/male/emote.png",
+      "lpc-generator/spritesheets/torso/chainmail/male/thrust.png",
+      "lpc-generator/spritesheets/torso/chainmail/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Johannes Sjölund (wulax)",
+      "Napsio (Vitruvian Studio)",
+      "JaidynReiman"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites"
+     ],
+     "notes": "minor edits by bluecarrot16, reduced colors by Napsio, adjusted Male colors and Idle/Sit/Emote/Climb/Run by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/torso/chainmail/female/idle.png",
+      "lpc-generator/spritesheets/torso/chainmail/female/walk.png",
+      "lpc-generator/spritesheets/torso/chainmail/female/sit.png",
+      "lpc-generator/spritesheets/torso/chainmail/female/jump.png",
+      "lpc-generator/spritesheets/torso/chainmail/female/emote.png",
+      "lpc-generator/spritesheets/torso/chainmail/female/thrust.png",
+      "lpc-generator/spritesheets/torso/chainmail/female/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Napsio (Vitruvian Studio)",
+      "JaidynReiman",
+      "bluecarrot16",
+      "Michael Whitlock (bigbeargames)",
+      "Johannes Sjölund (wulax)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "https://opengameart.org/content/lpc-combat-armor-for-women"
+     ],
+     "notes": "original by wulax, recolor by bigbeargames, color reduced to 7 colors and adapted to v3 bases by bluecarrot16, run/jump/sit/climb/revised combat by JaidynReiman, reduced colors to 6 (based on Napsio's Vitruvian) / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/torso/armour/plate/male/idle.png",
+      "lpc-generator/spritesheets/torso/armour/plate/male/walk.png",
+      "lpc-generator/spritesheets/torso/armour/plate/male/sit.png",
+      "lpc-generator/spritesheets/torso/armour/plate/male/jump.png",
+      "lpc-generator/spritesheets/torso/armour/plate/male/emote.png",
+      "lpc-generator/spritesheets/torso/armour/plate/male/thrust.png",
+      "lpc-generator/spritesheets/torso/armour/plate/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "JaidynReiman",
+      "bluecarrot16",
+      "Michael Whitlock (bigbeargames)",
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "https://opengameart.org/content/lpc-combat-armor-for-women",
+      "http://opengameart.org/content/lpc-clothing-updates"
+     ],
+     "notes": "original by wulax, adapted to female base by makrohn, recolor by bigbeargames, color reduced to 7 colors and adapted to v3 bases by bluecarrot16, run/jump/sit/climb/revised combat by JaidynReiman, reduced colors to 6 (based on Napsio's Vitruvian) / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/torso/armour/plate/female/idle.png",
+      "lpc-generator/spritesheets/torso/armour/plate/female/walk.png",
+      "lpc-generator/spritesheets/torso/armour/plate/female/sit.png",
+      "lpc-generator/spritesheets/torso/armour/plate/female/jump.png",
+      "lpc-generator/spritesheets/torso/armour/plate/female/emote.png",
+      "lpc-generator/spritesheets/torso/armour/plate/female/thrust.png",
+      "lpc-generator/spritesheets/torso/armour/plate/female/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Michael Whitlock (bigbeargames)",
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)",
+      "bluecarrot16",
+      "JaidynReiman"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "http://opengameart.org/content/lpc-clothing-updates"
+     ],
+     "notes": "original by wulax, recolors by bigbeargames; adapted to v3 bases and further recolors by bluecarrot16, climb/emote/jump by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/arms/armour/plate/male/idle.png",
+      "lpc-generator/spritesheets/arms/armour/plate/male/walk.png",
+      "lpc-generator/spritesheets/arms/armour/plate/male/sit.png",
+      "lpc-generator/spritesheets/arms/armour/plate/male/jump.png",
+      "lpc-generator/spritesheets/arms/armour/plate/male/emote.png",
+      "lpc-generator/spritesheets/arms/armour/plate/male/thrust.png",
+      "lpc-generator/spritesheets/arms/armour/plate/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Michael Whitlock (bigbeargames)",
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)",
+      "bluecarrot16",
+      "JaidynReiman"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "https://opengameart.org/content/lpc-combat-armor-for-women",
+      "http://opengameart.org/content/lpc-clothing-updates"
+     ],
+     "notes": "original by wulax, adapted to female by makrohn, recolors by bigbeargames; adapted to v3 bases and further recolors by bluecarrot16, climb/emote by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/arms/armour/plate/thin/idle.png",
+      "lpc-generator/spritesheets/arms/armour/plate/thin/walk.png",
+      "lpc-generator/spritesheets/arms/armour/plate/thin/sit.png",
+      "lpc-generator/spritesheets/arms/armour/plate/thin/jump.png",
+      "lpc-generator/spritesheets/arms/armour/plate/thin/emote.png",
+      "lpc-generator/spritesheets/arms/armour/plate/thin/thrust.png",
+      "lpc-generator/spritesheets/arms/armour/plate/thin/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "bluecarrot16",
+      "JaidynReiman",
+      "Michael Whitlock (bigbeargames)",
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites"
+     ],
+     "notes": "reduced to 7 colors an adapted to v3 bases by bluecarrot16, climb/jump/sit/emote/run by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/legs/armour/plate/male/idle.png",
+      "lpc-generator/spritesheets/legs/armour/plate/male/walk.png",
+      "lpc-generator/spritesheets/legs/armour/plate/male/sit.png",
+      "lpc-generator/spritesheets/legs/armour/plate/male/jump.png",
+      "lpc-generator/spritesheets/legs/armour/plate/male/emote.png",
+      "lpc-generator/spritesheets/legs/armour/plate/male/thrust.png",
+      "lpc-generator/spritesheets/legs/armour/plate/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "bluecarrot16",
+      "JaidynReiman",
+      "Michael Whitlock (bigbeargames)",
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites"
+     ],
+     "notes": "reduced to 7 colors an adapted to v3 bases by bluecarrot16, climb/jump/sit/emote/run by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/legs/armour/plate/thin/idle.png",
+      "lpc-generator/spritesheets/legs/armour/plate/thin/walk.png",
+      "lpc-generator/spritesheets/legs/armour/plate/thin/sit.png",
+      "lpc-generator/spritesheets/legs/armour/plate/thin/jump.png",
+      "lpc-generator/spritesheets/legs/armour/plate/thin/emote.png",
+      "lpc-generator/spritesheets/legs/armour/plate/thin/thrust.png",
+      "lpc-generator/spritesheets/legs/armour/plate/thin/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites"
+     ],
+     "notes": "original by wulax, recolors by bigbeargames, edits for v3 base and recolors by bluecarrot16 / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/feet/armour/plate/male/idle.png",
+      "lpc-generator/spritesheets/feet/armour/plate/male/walk.png",
+      "lpc-generator/spritesheets/feet/armour/plate/male/sit.png",
+      "lpc-generator/spritesheets/feet/armour/plate/male/jump.png",
+      "lpc-generator/spritesheets/feet/armour/plate/male/emote.png",
+      "lpc-generator/spritesheets/feet/armour/plate/male/thrust.png",
+      "lpc-generator/spritesheets/feet/armour/plate/male/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "Matthew Krohn (makrohn)",
+      "Johannes Sjölund (wulax)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites"
+     ],
+     "notes": "original by wulax, recolors by bigbeargames, edits for v3 base and recolors by bluecarrot16 / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/feet/armour/plate/thin/idle.png",
+      "lpc-generator/spritesheets/feet/armour/plate/thin/walk.png",
+      "lpc-generator/spritesheets/feet/armour/plate/thin/sit.png",
+      "lpc-generator/spritesheets/feet/armour/plate/thin/jump.png",
+      "lpc-generator/spritesheets/feet/armour/plate/thin/emote.png",
+      "lpc-generator/spritesheets/feet/armour/plate/thin/thrust.png",
+      "lpc-generator/spritesheets/feet/armour/plate/thin/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "bluecarrot16",
+      "JaidynReiman"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-curly-hair-elven-ears-white-cape-with-blue-trim-and-more",
+      "http://opengameart.org/content/lpc-clothing-updates"
+     ],
+     "notes": "isolated stripe from cape_trimmed, adapted to v3 bases by bluecarrot16 / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/cape/trim/idle.png",
+      "lpc-generator/spritesheets/cape/trim/walk.png",
+      "lpc-generator/spritesheets/cape/trim/thrust.png",
+      "lpc-generator/spritesheets/cape/trim/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "bluecarrot16",
+      "Johannes Sjölund (wulax)",
+      "JaidynReiman"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-medieval-fantasy-character-sprites",
+      "https://opengameart.org/content/lpc-expanded-hats-facial-helmets"
+     ],
+     "notes": "previously called helmet/armor, original version by Johannes Sjölund (wulax), adjustments by bluecarrot16, color reduction by JaidynReiman / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/idle.png",
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/walk.png",
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/sit.png",
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/jump.png",
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/emote.png",
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/thrust.png",
+      "lpc-generator/spritesheets/hat/helmet/armet/adult/slash.png"
+     ]
+    },
+    {
+     "authors": [
+      "ElizaWy"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0",
+      "CC-BY-SA 3.0",
+      "CC-BY-SA 4.0",
+      "GPL 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-realistic-helmet-pack",
+      "https://opengameart.org/content/lpc-expanded-hats-facial-helmets"
+     ],
+     "notes": "modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue",
+     "creditFrom": "CREDITS.csv",
+     "sources": [
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/idle.png",
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/walk.png",
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/sit.png",
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/jump.png",
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/emote.png",
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/thrust.png",
+      "lpc-generator/spritesheets/hat/accessory/plumage/adult/slash.png"
+     ]
+    }
+   ]
+  },
+  "world/city/bench.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Objects/Furniture/Table, Rough Wood.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-dungeon-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Adjustments and recolors by Eliza Wyatt. / credit entry \"Tables, Rough Wood\" in Objects/Furniture/Credits.txt / modified for Agent Village: table-top planks cut into seat and back slats"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (bench frame, posts and legs)"
+     ]
+    }
+   ]
+  },
+  "world/city/signpost.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: plank texture cut into arrow boards"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (post, arrow shapes and lettering marks)"
+     ]
+    }
+   ]
+  },
+  "world/city/hay_bale.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Objects/Small Items/Hay & Straw.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Edited and recolored by Eliza Wyatt. / credit entry \"Hay & Straw\" in Objects/Small Items/Credits.txt / modified for Agent Village: straw texture shaped into a tied bale (top lit, front one step darker)"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (bale shape and twine)"
+     ]
+    }
+   ]
+  },
+  "world/city/cart.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: plank texture for the cart bed"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (hand cart shape, wheel, handles and leg)"
+     ]
+    }
+   ]
+  },
+  "world/city/wagon.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: plank texture for the wagon bed"
+    },
+    {
+     "source": "lpc-revised/Structure/Windows/Window Awnings A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-adobe-building-set",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Window Awnings A\" in Structure/Windows/Credits.txt / modified for Agent Village: white awning canvas as the wagon cover, the far side and folds one step darker"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (wagon shape, hoops, wheels and shaft)"
+     ]
+    }
+   ]
+  },
+  "world/city/rowboat.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: plank texture for the hull, the inside one step darker"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (boat shape, seats, oar, waterline foam)"
+     ]
+    }
+   ]
+  },
+  "world/city/quarry.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Terrain/Rocks, Grasslands.png",
+     "authors": [
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Eliza Wyatt. / credit entry \"Rocks\" in Terrain/Credits.txt / modified for Agent Village: large grey rock as the rock mass, its colours flattened into cut faces and dressed blocks; grey pebbles as rubble"
+    },
+    {
+     "source": "lpc-revised/Structure/Wall Borders/Textured Wood Border.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-modified-base-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling and recolored by Eliza Wyatt. / credit entry \"Textured Wood Border\" in Structure/Wall Borders/Credits.txt / modified for Agent Village: timber colours for the hoist"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut benches, blocks, hoist frame, rope and chisel marks)"
+     ]
+    }
+   ]
+  },
+  "world/animals/chicken.white.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (chicken, white); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/chicken.brown.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (chicken, brown); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/chicken.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (chicken ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/duck.white.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (duck, white); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/duck.mallard.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (duck, mallard); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/duck.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (duck ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cat.ginger.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cat, ginger); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cat.black.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cat, black); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cat.grey.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cat, grey); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cat.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cat ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/dog.brown.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (dog, brown); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/dog.collie.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (dog, collie); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/dog.golden.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (dog, golden); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/dog.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (dog ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/sheep.cream.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (sheep, cream); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/sheep.dark.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (sheep, dark); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/sheep.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (sheep ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cow.holstein.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cow, holstein); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cow.brown.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cow, brown); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/cow.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/animal-models.mjs (cow ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "characters/props/book.sit.png": {
+   "kind": "character-prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/book.mjs (open book)"
      ]
     }
    ]
