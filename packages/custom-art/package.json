@@ -1,0 +1,22 @@
+{
+  "name": "@agent-village/custom-art",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "User-made pixel art: the custom piece model, a pixel toolkit, image import, a procedural artist, a model artist and a shareable library. Pure logic, no screen.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "demo": "node demo/run-demo.mjs"
+  },
+  "dependencies": {
+    "@agent-village/director": "*",
+    "@agent-village/sim": "*",
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}
