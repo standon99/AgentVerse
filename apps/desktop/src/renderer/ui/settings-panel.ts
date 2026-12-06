@@ -60,7 +60,7 @@ export class SettingsPanel {
         field('Provider', this.provider),
         this.providerWarning,
         field('Model', this.model, 'Used by the Claude provider only.'),
-        field('Trust', this.trust, 'What it may do without asking. It never works outside its own workspace folder.'),
+        field('Trust', this.trust, 'What it may do without asking. Anything outside its own workspace folder always asks first.'),
         el('div', { className: 'settings-actions' }, this.saved, button('Save', () => this.saveVillager(), 'button primary')),
       ),
       el(
