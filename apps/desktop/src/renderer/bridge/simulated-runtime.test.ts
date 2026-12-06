@@ -29,7 +29,7 @@ const profile: VillagerProfile = {
   lastActiveAt: '2026-12-06T00:00:00.000Z',
 };
 
-async function runTurn(prompt: string, interruptAfter?: AgentEvent['type']): Promise<AgentEvent[]> {
+async function runTurn(prompt: string, interruptAfter?: AgentEvent['type'], providerId = profile.providerId): Promise<AgentEvent[]> {
   const waits: number[] = [];
   const runtime = new SimulatedAgentRuntime(instantTimer(waits), () => false);
   const events: AgentEvent[] = [];
@@ -40,7 +40,7 @@ async function runTurn(prompt: string, interruptAfter?: AgentEvent['type']): Pro
       if (event.type === 'turn-finished') resolve();
     });
   });
-  await runtime.sendPrompt(profile, prompt);
+  await runtime.sendPrompt({ ...profile, providerId }, prompt);
   await done;
   return events;
 }
@@ -67,5 +67,12 @@ describe('SimulatedAgentRuntime (browser preview)', () => {
   it('starts no helpers for an ordinary prompt', async () => {
     const events = await runTurn('Say hello');
     expect(events.some((e) => e.type.startsWith('subagent-'))).toBe(false);
+  });
+
+  it('simulates a local reply with a preview notice and no permissions or helpers', async () => {
+    const events = await runTurn('Delegate and run the tests', undefined, 'local');
+    expect(events.find((event) => event.type === 'message')?.text).toContain('The browser preview cannot reach a local model server');
+    expect(events.some((event) => event.type === 'permission-request' || event.type === 'subagent-started')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: 'turn-finished', result: { status: 'completed' } });
   });
 });

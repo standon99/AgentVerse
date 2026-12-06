@@ -295,6 +295,9 @@ function sanitizePatch(patch: VillagerPatch): VillagerPatch {
   if (patch.providerId) {
     result.providerId = patch.providerId;
   }
+  if (patch.local && typeof patch.local.baseUrl === 'string') {
+    result.local = { baseUrl: patch.local.baseUrl.trim() };
+  }
   if (patch.trust) {
     result.trust = patch.trust;
   }

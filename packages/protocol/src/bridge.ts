@@ -57,7 +57,7 @@ export interface AppSnapshot {
   readonly credentials: CredentialStatus;
 }
 
-export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'trust'>>;
+export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust'>>;
 
 /**
  * The view's only door to the rest of the app. In Electron it is implemented over IPC and

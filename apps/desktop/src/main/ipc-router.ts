@@ -130,7 +130,7 @@ export class IpcRouter {
   }
 }
 
-const PROVIDERS: readonly ProviderId[] = ['simulated', 'claude'];
+const PROVIDERS: readonly ProviderId[] = ['simulated', 'claude', 'local'];
 const TRUST_LEVELS: readonly TrustLevel[] = ['ask-always', 'ask-risky', 'free-rein'];
 const MAX_TEXT = 100_000;
 
@@ -332,6 +332,10 @@ function toPatch(value: unknown): VillagerPatch {
   }
   if (typeof record['model'] === 'string') {
     patch.model = record['model'];
+  }
+  const local = record['local'];
+  if (typeof local === 'object' && local !== null && 'baseUrl' in local && typeof local.baseUrl === 'string') {
+    patch.local = { baseUrl: local.baseUrl };
   }
   const provider = record['providerId'];
   if (typeof provider === 'string' && (PROVIDERS as readonly string[]).includes(provider)) {

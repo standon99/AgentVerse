@@ -127,7 +127,10 @@ class ReductionBuilder {
       return;
     }
     const cleaned = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const switchingLocal = patch.providerId !== undefined && patch.providerId !== this.profile.providerId &&
+      (patch.providerId === 'local' || this.profile.providerId === 'local');
     this.profile = { ...this.profile, ...cleaned };
+    if (switchingLocal) delete this.profile.sessionId;
     this.profileChanged = true;
   }
 

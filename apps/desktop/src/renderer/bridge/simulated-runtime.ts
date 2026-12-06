@@ -141,6 +141,11 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
       if (!profile.sessionId) {
         this.emit({ type: 'session', villagerId, sessionId: `simulated-${villagerId}-${Date.now()}` });
       }
+      if (profile.providerId === 'local') {
+        const reply = `You asked: "${truncate(prompt, 120)}". The browser preview cannot reach a local model server, so this reply is simulated.`;
+        await this.finishReply(turn, villagerId, prompt, reply);
+        return;
+      }
       // Helpers start at once, so the preview's `subagents` scenario opens with its ghosts out.
       if (DELEGATE.test(prompt)) {
         await this.runHelpers(turn, villagerId);
@@ -177,13 +182,7 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
         }
       }
 
-      await this.stream(turn, villagerId, reply);
-      this.emit({ type: 'message', villagerId, text: reply });
-      this.emit({
-        type: 'turn-finished',
-        villagerId,
-        result: { status: 'completed', costUsd: 0, inputTokens: prompt.length, outputTokens: reply.length },
-      });
+      await this.finishReply(turn, villagerId, prompt, reply);
     } catch (error) {
       if (error instanceof Interrupted) {
         this.emit({ type: 'turn-finished', villagerId, result: { status: 'interrupted' } });
@@ -193,6 +192,16 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
         this.emit({ type: 'turn-finished', villagerId, result: { status: 'failed', errorMessage: message } });
       }
     }
+  }
+
+  private async finishReply(turn: Turn, villagerId: VillagerId, prompt: string, reply: string): Promise<void> {
+    await this.stream(turn, villagerId, reply);
+    this.emit({ type: 'message', villagerId, text: reply });
+    this.emit({
+      type: 'turn-finished',
+      villagerId,
+      result: { status: 'completed', costUsd: 0, inputTokens: prompt.length, outputTokens: reply.length },
+    });
   }
 
   /** Plays the two helpers. An interrupt rejects out of here, finishing whichever are still open first. */

@@ -1,7 +1,7 @@
 export type VillagerId = string;
 
 /** Which agent implementation backs a villager. */
-export type ProviderId = 'simulated' | 'claude';
+export type ProviderId = 'simulated' | 'claude' | 'local';
 
 /**
  * How much a villager may do without asking.
@@ -28,6 +28,8 @@ export interface VillagerProfile {
   providerId: ProviderId;
   /** Model identifier passed to the provider. Ignored by the simulated provider. */
   model: string;
+  /** OpenAI-compatible endpoint for the local provider. */
+  local?: { readonly baseUrl: string };
   trust: TrustLevel;
   /**
    * Optional only so profiles written before looks existed still load; the core assigns one to

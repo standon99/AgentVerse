@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ipcMain } from 'electron';
-import { createAgentRuntime } from '@agent-village/agents';
+import { createAgentRuntime, LocalAgentProvider } from '@agent-village/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
 import { DirectorService } from '../core/director/director-service.js';
 import { systemClock, timerScheduler } from '../core/ports.js';
@@ -16,7 +16,7 @@ import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
 import { IpcRouter } from './ipc-router.js';
 import { performanceMachine } from './performance-machine.js';
 import { JsonFileDocumentStore } from './json-document-store.js';
-import { JsonFileVillageStore } from './json-file-village-store.js';
+import { JsonFileVillageStore, safeSegment } from './json-file-village-store.js';
 import { EncryptedFileSecretStore } from './secret-store.js';
 import { VillageWindow } from './village-window.js';
 
@@ -67,7 +67,10 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     protectedDirs: [options.userDataDir],
     getApiKey,
     ...(claudeExecutablePath !== undefined ? { claudeExecutablePath } : {}),
-  });
+  }, [new LocalAgentProvider({
+    fetch: globalThis.fetch,
+    storeFor: (id) => document(join('villagers', safeSegment(id), 'local-conversation.json')),
+  })]);
 
   const controller = new VillageController({
     store: new JsonFileVillageStore(options.userDataDir),
