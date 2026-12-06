@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
+import { gableRoof } from './roofs.mjs';
 import { flutter } from './building-animations.mjs';
 import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
@@ -58,8 +59,6 @@ export function buildTown(revRoot, outDir, files, palette) {
   const greyPanel = panel(1, 0), beigePanel = panel(0, 0), brownPanel = panel(1, 2);
   const ROOF = 'Structure/Roofing/Gable Shingle Roof A.png';
   const roofs = src(ROOF);
-  const HIPPED = 'Structure/Roofing/Hipped Shingle Roof A.png';
-  const hipped = src(HIPPED);
   const DOOR12 = 'Structure/Doors/32x48px Doors/12 Panel Door A.png';
   const door12 = src(DOOR12).crop(224, 16, 32, 48);
   const darkestOf = (img) => colourCounts([{ img }]).map((c) => c.rgb).sort((a, b) => lum(a) - lum(b))[0];
@@ -282,27 +281,48 @@ export function buildTown(revRoot, outDir, files, palette) {
     const wide = w <= 96 ? hcat(p.crop(0, 0, w / 2, 96), p.crop(96 - w / 2, 0, w / 2, 96)) : hcat(p.crop(0, 0, 64, 96), ...Array((w - 128) / 32).fill(p.crop(32, 0, 32, 96)), p.crop(32, 0, 64, 96));
     return vcat(wide.crop(0, 0, w, 8 + rowsTop), wide.crop(0, 96 - baseRows, w, baseRows));
   };
-  const roofTriBrown = roofs.crop(672, 128, 64, 32), roofTriRed = roofs.crop(672, 448, 64, 32);
+  const roofTriRed = roofs.crop(672, 448, 64, 32);
   { // hut, 2x2
-    const wall = wallStrip(beigePanel, 64, 32);
-    const img = new Img(64, 32 + wall.h - 2);
-    img.drawAll(wall, 0, 30);
-    img.drawAll(roofTriBrown, 0, 0);
-    img.drawAll(door12, 16, img.h - 48);
-    building('hut', img, [derived(WALLS, 'Brick Wall Block Edging', 'beige panel cut to a 64px wall'), derived(ROOF, 'Gable Shingle Roof A', 'small gable used as the hut roof'), derived(DOOR12, '12-Panel Door, 15-Panel Door', 'closed door frame')], 'derived',
-      { kind: 'hut', footprintSize: [2, 2], anchor: [16, img.h], sortY: img.h - 1, footprint: [[0, 0], [1, 0], [0, -1], [1, -1]], door: [32, img.h], entrance: [[0, 1], [1, 1]] });
+    const w = 64, eave = 4, RW = w + 2 * eave;
+    const roof = gableRoof(roofs, { colour: 'brown', pitch: 'shallow', width: RW });
+    const roofY = 1;
+    const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
+    const wall = wallStrip(beigePanel, w, 26);
+    const F = roofY + eaveY + wall.h;
+    const img = new Img(RW, F);
+    texFill(img, beigePanel.crop(16, 16, 64, 64), (x, y) => x >= eave && x < eave + w && y - roofY > roof.bottom[x] - 2 && y < roofY + eaveY);
+    img.drawAll(wall, eave, roofY + eaveY);
+    img.drawAll(door12, eave + 16, F - door12.h);
+    const loftY = roofY + eaveY - 9;
+    img.fillRect(RW / 2 - 3, loftY, 6, 7, ...OUTLINE, 255);
+    img.fillRect(RW / 2 - 3, loftY + 7, 6, 1, ...pal('stone', 3), 255);
+    img.drawAll(roof.img, 0, roofY);
+    img.fillRect(eave, F - 1, w, 1, ...OUTLINE, 255);
+    outlineOutside(img, OUTLINE);
+    building('hut', img, [derived(WALLS, 'Brick Wall Block Edging', 'beige panel cut to a 64px wall and gable infill'), derived(ROOF, 'Gable Shingle Roof A', 'brown shallow gable cut to 72px'), derived(DOOR12, '12-Panel Door, 15-Panel Door', 'closed door frame'), project('loft opening and sill')], 'derived',
+      { kind: 'hut', footprintSize: [2, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: [[0, 0], [1, 0], [0, -1], [1, -1]], door: [eave + 32, F], entrance: [[0, 1], [1, 1]], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
   { // storehouse, 3x2
-    const wall = wallStrip(brownPanel, 96, 40);
-    const hp = { x: 504, y: 0, img: { w: 113 } }; // brown roof panel (Hipped Shingle Roof A)
-    const roofW = hcat(hipped.crop(hp.x, hp.y, 48, 104), hipped.crop(hp.x + hp.img.w - 48, hp.y, 48, 104));
-    const roof = vcat(roofW.crop(0, 0, 96, 22), roofW.crop(0, 104 - 24, 96, 24));
-    const img = new Img(96, roof.h + wall.h - 2);
-    img.drawAll(wall, 0, roof.h - 2);
-    img.drawAll(roof, 0, 0);
-    img.drawAll(door12, 16, img.h - 48); img.drawAll(door12, 48, img.h - 48);
-    building('storehouse', img, [derived(WALLS, 'Brick Wall Block Edging', 'brown panel as a 96px wall'), derived(HIPPED, 'Hipped Shingle Roof A', 'brown roof panel cut to 96px'), derived(DOOR12, '12-Panel Door, 15-Panel Door', 'two doors side by side')], 'derived',
-      { kind: 'storehouse', footprintSize: [3, 2], anchor: [16, img.h], sortY: img.h - 1, footprint: [[0, 0], [1, 0], [2, 0], [0, -1], [1, -1], [2, -1]], door: [48, img.h], entrance: [[1, 1]] });
+    const w = 96, eave = 4, RW = w + 2 * eave;
+    const roof = gableRoof(roofs, { colour: 'brown', pitch: 'shallow', width: RW });
+    const roofY = 1;
+    const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
+    const wall = wallStrip(brownPanel, w, 40);
+    const F = roofY + eaveY + wall.h;
+    const img = new Img(RW, F);
+    texFill(img, brownPanel.crop(16, 16, 64, 64), (x, y) => x >= eave && x < eave + w && y - roofY > roof.bottom[x] - 2 && y < roofY + eaveY);
+    img.drawAll(wall, eave, roofY + eaveY);
+    img.drawAll(door12, eave + 16, F - door12.h);
+    img.drawAll(door12, eave + 48, F - door12.h);
+    const loftX = RW / 2 - 7, loftY = roofY + eaveY - 16;
+    const planks = [door12.get(2, 8), door12.get(3, 8), door12.get(4, 8)];
+    img.fillRect(loftX, loftY, 14, 14, ...OUTLINE, 255);
+    for (let x = 0; x < 12; x++) img.fillRect(loftX + 1 + x, loftY + 1, 1, 12, ...planks[x % 3]);
+    img.drawAll(roof.img, 0, roofY);
+    img.fillRect(eave, F - 1, w, 1, ...OUTLINE, 255);
+    outlineOutside(img, OUTLINE);
+    building('storehouse', img, [derived(WALLS, 'Brick Wall Block Edging', 'brown panel as a 96px wall and gable infill'), derived(ROOF, 'Gable Shingle Roof A', 'brown shallow gable cut to 104px'), derived(DOOR12, '12-Panel Door, 15-Panel Door', 'two doors side by side and wood colours for the loft door'), project('planked loft door')], 'derived',
+      { kind: 'storehouse', footprintSize: [3, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: [[0, 0], [1, 0], [2, 0], [0, -1], [1, -1], [2, -1]], door: [eave + 48, F], entrance: [[1, 1]], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
   { // market stall, 2x1
     const AWN = 'Structure/Windows/Window Awnings A.png';
@@ -341,7 +361,7 @@ export function buildTown(revRoot, outDir, files, palette) {
 
   // ---------- 8. town hall, 4x3 (LPC parts arranged, turret and banners project-made) ----------
   {
-    const W4 = 128;
+    const W4 = 128, eave = 4, RW = W4 + 2 * eave;
     // two storeys: brick body stacked, arched stone windows on the upper floor
     const one = wallStrip(beigePanel, W4, 72, 0);
     const wide = hcat(beigePanel.crop(0, 0, 64, 96), beigePanel.crop(32, 0, 64, 96));
@@ -350,22 +370,32 @@ export function buildTown(revRoot, outDir, files, palette) {
     const winSrc = src(WIN);
     const win = vcat(winSrc.crop(32, 0, 32, 34), winSrc.crop(32, 100, 32, 28));
     for (const wx of [8, 48, 88]) wall.drawAll(win, wx, 12);
-    const hp = { x: 504, y: 320, img: { w: 113 } }; // red roof panel
-    const roofW = hcat(hipped.crop(hp.x, hp.y, 64, 104), hipped.crop(hp.x + hp.img.w - 64, hp.y, 64, 104));
-    const roof = vcat(roofW.crop(0, 0, W4, 40), roofW.crop(0, 104 - 34, W4, 34));
+    const roof = gableRoof(roofs, { colour: 'red', pitch: 'shallow', width: RW });
+    const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
     const ARCHED = 'Structure/Doors/64x64px Arched Doors/Arched Double Doors A.png';
     const doors = cropTrim(src(ARCHED), 0, 32, 64, 64).img; // closed frame
     const STEPS = 'Structure/Stairs/Short Steps A.png';
     const steps = src(STEPS).crop(64, 64, 96, 24);
     const turretH = 56;
-    const roofY = turretH - 16, wallY = roofY + roof.h - 4;
-    const img = new Img(W4, wallY + wall.h + 16);
-    img.drawAll(roof, 0, roofY);
-    img.drawAll(wall, 0, wallY);
-    img.drawAll(doors, Math.floor((W4 - doors.w) / 2), wallY + wall.h - doors.h);
-    img.drawAll(steps, 16, wallY + wall.h - 8);
+    const roofY = 40, wallY = roofY + eaveY, F = wallY + wall.h;
+    const img = new Img(RW, F + 16);
+    texFill(img, beigePanel.crop(16, 16, 64, 64), (x, y) => x >= eave && x < eave + W4 && y - roofY > roof.bottom[x] - 2 && y < wallY);
+    img.drawAll(wall, eave, wallY);
+    img.drawAll(doors, eave + Math.floor((W4 - doors.w) / 2), F - doors.h);
+    img.drawAll(steps, eave + 16, F - 8);
+
+    // Match the glass in the arched windows below.
+    const glass = win.get(10, 14).slice(0, 3);
+    const ring = win.get(9, 10).slice(0, 3);
+    const bars = win.get(13, 12).slice(0, 3);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) {
+      const distance = (x - 6.5) ** 2 + (y - 6.5) ** 2;
+      if (distance > 49) continue;
+      const colour = distance > 25 ? ring : x === 6 || y === 6 ? bars : glass;
+      img.set(RW / 2 - 7 + x, wallY - 20 + y, ...colour, 255);
+    }
     // banners either side of the door (project-made)
-    const by = wallY + wall.h - 62;
+    const by = F - 62;
     const cloth = new Img(12, 30);
     for (let y = 0; y < cloth.h; y++) for (let x = 0; x < cloth.w; x++) {
       const tail = y >= 24 && Math.abs(x - 5.5) < (y - 23); // swallowtail notch
@@ -374,36 +404,38 @@ export function buildTown(revRoot, outDir, files, palette) {
       cloth.set(x, y, ...c, 255);
     }
     cloth.fillRect(4, 8, 4, 6, ...pal('highlight', 1), 255);
-    const animations = [10, W4 - 22].map((bx, i) => {
+    const animations = [eave + 10, eave + W4 - 22].map((bx, i) => {
       // The strip's top outline sits immediately below the rod.
       img.fillRect(bx - 1, by - 1, 14, 1, ...pal('wood', 1), 255);
       return flutter(outDir, files, `town_hall_banner_${i + 1}`, cloth, bx, by + 1, true, OUTLINE);
     });
     // bell turret (project-made) on the ridge
-    const tx = W4 / 2 - 16;
+    const tx = RW / 2 - 16;
     const turret = new Img(32, turretH);
     texFill(turret, beigePanel.crop(16, 8, 32, 64), (x, y) => x >= 4 && x < 28 && y >= 14);
     for (let y = 18; y < 38; y++) for (let x = 9; x < 23; x++) {
       if (y < 25 && ((x - 15.5) ** 2 + (y - 25) ** 2 > 42)) continue; // arched opening
       turret.set(x, y, ...pal('outline', 1), 255);
     }
-    const bell = [[0xd4, 0xa0, 0x30], [0xb0, 0x78, 0x20], [0xf0, 0xd0, 0x70]];
+    const bell = [pal('sand', 1), pal('wood', 2), pal('sand', 0)];
     for (let y = 24; y < 35; y++) for (let x = 11; x < 21; x++) if (((x - 15.5) / (2 + (y - 24) * 0.3)) ** 2 <= 1) turret.set(x, y, ...(x < 15 ? bell[2] : x < 18 ? bell[0] : bell[1]), 255); // bell
     for (let x = 11; x < 21; x++) turret.set(x, 35, ...bell[1], 255);
     turret.set(16, 36, ...pal('outline', 0), 255);
     for (let y = 38; y < turretH; y += 6) for (let x = 4; x < 28; x++) turret.set(x, y, ...pal('stone', 1), 255); // stone courses
     turret.drawAll(roofTriRed.crop(16, 0, 32, 16), 0, 0);
-    outlineOutside(turret, OUTLINE);
     img.drawAll(turret, tx, 0);
+    img.drawAll(roof.img, 0, roofY);
+    for (let x = 0; x < RW; x++) if (img.get(x, img.h - 1)[3]) img.set(x, img.h - 1, ...OUTLINE, 255);
+    outlineOutside(img, OUTLINE);
     building('town_hall', img, [
-      derived(WALLS, 'Brick Wall Block Edging', 'beige panel widened to 128px'), derived(HIPPED, 'Hipped Shingle Roof A', 'red roof panel widened to 128px'),
-      derived(ARCHED, 'Arched Double Doors', 'closed arched doors'), derived(WIN, 'Stone Windows A', 'short arched windows (top and bottom pieces joined)'), derived(STEPS, 'Short Steps A', 'wide steps'), derived(ROOF, 'Gable Shingle Roof A', 'turret roof'),
-      project('bell turret, bell and banner rods; the bell is drawn in three fixed gold tones outside the master palette'),
+      derived(WALLS, 'Brick Wall Block Edging', 'beige panel widened to 128px'), derived(ROOF, 'Gable Shingle Roof A', 'red shallow gable cut to 136px and small red turret roof'),
+      derived(ARCHED, 'Arched Double Doors', 'closed arched doors'), derived(WIN, 'Stone Windows A', 'short arched windows (top and bottom pieces joined)'), derived(STEPS, 'Short Steps A', 'wide steps'),
+      project('bell turret, bell, round gable window and banner rods'),
     ], 'derived', {
-      kind: 'town_hall', footprintSize: [4, 3], anchor: [16, wallY + wall.h], sortY: wallY + wall.h - 1,
+      kind: 'town_hall', footprintSize: [4, 3], anchor: [16 + eave, F], sortY: F - 1,
       animations,
-      footprint: [0, 1, 2, 3].flatMap((x) => [0, -1, -2].map((y) => [x, y])), door: [64, wallY + wall.h], entrance: [[1, 1], [2, 1]],
-      note: 'steps hang 16px below the footprint into the entrance row',
+      footprint: [0, 1, 2, 3].flatMap((x) => [0, -1, -2].map((y) => [x, y])), door: [eave + 64, F], entrance: [[1, 1], [2, 1]],
+      note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint; steps hang 16px below the footprint into the entrance row`,
     });
   }
 

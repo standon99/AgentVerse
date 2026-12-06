@@ -30,10 +30,11 @@ describe('the new buildings and pieces', () => {
     expect(part.layer).toBe('sorted');
   });
 
-  it('puts the tavern and townhouse four pixels left of the others, as their roofs overhang', () => {
+  it('accounts for the four-pixel roof overhang on city gables', () => {
     expect(spriteDefinition(manifest, 'tavern')?.anchor?.[0]).toBe(20);
     expect(spriteDefinition(manifest, 'townhouse')?.anchor?.[0]).toBe(20);
-    expect(spriteDefinition(manifest, 'shop')?.anchor?.[0]).toBe(16);
+    expect(spriteDefinition(manifest, 'shop')?.anchor?.[0]).toBe(20);
+    expect(spriteDefinition(manifest, 'workshop')?.anchor?.[0]).toBe(20);
   });
 
   it('knows the fountain is a strip of frames, and the rowboat is for water', () => {

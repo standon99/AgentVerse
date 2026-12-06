@@ -24687,8 +24687,8 @@
   "hut": {
    "file": "world/town/hut.png",
    "size": [
-    64,
-    86
+    72,
+    99
    ],
    "origin": "derived",
    "kind": "hut",
@@ -24697,10 +24697,10 @@
     2
    ],
    "anchor": [
-    16,
-    86
+    20,
+    99
    ],
-   "sortY": 85,
+   "sortY": 98,
    "footprint": [
     [
      0,
@@ -24720,8 +24720,8 @@
     ]
    ],
    "door": [
-    32,
-    86
+    36,
+    99
    ],
    "entrance": [
     [
@@ -24732,13 +24732,14 @@
      1,
      1
     ]
-   ]
+   ],
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
   },
   "storehouse": {
    "file": "world/town/storehouse.png",
    "size": [
-    96,
-    108
+    104,
+    121
    ],
    "origin": "derived",
    "kind": "storehouse",
@@ -24747,10 +24748,10 @@
     2
    ],
    "anchor": [
-    16,
-    108
+    20,
+    121
    ],
-   "sortY": 107,
+   "sortY": 120,
    "footprint": [
     [
      0,
@@ -24778,15 +24779,16 @@
     ]
    ],
    "door": [
-    48,
-    108
+    52,
+    121
    ],
    "entrance": [
     [
      1,
      1
     ]
-   ]
+   ],
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
   },
   "market_stall": {
    "file": "world/town/market_stall.png",
@@ -24843,8 +24845,8 @@
   "town_hall": {
    "file": "world/town/town_hall.png",
    "size": [
-    128,
-    270
+    136,
+    264
    ],
    "origin": "derived",
    "kind": "town_hall",
@@ -24853,10 +24855,10 @@
     3
    ],
    "anchor": [
-    16,
-    254
+    20,
+    248
    ],
-   "sortY": 253,
+   "sortY": 247,
    "animations": [
     {
      "id": "town_hall_banner_1",
@@ -24868,8 +24870,8 @@
      ],
      "frameMs": 180,
      "offset": [
-      7,
-      192
+      11,
+      186
      ]
     },
     {
@@ -24882,8 +24884,8 @@
      ],
      "frameMs": 180,
      "offset": [
-      103,
-      192
+      107,
+      186
      ]
     }
    ],
@@ -24938,8 +24940,8 @@
     ]
    ],
    "door": [
-    64,
-    254
+    68,
+    248
    ],
    "entrance": [
     [
@@ -24951,7 +24953,7 @@
      1
     ]
    ],
-   "note": "steps hang 16px below the footprint into the entrance row"
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint; steps hang 16px below the footprint into the entrance row"
   },
   "stone_keep": {
    "file": "world/city/stone_keep.png",
@@ -25229,8 +25231,8 @@
   "shop": {
    "file": "world/city/shop.png",
    "size": [
-    96,
-    108
+    104,
+    115
    ],
    "origin": "derived",
    "kind": "shop",
@@ -25239,10 +25241,10 @@
     2
    ],
    "anchor": [
-    16,
-    108
+    20,
+    115
    ],
-   "sortY": 107,
+   "sortY": 114,
    "footprint": [
     [
      0,
@@ -25270,21 +25272,22 @@
     ]
    ],
    "door": [
-    72,
-    108
+    76,
+    115
    ],
    "entrance": [
     [
      2,
      1
     ]
-   ]
+   ],
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
   },
   "workshop": {
    "file": "world/city/workshop.png",
    "size": [
-    96,
-    150
+    104,
+    148
    ],
    "origin": "derived",
    "kind": "workshop",
@@ -25293,10 +25296,10 @@
     2
    ],
    "anchor": [
-    16,
-    150
+    20,
+    148
    ],
-   "sortY": 149,
+   "sortY": 147,
    "footprint": [
     [
      0,
@@ -25324,8 +25327,8 @@
     ]
    ],
    "door": [
-    48,
-    150
+    52,
+    148
    ],
    "entrance": [
     [
@@ -25344,12 +25347,12 @@
      ],
      "frameMs": 220,
      "offset": [
-      21,
-      -15
+      25,
+      -31
      ]
     }
    ],
-   "note": "open front: a villager working here stands on the entrance tile, facing north"
+   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
   },
   "watchtower": {
    "file": "world/city/watchtower.png",
@@ -41021,7 +41024,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: beige panel cut to a 64px wall"
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: beige panel cut to a 64px wall and gable infill"
     },
     {
      "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
@@ -41039,7 +41042,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: small gable used as the hut roof"
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: brown shallow gable cut to 72px"
     },
     {
      "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
@@ -41058,6 +41061,23 @@
       "https://github.com/ElizaWy/LPC"
      ],
      "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: closed door frame"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (loft opening and sill)"
+     ]
     }
    ]
   },
@@ -41081,10 +41101,10 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: brown panel as a 96px wall"
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: brown panel as a 96px wall and gable infill"
     },
     {
-     "source": "lpc-revised/Structure/Roofing/Hipped Shingle Roof A.png",
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
      "authors": [
       "Lanea Zimmerman (aka Sharm)",
       "Eliza Wyatt"
@@ -41099,7 +41119,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Hipped Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: brown roof panel cut to 96px"
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: brown shallow gable cut to 104px"
     },
     {
      "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
@@ -41117,7 +41137,24 @@
       "https://opengameart.org/content/lpc-animated-doors",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: two doors side by side"
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: two doors side by side and wood colours for the loft door"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (planked loft door)"
+     ]
     }
    ]
   },
@@ -41307,7 +41344,7 @@
      "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: beige panel widened to 128px"
     },
     {
-     "source": "lpc-revised/Structure/Roofing/Hipped Shingle Roof A.png",
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
      "authors": [
       "Lanea Zimmerman (aka Sharm)",
       "Eliza Wyatt"
@@ -41322,7 +41359,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Hipped Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: red roof panel widened to 128px"
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: red shallow gable cut to 136px and small red turret roof"
     },
     {
      "source": "lpc-revised/Structure/Doors/64x64px Arched Doors/Arched Double Doors A.png",
@@ -41379,24 +41416,6 @@
      "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Short Steps A\" in Structure/Stairs/Credits.txt / modified for Agent Village: wide steps"
     },
     {
-     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
-     "authors": [
-      "Lanea Zimmerman (aka Sharm)",
-      "Eliza Wyatt"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: turret roof"
-    },
-    {
      "authors": [
       "Agent Village project (made with AI assistance)"
      ],
@@ -41410,7 +41429,7 @@
      "projectMade": true,
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (bell turret, bell and banner rods; the bell is drawn in three fixed gold tones outside the master palette)"
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (bell turret, bell, round gable window and banner rods)"
      ]
     }
    ]
@@ -43568,7 +43587,7 @@
      "notes": "Original by Eliza Wyatt. / credit entry \"Siding, Plain\" in Structure/Walls/Credits.txt / modified for Agent Village: pale blue boards and corner trim as the walls"
     },
     {
-     "source": "lpc-revised/Structure/Roofing/Hipped Shingle Roof A.png",
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
      "authors": [
       "Lanea Zimmerman (aka Sharm)",
       "Eliza Wyatt"
@@ -43583,7 +43602,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Hipped Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: blue-grey roof panel cut to 96px"
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: blue-grey shallow gable cut to 104px"
     },
     {
      "source": "lpc-revised/Structure/Structures/Brick House A.png",
@@ -43654,7 +43673,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Sign Backgrounds A\" in Structure/Signs/Credits.txt / modified for Agent Village: board"
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Sign Backgrounds A\" in Structure/Signs/Credits.txt / modified for Agent Village: board downscaled by half with its icon"
     },
     {
      "source": "lpc-revised/Structure/Signs/Sign Icons A.png",
@@ -43735,7 +43754,7 @@
    "origin": "derived",
    "credits": [
     {
-     "source": "lpc-revised/Structure/Roofing/Hipped Shingle Roof A.png",
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
      "authors": [
       "Lanea Zimmerman (aka Sharm)",
       "Eliza Wyatt"
@@ -43750,7 +43769,7 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Hipped Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: dark brown roof panel cut to 96px"
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: slate shallow gable cut to 104px"
     },
     {
      "source": "lpc-revised/Objects/Furniture/Smithing/Forge A.png",
@@ -43874,7 +43893,7 @@
       "https://opengameart.org/content/lpc-modified-base-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling and recolored by Eliza Wyatt. / credit entry \"Textured Wood Border\" in Structure/Wall Borders/Credits.txt / modified for Agent Village: timber posts"
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling and recolored by Eliza Wyatt. / credit entry \"Textured Wood Border\" in Structure/Wall Borders/Credits.txt / modified for Agent Village: timber posts, tie beam and wood colours for the gable"
     },
     {
      "authors": [

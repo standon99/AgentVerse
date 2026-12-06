@@ -69,7 +69,7 @@ const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
 
 /**
  * A building is drawn taller than its footprint and covers `rise` rows behind it (from the height
- * of its picture: a tile for a hut, five for the town hall). It must not cover a road, and it counts
+ * of its picture: two tiles for a hut, five for the town hall). It must not cover a road, and it counts
  * as beside a road when its roof ends just below one, so the south side of a street works too.
  */
 const backClear = (rise: number): SitingRequirement => ({ ...recommend({ type: 'back_clear', rows: rise }, 8, 'should not stand where it hides the road behind it'), quiet: true });
@@ -78,7 +78,7 @@ const home = (rise: number): SitingRequirement[] => building(rise, 6, 'is better
 const onStreet = (rise: number): SitingRequirement[] => building(rise, 8, 'should stand on a road');
 
 const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
-  hut: home(1),
+  hut: home(2),
   townhouse: home(4),
   town_hall: onStreet(5),
   tavern: onStreet(4),

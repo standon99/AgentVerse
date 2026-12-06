@@ -1,0 +1,23 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { STOCK_PLACEABLES } from '@agent-village/sim';
+import { expect, it } from 'vitest';
+
+const repo = resolve(import.meta.dirname, '../../../../..');
+const manifest = JSON.parse(readFileSync(resolve(repo, 'assets/manifest.json'), 'utf8')) as {
+  buildings: Record<string, { anchor: [number, number]; footprintSize: [number, number] }>;
+};
+
+it('matches stock building siting rows to the height above the sprite footprint', () => {
+  for (const { id, siting } of STOCK_PLACEABLES) {
+    const rules = siting.map(({ rule }) => rule);
+    const besideRoad = rules.find((rule) => rule.type === 'beside_road');
+    if (besideRoad?.rise === undefined) continue;
+    const sprite = manifest.buildings[id];
+    expect(sprite, id).toBeDefined();
+    const { anchor, footprintSize } = sprite!;
+    const rise = Math.ceil((anchor[1] - footprintSize[1] * 32) / 32);
+    expect(besideRoad.rise, id).toBe(rise);
+    expect(rules.find((rule) => rule.type === 'back_clear')?.rows, id).toBe(rise);
+  }
+});

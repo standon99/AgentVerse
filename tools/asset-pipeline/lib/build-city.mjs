@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
+import { gableRoof } from './roofs.mjs';
 import { chimneySmoke, flutter } from './building-animations.mjs';
 import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
@@ -95,8 +96,6 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   const sign = (bgCol, bgRow, icCol, icRow) => { const b = signBg.crop(bgCol * 32 + 4, bgRow * 32 + 4, 24, 24); const ic = cropTrim(signIc, icCol * 32, icRow * 32, 32, 32).img; b.drawAll(ic, Math.floor((24 - ic.w) / 2), Math.floor((24 - ic.h) / 2)); return b; };
   const ROOF = 'Structure/Roofing/Gable Shingle Roof A.png';
   const gable = src(ROOF);
-  const HIPPED = 'Structure/Roofing/Hipped Shingle Roof A.png';
-  const hipped = src(HIPPED);
   const FENCE = 'Structure/Fences/Plain Fence A.png';
   const fence = src(FENCE);
   const postPlain = fence.crop(139, 96, 10, 32);
@@ -248,20 +247,6 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     return out;
   };
   const brickTex = (panel) => panel.crop(16, 16, 64, 64);
-  // The middle `w` columns of a gable chevron (Gable Shingle Roof A), with the lowest roof row per column.
-  const gableRoof = (cx0, cy0, w) => {
-    const comp = gable.crop(cx0, cy0, 112, 119);
-    const x0 = Math.floor((112 - w) / 2);
-    const img = comp.crop(x0, 0, w, 119);
-    const t = trim(img); // drop empty rows at the top
-    const r = new Img(w, t.img.h); r.drawAll(img, 0, -t.y);
-    const bottom = [];
-    for (let x = 0; x < w; x++) { let b = -1; for (let y = 0; y < r.h; y++) if (r.get(x, y)[3]) b = y; bottom.push(b); }
-    // the cut ends of the roof get the roof's own outline colour
-    const dark = darkestOf(r);
-    for (let y = 0; y < r.h; y++) for (const x of [0, w - 1]) if (r.get(x, y)[3]) r.set(x, y, ...dark, 255);
-    return { img: r, bottom };
-  };
   // Window glass lit from inside: dark panes become warm light (frame kept).
   // The glass is the window's darkest colour; muntins and frame are kept.
   const lit = (win) => {
@@ -311,7 +296,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   // ======================= townhouse, 2x2: narrow, two storeys, steep red gable =======================
   {
     const w = 64, eave = 4, RW = w + 2 * eave;
-    const roof = gableRoof(408, 336, RW);
+    const roof = gableRoof(gable, { colour: 'red', pitch: 'steep', width: RW });
     const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
     const upperH = 40, groundH = 52;
     const F = eaveY + upperH + groundH;
@@ -342,7 +327,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   // ======================= tavern, 3x3: timber-framed upper floor, big gable, chimney, hanging sign =======================
   {
     const w = 96, eave = 4, RW = w + 2 * eave;
-    const roof = gableRoof(408, 176, RW);
+    const roof = gableRoof(gable, { colour: 'dark_brown', pitch: 'steep', width: RW });
     const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
     const upperH = 42, groundH = 54, chimH = chimneyRed.h;
     const top = chimH - 30 > 0 ? chimH - 30 : 0;
@@ -384,99 +369,102 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
 
   // ======================= shop, 3x2: shopfront, striped awning, sign board =======================
   {
-    const w = 96;
+    const w = 96, eave = 4, RW = w + 2 * eave;
     const SIDING = 'Structure/Walls/Siding, Plain.png';
     const siding = src(SIDING);
     const sideTex = siding.crop(168, 0, 144, 88), corner = siding.crop(160, 0, 8, 88), cornerR = siding.crop(312, 0, 8, 88);
-    const hp = 24; // blue-grey hipped roof panel
-    const roofW = hcat(hipped.crop(hp, 0, 48, 104), hipped.crop(hp + 113 - 48, 0, 48, 104));
-    const roof = vcat(roofW.crop(0, 0, 96, 26), roofW.crop(0, 104 - 26, 96, 26));
-    const wallH = 58, signH = 0;
-    const F = roof.h - 2 + wallH + signH;
-    const img = new Img(w, F);
-    const wy = roof.h - 2;
-    texFill(img, sideTex, (x, y) => y >= wy && y < F - 6, 0, 0);
-    img.drawAll(corner.crop(0, 0, 8, wallH), 0, wy); img.drawAll(cornerR.crop(0, 0, 8, wallH), w - 8, wy);
-    texFill(img, stoneBand, (x, y) => y >= F - 6); // stone sill along the bottom
-    img.drawAll(roof, 0, 0);
+    const roof = gableRoof(gable, { colour: 'blue_grey', pitch: 'shallow', width: RW });
+    const roofY = 1, wallH = 58;
+    const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
+    const wy = roofY + eaveY, F = wy + wallH;
+    const img = new Img(RW, F);
+    texFill(img, sideTex, (x, y) => x >= eave && x < eave + w && y - roofY > roof.bottom[x] - 2 && y < F - 6, -eave);
+    img.drawAll(corner.crop(0, 0, 8, wallH), eave, wy);
+    img.drawAll(cornerR.crop(0, 0, 8, wallH), eave + w - 8, wy);
+    texFill(img, stoneBand, (x, y) => x >= eave && x < eave + w && y >= F - 6, -eave); // stone sill
     // display window: the casement frame widened, panes lit, goods on the sill
     const win = (() => { const l = winA.crop(0, 0, 14, 28), m = winA.crop(12, 0, 8, 28), r = winA.crop(18, 0, 14, 28); return hcat(l, m, m, m, r); })();
-    const wx = 6, wyy = F - 8 - win.h;
+    const wx = eave + 6, wyy = F - 8 - win.h;
     img.drawAll(lit(win), wx, wyy);
     const goods = [[0, 1], [3, 2], [1, 5], [5, 1]].map(([c, r]) => cropTrim(src(FRUIT), c * 32, r * 32, 32, 32).img);
     let gx = wx + 4; for (const gd of goods) { const s = gd.w > 12 ? trim(downsampleMode(gd, 2)).img : gd; img.drawAll(s, gx, wyy + win.h - 4 - s.h); gx += s.w + 2; }
-    img.drawAll(door12(2, true), w - 40, F - 48);
+    img.drawAll(door12(2, true), eave + w - 40, F - 48);
     // striped awning over the window: white and red canvas from the awning sheet, in 8px stripes
     const white = awnings.crop(66, 23, 28, 21), red = awnings.crop(258, 23, 28, 21);
     const aw = win.w + 8, awn = new Img(aw, white.h);
     for (let x = 0; x < aw; x++) { const s = (Math.floor(x / 7) % 2 ? red : white); const sx = x === 0 ? 0 : x === aw - 1 ? 27 : 2 + (x % 24); awn.draw(s, sx, 0, 1, s.h, x, 0); }
     outlineInside(awn, darkestOf(red));
     img.drawAll(awn, wx - 4, wyy - awn.h + 4);
-    // sign board on the eaves above the door
-    const board = sign(0, 0, 2, 0);
-    img.drawAll(board, w - 36, wy - 14);
-    img.drawAll(basketOf(5, 1), 2, F - 22);
+    // A half-size board fits between the shallow slopes above the awning.
+    const board = downsampleMode(sign(0, 0, 2, 0), 2);
+    img.drawAll(board, (RW - board.w) / 2, wy - board.h - 3);
+    img.drawAll(basketOf(5, 1), eave + 2, F - 22);
+    img.drawAll(roof.img, 0, roofY);
+    img.fillRect(eave, F - 1, w, 1, ...OUTLINE, 255);
     outlineOutside(img, OUTLINE);
     building('shop', img, [
       derived(SIDING, 'Siding, Plain', 'pale blue boards and corner trim as the walls'),
-      derived(HIPPED, 'Hipped Shingle Roof A', 'blue-grey roof panel cut to 96px'),
+      derived(ROOF, 'Gable Shingle Roof A', 'blue-grey shallow gable cut to 104px'),
       derived(HOUSE_A, 'Brick House A', 'casement window widened into a display window, panes lit'),
       derived(AWN, 'Window Awnings A', 'white and red canvas cut into stripes for a striped awning'),
       derived(DOOR12, '12-Panel Door, 15-Panel Door', 'green closed door'),
-      derived(SIGN_BG, 'Sign Backgrounds A', 'board'), derived(SIGN_IC, 'Sign Icons A', 'potion icon on the board'),
+      derived(SIGN_BG, 'Sign Backgrounds A', 'board downscaled by half with its icon'), derived(SIGN_IC, 'Sign Icons A', 'potion icon on the board'),
       derived(FRUIT, 'Fruit A', 'produce in the window and in a basket'), derived(BASKETS, 'Baskets', 'basket by the window'),
       derived(JAGGED, 'Jagged Stone Walls', 'stone course along the foot of the wall'),
-    ], 'derived', { kind: 'shop', footprintSize: [3, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [w - 24, F], entrance: [[2, 1]] });
+    ], 'derived', { kind: 'shop', footprintSize: [3, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [eave + w - 24, F], entrance: [[2, 1]], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
 
   // ======================= workshop, 3x2: open-fronted smithy under a roof on posts =======================
   {
-    const w = 96;
-    const hp = 504; // dark brown hipped roof panel
-    const roofW = hcat(hipped.crop(hp, 160, 48, 104), hipped.crop(hp + 113 - 48, 160, 48, 104));
-    const roof = vcat(roofW.crop(0, 0, 96, 22), roofW.crop(0, 104 - 24, 96, 24));
+    const w = 96, eave = 4, RW = w + 2 * eave;
+    const roof = gableRoof(gable, { colour: 'slate', pitch: 'shallow', width: RW });
     const FORGE = 'Objects/Furniture/Smithing/Forge A.png', ANVIL = 'Objects/Furniture/Smithing/Anvils.png';
     const forgeSrc = src(FORGE);
     // The first 11 rows of the source crop contain only the old smoke.
     const chim = vcat(forgeSrc.crop(326, 11, 20, 21), forgeSrc.crop(262, 44, 20, 20));
-    const postH = 64, chimTop = 17;
-    const ry = chim.h - 16 + chimTop;
-    const F = ry + roof.h - 2 + postH;
-    const img = new Img(w, F);
-    const under = ry + roof.h - 2; // underside of the roof
+    const postH = 76, roofY = 16, chimTop = 1, chimX = eave + 18;
+    const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
+    const under = roofY + eaveY;
+    const F = under + postH;
+    const img = new Img(RW, F);
+    img.drawAll(chim, chimX, chimTop); // the left slope hides the foot of the chimney
     const backFoot = F - 34; // back wall's foot (the shed is about one tile deep inside)
     // back wall in shade, dirt floor
-    texFill(img, darken(brickTex(greyBrick), 0.62), (x, y) => x >= 2 && x <= w - 3 && y >= under && y < backFoot);
+    texFill(img, darken(brickTex(greyBrick), 0.62), (x, y) => x >= eave + 2 && x <= eave + w - 3 && y >= under && y < backFoot);
     const GRIT = 'Structure/Floor/Gritty Dirt.png';
-    texFill(img, src(GRIT).crop(0, 0, 64, 64), (x, y) => x >= 2 && x <= w - 3 && y >= backFoot && y < F);
-    for (let x = 2; x <= w - 3; x++) img.set(x, backFoot, ...pal('outline', 1), 255);
+    texFill(img, src(GRIT).crop(0, 0, 64, 64), (x, y) => x >= eave + 2 && x <= eave + w - 3 && y >= backFoot && y < F);
+    for (let x = eave + 2; x <= eave + w - 3; x++) img.set(x, backFoot, ...pal('outline', 1), 255);
     // tools on the back wall, forge at the back left, anvil and bench in front
     const FURNACE = 'Objects/Furniture/Smithing/Furnace A.png';
     const furnaceSrc = src(FURNACE);
     const furnace = furnaceSrc.crop(0, 0, 64, 64);
     furnace.drawAll(cropTrim(furnaceSrc, 64, 88, 64, 24).img, 6, 25); // burning logs in the firebox
-    img.drawAll(furnace, 4, F - 22 - 64);
+    img.drawAll(furnace, eave + 4, F - 22 - 64);
     const tools = src('Objects/Small Items/Tools, Smithing.png');
-    for (const [c, r, x] of [[1, 0, 70], [5, 0, 78], [9, 1, 86]]) { const t = cropTrim(tools, c * 32, r * 32, 32, 32).img; img.drawAll(t, x - Math.floor(t.w / 2), under + 6); }
+    for (const [c, r, x] of [[1, 0, 70], [5, 0, 78], [9, 1, 86]]) { const t = cropTrim(tools, c * 32, r * 32, 32, 32).img; img.drawAll(t, eave + x - Math.floor(t.w / 2), under + 6); }
 
     const anvil = cropTrim(src(ANVIL), 32, 0, 32, 32).img;
-    img.drawAll(anvil, 46, F - anvil.h - 4);
-    // chimney rising from the forge through the roof, roof, posts
-    img.drawAll(chim, 18, chimTop);
-    img.drawAll(roof, 0, ry);
-    for (const px of [2, w - 8]) { img.drawAll(beamV.crop(0, 0, 6, Math.min(80, postH + 2)), px, under - 2); }
-    for (let x = 2; x < w - 2; x++) img.set(x, under, ...pal('outline', 0), 255);
+    img.drawAll(anvil, eave + 46, F - anvil.h - 4);
+    // Close the gable with boards and a tie beam above the open front.
+    for (let x = eave; x < eave + w; x++) for (let y = roofY + roof.bottom[x] - 1; y < under; y++) {
+      const boardX = (x - eave) % 6;
+      img.set(x, y, ...beamC[boardX === 0 ? 0 : boardX === 1 ? 2 : 1], 255);
+    }
+    for (const px of [eave + 2, eave + w - 8]) img.drawAll(beamV.crop(0, 0, 6, postH), px, under);
+    img.draw(beamH, 0, 1, w - 4, 4, eave + 2, under);
+    img.drawAll(roof.img, 0, roofY);
+    img.fillRect(eave + 2, F - 1, w - 4, 1, ...OUTLINE, 255);
     outlineOutside(img, OUTLINE);
     building('workshop', img, [
-      derived(HIPPED, 'Hipped Shingle Roof A', 'dark brown roof panel cut to 96px'),
+      derived(ROOF, 'Gable Shingle Roof A', 'slate shallow gable cut to 104px'),
       derived(FORGE, 'Forge', 'stone chimney stack with the static smoke cropped out'),
       derived('Objects/Furniture/Smithing/Furnace A.png', 'Furnace', 'furnace with the burning-logs insert set into its firebox'),
       asIs(ANVIL, 'Anvil', 'anvil'), asIs('Objects/Small Items/Tools, Smithing.png', 'Tools, Smithing', 'tongs, hammer and poker hung on the back wall'),
       derived(WALLS, 'Brick Wall Block Edging', 'grey brick darkened as the shaded back wall'),
       derived(GRIT, 'Gritty Dirt', 'workshop floor'),
-      derived(BORDER, 'Textured Wood Border', 'timber posts'),
+      derived(BORDER, 'Textured Wood Border', 'timber posts, tie beam and wood colours for the gable'),
       project('open-fronted shed layout'),
-    ], 'derived', { kind: 'workshop', footprintSize: [3, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [w / 2, F], entrance: [[1, 1]], animations: [smokeAt(27, chimTop)], note: 'open front: a villager working here stands on the entrance tile, facing north' });
+    ], 'derived', { kind: 'workshop', footprintSize: [3, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [eave + w / 2, F], entrance: [[1, 1]], animations: [smokeAt(chimX + 9, chimTop)], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
 
   // ======================= watchtower, 2x2: tall stone tower, corbelled crenellated top =======================
