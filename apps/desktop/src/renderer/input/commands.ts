@@ -1,0 +1,41 @@
+import type { VillagerId, VillagerPatch } from '@agent-village/protocol';
+import type { ScreenPoint } from './pointer-source.js';
+
+interface OnVillager {
+  readonly villagerId: VillagerId;
+}
+
+type NoArgs = Record<string, never>;
+
+/**
+ * Every user action in the village, by name, with its arguments. Hosts bind their own inputs
+ * to these: the standalone window uses left-click, right-click and the wheel; wallpaper mode
+ * will use left-click menus and on-screen buttons for the same commands.
+ */
+export interface VillageCommands {
+  /** The main action on a villager: prompt it, wake it, or look at what it wants. */
+  'villager.primary': OnVillager;
+  /** Look at a villager without committing to anything (hover in a window). */
+  'villager.inspect': OnVillager;
+  /** Open the inline prompt field over the villager. */
+  'villager.prompt': OnVillager;
+  'villager.send': OnVillager & { readonly text: string };
+  'villager.update': OnVillager & { readonly patch: VillagerPatch };
+  'villager.showWakePrompt': OnVillager;
+  'villager.wake': OnVillager;
+  'villager.allow': OnVillager;
+  'villager.deny': OnVillager;
+  'villager.interrupt': OnVillager;
+  'villager.openJournal': OnVillager;
+  'villager.openSettings': OnVillager;
+  'villager.showMenu': OnVillager & { readonly at: ScreenPoint };
+  'credentials.save': { readonly key: string };
+  'credentials.clear': NoArgs;
+  'camera.zoomIn': { readonly at: ScreenPoint };
+  'camera.zoomOut': { readonly at: ScreenPoint };
+  'camera.pan': { readonly dx: number; readonly dy: number };
+  /** Close whatever transient UI is open: bubbles, menus, pop-ups. */
+  'ui.dismiss': NoArgs;
+}
+
+export type VillageCommandName = keyof VillageCommands;

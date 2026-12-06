@@ -1,0 +1,10 @@
+{
+  // The village view. Also includes the platform-neutral core, which the simulated bridge reuses.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["src/renderer/**/*.ts", "src/core/**/*.ts"]
+}

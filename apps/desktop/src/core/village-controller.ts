@@ -1,0 +1,252 @@
+import {
+  DEFAULT_CLAUDE_MODEL,
+  type AgentEvent,
+  type AgentEventListener,
+  type AgentRuntimeApi,
+  type AppSnapshot,
+  type CredentialStatus,
+  type PermissionDecision,
+  type PermissionRequestId,
+  type VillageBridge,
+  type VillagerId,
+  type VillagerPatch,
+  type VillagerProfile,
+  type VillagerView,
+} from '@agent-village/protocol';
+import type { Clock, CredentialManager, IdGenerator, WorkspaceProvisioner } from './ports.js';
+import type { VillageStore } from './village-store.js';
+import { villagerReducer, type Reduction, type VillagerInput } from './villager-reducer.js';
+
+export interface VillageControllerDeps {
+  readonly store: VillageStore;
+  readonly runtime: AgentRuntimeApi;
+  readonly credentials: CredentialManager;
+  readonly workspaces: WorkspaceProvisioner;
+  readonly clock: Clock;
+  readonly newId: IdGenerator;
+  /** Where storage failures are reported. They never stop the village. */
+  readonly reportError: (message: string, error: unknown) => void;
+}
+
+/** The villager every new village starts with. */
+export const FIRST_VILLAGER = {
+  name: 'Pip',
+  providerId: 'simulated',
+  trust: 'ask-risky',
+  model: DEFAULT_CLAUDE_MODEL,
+} as const satisfies Pick<VillagerProfile, 'name' | 'providerId' | 'trust' | 'model'>;
+
+const MAX_NAME_LENGTH = 40;
+
+/**
+ * Owns the villagers' state. Applies agent events and user actions through the pure reducer,
+ * persists what changed, talks to the agent runtime, and pushes snapshots to whoever listens.
+ *
+ * It implements the same `VillageBridge` the view uses, so the IPC router is a thin adapter and
+ * the browser preview can run this exact class against a simulated runtime.
+ */
+export class VillageController implements VillageBridge {
+  private readonly views = new Map<VillagerId, VillagerView>();
+  private credentialStatus: CredentialStatus = { hasApiKey: false, encryptionAvailable: false };
+  private readonly snapshotListeners = new Set<(snapshot: AppSnapshot) => void>();
+  private readonly eventListeners = new Set<AgentEventListener>();
+  private unsubscribeRuntime: (() => void) | undefined;
+  /** Writes are chained so journal lines land in the order they happened. */
+  private persistQueue: Promise<void> = Promise.resolve();
+
+  constructor(private readonly deps: VillageControllerDeps) {}
+
+  /** Loads the village, creating the first villager on first launch. Call once. */
+  async start(): Promise<void> {
+    const profiles = await this.deps.store.loadProfiles();
+    if (profiles.length === 0) {
+      profiles.push(await this.createFirstVillager());
+    }
+    for (const profile of profiles) {
+      // Make sure the folder still exists; the user may have deleted it between launches.
+      await this.deps.workspaces.provision(profile.id);
+      const journal = await this.deps.store.loadJournal(profile.id);
+      // Nothing is running at launch. A saved session means there is something to resume.
+      this.views.set(profile.id, { profile, activity: profile.sessionId ? 'dormant' : 'idle', journal });
+    }
+    this.credentialStatus = await this.deps.credentials.status();
+    this.unsubscribeRuntime = this.deps.runtime.onEvent((event) => this.handleAgentEvent(event));
+    this.emitSnapshot();
+  }
+
+  /** Stops listening to the runtime and waits for pending writes. Does not dispose the runtime. */
+  async stop(): Promise<void> {
+    this.unsubscribeRuntime?.();
+    this.unsubscribeRuntime = undefined;
+    await this.persistQueue;
+  }
+
+  async getSnapshot(): Promise<AppSnapshot> {
+    return this.snapshot();
+  }
+
+  async sendPrompt(villagerId: VillagerId, text: string): Promise<void> {
+    const prompt = text.trim();
+    const view = this.requireView(villagerId);
+    if (prompt.length === 0) {
+      return;
+    }
+    if (view.activity === 'working' || view.activity === 'waiting-approval') {
+      this.apply(villagerId, { source: 'user', action: { type: 'system-note', text: `${view.profile.name} is busy. Interrupt the current task first.` } });
+      return;
+    }
+    this.apply(villagerId, { source: 'user', action: { type: 'prompt-sent', text: prompt } });
+    const profile = this.requireView(villagerId).profile;
+    try {
+      // A copy, so the runtime can never mutate the controller's state.
+      await this.deps.runtime.sendPrompt({ ...profile }, prompt);
+    } catch (error) {
+      // The journal is where the user looks for what happened, so the failure goes there
+      // instead of rejecting into the view.
+      this.apply(villagerId, { source: 'user', action: { type: 'system-note', text: `Could not start: ${describeError(error)}` } });
+    }
+  }
+
+  async resolvePermission(villagerId: VillagerId, requestId: PermissionRequestId, decision: PermissionDecision): Promise<void> {
+    this.requireView(villagerId);
+    // The state change arrives as a permission-resolved event from the runtime.
+    this.deps.runtime.resolvePermission(villagerId, requestId, decision);
+  }
+
+  async interrupt(villagerId: VillagerId): Promise<void> {
+    this.requireView(villagerId);
+    await this.deps.runtime.interrupt(villagerId);
+  }
+
+  async wake(villagerId: VillagerId): Promise<void> {
+    this.apply(villagerId, { source: 'user', action: { type: 'wake' } });
+  }
+
+  async markResultSeen(villagerId: VillagerId): Promise<void> {
+    this.apply(villagerId, { source: 'user', action: { type: 'result-seen' } });
+  }
+
+  async updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
+    this.requireView(villagerId);
+    this.apply(villagerId, { source: 'user', action: { type: 'profile-patched', patch: sanitizePatch(patch) } });
+  }
+
+  async setApiKey(key: string): Promise<CredentialStatus> {
+    this.credentialStatus = await this.deps.credentials.save(key.trim());
+    this.emitSnapshot();
+    return this.credentialStatus;
+  }
+
+  async clearApiKey(): Promise<CredentialStatus> {
+    this.credentialStatus = await this.deps.credentials.clear();
+    this.emitSnapshot();
+    return this.credentialStatus;
+  }
+
+  onAgentEvent(listener: AgentEventListener): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void {
+    this.snapshotListeners.add(listener);
+    return () => this.snapshotListeners.delete(listener);
+  }
+
+  private async createFirstVillager(): Promise<VillagerProfile> {
+    const id = this.deps.newId();
+    const now = this.deps.clock.now().toISOString();
+    const profile: VillagerProfile = {
+      id,
+      ...FIRST_VILLAGER,
+      workspaceDir: await this.deps.workspaces.provision(id),
+      createdAt: now,
+      lastActiveAt: now,
+    };
+    await this.deps.store.saveProfile(profile);
+    return profile;
+  }
+
+  private handleAgentEvent(event: AgentEvent): void {
+    for (const listener of this.eventListeners) {
+      listener(event);
+    }
+    this.apply(event.villagerId, { source: 'agent', event });
+  }
+
+  private apply(villagerId: VillagerId, input: VillagerInput): void {
+    const view = this.views.get(villagerId);
+    if (!view) {
+      return;
+    }
+    const reduction = villagerReducer(view, input, {
+      now: this.deps.clock.now().toISOString(),
+      newEntryId: this.deps.newId,
+    });
+    if (reduction.view === view) {
+      return;
+    }
+    this.views.set(villagerId, reduction.view);
+    this.persist(villagerId, reduction);
+    this.emitSnapshot();
+  }
+
+  private persist(villagerId: VillagerId, reduction: Reduction): void {
+    const { store } = this.deps;
+    const profile = reduction.view.profile;
+    const entries = reduction.appended;
+    this.persistQueue = this.persistQueue
+      .then(async () => {
+        if (reduction.profileChanged) {
+          await store.saveProfile(profile);
+        }
+        if (entries.length > 0) {
+          await store.appendJournal(villagerId, entries);
+        }
+      })
+      .catch((error: unknown) => this.deps.reportError(`Could not save villager ${villagerId}`, error));
+  }
+
+  private snapshot(): AppSnapshot {
+    return { villagers: [...this.views.values()], credentials: this.credentialStatus };
+  }
+
+  private emitSnapshot(): void {
+    const snapshot = this.snapshot();
+    for (const listener of this.snapshotListeners) {
+      listener(snapshot);
+    }
+  }
+
+  private requireView(villagerId: VillagerId): VillagerView {
+    const view = this.views.get(villagerId);
+    if (!view) {
+      throw new Error(`Unknown villager: ${villagerId}`);
+    }
+    return view;
+  }
+}
+
+/** Drops fields that would leave a villager unusable, such as an empty name. */
+function sanitizePatch(patch: VillagerPatch): VillagerPatch {
+  const result: { -readonly [K in keyof VillagerPatch]: VillagerPatch[K] } = {};
+  const name = patch.name?.trim().slice(0, MAX_NAME_LENGTH);
+  if (name) {
+    result.name = name;
+  }
+  const model = patch.model?.trim();
+  if (model) {
+    result.model = model;
+  }
+  if (patch.providerId) {
+    result.providerId = patch.providerId;
+  }
+  if (patch.trust) {
+    result.trust = patch.trust;
+  }
+  return result;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

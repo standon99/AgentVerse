@@ -1,0 +1,7 @@
+{
+  // Editor entry point. The code is split in two programs so that main-process code cannot
+  // accidentally use DOM globals and view code cannot use Node APIs. `npm run typecheck`
+  // checks both.
+  "files": [],
+  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }]
+}

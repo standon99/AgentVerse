@@ -1,0 +1,17 @@
+{
+  // Main process, preload script, the platform-neutral core, and the build configs.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/core/**/*.ts",
+    "tooling/**/*.ts",
+    "electron.vite.config.ts",
+    "vite.web.config.ts"
+  ]
+}

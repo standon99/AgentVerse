@@ -1,0 +1,207 @@
+import type {
+  AgentEvent,
+  AgentEventListener,
+  AgentRuntimeApi,
+  PermissionDecision,
+  PermissionRequest,
+  PermissionRequestId,
+  VillagerId,
+  VillagerProfile,
+} from '@agent-village/protocol';
+
+/** A cancellable delay. Injected so the script could run on a fake clock. */
+export interface Timer {
+  after(ms: number, callback: () => void): () => void;
+}
+
+export const browserTimer: Timer = {
+  after(ms, callback) {
+    const handle = setTimeout(callback, ms);
+    return () => clearTimeout(handle);
+  },
+};
+
+class Interrupted extends Error {}
+
+interface Turn {
+  readonly cancels: Set<() => void>;
+  interrupted: boolean;
+  pending: { readonly request: PermissionRequest; resolve(decision: PermissionDecision): void } | undefined;
+}
+
+/** Words in a prompt that make the simulated agent ask before acting. */
+const RISKY = /\b(write|run|delete|remove|install|execute)\b/i;
+
+/**
+ * A pretend agent for the browser preview. It follows the same event contract as the real
+ * runtime: streams status and text, asks permission for risky-sounding prompts, reports a
+ * result, and can be interrupted. Nothing real happens and no network is used.
+ */
+export class SimulatedAgentRuntime implements AgentRuntimeApi {
+  private readonly listeners = new Set<AgentEventListener>();
+  private readonly turns = new Map<VillagerId, Turn>();
+  private nextId = 1;
+
+  constructor(
+    private readonly timer: Timer,
+    private readonly hasApiKey: () => boolean,
+  ) {}
+
+  async sendPrompt(profile: VillagerProfile, prompt: string): Promise<void> {
+    if (this.turns.has(profile.id)) {
+      throw new Error(`${profile.name} is already working`);
+    }
+    if (profile.providerId === 'claude' && !this.hasApiKey()) {
+      throw new Error('No API key is stored. Add one in Settings, or switch the provider to Simulated.');
+    }
+    const turn: Turn = { cancels: new Set(), interrupted: false, pending: undefined };
+    this.turns.set(profile.id, turn);
+    // Accepted now; the turn itself runs in the background, like the real runtime.
+    void this.runTurn(profile, prompt, turn).finally(() => this.turns.delete(profile.id));
+  }
+
+  resolvePermission(villagerId: VillagerId, requestId: PermissionRequestId, decision: PermissionDecision): void {
+    const pending = this.turns.get(villagerId)?.pending;
+    if (pending && pending.request.id === requestId) {
+      pending.resolve(decision);
+    }
+  }
+
+  async interrupt(villagerId: VillagerId): Promise<void> {
+    const turn = this.turns.get(villagerId);
+    if (!turn) {
+      return;
+    }
+    turn.interrupted = true;
+    turn.cancels.forEach((cancel) => cancel());
+  }
+
+  async sleep(): Promise<void> {}
+
+  isBusy(villagerId: VillagerId): boolean {
+    return this.turns.has(villagerId);
+  }
+
+  onEvent(listener: AgentEventListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async dispose(): Promise<void> {
+    for (const id of [...this.turns.keys()]) {
+      await this.interrupt(id);
+    }
+    this.listeners.clear();
+  }
+
+  private emit(event: AgentEvent): void {
+    this.listeners.forEach((listener) => listener(event));
+  }
+
+  private async runTurn(profile: VillagerProfile, prompt: string, turn: Turn): Promise<void> {
+    const villagerId = profile.id;
+    this.emit({ type: 'turn-started', villagerId });
+    try {
+      if (!profile.sessionId) {
+        this.emit({ type: 'session', villagerId, sessionId: `simulated-${villagerId}-${Date.now()}` });
+      }
+      await this.wait(turn, 700);
+      this.emit({ type: 'status', villagerId, kind: 'thinking', text: `Thinking about "${truncate(prompt, 40)}"` });
+      await this.wait(turn, 1200);
+      this.emit({ type: 'status', villagerId, kind: 'tool', text: 'Reading files in the workspace' });
+      await this.wait(turn, 1000);
+
+      let reply = `You asked: "${truncate(prompt, 120)}". I am the simulated villager, so nothing real happened, but a Claude villager would now work on this inside its own workspace folder and report back here.`;
+      if (RISKY.test(prompt)) {
+        const request = this.requestFor(prompt);
+        let decision: PermissionDecision;
+        if (profile.trust === 'free-rein') {
+          decision = { behavior: 'allow' };
+          this.emit({ type: 'permission-resolved', villagerId, requestId: request.id, decision, automatic: true });
+        } else {
+          this.emit({ type: 'permission-request', villagerId, request });
+          decision = await this.askUser(turn, request);
+          this.emit({ type: 'permission-resolved', villagerId, requestId: request.id, decision, automatic: false });
+        }
+        if (decision.behavior === 'allow') {
+          this.emit({ type: 'status', villagerId, kind: 'tool', text: request.summary });
+          await this.wait(turn, 1500);
+          reply = `Done: ${request.summary.toLowerCase()} (simulated). Everything went fine, and nothing on your computer was touched.`;
+        } else {
+          reply = 'Understood. I left everything as it was.';
+        }
+      }
+
+      await this.stream(turn, villagerId, reply);
+      this.emit({ type: 'message', villagerId, text: reply });
+      this.emit({
+        type: 'turn-finished',
+        villagerId,
+        result: { status: 'completed', costUsd: 0, inputTokens: prompt.length, outputTokens: reply.length },
+      });
+    } catch (error) {
+      if (error instanceof Interrupted) {
+        this.emit({ type: 'turn-finished', villagerId, result: { status: 'interrupted' } });
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        this.emit({ type: 'error', villagerId, code: 'unknown', message });
+        this.emit({ type: 'turn-finished', villagerId, result: { status: 'failed', errorMessage: message } });
+      }
+    }
+  }
+
+  private requestFor(prompt: string): PermissionRequest {
+    const id = `sim-permission-${this.nextId++}`;
+    if (/\b(delete|remove)\b/i.test(prompt)) {
+      return { id, toolName: 'Bash', summary: 'Delete: old-notes.txt', detail: 'rm old-notes.txt', risk: 'risky' };
+    }
+    if (/\bwrite\b/i.test(prompt)) {
+      return { id, toolName: 'Write', summary: 'Write: notes.md', detail: 'notes.md\n+ # Notes\n+ Written by the simulated villager.', risk: 'risky' };
+    }
+    return { id, toolName: 'Bash', summary: 'Run: npm test', detail: 'npm test', risk: 'risky' };
+  }
+
+  private askUser(turn: Turn, request: PermissionRequest): Promise<PermissionDecision> {
+    return new Promise<PermissionDecision>((resolve, reject) => {
+      const cancel = (): void => reject(new Interrupted());
+      turn.cancels.add(cancel);
+      turn.pending = {
+        request,
+        resolve: (decision) => {
+          turn.cancels.delete(cancel);
+          turn.pending = undefined;
+          resolve(decision);
+        },
+      };
+    });
+  }
+
+  private async stream(turn: Turn, villagerId: VillagerId, text: string): Promise<void> {
+    for (let i = 0; i < text.length; i += 6) {
+      this.emit({ type: 'text-delta', villagerId, text: text.slice(i, i + 6) });
+      await this.wait(turn, 45);
+    }
+  }
+
+  private wait(turn: Turn, ms: number): Promise<void> {
+    if (turn.interrupted) {
+      return Promise.reject(new Interrupted());
+    }
+    return new Promise<void>((resolve, reject) => {
+      const stopTimer = this.timer.after(ms, () => {
+        turn.cancels.delete(cancel);
+        resolve();
+      });
+      const cancel = (): void => {
+        stopTimer();
+        reject(new Interrupted());
+      };
+      turn.cancels.add(cancel);
+    });
+  }
+}
+
+function truncate(text: string, max: number): string {
+  const single = text.replace(/\s+/g, ' ').trim();
+  return single.length > max ? `${single.slice(0, max - 1)}…` : single;
+}

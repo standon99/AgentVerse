@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  AgentEvent,
+  AgentEventListener,
+  AgentRuntimeApi,
+  CredentialStatus,
+  PermissionDecision,
+  VillagerProfile,
+} from '@agent-village/protocol';
+import type { CredentialManager } from './ports.js';
+import { InMemoryVillageStore } from './village-store.js';
+import { FIRST_VILLAGER, VillageController } from './village-controller.js';
+
+class FakeRuntime implements AgentRuntimeApi {
+  readonly prompts: { profile: VillagerProfile; prompt: string }[] = [];
+  readonly resolutions: { id: string; decision: PermissionDecision }[] = [];
+  private readonly listeners = new Set<AgentEventListener>();
+  rejectNext: Error | undefined;
+
+  async sendPrompt(profile: VillagerProfile, prompt: string): Promise<void> {
+    if (this.rejectNext) {
+      throw this.rejectNext;
+    }
+    this.prompts.push({ profile, prompt });
+  }
+  resolvePermission(_villagerId: string, requestId: string, decision: PermissionDecision): void {
+    this.resolutions.push({ id: requestId, decision });
+  }
+  async interrupt(): Promise<void> {}
+  async sleep(): Promise<void> {}
+  isBusy(): boolean {
+    return false;
+  }
+  onEvent(listener: AgentEventListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  async dispose(): Promise<void> {}
+  emit(event: AgentEvent): void {
+    for (const listener of this.listeners) listener(event);
+  }
+}
+
+class FakeCredentials implements CredentialManager {
+  private status_: CredentialStatus = { hasApiKey: false, encryptionAvailable: true };
+  async status(): Promise<CredentialStatus> {
+    return this.status_;
+  }
+  async save(): Promise<CredentialStatus> {
+    this.status_ = { ...this.status_, hasApiKey: true };
+    return this.status_;
+  }
+  async clear(): Promise<CredentialStatus> {
+    this.status_ = { ...this.status_, hasApiKey: false };
+    return this.status_;
+  }
+}
+
+function setup(store = new InMemoryVillageStore()) {
+  let n = 0;
+  const runtime = new FakeRuntime();
+  const provisioned: string[] = [];
+  const controller = new VillageController({
+    store,
+    runtime,
+    credentials: new FakeCredentials(),
+    workspaces: {
+      provision: async (id) => {
+        provisioned.push(id);
+        return `/data/villagers/${id}/workspace`;
+      },
+    },
+    clock: { now: () => new Date('2026-12-05T10:00:00Z') },
+    newId: () => `id${++n}`,
+    reportError: () => {},
+  });
+  return { controller, runtime, store, provisioned };
+}
+
+describe('VillageController', () => {
+  it('creates Pip on first launch with a workspace', async () => {
+    const { controller, store, provisioned } = setup();
+    await controller.start();
+    const snapshot = await controller.getSnapshot();
+    expect(snapshot.villagers).toHaveLength(1);
+    const pip = snapshot.villagers[0]!;
+    expect(pip.profile).toMatchObject({ ...FIRST_VILLAGER, workspaceDir: '/data/villagers/id1/workspace' });
+    expect(pip.activity).toBe('idle');
+    expect(provisioned).toContain('id1');
+    expect(await store.loadProfiles()).toHaveLength(1);
+  });
+
+  it('starts a villager with a saved session as dormant', async () => {
+    const store = new InMemoryVillageStore();
+    await store.saveProfile({
+      id: 'old',
+      ...FIRST_VILLAGER,
+      workspaceDir: '/w',
+      sessionId: 's1',
+      createdAt: '2026-01-01T00:00:00Z',
+      lastActiveAt: '2026-01-01T00:00:00Z',
+    });
+    const { controller, runtime } = setup(store);
+    await controller.start();
+    expect((await controller.getSnapshot()).villagers[0]?.activity).toBe('dormant');
+    await controller.wake('old');
+    expect((await controller.getSnapshot()).villagers[0]?.activity).toBe('idle');
+    expect(runtime.prompts).toEqual([]);
+  });
+
+  it('journals the prompt, calls the runtime and persists agent events', async () => {
+    const { controller, runtime, store } = setup();
+    await controller.start();
+    const snapshots: string[] = [];
+    controller.onSnapshot((s) => snapshots.push(s.villagers[0]!.activity));
+    const forwarded: AgentEvent[] = [];
+    controller.onAgentEvent((e) => forwarded.push(e));
+
+    await controller.sendPrompt('id1', '  hello  ');
+    expect(runtime.prompts[0]?.prompt).toBe('hello');
+
+    runtime.emit({ type: 'turn-started', villagerId: 'id1' });
+    runtime.emit({ type: 'session', villagerId: 'id1', sessionId: 'sess' });
+    runtime.emit({ type: 'text-delta', villagerId: 'id1', text: 'Hi' });
+    runtime.emit({ type: 'message', villagerId: 'id1', text: 'Hi there' });
+    runtime.emit({ type: 'turn-finished', villagerId: 'id1', result: { status: 'completed' } });
+    await controller.stop();
+
+    expect(forwarded).toHaveLength(5);
+    expect(snapshots.at(-1)).toBe('has-result');
+    const journal = await store.loadJournal('id1');
+    expect(journal.map((e) => e.role)).toEqual(['user', 'assistant']);
+    expect((await store.loadProfiles())[0]?.sessionId).toBe('sess');
+  });
+
+  it('notes a runtime refusal in the journal instead of throwing', async () => {
+    const { controller, runtime } = setup();
+    await controller.start();
+    runtime.rejectNext = new Error('no key');
+    await expect(controller.sendPrompt('id1', 'go')).resolves.toBeUndefined();
+    const journal = (await controller.getSnapshot()).villagers[0]!.journal;
+    expect(journal.at(-1)?.text).toBe('Could not start: no key');
+  });
+
+  it('refuses a second prompt while working', async () => {
+    const { controller, runtime } = setup();
+    await controller.start();
+    runtime.emit({ type: 'turn-started', villagerId: 'id1' });
+    await controller.sendPrompt('id1', 'more');
+    expect(runtime.prompts).toEqual([]);
+  });
+
+  it('rejects empty names in profile patches', async () => {
+    const { controller } = setup();
+    await controller.start();
+    await controller.updateVillager('id1', { name: '   ', trust: 'ask-always' });
+    const profile = (await controller.getSnapshot()).villagers[0]!.profile;
+    expect(profile.name).toBe('Pip');
+    expect(profile.trust).toBe('ask-always');
+  });
+
+  it('updates credential status in snapshots', async () => {
+    const { controller } = setup();
+    await controller.start();
+    const status = await controller.setApiKey('sk-test');
+    expect(status.hasApiKey).toBe(true);
+    expect((await controller.getSnapshot()).credentials.hasApiKey).toBe(true);
+  });
+});
