@@ -1,0 +1,13 @@
+{
+  "name": "agent-village-style-renders",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Throwaway scripts that compose candidate art-style renders from local LPC sources.",
+  "scripts": {
+    "render": "node render-all.mjs"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0"
+  }
+}
