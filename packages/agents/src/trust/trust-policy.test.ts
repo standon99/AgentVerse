@@ -179,6 +179,27 @@ function runSuite(label: string, env: typeof POSIX, cases: readonly Case[]): voi
 runSuite('POSIX paths', POSIX, POSIX_CASES);
 runSuite('Windows paths', WIN, WIN_CASES);
 
+describe('TrustPolicy on a file system that ignores case (macOS)', () => {
+  const protectedDirs = ['/Users/u/.claude'];
+  const verdict = (resolver: PathResolver, file_path: string) =>
+    new TrustPolicy(resolver).judge(
+      { toolName: 'Read', input: { file_path } },
+      { workspaceDir: '/Users/u/ws', trust: 'free-rein', protectedDirs },
+    ).verdict;
+
+  it('protects a folder however its name is capitalised', () => {
+    const mac = new PathResolver('posix', '/Users/u', true);
+    expect(verdict(mac, '/Users/u/.CLAUDE/settings.json')).toBe('deny');
+    expect(verdict(mac, '~/.Claude/.credentials.json')).toBe('deny');
+  });
+
+  it('keeps exact matching where the file system is case-sensitive (Linux)', () => {
+    const linux = new PathResolver('posix', '/Users/u');
+    expect(verdict(linux, '/Users/u/.claude/settings.json')).toBe('deny');
+    expect(verdict(linux, '/Users/u/.CLAUDE/settings.json')).not.toBe('deny');
+  });
+});
+
 describe('TrustPolicy with a workspace inside a protected directory', () => {
   const policy = new TrustPolicy(WIN.resolver);
   const appData = 'C:\\Users\\U\\AppData\\Roaming\\Agent Village';

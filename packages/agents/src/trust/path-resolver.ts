@@ -16,12 +16,20 @@ export class PathResolver {
   constructor(
     readonly flavor: PathFlavor,
     private readonly homeDir: string,
+    /**
+     * Whether "Docs" and "docs" name the same folder. True on Windows and on macOS, whose
+     * volumes ignore case by default. Getting this wrong in the strict direction would let
+     * "~/.CLAUDE" slip past a rule protecting "~/.claude"; treating a case-sensitive volume as
+     * insensitive only protects a little more than needed.
+     */
+    private readonly ignoreCase: boolean = flavor === 'win32',
   ) {
     this.api = flavor === 'win32' ? path.win32 : path.posix;
   }
 
   static forCurrentPlatform(homeDir: string): PathResolver {
-    return new PathResolver(process.platform === 'win32' ? 'win32' : 'posix', homeDir);
+    const flavor: PathFlavor = process.platform === 'win32' ? 'win32' : 'posix';
+    return new PathResolver(flavor, homeDir, process.platform === 'win32' || process.platform === 'darwin');
   }
 
   /** Absolute, normalized form of `raw`, with relative paths taken against `baseDir`. */
@@ -54,7 +62,7 @@ export class PathResolver {
 
   /** Path segments of an absolute path, lower-cased on Windows, for pattern matching. */
   segments(absolute: string): string[] {
-    const normalized = this.flavor === 'win32' ? absolute.toLowerCase() : absolute;
+    const normalized = this.ignoreCase ? absolute.toLowerCase() : absolute;
     return normalized.split(/[\\/]+/).filter((s) => s.length > 0);
   }
 
@@ -65,7 +73,7 @@ export class PathResolver {
   private comparable(p: string): string {
     const resolved = this.api.resolve(p);
     // NTFS is case-insensitive by default, so "C:\Users\A" and "c:\users\a" are the same folder.
-    return this.flavor === 'win32' ? resolved.toLowerCase() : resolved;
+    return this.ignoreCase ? resolved.toLowerCase() : resolved;
   }
 
   /** Expands home shorthands, environment references to home, and Git Bash drive paths. */
