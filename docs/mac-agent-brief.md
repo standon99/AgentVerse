@@ -98,6 +98,8 @@ This builds the app (`apps/desktop/out`) and packages it with electron-builder (
 - `apps/desktop/release/mac-arm64/Agent Village.app` (on Intel: `release/mac/Agent Village.app`)
 - `apps/desktop/release/Agent Village-0.0.0-arm64-mac.zip` (a zip of the same app; the exact name may differ)
 
+To build only the `.app` and skip the zip (faster, and half the disk space), run `npm run package:dir` instead. Its log ends after the `signing` line. Extra flags do not pass through `npm run package -- --dir`: npm takes them as its own settings and electron-builder never sees them.
+
 Check the result:
 
 ```sh

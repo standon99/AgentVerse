@@ -18,6 +18,7 @@
     "dev:web": "npm run dev:web -w @agent-village/desktop",
     "build": "npm run build -w @agent-village/desktop",
     "package": "npm run package -w @agent-village/desktop",
+    "package:dir": "npm run package -w @agent-village/desktop -- --dir",
     "package:verify": "npm run verify:packaged -w @agent-village/desktop --",
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
