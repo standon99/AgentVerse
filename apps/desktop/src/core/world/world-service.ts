@@ -46,6 +46,8 @@ export interface WorldServiceDeps {
   /** A seed for a brand-new world. */
   readonly newSeed: () => number | string;
   readonly reportError: (message: string, error: unknown) => void;
+  /** Shapes a brand-new world before it is used (the browser preview's ready-built town); may return a replacement. */
+  readonly prepare?: (world: World) => World;
   readonly log: (message: string) => void;
   readonly options?: Partial<WorldServiceOptions>;
 }
@@ -317,13 +319,14 @@ export class WorldService {
 
   private generate(): World {
     const seed = this.deps.newSeed();
-    const world = World.generate({ seed, villagerCount: this.options.population });
+    const generated = World.generate({ seed, villagerCount: this.options.population });
+    const world = this.deps.prepare?.(generated) ?? generated;
     this.deps.log(`World created (seed ${String(seed)}, ${world.map.width}x${world.map.height} tiles, ${world.villagers().length} villagers).`);
     return world;
   }
 
   private handleSimEvent(event: SimEvent): void {
-    this.pending.push(...translateEvent(event, (id) => this.villagerById(id)));
+    this.pending.push(...translateEvent(event, (id) => this.villagerById(id), (id) => this.world.map.featureById(id)));
     for (const listener of this.simListeners) {
       listener(event);
     }

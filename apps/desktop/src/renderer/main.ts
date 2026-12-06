@@ -74,6 +74,7 @@ async function main(): Promise<void> {
     scene,
     looks: art.looks,
     animations: art.manifest.characters.animations,
+    actions: art.manifest.characters.actions,
     commands,
     pointer,
     bubbleLayer: overlay,

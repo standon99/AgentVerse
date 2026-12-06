@@ -28,6 +28,7 @@ import { VillageCore } from '../../core/village-core.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
 import { WorldService } from '../../core/world/world-service.js';
 import { longHistory, shortHistory } from './seed-conversations.js';
+import { buildTown } from './town-scenario.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
 /** Notable starting states for the browser preview, chosen with `?scenario=<name>`. */
@@ -45,6 +46,8 @@ export const SCENARIOS = [
   'dormant-long',
   /** Not a village: a page laying out every UI component and state, for reviewing the look. */
   'ui-gallery',
+  /** A built-up village: roads, a bridge, farms with crops, huts, a town hall and a site being built. */
+  'town',
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -123,6 +126,7 @@ export class SimulatedBridge implements AppBridge {
       now: () => Date.now(),
       newSeed: () => this.seed,
       reportError,
+      ...(scenario === 'town' ? { prepare: buildTown } : {}),
       log: (message) => console.info(message),
     });
     const director = new DirectorService({

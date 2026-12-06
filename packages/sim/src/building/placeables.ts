@@ -138,6 +138,7 @@ export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = [
   },
   housing('hut', 'Hut', 'A home; shelter in storms.', { w: 2, h: 2 }, { wood: 6, stone: 2 }, 40),
   housing('storehouse', 'Storehouse', 'A store; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
+  housing('town_hall', 'Town hall', 'The civic heart of a village; a large building, shelter in storms.', { w: 4, h: 3 }, { wood: 14, stone: 8 }, 90),
   { ...housing('well', 'Well', 'The heart of a village square.', { w: 1, h: 1 }, { stone: 4 }, 25), category: 'infrastructure' },
   { ...housing('market_stall', 'Market stall', 'For a village square.', { w: 2, h: 1 }, { wood: 4 }, 20), category: 'decoration' },
   { ...housing('lamp_post', 'Lamp post', 'Lights a road or square.', { w: 1, h: 1 }, { wood: 1, stone: 1 }, 8), category: 'decoration' },

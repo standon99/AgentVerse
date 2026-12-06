@@ -5,6 +5,7 @@ import type {
   TimedStep,
   WorldChange,
   WorldFeature,
+  WorldSite,
   WorldView,
   WorldVillager,
 } from '@agent-village/protocol';
@@ -16,8 +17,32 @@ import type { FeatureView, SimEvent, World } from '@agent-village/sim';
  * changes. Kept apart from the service so the mapping is tested without timers or storage.
  */
 
+/**
+ * How far along a site is, in whole percent (0 to 1). Materials delivered are the first half and
+ * work the second; a site that needs no materials (a road) is all work.
+ */
+export function siteProgress(site: { readonly needs: Readonly<Record<string, number>>; readonly delivered: Readonly<Record<string, number>>; readonly workLeftMs: number; readonly workTotalMs: number }): number {
+  const work = site.workTotalMs <= 0 ? 1 : 1 - site.workLeftMs / site.workTotalMs;
+  const needed = Object.values(site.needs).reduce((a, b) => a + b, 0);
+  if (needed <= 0) return Math.round(Math.max(0, Math.min(1, work)) * 100) / 100;
+  const have = Object.entries(site.needs).reduce((a, [item, n]) => a + Math.min(n, site.delivered[item] ?? 0), 0);
+  return Math.round(Math.max(0, Math.min(1, 0.5 * (have / needed) + 0.5 * work)) * 100) / 100;
+}
+
+/** A feature as the view needs it; footprint and site are left out when they say nothing. */
 export function toFeature(feature: FeatureView): WorldFeature {
-  return { id: feature.id, kind: feature.kind, x: feature.x, y: feature.y };
+  const site: WorldSite | undefined = feature.site
+    ? { feature: 'feature' in feature.site.becomes ? feature.site.becomes.feature : null, progress: siteProgress(feature.site) }
+    : undefined;
+  return {
+    id: feature.id,
+    kind: feature.kind,
+    x: feature.x,
+    y: feature.y,
+    ...(feature.w > 1 ? { w: feature.w } : {}),
+    ...(feature.h > 1 ? { h: feature.h } : {}),
+    ...(site ? { site } : {}),
+  };
 }
 
 /** Everything the view needs to draw the world from scratch. */
@@ -37,6 +62,7 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     height: map.height,
     timeMs: world.timeMs,
     dayPhase: world.clock.phase,
+    weather: world.weather.kind,
     ground,
     water,
     features: world.features().map(toFeature),
@@ -102,7 +128,12 @@ export function worldVillagers(world: World): WorldVillager[] {
  * The view-facing changes one simulation event implies. `lookup` supplies a full villager for
  * `villagerAdded`, whose event carries only the name and position.
  */
-export function translateEvent(event: SimEvent, lookup: (villagerId: string) => WorldVillager | undefined): WorldChange[] {
+export function translateEvent(
+  event: SimEvent,
+  lookup: (villagerId: string) => WorldVillager | undefined,
+  /** A site's feature, for the materials it needs, which progress events do not carry. */
+  siteOf: (featureId: string) => FeatureView | undefined = () => undefined,
+): WorldChange[] {
   switch (event.type) {
     case 'intentAccepted':
       return [{ type: 'task', villagerId: event.villagerId, task: taskInfo(event.actionId, event.source) }];
@@ -163,17 +194,23 @@ export function translateEvent(event: SimEvent, lookup: (villagerId: string) => 
       return [{ type: 'placed', villagerId: event.villagerId, at: { x: event.at.x, y: event.at.y }, nearby: [...event.nearby] }];
     case 'villagerRenamed':
       return [{ type: 'renamed', villagerId: event.villagerId, name: event.name }];
+    case 'featureMoved':
+      return [{ type: 'feature-moved', from: { x: event.from.x, y: event.from.y }, feature: toFeature(event.feature) }];
+    case 'siteProgress': {
+      const site = siteOf(event.featureId)?.site;
+      return site ? [{ type: 'site-progress', featureId: event.featureId, progress: siteProgress({ needs: site.needs, delivered: event.delivered, workLeftMs: event.workLeftMs, workTotalMs: event.workTotalMs }) }] : [];
+    }
+    case 'villagerDisplaced':
+      return [{ type: 'displaced', villagerId: event.villagerId, to: { x: event.to.x, y: event.to.y } }];
+    case 'weatherChanged':
+      return event.from === event.to ? [] : [{ type: 'weather', weather: event.to }];
+    // Nothing to draw: sites and their ground arrive as feature and ground changes, and the rest is for logs.
     case 'intentRejected':
     case 'zoneChanged':
-    // Not drawn yet: the town, weather and custom-kind events are for the engineer adding them to the view.
-    case 'featureMoved':
-    case 'villagerDisplaced':
     case 'placementAccepted':
     case 'placementRejected':
-    case 'siteProgress':
     case 'siteCompleted':
     case 'siteCancelled':
-    case 'weatherChanged':
     case 'customKindChanged':
       return [];
   }

@@ -4,6 +4,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
 import { castsTreeShadow, featureArt } from '../art/feature-art.js';
+import { CONTEXTUAL_KINDS, featureParts, type Surroundings } from '../art/feature-parts.js';
 import type { FrameRef } from '../art/look-composer.js';
 import type { SpriteDefinition } from '../art/manifest.js';
 import type { VillageArt } from '../art/village-art.js';
@@ -38,11 +39,18 @@ export interface DropMarker {
 /** Above any depth a world sprite can have, so a carried villager is drawn in front. */
 const ON_TOP_DEPTH = 1_000_000;
 
-interface PlacedFeature {
-  readonly feature: WorldFeature;
+/** One sprite of a placed feature, with what a hit test needs. */
+interface PlacedPart {
   readonly sprite: Sprite;
   readonly frame: AtlasFrame;
-  readonly shadow: Sprite | undefined;
+  /** Only depth-sorted parts can be clicked: a bridge's deck lies under the villagers and the water. */
+  readonly clickable: boolean;
+}
+
+interface PlacedFeature {
+  readonly feature: WorldFeature;
+  readonly parts: readonly PlacedPart[];
+  readonly shadows: readonly Sprite[];
 }
 
 interface VillagerSprites {
@@ -70,6 +78,8 @@ const EFFECT_FRAME_MS = 180;
 export class VillageScene {
   private readonly world = new Container();
   private readonly effects = new Container();
+  /** Bridge decks: with the ground, so villagers walk over them. */
+  private readonly decks = new Container();
   private readonly shadows = new Container();
   private readonly sorted = new Container({ sortableChildren: true });
   private readonly markers = new Container();
@@ -82,8 +92,8 @@ export class VillageScene {
   private readonly atlasTextures = new Map<AtlasFrame, Texture>();
   private readonly frameTextures = new WeakMap<FrameRef, Texture>();
   private readonly canvasSources = new WeakMap<HTMLCanvasElement, TextureSource>();
-  private readonly placed = new Map<number, PlacedFeature>();
-  private readonly springs = new Map<number, Sprite>();
+  private readonly placed = new Map<string, PlacedFeature>();
+  private readonly springs = new Map<string, Sprite>();
   private readonly ripples: Sprite[] = [];
   private readonly villagers = new Map<VillagerId, VillagerSprites>();
   private readonly unsubscribe: () => void;
@@ -94,15 +104,19 @@ export class VillageScene {
     private readonly art: VillageArt,
     private readonly state: WorldState,
   ) {
-    this.terrain = new TerrainLayer(art.painter, art.terrainSheet, art.decals);
+    this.terrain = new TerrainLayer(art.painter, art.terrainSheets, art.decals);
     this.atlas = TextureSource.from(art.sprites.canvas);
     this.atlas.scaleMode = 'nearest';
-    this.world.addChild(this.terrain.container, this.effects, this.dropOutline, this.shadows, this.sorted, this.markers);
+    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.shadows, this.sorted, this.markers);
     app.stage.addChild(this.world);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
-      tiles: (changed) => this.terrain.update(changed),
-      feature: (x, y, _before, after) => this.placeFeature(x, y, after),
+      tiles: (changed) => {
+        this.terrain.update(changed);
+        // A bridge's ends and orientation follow the water around it.
+        for (const tile of changed) this.refreshAround(tile.x, tile.y);
+      },
+      feature: (_x, _y, before, after) => this.changeFeature(before, after),
     });
     this.rebuild();
   }
@@ -258,19 +272,14 @@ export class VillageScene {
    * canopy counts, the air beside it does not.
    */
   featureAt(point: Vec2): WorldFeature | undefined {
-    const tx = Math.floor(point.x / TILE_PX);
-    const ty = Math.floor(point.y / TILE_PX);
-    let best: PlacedFeature | undefined;
-    // Sprites reach up to about four tiles above their own tile and a tile and a half sideways.
-    for (let y = ty; y <= ty + 5; y++) {
-      for (let x = tx - 2; x <= tx + 2; x++) {
-        if (!this.state.inBounds(x, y)) continue;
-        const placed = this.placed.get(y * this.state.width + x);
-        if (!placed || (best && placed.sprite.zIndex <= best.sprite.zIndex)) continue;
-        const { sprite, frame } = placed;
+    let best: { feature: WorldFeature; depth: number } | undefined;
+    for (const placed of this.placed.values()) {
+      for (const { sprite, frame, clickable } of placed.parts) {
+        if (!clickable || (best && sprite.zIndex <= best.depth)) continue;
         const left = sprite.x - sprite.anchor.x * frame.w;
         const top = sprite.y - sprite.anchor.y * frame.h;
-        if (this.art.sprites.opaqueAt(frame, point.x - left, point.y - top)) best = placed;
+        if (point.x < left || point.y < top || point.x >= left + frame.w || point.y >= top + frame.h) continue;
+        if (this.art.sprites.opaqueAt(frame, point.x - left, point.y - top)) best = { feature: placed.feature, depth: sprite.zIndex };
       }
     }
     return best?.feature;
@@ -294,29 +303,65 @@ export class VillageScene {
   private rebuild(): void {
     const state = this.state;
     this.terrain.build({ width: state.width, height: state.height, ground: (x, y) => state.groundAt(x, y), depth: (x, y) => state.waterAt(x, y) });
-    for (const placed of this.placed.values()) {
-      placed.sprite.destroy();
-      placed.shadow?.destroy();
-    }
-    this.placed.clear();
+    for (const id of [...this.placed.keys()]) this.removeFeature(id);
     for (const spring of this.springs.values()) spring.destroy();
     this.springs.clear();
-    for (const feature of state.features()) {
-      this.placeFeature(feature.x, feature.y, feature);
+    for (const feature of state.features()) this.addFeature(feature);
+  }
+
+  /** The feature at a tile changed (or moved, or grew): redraw it and whatever looks at it. */
+  private changeFeature(before: WorldFeature | undefined, after: WorldFeature | undefined): void {
+    if (before) this.removeFeature(before.id);
+    if (after) this.addFeature(after);
+    for (const feature of [before, after]) {
+      if (!feature) continue;
+      const w = feature.w ?? 1;
+      const h = feature.h ?? 1;
+      // Walls, gates, fences and construction pieces choose their picture by their neighbours: the
+      // ring of tiles around the footprint is redrawn.
+      for (let dy = -1; dy <= h; dy++) {
+        for (let dx = -1; dx <= w; dx++) {
+          if ((dx >= 0 && dx < w) === (dy >= 0 && dy < h)) continue;
+          this.refreshAt(feature.x + dx, feature.y + dy);
+        }
+      }
     }
   }
 
-  private placeFeature(x: number, y: number, feature: WorldFeature | undefined): void {
-    const key = y * this.state.width + x;
-    const old = this.placed.get(key);
+  /** Redraws the feature on a tile and on its four neighbours if their picture depends on the surroundings. */
+  private refreshAround(x: number, y: number): void {
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) this.refreshAt(x + dx, y + dy);
+  }
+
+  private refreshAt(x: number, y: number): void {
+    const feature = this.state.inBounds(x, y) ? this.state.featureAt(x, y) : undefined;
+    if (!feature || !CONTEXTUAL_KINDS.has(feature.kind)) return;
+    this.removeFeature(feature.id);
+    this.addFeature(feature);
+  }
+
+  private removeFeature(id: string): void {
+    const old = this.placed.get(id);
     if (old) {
-      old.sprite.destroy();
-      old.shadow?.destroy();
-      this.placed.delete(key);
+      for (const part of old.parts) part.sprite.destroy();
+      for (const shadow of old.shadows) shadow.destroy();
+      this.placed.delete(id);
     }
-    this.springs.get(key)?.destroy();
-    this.springs.delete(key);
-    if (!feature) return;
+    this.springs.get(id)?.destroy();
+    this.springs.delete(id);
+  }
+
+  private surroundings(): Surroundings {
+    const state = this.state;
+    return {
+      kindAt: (x, y) => (state.inBounds(x, y) ? (state.featureAt(x, y)?.kind ?? null) : null),
+      idAt: (x, y) => (state.inBounds(x, y) ? (state.featureAt(x, y)?.id ?? null) : null),
+      waterAt: (x, y) => state.waterAt(x, y),
+    };
+  }
+
+  private addFeature(feature: WorldFeature): void {
+    const { x, y } = feature;
     const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y);
     if (art.type === 'effect') {
       const first = this.art.sprites.effect(art.effect)[0];
@@ -324,25 +369,33 @@ export class VillageScene {
         const ripple = new Sprite(this.atlasTexture(first));
         this.centreEffect(ripple, art.effect, first, tileCentre(x, y));
         this.effects.addChild(ripple);
-        this.springs.set(key, ripple);
+        this.springs.set(feature.id, ripple);
       }
       return;
     }
-    if (art.type !== 'sprite') return;
-    const frame = this.art.sprites.frame(art.id);
-    if (!frame) return;
-    const sprite = this.placeSprite(frame, art.definition, x, y);
-    sprite.zIndex = spriteDepth(art.definition, frame, y);
-    this.sorted.addChild(sprite);
-    let shadow: Sprite | undefined;
-    const shadowId = this.art.theme.treeShadow;
-    const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
-    const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
-    if (castsTreeShadow(art.definition) && shadowFrame && shadowDef) {
-      shadow = this.placeSprite(shadowFrame, shadowDef, x, y);
-      this.shadows.addChild(shadow);
+    const parts: PlacedPart[] = [];
+    const shadows: Sprite[] = [];
+    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, this.surroundings())) {
+      const frame = this.art.sprites.frame(plan.id);
+      if (!frame) continue;
+      const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);
+      if (plan.layer === 'deck') {
+        this.decks.addChild(sprite);
+      } else {
+        sprite.zIndex = plan.groundLevel ? plan.tileY * TILE_PX : spriteDepth(plan.definition, frame, plan.tileY);
+        this.sorted.addChild(sprite);
+        const shadowId = this.art.theme.treeShadow;
+        const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
+        const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
+        if (castsTreeShadow(plan.definition) && shadowFrame && shadowDef) {
+          const shadow = this.placeSprite(shadowFrame, shadowDef, plan.tileX, plan.tileY);
+          this.shadows.addChild(shadow);
+          shadows.push(shadow);
+        }
+      }
+      parts.push({ sprite, frame, clickable: plan.layer === 'sorted' });
     }
-    this.placed.set(key, { feature, sprite, frame, shadow });
+    this.placed.set(feature.id, { feature, parts, shadows });
   }
 
   /**

@@ -5,6 +5,7 @@ import type {
   TaskInfo,
   TilePoint,
   VillagerId,
+  WeatherName,
   WorldBridge,
   WorldFeature,
   WorldUpdate,
@@ -31,7 +32,7 @@ export interface WorldListener {
   reset?(): void;
   /** Ground or water changed on these tiles. */
   tiles?(changed: readonly TilePoint[]): void;
-  /** The feature on a tile changed; `before` is what was there. */
+  /** The feature at top-left tile (x, y) changed; `before` is what was there (with its old footprint). */
   feature?(x: number, y: number, before: WorldFeature | undefined, after: WorldFeature | undefined): void;
   /** Villagers were added or removed. */
   population?(): void;
@@ -49,13 +50,16 @@ export class WorldState {
   private heightValue = 0;
   private ground: string[] = [];
   private water = new Uint8Array(0);
+  /** Every tile of a feature's footprint points at it, so a click on any tile of a hut finds the hut. */
   private readonly featuresByTile = new Map<number, WorldFeature>();
+  private readonly featuresById = new Map<string, WorldFeature>();
   private readonly kinds = new Map<string, FeatureKindInfo>();
   private readonly tracks = new Map<VillagerId, VillagerTrack>();
   private readonly listeners = new Set<WorldListener>();
   private seedValue = '';
   private centreValue: TilePoint = { x: 0, y: 0 };
   private phase: DayPhaseName = 'day';
+  private weatherValue: WeatherName = 'clear';
   private unsubscribe: (() => void) | undefined;
 
   /** @param localNow the local monotonic clock, in milliseconds. */
@@ -105,6 +109,10 @@ export class WorldState {
     return this.phase;
   }
 
+  get weather(): WeatherName {
+    return this.weatherValue;
+  }
+
   /** Simulation time now, by the local clock. */
   simNow(): number {
     return this.clock.now(this.localNow());
@@ -126,8 +134,9 @@ export class WorldState {
     return this.featuresByTile.get(this.index(x, y));
   }
 
+  /** Every feature once. */
   features(): IterableIterator<WorldFeature> {
-    return this.featuresByTile.values();
+    return this.featuresById.values();
   }
 
   kind(id: string): FeatureKindInfo | undefined {
@@ -149,9 +158,9 @@ export class WorldState {
     this.ground = [...view.ground];
     this.water = Uint8Array.from(view.water);
     this.featuresByTile.clear();
-    for (const feature of view.features) {
-      this.featuresByTile.set(this.index(feature.x, feature.y), feature);
-    }
+    this.featuresById.clear();
+    for (const feature of view.features) this.addFeature(feature);
+    this.weatherValue = view.weather;
     this.kinds.clear();
     for (const kind of view.featureKinds) {
       this.kinds.set(kind.id, kind);
@@ -191,14 +200,41 @@ export class WorldState {
           break;
         case 'feature': {
           if (!this.inBounds(change.x, change.y)) break;
-          const key = this.index(change.x, change.y);
-          const before = this.featuresByTile.get(key);
-          if (change.feature) this.featuresByTile.set(key, change.feature);
-          else this.featuresByTile.delete(key);
+          const before = this.featuresByTile.get(this.index(change.x, change.y));
+          if (before) this.removeFeature(before);
           const after = change.feature ?? undefined;
+          if (after) this.addFeature(after);
           this.listeners.forEach((l) => l.feature?.(change.x, change.y, before, after));
           break;
         }
+        case 'feature-moved': {
+          const before = this.featuresById.get(change.feature.id);
+          if (before) this.removeFeature(before);
+          this.addFeature(change.feature);
+          if (before) this.listeners.forEach((l) => l.feature?.(before.x, before.y, before, undefined));
+          this.listeners.forEach((l) => l.feature?.(change.feature.x, change.feature.y, undefined, change.feature));
+          break;
+        }
+        case 'site-progress': {
+          const before = this.featuresById.get(change.featureId);
+          if (!before?.site) break;
+          const after: WorldFeature = { ...before, site: { ...before.site, progress: change.progress } };
+          this.removeFeature(before);
+          this.addFeature(after);
+          this.listeners.forEach((l) => l.feature?.(after.x, after.y, before, after));
+          break;
+        }
+        case 'displaced': {
+          const track = this.tracks.get(change.villagerId);
+          if (track) {
+            track.motion.place(change.to.x, change.to.y, 's', null);
+            track.action = null;
+          }
+          break;
+        }
+        case 'weather':
+          this.weatherValue = change.weather;
+          break;
         case 'movement':
           this.tracks.get(change.villagerId)?.motion.setPlan(change.plan, now);
           break;
@@ -263,6 +299,25 @@ export class WorldState {
     }
     if (population) {
       this.listeners.forEach((l) => l.population?.());
+    }
+  }
+
+  private addFeature(feature: WorldFeature): void {
+    this.featuresById.set(feature.id, feature);
+    for (let dy = 0; dy < (feature.h ?? 1); dy++) {
+      for (let dx = 0; dx < (feature.w ?? 1); dx++) {
+        if (this.inBounds(feature.x + dx, feature.y + dy)) this.featuresByTile.set(this.index(feature.x + dx, feature.y + dy), feature);
+      }
+    }
+  }
+
+  private removeFeature(feature: WorldFeature): void {
+    this.featuresById.delete(feature.id);
+    for (let dy = 0; dy < (feature.h ?? 1); dy++) {
+      for (let dx = 0; dx < (feature.w ?? 1); dx++) {
+        const key = this.index(feature.x + dx, feature.y + dy);
+        if (this.featuresByTile.get(key)?.id === feature.id) this.featuresByTile.delete(key);
+      }
     }
   }
 

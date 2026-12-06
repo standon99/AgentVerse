@@ -5,7 +5,7 @@ import { anchorAttention, freshAttention, updateAttention, type AttentionState }
 import { CARRY_HANG, CARRY_LIFT, canDropOn, edgeScroll } from '../game/carry.js';
 import { Camera } from '../game/camera.js';
 import type { DirectorState } from '../game/director-state.js';
-import { choosePose, PoseSwitcher, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
+import { choosePose, PoseSwitcher, type ActionClips, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
 import { groundWorldActions, villagerWorldActions } from '../game/world-actions.js';
 import { feetPixel, isOldVillager, tileAt, villagerBounds, TILE_PX, VILLAGER_BODY, type Vec2 } from '../game/world-geometry.js';
@@ -83,6 +83,8 @@ export interface VillageAppDeps {
   readonly scene: VillageScene;
   readonly looks: LookComposer;
   readonly animations: Readonly<Record<string, GameAnimation>>;
+  /** Which animation and tool each action uses (the manifest's `characters.actions`). */
+  readonly actions?: ActionClips;
   readonly commands: CommandRegistry<VillageCommands>;
   readonly pointer: PointerSource;
   /** Layer for the passive per-villager speech bubbles. */
@@ -271,6 +273,7 @@ export class VillageApp implements HitTester {
       },
       this.deps.animations,
       this.pose,
+      this.deps.actions,
     );
     slot.poses.apply(this.pose, this.deps.animations, simNow);
     const sheet = slot.sheet;

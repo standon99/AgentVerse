@@ -69,6 +69,8 @@ export interface Preset {
 }
 
 export interface TerrainSet {
+  /** The sheet this set's tiles are on, when not the terrain's main one (road, tilled soil). */
+  readonly sheet?: string;
   readonly blob: readonly [number, number];
   readonly inner: readonly [number, number];
   readonly fills: readonly (readonly [number, number])[];
@@ -96,6 +98,52 @@ export interface SpriteDefinition {
   readonly sortY?: number;
   readonly effect?: string;
   readonly kind?: string;
+  /** Tiles it blocks, relative to its origin tile (buildings: the bottom-left footprint tile). */
+  readonly footprint?: readonly (readonly [number, number])[];
+}
+
+/** Walls, fences, gates, bridges and construction sites: which piece to draw from the neighbours. */
+export interface ConnectorDefinition {
+  readonly kind: string;
+  /** Kinds this one links to (walls link to walls and gates). */
+  readonly connectsTo?: readonly string[];
+  readonly stages?: readonly string[];
+  /** Mask or name to sprite id; nested by stage for construction, by orientation for bridges. */
+  readonly pieces: unknown;
+  readonly pile?: string;
+}
+
+/** A bridge's pieces: each part has layers (deck and front for east-west, deck only for north-south). */
+export type BridgePart = Readonly<Record<string, string>>;
+export interface BridgeConnector extends ConnectorDefinition {
+  readonly pieces: Readonly<Record<'ew' | 'ns', Readonly<Record<string, BridgePart>>>>;
+}
+/** Walls and fences: sprite id per 4-neighbour mask. */
+export interface MaskConnector extends ConnectorDefinition {
+  readonly connectsTo: readonly string[];
+  readonly pieces: Readonly<Record<string, string>>;
+}
+export interface GateConnector extends ConnectorDefinition {
+  readonly connectsTo: readonly string[];
+  readonly pieces: Readonly<Record<string, string>>;
+}
+/** Construction sites: sprite id per stage and mask. */
+export interface ConstructionConnector extends ConnectorDefinition {
+  readonly stages: readonly string[];
+  readonly pieces: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly pile: string;
+}
+
+/** One tree species' sprites by growth stage. */
+export interface GrowthFamily {
+  readonly sapling: string;
+  readonly young: string;
+  readonly mature: string;
+}
+
+export interface ActionAnimation {
+  readonly animation: string;
+  readonly tool: string | null;
 }
 
 export interface EffectDefinition {
@@ -108,6 +156,10 @@ export interface ArtTheme {
   readonly ground: Readonly<Record<string, string>>;
   readonly features: Readonly<Record<string, readonly string[]>>;
   readonly treeShadow?: string;
+  /** Simulation kind to connector id (wall, fence, gate, bridge, construction_site). */
+  readonly connectors?: Readonly<Record<string, string>>;
+  /** Tree species by stage; the same index in every stage list is the same species. */
+  readonly growthFamilies?: readonly GrowthFamily[];
   readonly presets: readonly string[];
 }
 
@@ -131,12 +183,17 @@ export interface AssetManifest {
     readonly directions: readonly string[];
     readonly sheet: { readonly frameSize: number; readonly animations: Readonly<Record<string, { readonly row: number }>> };
     readonly animations: Readonly<Record<string, GameAnimation>>;
+    /** Which animation and tool each game action uses (sow, harvest, build...). */
+    readonly actions?: Readonly<Record<string, ActionAnimation>>;
     readonly materials: Readonly<Record<string, { readonly ramps: Readonly<Record<string, readonly string[]>> }>>;
   };
   readonly parts: Readonly<Record<string, PartDefinition>>;
   readonly presets: Readonly<Record<string, Preset>>;
   readonly terrain: TerrainDefinition;
   readonly features: Readonly<Record<string, SpriteDefinition>>;
+  readonly buildings?: Readonly<Record<string, SpriteDefinition>>;
+  readonly props?: Readonly<Record<string, SpriteDefinition>>;
+  readonly connectors?: Readonly<Record<string, ConnectorDefinition>>;
   readonly effects: Readonly<Record<string, EffectDefinition>>;
   readonly themes: Readonly<Record<string, ArtTheme>>;
 }
@@ -163,4 +220,12 @@ export function readManifest(raw: unknown): AssetManifest {
     throw new Error(`The asset manifest has no "${ART_THEME}" theme`);
   }
   return manifest;
+}
+
+/**
+ * The sprite definition for an art id. Features, then buildings, then props: ids do not collide,
+ * and the theme names them without saying which table they are in.
+ */
+export function spriteDefinition(manifest: AssetManifest, id: string): SpriteDefinition | undefined {
+  return manifest.features[id] ?? manifest.buildings?.[id] ?? manifest.props?.[id];
 }

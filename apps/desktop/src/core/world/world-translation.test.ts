@@ -1,0 +1,57 @@
+import { World, type SimEvent } from '@agent-village/sim';
+import { describe, expect, it } from 'vitest';
+import { buildWorldView, siteProgress, toFeature, translateEvent } from './world-translation.js';
+
+const never = (): undefined => undefined;
+
+function town(): World {
+  const world = World.generate({ seed: 3, villagerCount: 4 });
+  const who = world.villagers()[0]?.id ?? '';
+  world.place({ placeable: 'town_hall', near: who, source: 'user' });
+  return world;
+}
+
+describe('town events as view changes', () => {
+  it('gives a site what it will become and how far along it is; footprints only when larger than one tile', () => {
+    const world = town();
+    const view = buildWorldView(world, { x: 0, y: 0 });
+    const site = view.features.find((f) => f.site);
+    expect(site).toMatchObject({ w: 4, h: 3, site: { feature: 'town_hall', progress: 0 } });
+    const tree = view.features.find((f) => f.kind === 'tree');
+    expect(tree).toBeDefined();
+    expect(tree).not.toHaveProperty('w');
+    expect(tree).not.toHaveProperty('site');
+    expect(view.weather).toBe(world.weather.kind);
+  });
+
+  it('counts materials as the first half of a site and work as the second', () => {
+    const needs = { wood: 10, stone: 10 };
+    expect(siteProgress({ needs, delivered: {}, workLeftMs: 100, workTotalMs: 100 })).toBe(0);
+    expect(siteProgress({ needs, delivered: { wood: 10, stone: 10 }, workLeftMs: 100, workTotalMs: 100 })).toBe(0.5);
+    expect(siteProgress({ needs, delivered: { wood: 10, stone: 10 }, workLeftMs: 25, workTotalMs: 100 })).toBe(0.88);
+    expect(siteProgress({ needs: {}, delivered: {}, workLeftMs: 50, workTotalMs: 100 })).toBe(0.5);
+  });
+
+  it('translates moves, progress, displacement and weather; ignores the rest', () => {
+    const world = town();
+    const site = world.sites()[0];
+    if (!site) throw new Error('no site');
+    const progress: SimEvent = { type: 'siteProgress', timeMs: 1, featureId: site.id, placementId: 'p', delivered: { wood: 14, stone: 8 }, workLeftMs: 0, workTotalMs: 90_000 };
+    expect(translateEvent(progress, never, (id) => world.map.featureById(id))).toEqual([{ type: 'site-progress', featureId: site.id, progress: 1 }]);
+    expect(translateEvent(progress, never)).toEqual([]);
+    const moved: SimEvent = { type: 'featureMoved', timeMs: 1, featureId: site.id, from: { x: 1, y: 2 }, to: { x: site.x, y: site.y }, feature: site, by: 'user' };
+    expect(translateEvent(moved, never)).toEqual([{ type: 'feature-moved', from: { x: 1, y: 2 }, feature: toFeature(site) }]);
+    expect(translateEvent({ type: 'villagerDisplaced', timeMs: 1, villagerId: 'a', from: { x: 1, y: 1 }, to: { x: 2, y: 1 }, reason: 'the water rose' }, never)).toEqual([{ type: 'displaced', villagerId: 'a', to: { x: 2, y: 1 } }]);
+    expect(translateEvent({ type: 'weatherChanged', timeMs: 1, from: 'clear', to: 'rain', untilMs: 5 }, never)).toEqual([{ type: 'weather', weather: 'rain' }]);
+    expect(translateEvent({ type: 'weatherChanged', timeMs: 1, from: 'rain', to: 'rain', untilMs: 5 }, never)).toEqual([]);
+    expect(translateEvent({ type: 'siteCancelled', timeMs: 1, featureId: 'f', placementId: 'p', placeable: 'hut', by: 'user', reason: 'x' }, never)).toEqual([]);
+  });
+
+  it('carries a finished build as a feature change at its top-left tile with the footprint', () => {
+    const world = town();
+    const changes: ReturnType<typeof translateEvent> = [];
+    world.on((e) => changes.push(...translateEvent(e, never, (id) => world.map.featureById(id))));
+    world.completeConstructionNow();
+    expect(changes).toContainEqual(expect.objectContaining({ type: 'feature', feature: expect.objectContaining({ kind: 'town_hall', w: 4, h: 3 }) }));
+  });
+});

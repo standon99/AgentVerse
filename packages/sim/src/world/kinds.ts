@@ -285,6 +285,7 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   },
   { ...built('hut', 'hut', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 2, h: 2 } },
   { ...built('storehouse', 'storehouse', ['building', 'shelter', 'store', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('town_hall', 'town hall', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 3 } },
   built('well', 'well', ['building', 'water_point', 'built'], true),
   { ...built('market_stall', 'market stall', ['building', 'market', 'built'], true), footprint: { w: 2, h: 1 } },
   built('lamp_post', 'lamp post', ['light', 'built'], true),

@@ -70,6 +70,22 @@ describe('construction', () => {
   });
 });
 
+describe('the town hall', () => {
+  it('is a stock 4 by 3 housing kind that costs more and takes longer than the storehouse', () => {
+    const world = sketchWorld({ rows: Array.from({ length: 8 }, () => '............'), villagers: { mia: [0, 7] } });
+    const hall = world.placeables.get('town_hall');
+    const store = world.placeables.get('storehouse');
+    expect(hall).toMatchObject({ category: 'housing', footprint: { w: 4, h: 3 }, becomes: { feature: 'town_hall' }, custom: false });
+    expect(hall?.workMs).toBeGreaterThan(store?.workMs ?? Infinity);
+    expect(hall?.cost['wood']).toBeGreaterThan(store?.cost['wood'] ?? Infinity);
+    expect(world.kinds.features.get('town_hall')).toMatchObject({ footprint: { w: 4, h: 3 }, blocksMovement: true });
+    expect(world.place({ placeable: 'town_hall', at: { x: 3, y: 2 }, source: 'user' })).toMatchObject({ accepted: true });
+    expect(world.sites()[0]).toMatchObject({ x: 3, y: 2, w: 4, h: 3, site: { becomes: { feature: 'town_hall' } } });
+    world.completeConstructionNow();
+    expect(world.features().find((f) => f.kind === 'town_hall')).toMatchObject({ x: 3, y: 2, w: 4, h: 3 });
+  });
+});
+
 describe('farming', () => {
   it('sow, grow through three stages, harvest food and seeds, eat the food', () => {
     const world = withInventory(sketchWorld(YARD), { mia: { seeds: 1 } });

@@ -32,7 +32,8 @@ export class WorldSprites {
    */
   static async build(manifest: AssetManifest, loader: AssetLoader, extras: ReadonlyMap<string, HTMLCanvasElement>): Promise<WorldSprites> {
     const sources: { name: string; image: CanvasImageSource; width: number; height: number }[] = [];
-    const featureEntries = Object.entries(manifest.features).filter(([, def]) => def.file !== undefined);
+    // Features, buildings and props share one atlas; their ids do not collide.
+    const featureEntries = [...Object.entries(manifest.features), ...Object.entries(manifest.buildings ?? {}), ...Object.entries(manifest.props ?? {})].filter(([, def]) => def.file !== undefined);
     const featureImages = await Promise.all(featureEntries.map(([, def]) => loader.image(def.file as string)));
     featureEntries.forEach(([name], i) => {
       const image = featureImages[i] as HTMLImageElement;

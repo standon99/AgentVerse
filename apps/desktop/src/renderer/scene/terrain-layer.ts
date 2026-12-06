@@ -27,7 +27,7 @@ export class TerrainLayer {
 
   constructor(
     private readonly painter: TerrainPainter,
-    private readonly sheet: CanvasImageSource,
+    private readonly sheets: ReadonlyMap<string, CanvasImageSource>,
     private readonly decals: ReadonlyMap<string, CanvasImageSource>,
   ) {}
 
@@ -103,7 +103,8 @@ export class TerrainLayer {
     const expanded = { x0: Math.max(0, rect.x0 - 1), y0: Math.max(0, rect.y0 - 1), x1: rect.x1, y1: rect.y1 };
     for (const op of this.painter.ops(grid, expanded)) {
       if (op.kind === 'sheet') {
-        ctx.drawImage(this.sheet, op.sx, op.sy, op.w, op.h, op.x - originX, op.y - originY, op.w, op.h);
+        const sheet = this.sheets.get(op.file);
+        if (sheet) ctx.drawImage(sheet, op.sx, op.sy, op.w, op.h, op.x - originX, op.y - originY, op.w, op.h);
       } else {
         const decal = this.decals.get(op.file);
         if (decal) ctx.drawImage(decal, op.x - originX, op.y - originY);

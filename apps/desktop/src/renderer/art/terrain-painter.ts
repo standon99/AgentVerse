@@ -17,9 +17,9 @@ export interface CellRect {
   readonly y1: number;
 }
 
-/** Draw a rectangle of the terrain sheet, or a whole decal image, at map pixel (x, y). */
+/** Draw a rectangle of a terrain sheet (`file`), or a whole decal image, at map pixel (x, y). */
 export type TerrainOp =
-  | { readonly kind: 'sheet'; readonly sx: number; readonly sy: number; readonly w: number; readonly h: number; readonly x: number; readonly y: number }
+  | { readonly kind: 'sheet'; readonly file: string; readonly sx: number; readonly sy: number; readonly w: number; readonly h: number; readonly x: number; readonly y: number }
   | { readonly kind: 'decal'; readonly file: string; readonly x: number; readonly y: number };
 
 /** Which bank style wins when a water tile touches several grounds. */
@@ -40,7 +40,9 @@ const CORNERS: readonly Quarter[] = ['nw', 'ne', 'sw', 'se'];
  * Layers: 1 dirt underlay, 2 sand, 3 wet sand by water, 4 water with banks (one bank style per
  * tile, since the banks have the land beside them baked in), 5 deep water, 6 grass (the one set
  * with a transparent outside, drawn last so its blades overhang the bank and a diagonal grass
- * step stays apart, leaving the water joined), 7 decals.
+ * step stays apart, leaving the water joined), 6a road (cobbles over the grass; one-cell roads are
+ * a full tile wide), 6b tilled soil (furrowed field over the grass), 7 decals. A set may name its
+ * own sheet, so ops carry the file they cut from.
  *
  * Ops can be produced for any rectangle of cells (the cells inside it and the corner tiles
  * touching it), so the renderer repaints only around changed tiles. Corner tiles and decals reach
@@ -94,10 +96,10 @@ export class TerrainPainter {
 
     const out: TerrainOp[] = [];
     const putCell = (o: CellOp, x: number, y: number): void => {
-      out.push({ kind: 'sheet', sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: x * tile + o.dx, y: y * tile + o.dy });
+      out.push({ kind: 'sheet', file: T.sheet, sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: x * tile + o.dx, y: y * tile + o.dy });
     };
-    const putCorner = (o: CellOp, i: number, j: number): void => {
-      out.push({ kind: 'sheet', sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: i * tile - half + o.dx, y: j * tile - half + o.dy });
+    const putCorner = (o: CellOp, i: number, j: number, file: string = T.sheet): void => {
+      out.push({ kind: 'sheet', file, sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: i * tile - half + o.dx, y: j * tile - half + o.dy });
     };
     const cells = (visit: (x: number, y: number) => void): void => {
       for (let y = rect.y0; y < rect.y1; y++) {
@@ -174,6 +176,19 @@ export class TerrainPainter {
       if (mask === 0) return;
       for (const o of dualOps(grassSet, mask, i, j, tile, 1, 'separate')) putCorner(o, i, j);
     });
+    // 6a. Road, then 6b tilled soil: transparent-outside sets over the grass. Their edges fall on
+    // cell boundaries, so a one-cell road is a full tile wide; a road cell beside water stops at
+    // the bank (a bridge crosses). Both are skipped on a manifest without them.
+    for (const [setId, salt] of [['road', 5], ['tilled_soil', 6]] as const) {
+      const layer = T.sets[setId];
+      if (!layer) continue;
+      const inLayer = (x: number, y: number): boolean => !wet(x, y) && G(x, y).set === setId;
+      corners((i, j) => {
+        const mask = cornerMask(inLayer, i, j);
+        if (mask === 0) return;
+        for (const o of dualOps(layer, mask, i, j, tile, salt)) putCorner(o, i, j, layer.sheet ?? T.sheet);
+      });
+    }
     // 7. Decals: meadow flowers and stone pebbles, at most one per cell, never on or by water.
     cells((x, y) => {
       if (wet(x, y) || near(x, y, wet)) return;

@@ -44,6 +44,18 @@ function sampleGrid(): TerrainGrid {
   for (let x = 3; x < 9; x++) ground[12]![x] = x % 2 === 0 ? 'meadow' : 'stone';
   for (let x = 17; x < 20; x++) ground[3]![x] = 'stone';
   depth[2]![18] = 1;
+  // Roads: a one-cell road crossing the one-cell stream (x = 1) where a bridge would stand, a bend,
+  // a junction, a road ending at the shore of the pond, and a lone road cell.
+  for (let x = 0; x < 12; x++) ground[13]![x] = 'road';
+  for (let y = 9; y < 14; y++) ground[y]![2] = 'road';
+  ground[0]![10] = 'road';
+  ground[5]![19] = 'road';
+  for (let x = 11; x <= 13; x++) ground[3]![x] = 'road';
+  ground[4]![13] = 'road';
+  // A farm plot with a notch, and a lone tilled cell beside sand.
+  for (let y = 0; y < 3; y++) for (let x = 11; x < 15; x++) ground[y]![x] = 'tilled_soil';
+  ground[1]![12] = 'grass';
+  ground[8]![17] = 'tilled_soil';
   return { width, height, ground: (x, y) => ground[y]?.[x] ?? 'grass', depth: (x, y) => depth[y]?.[x] ?? 0 };
 }
 
@@ -51,7 +63,7 @@ type ReferenceOp = Record<string, unknown>;
 
 function asReference(ops: readonly ReturnType<TerrainPainter['ops']>[number][]): ReferenceOp[] {
   return ops.map((op) =>
-    op.kind === 'sheet' ? { file: manifest.terrain.sheet, sx: op.sx, sy: op.sy, w: op.w, h: op.h, x: op.x, y: op.y } : { file: op.file, decal: true, x: op.x, y: op.y },
+    op.kind === 'sheet' ? { file: op.file, sx: op.sx, sy: op.sy, w: op.w, h: op.h, x: op.x, y: op.y } : { file: op.file, decal: true, x: op.x, y: op.y },
   );
 }
 
@@ -193,6 +205,40 @@ describe('shelfPack', () => {
         const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
         expect(overlap).toBe(false);
       }
+    }
+  });
+});
+
+describe('town art', () => {
+  it('draws roads and tilled soil from their own sheets, in layer order after the grass', () => {
+    const grid = sampleGrid();
+    const ops = new TerrainPainter(manifest, 'medieval').ops(grid, { x0: 0, y0: 0, x1: grid.width, y1: grid.height });
+    const files = ops.filter((op) => op.kind === 'sheet').map((op) => (op as { file: string }).file);
+    expect(files).toContain('world/terrain/road.png');
+    expect(files).toContain('world/terrain/tilled_soil.png');
+    expect(files.lastIndexOf(manifest.terrain.sheet)).toBeLessThan(files.indexOf('world/terrain/road.png'));
+    expect(files.lastIndexOf('world/terrain/road.png')).toBeLessThan(files.indexOf('world/terrain/tilled_soil.png'));
+  });
+
+  it('keeps a tree species through its growth stages, for every tile', () => {
+    const theme = manifest.themes['medieval'];
+    if (!theme) throw new Error('missing');
+    for (let i = 0; i < 40; i++) {
+      const [x, y] = [i * 3 + 1, i * 7 + 2];
+      const ids = ['sapling', 'young_tree', 'tree'].map((kind) => {
+        const art = featureArt(manifest, theme, kind, x, y);
+        return art.type === 'sprite' ? art.id : '';
+      });
+      const family = theme.growthFamilies?.find((f) => f.sapling === ids[0] && f.young === ids[1] && f.mature === ids[2]);
+      expect(family).toBeDefined();
+    }
+  });
+
+  it('finds buildings and props as well as features', () => {
+    const theme = manifest.themes['medieval'];
+    if (!theme) throw new Error('missing');
+    for (const kind of ['hut', 'storehouse', 'well', 'market_stall', 'lamp_post', 'town_hall', 'crop_ripe']) {
+      expect(featureArt(manifest, theme, kind, 3, 3).type).toBe('sprite');
     }
   });
 });

@@ -1,5 +1,5 @@
 import type { Facing } from '@agent-village/protocol';
-import type { GameAnimation, SheetDirection } from '../art/manifest.js';
+import type { ActionAnimation, GameAnimation, SheetDirection } from '../art/manifest.js';
 
 /** What the villager's conversation makes it do, which outranks village life when standing still. */
 export type AgentPose =
@@ -83,6 +83,20 @@ const BY_ACTION: Readonly<Record<string, Clip>> = {
   plant_sapling: { animation: 'watering', tool: 'tool.watering_can', restMs: 300 },
 };
 
+/** The manifest's game actions (sow, harvest, build...): which animation and tool each uses. */
+export type ActionClips = Readonly<Record<string, ActionAnimation>>;
+
+/** Rest after each play of a non-looping action clip, which the manifest does not say. */
+const REST_AFTER_MS: Readonly<Record<string, number>> = { sow: 300, harvest: 300, water: 300, fish: 2500 };
+
+/** The clip the manifest gives a simulation animation tag, if it names that action. */
+function manifestClip(tag: string, actions: ActionClips | undefined): Clip | undefined {
+  const action = actions?.[tag];
+  if (!action) return undefined;
+  const restMs = REST_AFTER_MS[tag];
+  return restMs === undefined ? { animation: action.animation, tool: action.tool } : { animation: action.animation, tool: action.tool, restMs };
+}
+
 const AGENT: Readonly<Record<Exclude<AgentPose, 'none' | 'attention'>, Clip>> = {
   asleep: SIT,
   thinking: SIT,
@@ -121,10 +135,14 @@ export function directionOf(facing: Facing): SheetDirection {
  * Picks the animation, tool and frame for a villager at one moment. Pure: the same input always
  * gives the same picture, so the renderer can be stopped and resumed and nothing drifts.
  *
+ * Actions are drawn as the manifest's `characters.actions` say when it names them (sow, harvest,
+ * build, chop, mine, fish), so a changed art set changes the villagers without a code change; the
+ * built-in table below is the fallback.
+ *
  * Walking always shows walking. Standing still, the conversation's state comes first (agent work
  * takes priority over village life), then the simulation's current action, then idling.
  */
-export function choosePose(input: AnimatorInput, animations: Readonly<Record<string, GameAnimation>>, out: PoseChoice): PoseChoice {
+export function choosePose(input: AnimatorInput, animations: Readonly<Record<string, GameAnimation>>, out: PoseChoice, actions?: ActionClips): PoseChoice {
   out.direction = directionOf(input.facing);
   let clip: Clip;
   let startMs = 0;
@@ -142,7 +160,7 @@ export function choosePose(input: AnimatorInput, animations: Readonly<Record<str
   } else if (input.agent !== 'none') {
     clip = AGENT[input.agent];
   } else if (input.action) {
-    clip = BY_ACTION[input.action.actionId] ?? BY_TAG[input.action.animation] ?? IDLE;
+    clip = BY_ACTION[input.action.actionId] ?? manifestClip(input.action.animation, actions) ?? BY_TAG[input.action.animation] ?? IDLE;
     startMs = input.action.startMs;
   } else {
     clip = IDLE;

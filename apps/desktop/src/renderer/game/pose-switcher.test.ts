@@ -49,3 +49,29 @@ describe('idle breathing', () => {
     expect(frames(0)).not.toEqual(frames(7));
   });
 });
+
+describe('action animations from the manifest', () => {
+  const ACTIONS = {
+    sow: { animation: 'watering', tool: null },
+    harvest: { animation: 'tool_axe', tool: null },
+    build: { animation: 'tool_hammer', tool: 'tool.hammer' },
+  };
+  const WITH_ALL: Record<string, GameAnimation> = {
+    ...ANIMATIONS,
+    watering: { frameSize: 64, frameMs: 100, loop: false, frames: [{ base: 'thrust', col: 0 }, { base: 'thrust', col: 1 }] },
+    tool_hammer: { frameSize: 128, frameMs: 100, loop: true, tool: 'tool_hammer', frames: [{ base: 'slash', col: 5, toolCol: 5 }] },
+  };
+  const play = (actionId: string, animation: string, actions?: typeof ACTIONS): PoseChoice =>
+    choosePose({ nowMs: 500, moving: false, facing: 's', action: { actionId, animation, startMs: 0 }, agent: 'none', hopStartMs: null, seed: 0 }, WITH_ALL, { animation: '', tool: null, direction: 's', frame: 0 }, actions);
+
+  it('sows empty-handed, harvests with the swing and no tool, and builds with the hammer', () => {
+    expect(play('sow', 'sow', ACTIONS)).toMatchObject({ animation: 'watering', tool: null });
+    expect(play('harvest', 'harvest', ACTIONS)).toMatchObject({ animation: 'tool_axe', tool: null });
+    expect(play('construct', 'build', ACTIONS)).toMatchObject({ animation: 'tool_hammer', tool: 'tool.hammer' });
+  });
+
+  it('follows a changed manifest, and idles for an action it does not know', () => {
+    expect(play('sow', 'sow', { ...ACTIONS, sow: { animation: 'tool_axe', tool: null } })).toMatchObject({ animation: 'tool_axe' });
+    expect(play('sow', 'sow')).toMatchObject({ animation: 'idle' });
+  });
+});

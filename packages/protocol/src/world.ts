@@ -23,12 +23,30 @@ export type DayPhaseName = 'night' | 'dawn' | 'day' | 'dusk';
 /** Who gave a villager its current task. */
 export type TaskSource = 'user' | 'director' | 'autonomy';
 
-/** One thing on one tile: a tree, a rock, a dam. `kind` is a simulation feature kind id. */
+export type WeatherName = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
+
+/** What an open construction site will become, and how far along it is. */
+export interface WorldSite {
+  /** Feature kind it becomes (a hut, a bridge); null when it becomes ground (a road, a farm plot). */
+  readonly feature: string | null;
+  /** 0 to 1, whole percent: materials delivered count for the first half, work done for the rest. */
+  readonly progress: number;
+}
+
+/**
+ * One thing in the world: a tree, a rock, a dam, a hut. `kind` is a simulation feature kind id.
+ * (x, y) is the top-left tile of its footprint; `w` and `h` are the footprint in tiles and are
+ * left out when it is one tile, which almost every feature is.
+ */
 export interface WorldFeature {
   readonly id: string;
   readonly kind: string;
   readonly x: number;
   readonly y: number;
+  readonly w?: number;
+  readonly h?: number;
+  /** Only on a construction site. */
+  readonly site?: WorldSite;
 }
 
 /** What the view needs to know about a feature kind to offer actions on it. */
@@ -97,6 +115,8 @@ export interface WorldView {
   readonly ground: readonly string[];
   /** Water depth per tile, row by row: 0 dry, 1 shallow, 2 or more deep. */
   readonly water: readonly number[];
+  readonly weather: WeatherName;
+  /** Every feature once, at its top-left tile. */
   readonly features: readonly WorldFeature[];
   readonly villagers: readonly WorldVillager[];
   readonly featureKinds: readonly FeatureKindInfo[];
@@ -110,6 +130,13 @@ export type WorldChange =
   | { readonly type: 'water'; readonly tiles: readonly { readonly x: number; readonly y: number; readonly depth: number }[] }
   /** The feature on a tile, after the change; null when the tile is now empty. */
   | { readonly type: 'feature'; readonly x: number; readonly y: number; readonly feature: WorldFeature | null }
+  /** A feature was dragged: it leaves `from` and stands where `feature` (with its new position) says. */
+  | { readonly type: 'feature-moved'; readonly from: TilePoint; readonly feature: WorldFeature }
+  /** A construction site got materials or work; `progress` is as in WorldSite. */
+  | { readonly type: 'site-progress'; readonly featureId: string; readonly progress: number }
+  /** The world moved a villager off a tile it can no longer stand on (rising water, a new building). */
+  | { readonly type: 'displaced'; readonly villagerId: VillagerId; readonly to: TilePoint }
+  | { readonly type: 'weather'; readonly weather: WeatherName }
   /** A new walk replaces any previous one. */
   | { readonly type: 'movement'; readonly villagerId: VillagerId; readonly plan: MovementPlan }
   | { readonly type: 'stopped'; readonly villagerId: VillagerId; readonly at: TilePoint; readonly atMs: number }
