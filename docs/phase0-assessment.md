@@ -49,6 +49,9 @@ This section records what was decided after the first read. Where it conflicts w
 25. **A map editor.** A pane the user can pull up to place, move and remove things on the map: stock pieces from the catalogue and anything from the custom library.
 26. **Quality bar.** Delightful, creative and open-ended, and also polished: smooth movement and transitions, no visual glitches, a clean and consistent code base.
 
+27. **Actions fit their place.** A pickaxe is used at a rock or quarry, fishing happens at water, reading under a tree. Every action has a place rule and a facing rule.
+28. **Version 0.2 is about a richer look.** The owner showed a screenshot of a commercial farming game as the feel to aim for, naming: textured ground, richer colour, trees that feel bigger and deeper, and trees turning see-through when a villager is behind them. The project takes those general qualities with its own open and project-made art; it does not copy that game's artwork, layout or interface. Planned: denser and more varied ground with clutter villagers can clear, larger trees drawn in trunk and canopy layers with shadows, canopies that fade when someone walks behind, animated water, swaying foliage, fluttering flags, chimney smoke, and an optional warmer colour grade, all without raising the idle cost.
+
 Items 9 to 11 move the world simulation and the orchestrator ahead of the remaining villager features in the milestone order below.
 
 ### Does standalone-first change the development path?
