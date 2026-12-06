@@ -22,6 +22,15 @@ export interface VillagerLook {
   readonly preset: string;
 }
 
+/**
+ * A short line saying what a villager's conversation is about. `automatic` titles come from the
+ * first prompt; a `manual` one was typed by the user and is never replaced automatically.
+ */
+export interface ChatTitle {
+  readonly text: string;
+  readonly source: 'automatic' | 'manual';
+}
+
 export interface VillagerProfile {
   readonly id: VillagerId;
   name: string;
@@ -40,6 +49,8 @@ export interface VillagerProfile {
   workspaceDir: string;
   /** Provider session to resume. Undefined until the first turn has started. */
   sessionId?: string;
+  /** What the conversation is about, for the town register. Undefined until the first prompt. */
+  chatTitle?: ChatTitle;
   /** ISO 8601 timestamps. */
   createdAt: string;
   lastActiveAt: string;

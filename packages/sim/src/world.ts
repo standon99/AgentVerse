@@ -134,6 +134,13 @@ export type PlaceResult =
 export const NEARBY_TILES = 2;
 /** Longest villager name accepted by `renameVillager`. */
 export const MAX_NAME_LENGTH = 40;
+/** Most villagers `addInhabitant` lets live in the village. */
+export const MAX_VILLAGERS = 24;
+/** Villager ids end up in file paths, so they are kept to these characters. */
+const VILLAGER_ID = /^[A-Za-z0-9_-]{1,200}$/;
+
+/** What became of someone moving into the village. */
+export type AddInhabitantResult = { readonly ok: true; readonly villager: VillagerView } | { readonly ok: false; readonly reason: string };
 /** Feature tags that mean something was built (not grown): ground under them is not repainted. Customs and sites count too. */
 const BUILT_TAGS: readonly string[] = ['built', 'custom', 'site', 'placeholder'];
 
@@ -927,6 +934,40 @@ export class World {
     return true;
   }
 
+  /** The first name from the theme's list that nobody here has; past the list, "Mia 2" and so on. */
+  nextVillagerName(): string {
+    const taken = new Set([...this.villagerMap.values()].map((v) => v.name.toLowerCase()));
+    const names = this.theme.villagerNames.length > 0 ? this.theme.villagerNames : ['Villager'];
+    for (let round = 1; ; round++) {
+      for (const base of names) {
+        const name = round === 1 ? base : `${base} ${round}`;
+        if (!taken.has(name.toLowerCase())) return name;
+      }
+    }
+  }
+
+  /**
+   * Someone new moves into the village, checked first: at most `MAX_VILLAGERS` live here, the id
+   * must be new and path-safe, and the name (the next unused one when left out) must be usable.
+   * They stand on a free walkable tile near the village's starting point, with the seeds every
+   * townsperson starts with.
+   */
+  addInhabitant(request: { readonly id: string; readonly name?: string }): AddInhabitantResult {
+    if (this.villagerMap.size >= MAX_VILLAGERS) return { ok: false, reason: `the village is full: at most ${MAX_VILLAGERS} villagers live here` };
+    if (!VILLAGER_ID.test(request.id)) return { ok: false, reason: `"${request.id}" is not a usable villager id` };
+    if (this.villagerMap.has(request.id)) return { ok: false, reason: `a villager with the id "${request.id}" already lives here` };
+    const name = (request.name ?? this.nextVillagerName()).trim().replace(/\s+/g, ' ');
+    if (name === '') return { ok: false, reason: 'a name needs some text' };
+    if (name.length > MAX_NAME_LENGTH) return { ok: false, reason: `a name may be at most ${MAX_NAME_LENGTH} characters` };
+    const spot = this.openSpotNear(this.start);
+    if (spot === null) return { ok: false, reason: 'there is no free tile near the village to stand on' };
+    const state = Villager.create(request.id, name, spot).toState();
+    const v = new Villager(this.theme.startingSeeds > 0 ? { ...state, inventory: { seeds: this.theme.startingSeeds } } : state);
+    this.villagerMap.set(request.id, v);
+    this.bus.emit({ type: 'villagerAdded', timeMs: this.clock.timeMs, villagerId: request.id, name, at: spot });
+    return { ok: true, villager: v.view(this.clock.timeMs, this.activityOf(v)) };
+  }
+
   // ---- Animals -------------------------------------------------------------------------------
 
   /**
@@ -1287,6 +1328,22 @@ export class World {
       }
     }
     throw new Error(`No free tile to put a villager near ${formatPoint(p)}.`);
+  }
+
+  /** The nearest dry walkable tile to `p` that nobody stands on, or null when there is none. */
+  private openSpotNear(p: Point): Point | null {
+    const occupied = new Set([...this.villagerMap.values()].map((v) => `${v.x},${v.y}`));
+    for (let r = 0; r < Math.max(this.grid.width, this.grid.height); r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = p.x + dx;
+          const y = p.y + dy;
+          if (this.grid.inBounds(x, y) && this.sim.walk.isWalkable(x, y) && this.grid.waterAt(x, y) === 0 && !occupied.has(`${x},${y}`)) return { x, y };
+        }
+      }
+    }
+    return null;
   }
 }
 

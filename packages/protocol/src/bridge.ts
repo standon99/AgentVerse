@@ -57,7 +57,10 @@ export interface AppSnapshot {
   readonly credentials: CredentialStatus;
 }
 
-export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust'>>;
+export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look'>> & {
+  /** The user's own chat title. Empty text returns the villager to its automatic title. */
+  readonly chatTitle?: string;
+};
 
 /**
  * The view's only door to the rest of the app. In Electron it is implemented over IPC and
@@ -134,8 +137,24 @@ export interface PerformanceBridge {
   onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void;
 }
 
+/** What became of adding or removing a villager in the town register. */
+export type VillagerChangeReply =
+  | { readonly ok: true; readonly villagerId: VillagerId; readonly summary: string }
+  | { readonly ok: false; readonly reason: string };
+
+/** The town register's door: who lives in the village. The world decides; the villagers' profiles follow. */
+export interface RegisterBridge {
+  /** Someone new moves in with the next unused name, on the simulated agent. Refused when the village is full. */
+  addVillager(): Promise<VillagerChangeReply>;
+  /**
+   * The villager leaves the village and its profile and journal are archived, not deleted.
+   * Refused while its agent is mid-turn, and for the last villager.
+   */
+  removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply>;
+}
+
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, RegisterBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
@@ -176,6 +195,8 @@ export const IPC = {
   getUndoState: 'village:get-undo-state',
   previewGround: 'village:preview-ground',
   paintGround: 'village:paint-ground',
+  addVillager: 'village:add-villager',
+  removeVillager: 'village:remove-villager',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',

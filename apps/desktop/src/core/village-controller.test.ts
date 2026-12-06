@@ -9,7 +9,7 @@ import type {
 } from '@agent-village/protocol';
 import type { CredentialManager } from './ports.js';
 import { InMemoryVillageStore } from './village-store.js';
-import { FIRST_VILLAGER, VillageController, type Population } from './village-controller.js';
+import { FIRST_VILLAGER, VILLAGER_DEFAULTS, VillageController, type Population } from './village-controller.js';
 import { LOOK_PRESETS } from './looks.js';
 
 /** A world with the given inhabitants; records who was adopted into it. */
@@ -41,7 +41,10 @@ class FakeRuntime implements AgentRuntimeApi {
     this.resolutions.push({ id: requestId, decision });
   }
   async interrupt(): Promise<void> {}
-  async sleep(): Promise<void> {}
+  readonly slept: string[] = [];
+  async sleep(villagerId: string): Promise<void> {
+    this.slept.push(villagerId);
+  }
   isBusy(): boolean {
     return false;
   }
@@ -247,6 +250,100 @@ describe('VillageController', () => {
     await Promise.resolve();
     expect(seen).toEqual([true]);
     expect((await controller.getSnapshot()).credentials).toEqual({ hasApiKey: true, encryptionAvailable: true });
+  });
+
+  it('names a conversation after its first prompt, keeps the name, and saves it', async () => {
+    const { controller, store } = setup();
+    await controller.start(new FakePopulation());
+    await controller.sendPrompt('id1', 'Summarise the project notes. Briefly.');
+    await controller.sendPrompt('id1', 'Something else entirely');
+    await controller.stop();
+    expect((await controller.getSnapshot()).villagers[0]?.profile.chatTitle).toEqual({ text: 'Summarise the project notes', source: 'automatic' });
+    expect((await store.loadProfiles())[0]?.chatTitle).toEqual({ text: 'Summarise the project notes', source: 'automatic' });
+  });
+
+  it('keeps a title the user typed over later prompts, and cleans it', async () => {
+    const { controller } = setup();
+    await controller.start(new FakePopulation());
+    await controller.updateVillager('id1', { chatTitle: '   The   big refactor  ' });
+    await controller.sendPrompt('id1', 'Fix the login bug');
+    expect((await controller.getSnapshot()).villagers[0]?.profile.chatTitle).toEqual({ text: 'The big refactor', source: 'manual' });
+    await controller.updateVillager('id1', { chatTitle: '' });
+    expect((await controller.getSnapshot()).villagers[0]?.profile.chatTitle).toEqual({ text: 'Fix the login bug', source: 'automatic' });
+  });
+
+  it('changes a look through the update path, but only to a look this build knows', async () => {
+    const { controller } = setup();
+    await controller.start(new FakePopulation());
+    await controller.updateVillager('id1', { look: { preset: 'wizard' } });
+    expect((await controller.getSnapshot()).villagers[0]?.profile.look).toEqual({ preset: 'wizard' });
+    await controller.updateVillager('id1', { look: { preset: 'dragon' } });
+    expect((await controller.getSnapshot()).villagers[0]?.profile.look).toEqual({ preset: 'wizard' });
+  });
+
+  it('loads profiles saved before chat titles, naming old conversations after their first prompt', async () => {
+    const store = new InMemoryVillageStore();
+    const saved = { ...FIRST_VILLAGER, workspaceDir: '/w', look: { preset: 'farmer' }, createdAt: '2026-01-01T00:00:00Z', lastActiveAt: '2026-01-01T00:00:00Z' };
+    await store.saveProfile({ id: 'talked', ...saved });
+    await store.saveProfile({ id: 'quiet', ...saved, name: 'Mia' });
+    await store.appendJournal('talked', [{ id: 'j1', at: '2026-01-01T00:00:00Z', role: 'user', text: 'Plan the harvest festival.' }]);
+    const { controller } = setup(store);
+    await controller.start(new FakePopulation([]));
+    const profiles = new Map((await controller.getSnapshot()).villagers.map((v) => [v.profile.id, v.profile]));
+    expect(profiles.get('talked')?.chatTitle).toEqual({ text: 'Plan the harvest festival', source: 'automatic' });
+    expect(profiles.get('quiet')?.chatTitle).toBeUndefined();
+    expect((await store.loadProfiles()).find((p) => p.id === 'talked')?.chatTitle?.text).toBe('Plan the harvest festival');
+  });
+
+  it('gives a newcomer a profile with defaults, a fresh id and a look nobody wears', async () => {
+    const { controller, store, provisioned } = setup();
+    await controller.start(new FakePopulation([{ id: 'mia', name: 'Mia' }]));
+    const snapshots: number[] = [];
+    controller.onSnapshot((s) => snapshots.push(s.villagers.length));
+    const id = controller.newVillagerId();
+    const view = await controller.welcome({ id, name: 'Otto' });
+    await controller.stop();
+    expect(view.profile).toMatchObject({ id, name: 'Otto', ...VILLAGER_DEFAULTS });
+    expect(VILLAGER_DEFAULTS).toMatchObject({ providerId: 'simulated', trust: 'ask-risky' });
+    expect(view.activity).toBe('idle');
+    const mia = (await controller.getSnapshot()).villagers.find((v) => v.profile.id === 'mia')!;
+    expect(view.profile.look?.preset).not.toBe(mia.profile.look?.preset);
+    expect(snapshots).toEqual([2]);
+    expect(provisioned).toContain(id);
+    expect((await store.loadProfiles()).map((p) => p.id)).toContain(id);
+  });
+
+  it('refuses to remove a villager mid-turn or the last one, with a reason', async () => {
+    const { controller, runtime } = setup();
+    await controller.start(new FakePopulation([{ id: 'mia', name: 'Mia' }, { id: 'otto', name: 'Otto' }]));
+    runtime.emit({ type: 'turn-started', villagerId: 'mia' });
+    expect(controller.removalRefusal('mia')).toContain('Mia is in the middle of a task');
+    runtime.emit({ type: 'permission-request', villagerId: 'mia', request: { id: 'p1', toolName: 'Bash', summary: 'Run: ls', risk: 'risky' } });
+    expect(controller.removalRefusal('mia')).toContain('middle of a task');
+    expect(controller.removalRefusal('otto')).toBeUndefined();
+    expect(controller.removalRefusal('nobody')).toBe('There is no such villager.');
+    await controller.archive('otto');
+    expect(controller.removalRefusal('mia')).toContain('Mia is the last villager');
+  });
+
+  it('archives the profile and journal of a villager who leaves, deleting nothing', async () => {
+    const { controller, runtime, store } = setup();
+    await controller.start(new FakePopulation([{ id: 'mia', name: 'Mia' }, { id: 'otto', name: 'Otto' }]));
+    await controller.sendPrompt('mia', 'Plant the beans');
+    const snapshots: string[][] = [];
+    controller.onSnapshot((s) => snapshots.push(s.villagers.map((v) => v.profile.id)));
+    const profile = await controller.archive('mia');
+    expect(profile.name).toBe('Mia');
+    expect(snapshots).toEqual([['otto']]);
+    expect(runtime.slept).toEqual(['mia']);
+    expect((await store.loadProfiles()).map((p) => p.id)).toEqual(['otto']);
+    expect(await store.loadJournal('mia')).toEqual([]);
+    const archived = await store.loadArchivedVillagers();
+    expect(archived).toEqual([{ profile: expect.objectContaining({ id: 'mia', name: 'Mia', chatTitle: { text: 'Plant the beans', source: 'automatic' } }), archivedAt: '2026-12-05T10:00:00.000Z' }]);
+    expect((await store.loadArchivedJournal('mia')).map((e) => e.text)).toEqual(['Plant the beans']);
+    // Late events for the villager who left change nothing.
+    runtime.emit({ type: 'turn-started', villagerId: 'mia' });
+    expect((await controller.getSnapshot()).villagers.map((v) => v.profile.id)).toEqual(['otto']);
   });
 
   it('keeps a key cleared during startup when the key store answers late', async () => {

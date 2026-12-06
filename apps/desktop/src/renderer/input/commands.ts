@@ -47,6 +47,10 @@ export interface VillageCommands {
   'world.submit': { readonly request: WorldIntentRequest };
   /** The menu of things to do on a tree, rock, water or open ground under a screen point. */
   'world.showMenu': { readonly at: ScreenPoint };
+  /** Someone new moves into the village (the town register's "New villager"). */
+  'villager.add': NoArgs;
+  /** The villager leaves; its conversation is archived. Ask the user first. */
+  'villager.remove': OnVillager;
   /** Open or close the orchestrator panel (the town hall). */
   'director.toggle': NoArgs;
   'director.command': { readonly command: DirectorCommand };

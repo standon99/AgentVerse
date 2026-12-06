@@ -143,6 +143,21 @@ export class WorldService {
     }
   }
 
+  /** Someone new moves in with the next unused name, near the village's starting point; the simulation checks it. */
+  addInhabitant(id: VillagerId): { readonly ok: true; readonly inhabitant: Inhabitant } | { readonly ok: false; readonly reason: string } {
+    const result = this.world.addInhabitant({ id });
+    this.flushSoon();
+    return result.ok ? { ok: true, inhabitant: { id: result.villager.id, name: result.villager.name } } : { ok: false, reason: capitalise(result.reason) };
+  }
+
+  /** The villager leaves the world; whatever it was doing there is cancelled. False when there was no such villager. */
+  removeInhabitant(id: VillagerId): boolean {
+    const removed = this.world.removeVillager(id);
+    this.pickedFrom.delete(id);
+    this.flushSoon();
+    return removed;
+  }
+
   view(): WorldView {
     return buildWorldView(this.world, this.centre);
   }

@@ -65,6 +65,14 @@ export class AgentWorldLink {
 
   /** Applies a new app snapshot; only villagers whose state changed are touched. */
   update(snapshot: AppSnapshot): void {
+    // Villagers who left the village are forgotten, along with their work spots.
+    const present = new Set(snapshot.villagers.map((v) => v.profile.id));
+    for (const id of [...this.activities.keys()]) {
+      if (!present.has(id)) {
+        this.activities.delete(id);
+        this.spots.delete(id);
+      }
+    }
     for (const view of snapshot.villagers) {
       const id = view.profile.id;
       const previous = this.activities.get(id);

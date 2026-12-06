@@ -1,4 +1,4 @@
-import type { AppBridge, TilePoint, VillagerActivity, VillagerId, VillagerView, WorldIntentRequest } from '@agent-village/protocol';
+import type { AppBridge, TilePoint, VillagerActivity, VillagerChangeReply, VillagerId, VillagerView, WorldIntentRequest } from '@agent-village/protocol';
 import type { AnimalArt } from '../art/animal-art.js';
 import { animalPose } from '../art/animals.js';
 import type { LookComposer, LookSheet } from '../art/look-composer.js';
@@ -817,6 +817,9 @@ export class VillageApp implements HitTester {
       if (!ids.has(id)) {
         slot.bubble.element.remove();
         this.slots.delete(id);
+        // A villager who left the village takes its open conversation with it.
+        if (this.deps.conversation.openFor === id) this.deps.conversation.close();
+        if (this.deps.chat.openFor === id) this.deps.chat.close();
       }
     }
     this.deps.scene.syncVillagers([...ids]);
@@ -1115,6 +1118,11 @@ export class VillageApp implements HitTester {
     commands.register('director.command', {
       run: async ({ command }) => this.deps.director.set(await bridge.directorCommand(command)),
     });
+
+    // The town register: who lives in the village. Refusals come back as plain notices.
+    const announce = (reply: VillagerChangeReply): void => this.deps.toasts.show(reply.ok ? reply.summary : reply.reason, reply.ok ? 'info' : 'refusal');
+    commands.register('villager.add', { run: async () => announce(await bridge.addVillager()) });
+    commands.register('villager.remove', { run: async ({ villagerId }) => announce(await bridge.removeVillager(villagerId)) });
 
     commands.register('villager.pickUp', {
       // Any villager can be picked up, asleep or working included; one at a time.

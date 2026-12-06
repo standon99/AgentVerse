@@ -13,7 +13,8 @@ import {
   type VillagerProfile,
   type VillagerView,
 } from '@agent-village/protocol';
-import { pickLook } from './looks.js';
+import { automaticChatTitle, cleanManualChatTitle } from './chat-title.js';
+import { LOOK_PRESETS, pickLook } from './looks.js';
 import type { Clock, CredentialManager, IdGenerator, WorkspaceProvisioner } from './ports.js';
 import type { VillageStore } from './village-store.js';
 import { villagerReducer, type Reduction, type VillagerInput } from './villager-reducer.js';
@@ -90,13 +91,23 @@ export class VillageController implements VillageBridge {
     }
     for (const inhabitant of population.inhabitants()) {
       if (!known.has(inhabitant.id)) {
-        profiles.push(await this.createVillager(inhabitant, profiles));
+        const profile = await this.createVillager(inhabitant, profiles);
+        await this.deps.store.saveProfile(profile);
+        profiles.push(profile);
       }
     }
     for (const profile of profiles) {
       // Make sure the folder still exists; the user may have deleted it between launches.
       await this.deps.workspaces.provision(profile.id);
       const journal = await this.deps.store.loadJournal(profile.id);
+      if (!profile.chatTitle) {
+        // Conversations from before chat titles existed are named after their first prompt.
+        const title = automaticChatTitle(journal);
+        if (title) {
+          profile.chatTitle = title;
+          await this.deps.store.saveProfile(profile);
+        }
+      }
       // Nothing is running at launch. A saved session means there is something to resume.
       this.views.set(profile.id, { profile, activity: profile.sessionId ? 'dormant' : 'idle', journal });
     }
@@ -186,10 +197,69 @@ export class VillageController implements VillageBridge {
     return () => this.snapshotListeners.delete(listener);
   }
 
-  /** A profile for a townsperson nobody has talked to yet. Costs nothing until it is prompted. */
+  // ---- The town register: who moves in and who leaves -------------------------------------
+
+  /** A fresh id for someone about to move into the world. Never reused, so an archive is never overwritten. */
+  newVillagerId(): VillagerId {
+    return this.deps.newId();
+  }
+
+  /** Gives someone who has just moved into the world a profile, with a look nobody wears yet if one is free. */
+  async welcome(inhabitant: { readonly id: VillagerId; readonly name: string }): Promise<VillagerView> {
+    const profile = await this.createVillager(inhabitant, [...this.views.values()].map((v) => v.profile));
+    const view: VillagerView = { profile, activity: 'idle', journal: [] };
+    this.views.set(profile.id, view);
+    // If this save fails, the next launch makes a profile for the inhabitant again.
+    this.queued(() => this.deps.store.saveProfile(profile)).catch((error: unknown) => this.deps.reportError(`Could not save villager ${profile.id}`, error));
+    this.emitSnapshot();
+    return view;
+  }
+
+  /** Why this villager cannot leave the village right now, or undefined when it can. */
+  removalRefusal(villagerId: VillagerId): string | undefined {
+    const view = this.views.get(villagerId);
+    if (!view) {
+      return 'There is no such villager.';
+    }
+    const name = view.profile.name;
+    if (this.views.size <= 1) {
+      return `${name} is the last villager, and the village needs someone to talk to.`;
+    }
+    if (view.activity === 'working' || view.activity === 'waiting-approval' || this.deps.runtime.isBusy(villagerId)) {
+      return `${name} is in the middle of a task. Stop it or let it finish, then try again.`;
+    }
+    return undefined;
+  }
+
+  /**
+   * Takes a villager out of the village's conversations and archives its profile and journal,
+   * after any writes still on their way. Its live agent process, if any, is closed. Check
+   * `removalRefusal` first; the world is the caller's to update.
+   */
+  async archive(villagerId: VillagerId): Promise<VillagerProfile> {
+    const { profile } = this.requireView(villagerId);
+    this.views.delete(villagerId);
+    this.emitSnapshot();
+    await this.deps.runtime.sleep(villagerId).catch((error: unknown) => this.deps.reportError(`Could not close the agent of ${villagerId}`, error));
+    const archivedAt = this.deps.clock.now().toISOString();
+    // A failure leaves the profile in the village's list, so the villager simply returns at the next launch.
+    await this.queued(() => this.deps.store.archiveVillager(villagerId, archivedAt)).catch((error: unknown) =>
+      this.deps.reportError(`Could not archive villager ${villagerId}`, error),
+    );
+    return profile;
+  }
+
+  /** Runs a storage step after every write before it, so writes to one file never interleave. */
+  private queued(step: () => Promise<void>): Promise<void> {
+    const run = this.persistQueue.then(step);
+    this.persistQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** A profile for a townsperson nobody has talked to yet, not yet saved. Costs nothing until it is prompted. */
   private async createVillager(inhabitant: { readonly id: VillagerId; readonly name: string }, existing: readonly VillagerProfile[]): Promise<VillagerProfile> {
     const now = this.deps.clock.now().toISOString();
-    const profile: VillagerProfile = {
+    return {
       id: inhabitant.id,
       name: inhabitant.name,
       ...VILLAGER_DEFAULTS,
@@ -198,8 +268,6 @@ export class VillageController implements VillageBridge {
       createdAt: now,
       lastActiveAt: now,
     };
-    await this.deps.store.saveProfile(profile);
-    return profile;
   }
 
   private handleAgentEvent(event: AgentEvent): void {
@@ -300,6 +368,13 @@ function sanitizePatch(patch: VillagerPatch): VillagerPatch {
   }
   if (patch.trust) {
     result.trust = patch.trust;
+  }
+  // Only looks this build can draw.
+  if (patch.look && (LOOK_PRESETS as readonly string[]).includes(patch.look.preset)) {
+    result.look = { preset: patch.look.preset };
+  }
+  if (patch.chatTitle !== undefined) {
+    result.chatTitle = cleanManualChatTitle(patch.chatTitle);
   }
   return result;
 }

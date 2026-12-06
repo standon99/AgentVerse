@@ -20,6 +20,7 @@ import type {
   DirectorView,
   PermissionDecision,
   PermissionRequestId,
+  VillagerChangeReply,
   VillagerId,
   VillagerPatch,
   WeatherChoice,
@@ -138,6 +139,27 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
 
   onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void {
     return this.deps.controller.onSnapshot(listener);
+  }
+
+  // ---- Town register -----------------------------------------------------------------------
+
+  /** The world takes the newcomer in first (it owns who lives there); then the villager gets a profile. */
+  async addVillager(): Promise<VillagerChangeReply> {
+    const { controller, world } = this.deps;
+    const added = world.addInhabitant(controller.newVillagerId());
+    if (!added.ok) return added;
+    await controller.welcome(added.inhabitant);
+    return { ok: true, villagerId: added.inhabitant.id, summary: `${added.inhabitant.name} moved into the village.` };
+  }
+
+  /** Refused mid-turn and for the last villager; otherwise it leaves the world, then its profile and journal are archived. */
+  async removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply> {
+    const { controller, world } = this.deps;
+    const refusal = controller.removalRefusal(villagerId);
+    if (refusal !== undefined) return { ok: false, reason: refusal };
+    world.removeInhabitant(villagerId);
+    const profile = await controller.archive(villagerId);
+    return { ok: true, villagerId, summary: `${profile.name} left the village. The conversation is archived.` };
   }
 
   // ---- World -------------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
+import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -148,6 +148,54 @@ describe('IPC argument checks', () => {
     expect(() => call(IPC.paintGround, 'sand', [{ x: 'a', y: 2 }], false)).toThrow();
     expect(calls).toHaveLength(3);
     router.dispose();
+  });
+
+  it('checks the arguments of the town register calls before they reach the service', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: true, villagerId: 'v', summary: '' });
+              },
+      },
+    ) as unknown as AppBridge;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => true },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+    await call(IPC.addVillager);
+    await call(IPC.removeVillager, 'mia');
+    expect(calls).toEqual([
+      { name: 'addVillager', args: [] },
+      { name: 'removeVillager', args: ['mia'] },
+    ]);
+    expect(() => call(IPC.addVillager, 'Mia')).toThrow('Expected no arguments');
+    expect(() => call(IPC.removeVillager, '')).toThrow();
+    expect(() => call(IPC.removeVillager, 42)).toThrow();
+    expect(() => call(IPC.removeVillager, 'x'.repeat(201))).toThrow();
+    expect(calls).toHaveLength(2);
+    router.dispose();
+  });
+
+  it('rebuilds a villager patch with a look and a chat title from checked fields only', () => {
+    expect(toPatch({ look: { preset: 'wizard', parts: ['hat'] }, chatTitle: 'The big refactor', extra: 1 })).toEqual({ look: { preset: 'wizard' }, chatTitle: 'The big refactor' });
+    expect(toPatch({ chatTitle: '' })).toEqual({ chatTitle: '' });
+    expect(toPatch({ chatTitle: 'y'.repeat(10_000) }).chatTitle).toHaveLength(500);
+    for (const look of [{ preset: '../wizard' }, { preset: 'Wizard Hat' }, { preset: '' }, { preset: 7 }, 'wizard', null]) {
+      expect(toPatch({ look })).toEqual({});
+    }
+    expect(toPatch({ chatTitle: 12, providerId: 'mystery', trust: 'all' })).toEqual({});
+    expect(() => toPatch(null)).toThrow();
   });
 
   it('accepts only known director commands', () => {

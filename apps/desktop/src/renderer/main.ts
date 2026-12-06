@@ -16,7 +16,7 @@ import { DomKeySource, StandaloneBindings } from './input/standalone-bindings.js
 import { InlineTextEntry } from './input/text-entry.js';
 import { BrowserFrameScheduler, DocumentVisibility, RenderLoop } from './loop/render-loop.js';
 import { drawMarkers } from './scene/markers.js';
-import { portraitPainter } from './scene/portraits.js';
+import { HEAD_PORTRAIT, portraitPainter } from './scene/portraits.js';
 import { VillageScene } from './scene/village-scene.js';
 import { ChatPanel } from './ui/chat-panel.js';
 import { ContextMenu } from './ui/context-menu.js';
@@ -33,6 +33,7 @@ import { el } from './ui/dom.js';
 import { SkyIndicator } from './ui/sky-indicator.js';
 import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
+import { TownRegister } from './ui/town-register.js';
 import { WakePopup } from './ui/wake-popup.js';
 
 /**
@@ -112,6 +113,16 @@ async function main(): Promise<void> {
   showSky();
   world.subscribe({ sky: showSky });
 
+  const confirm = new InlineConfirm(overlay);
+  const register = new TownRegister({
+    village: state,
+    commands,
+    menu,
+    confirm,
+    looks: art.theme.presets.map((id) => ({ id, name: art.manifest.presets[id]?.name ?? id })),
+    portrait: portraitPainter(art.looks, HEAD_PORTRAIT),
+  });
+
   const app = new VillageApp({
     bridge,
     state,
@@ -130,11 +141,11 @@ async function main(): Promise<void> {
     wakePopup: new WakePopup(panels, portraitPainter(art.looks)),
     chat: new ChatPanel(panels, state, commands),
     settings: new SettingsPanel(panels, state, commands),
-    directorPanel: new DirectorPanel(panels, director, state, commands),
+    directorPanel: new DirectorPanel(panels, director, state, commands, register),
     editor,
     editorPanel: new EditorPanel(panels, editor, new PaletteArt(art), commands),
     editorButton,
-    confirm: new InlineConfirm(overlay),
+    confirm,
     toasts,
     now: () => Date.now(),
     localNow: () => performance.now(),

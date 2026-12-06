@@ -1,6 +1,7 @@
 import {
   SUBAGENT_ACTIVITY_LINES,
   type AgentEvent,
+  type ChatTitle,
   type JournalEntry,
   type PermissionDecision,
   type SubagentView,
@@ -9,6 +10,7 @@ import {
   type VillagerProfile,
   type VillagerView,
 } from '@agent-village/protocol';
+import { automaticChatTitle } from './chat-title.js';
 
 /** Things the user did that change a villager, as opposed to things its agent reported. */
 export type VillagerUserAction =
@@ -138,6 +140,24 @@ class ReductionBuilder {
     this.patchProfile({ lastActiveAt: this.context.now });
   }
 
+  /** The journal as it will be after this input. */
+  get journalSoFar(): readonly JournalEntry[] {
+    return this.entries.length > 0 ? [...this.original.journal, ...this.entries] : this.original.journal;
+  }
+
+  /** Sets or (undefined) clears the chat title; `patchProfile` cannot remove a key. */
+  setChatTitle(title: ChatTitle | undefined): void {
+    const current = this.profile.chatTitle;
+    if (current?.text === title?.text && current?.source === title?.source) {
+      return;
+    }
+    const profile: VillagerProfile = { ...this.profile };
+    if (title) profile.chatTitle = title;
+    else delete profile.chatTitle;
+    this.profile = profile;
+    this.profileChanged = true;
+  }
+
   /** 'status' is excluded: it remains in the protocol only so journals from older versions load. */
   journal(role: Exclude<JournalEntry['role'], 'status'>, text: string): void {
     const trimmed = text.trim();
@@ -261,6 +281,10 @@ function applyUserAction(next: ReductionBuilder, action: VillagerUserAction): vo
         next.setActivity('idle');
       }
       next.touch();
+      // Only the first prompt names the conversation; a title the user typed is never replaced.
+      if (!next.currentProfile.chatTitle) {
+        next.setChatTitle(automaticChatTitle(next.journalSoFar));
+      }
       return;
     case 'wake':
       if (next.currentActivity === 'dormant') {
@@ -272,9 +296,15 @@ function applyUserAction(next: ReductionBuilder, action: VillagerUserAction): vo
         next.setActivity('idle');
       }
       return;
-    case 'profile-patched':
-      next.patchProfile(action.patch);
+    case 'profile-patched': {
+      const { chatTitle, ...rest } = action.patch;
+      next.patchProfile(rest);
+      if (chatTitle !== undefined) {
+        // Empty text hands the title back to the first prompt.
+        next.setChatTitle(chatTitle.length > 0 ? { text: chatTitle, source: 'manual' } : automaticChatTitle(next.journalSoFar));
+      }
       return;
+    }
     case 'system-note':
       next.journal('system', action.text);
       return;

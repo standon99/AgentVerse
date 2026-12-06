@@ -70,6 +70,9 @@ const bridge: AppBridge = {
   getUndoState: () => ipcRenderer.invoke(IPC.getUndoState),
   previewGround: (ground, at) => ipcRenderer.invoke(IPC.previewGround, ground, at),
   paintGround: (ground, tiles, continuing) => ipcRenderer.invoke(IPC.paintGround, ground, tiles, continuing),
+
+  addVillager: () => ipcRenderer.invoke(IPC.addVillager),
+  removeVillager: (villagerId) => ipcRenderer.invoke(IPC.removeVillager, villagerId),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

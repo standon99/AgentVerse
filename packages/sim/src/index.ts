@@ -1,6 +1,6 @@
 // The village world simulation. Pure logic: no screen, no I/O, no wall clock, no Math.random.
 
-export { World, NEARBY_TILES, MAX_NAME_LENGTH, MAX_CUSTOM_LISTED, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult, type PlacementResult, type PlacementPreview, type AnimalPlaceResult } from './world.js';
+export { World, NEARBY_TILES, MAX_NAME_LENGTH, MAX_VILLAGERS, MAX_CUSTOM_LISTED, type AddInhabitantResult, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult, type PlacementResult, type PlacementPreview, type AnimalPlaceResult } from './world.js';
 export type { SimEvent, SimEventType, IntentSource, PlannedStep, RejectionCode, PlacementSource, PlacementRejection } from './events.js';
 
 export {

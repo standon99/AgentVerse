@@ -21,6 +21,7 @@ import type {
   JournalEntry,
   PermissionDecision,
   PermissionRequestId,
+  VillagerChangeReply,
   VillagerId,
   VillagerPatch,
   VillagerProfile,
@@ -414,6 +415,16 @@ export class SimulatedBridge implements AppBridge {
   async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
     await this.ready;
     return this.core.paintGround(ground, tiles, continuing);
+  }
+
+  async addVillager(): Promise<VillagerChangeReply> {
+    await this.ready;
+    return this.core.addVillager();
+  }
+
+  async removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply> {
+    await this.ready;
+    return this.core.removeVillager(villagerId);
   }
 
   /** Puts a saved villager in the store before the controller loads it. */

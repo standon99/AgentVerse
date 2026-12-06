@@ -100,6 +100,12 @@ export class IpcRouter {
     this.handle(IPC.previewGround, (ground, at) => this.service.previewGround(id(ground), toTilePoint(at)));
     this.handle(IPC.paintGround, (ground, tiles, continuing) => this.service.paintGround(id(ground), toTileList(tiles), bool(continuing)));
 
+    this.handle(IPC.addVillager, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.addVillager();
+    });
+    this.handle(IPC.removeVillager, (villagerId) => this.service.removeVillager(id(villagerId)));
+
     this.unsubscribers.push(
       this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
       this.service.onAgentEvent((event) => this.sink.send(IPC.agentEvent, event)),
@@ -321,7 +327,13 @@ function toDecision(value: unknown): PermissionDecision {
   throw new TypeError('Expected a permission decision');
 }
 
-function toPatch(value: unknown): VillagerPatch {
+/** Look presets are short lowercase ids; the core checks the preset is one it knows. */
+const LOOK_PRESET = /^[a-z0-9_]{1,64}$/;
+/** Longer chat titles are cut by the core anyway; this only bounds what crosses. */
+const MAX_CHAT_TITLE = 500;
+
+/** Rebuilds a villager patch from checked fields only; anything malformed is left out. */
+export function toPatch(value: unknown): VillagerPatch {
   if (typeof value !== 'object' || value === null) {
     throw new TypeError('Expected a villager patch');
   }
@@ -344,6 +356,17 @@ function toPatch(value: unknown): VillagerPatch {
   const trust = record['trust'];
   if (typeof trust === 'string' && (TRUST_LEVELS as readonly string[]).includes(trust)) {
     patch.trust = trust as TrustLevel;
+  }
+  const look = record['look'];
+  if (typeof look === 'object' && look !== null) {
+    const preset = (look as Record<string, unknown>)['preset'];
+    if (typeof preset === 'string' && LOOK_PRESET.test(preset)) {
+      patch.look = { preset };
+    }
+  }
+  const chatTitle = record['chatTitle'];
+  if (typeof chatTitle === 'string') {
+    patch.chatTitle = chatTitle.slice(0, MAX_CHAT_TITLE);
   }
   return patch;
 }
