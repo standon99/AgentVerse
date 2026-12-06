@@ -1,0 +1,14 @@
+{
+  "name": "@agent-village/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The village world: terrain, water, villagers, actions and scripted life. Deterministic, no screen, no I/O.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "demo": "node demo/run-demo.mjs"
+  }
+}

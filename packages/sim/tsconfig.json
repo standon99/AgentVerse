@@ -1,0 +1,11 @@
+{
+  // `types: []` keeps Node and DOM globals out of the simulation, which must run unchanged in a
+  // browser, in Electron and in tests. `erasableSyntaxOnly` keeps every file runnable by Node's
+  // type stripping (no enums, no parameter properties), which the terminal demo relies on.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "demo"]
+}

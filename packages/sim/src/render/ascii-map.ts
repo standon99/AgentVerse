@@ -1,0 +1,87 @@
+import type { Point } from '../core/geometry.js';
+import type { MapView } from '../world/map-view.js';
+
+/** Characters per kind. Data, so a theme with new kinds supplies its own table. */
+export interface GlyphTable {
+  readonly ground: Readonly<Record<string, string>>;
+  readonly features: Readonly<Record<string, string>>;
+  readonly shallowWater: string;
+  readonly deepWater: string;
+  readonly villager: string;
+  readonly unknown: string;
+}
+
+export const DEFAULT_GLYPHS: GlyphTable = {
+  ground: { grass: '.', meadow: '.', dirt: '_', sand: ':', stone: '^' },
+  features: {
+    tree: 'T',
+    young_tree: 't',
+    sapling: ',',
+    stump: '%',
+    rock: 'o',
+    pebbles: "'",
+    bush: 'b',
+    bare_bush: 'b',
+    flowers: '*',
+    dam: '#',
+    spring: 'S',
+  },
+  shallowWater: '~',
+  deepWater: '=',
+  villager: '@',
+  unknown: '?',
+};
+
+export interface AsciiOptions {
+  readonly villagers?: readonly Point[];
+  /** Overrides per tile (by `y * width + x`), drawn on top of everything. */
+  readonly marks?: ReadonlyMap<number, string>;
+}
+
+/** Draws a map as text, one character per tile. For terminals, logs and test failures. */
+export class AsciiMap {
+  private readonly glyphs: GlyphTable;
+
+  constructor(glyphs: GlyphTable = DEFAULT_GLYPHS) {
+    this.glyphs = glyphs;
+  }
+
+  render(map: MapView, options: AsciiOptions = {}): string[] {
+    const people = new Set((options.villagers ?? []).map((p) => p.y * map.width + p.x));
+    const rows: string[] = [];
+    for (let y = 0; y < map.height; y++) {
+      let row = '';
+      for (let x = 0; x < map.width; x++) {
+        const i = y * map.width + x;
+        row += options.marks?.get(i) ?? (people.has(i) ? this.glyphs.villager : this.tile(map, x, y));
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  /** Two renders side by side with a gap, each row prefixed with its y. */
+  sideBySide(left: readonly string[], right: readonly string[], gap = '   '): string[] {
+    return left.map((row, y) => `${String(y).padStart(2)} ${row}${gap}${right[y] ?? ''}`);
+  }
+
+  legend(): string {
+    const g = this.glyphs;
+    const features = Object.entries(g.features)
+      .map(([k, c]) => `${c} ${k.replace(/_/g, ' ')}`)
+      .join('  ');
+    const ground = Object.entries(g.ground)
+      .map(([k, c]) => `${c} ${k}`)
+      .join('  ');
+    return `${g.villager} villager  ${g.shallowWater} shallow water  ${g.deepWater} deep water\n${features}\n${ground}`;
+  }
+
+  private tile(map: MapView, x: number, y: number): string {
+    const f = map.featureAt(x, y);
+    if (f !== undefined) return this.glyphs.features[f.kind] ?? this.glyphs.unknown;
+    const water = map.waterAt(x, y);
+    if (water >= 2) return this.glyphs.deepWater;
+    if (water === 1) return this.glyphs.shallowWater;
+    return this.glyphs.ground[map.groundAt(x, y)] ?? this.glyphs.unknown;
+  }
+}

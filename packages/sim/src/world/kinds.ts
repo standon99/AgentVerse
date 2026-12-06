@@ -1,0 +1,230 @@
+import { Registry } from '../core/registry.js';
+
+/** A kind of ground. Ground never blocks movement; features and deep water do. */
+export interface GroundKind {
+  readonly id: string;
+  readonly label: string;
+  /** Multiplies the cost of walking onto the tile. */
+  readonly walkCost: number;
+  /** Whether saplings can be planted or seed themselves here. */
+  readonly fertile: boolean;
+}
+
+/** What harvesting a feature gives, and what it leaves behind once used up. */
+export interface HarvestSpec {
+  readonly item: string;
+  readonly amount: number;
+  /** How many harvests before the feature is used up. */
+  readonly uses: number;
+  /** Feature kind left on the tile when used up; null clears the tile. */
+  readonly leaves: string | null;
+}
+
+/** A timed change of kind: growth, regrowth, rot. One outcome is drawn by weight. */
+export interface TransitionSpec {
+  readonly afterMs: number;
+  /** Uniform extra delay in [0, jitterMs), so a forest planted at once does not mature at once. */
+  readonly jitterMs: number;
+  readonly into: readonly { readonly kind: string | null; readonly weight: number }[];
+}
+
+/** Natural reseeding: a mature tree occasionally drops a sapling nearby. */
+export interface SpreadSpec {
+  /** Probability per simulated minute. */
+  readonly chancePerMinute: number;
+  readonly kind: string;
+  readonly radius: number;
+}
+
+/** A kind of thing that can occupy a tile. At most one feature per tile. */
+export interface FeatureKind {
+  readonly id: string;
+  readonly label: string;
+  /**
+   * Free-form tags that actions and landmarks select on ("tree", "choppable", "dam"), so a theme
+   * can add, say, a "pine" that every tree action already understands.
+   */
+  readonly tags: readonly string[];
+  /** Growth stage name for tagged families such as trees (sapling, young, mature). */
+  readonly stage?: string;
+  readonly blocksMovement: boolean;
+  /** Water treats the tile as an impassable wall (a dam). */
+  readonly blocksWater: boolean;
+  /** Water rises here (a spring). */
+  readonly emitsWater: boolean;
+  /** Can be placed on a tile that holds water (dams). */
+  readonly placeableOnWater: boolean;
+  readonly harvest?: HarvestSpec;
+  readonly transition?: TransitionSpec;
+  readonly spread?: SpreadSpec;
+}
+
+export interface ItemKind {
+  readonly id: string;
+  readonly label: string;
+  /** Most a villager can carry. */
+  readonly carryLimit: number;
+}
+
+/** Every kind the simulation knows. Shared by the generator, the world and the action catalogue. */
+export interface KindRegistries {
+  readonly ground: Registry<GroundKind>;
+  readonly features: Registry<FeatureKind>;
+  readonly items: Registry<ItemKind>;
+}
+
+const MINUTE = 60_000;
+
+export const DEFAULT_GROUND_KINDS: readonly GroundKind[] = [
+  { id: 'grass', label: 'grass', walkCost: 1, fertile: true },
+  { id: 'meadow', label: 'meadow', walkCost: 1.1, fertile: true },
+  { id: 'dirt', label: 'dirt', walkCost: 1, fertile: true },
+  { id: 'sand', label: 'sand', walkCost: 1.2, fertile: false },
+  { id: 'stone', label: 'stone', walkCost: 1.3, fertile: false },
+];
+
+
+export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
+  {
+    id: 'sapling',
+    label: 'sapling',
+    tags: ['tree', 'plant'],
+    stage: 'sapling',
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    transition: { afterMs: 6 * MINUTE, jitterMs: 4 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }] },
+  },
+  {
+    id: 'young_tree',
+    label: 'young tree',
+    tags: ['tree', 'choppable'],
+    stage: 'young',
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    harvest: { item: 'wood', amount: 1, uses: 1, leaves: 'stump' },
+    transition: { afterMs: 10 * MINUTE, jitterMs: 6 * MINUTE, into: [{ kind: 'tree', weight: 1 }] },
+  },
+  {
+    id: 'tree',
+    label: 'tree',
+    tags: ['tree', 'choppable'],
+    stage: 'mature',
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    harvest: { item: 'wood', amount: 3, uses: 1, leaves: 'stump' },
+    spread: { chancePerMinute: 0.02, kind: 'sapling', radius: 2 },
+  },
+  {
+    id: 'stump',
+    label: 'stump',
+    tags: ['stump', 'clearable'],
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    harvest: { item: 'wood', amount: 1, uses: 1, leaves: null },
+    // A stump either sprouts again or rots away; both keep the woods changing slowly.
+    transition: {
+      afterMs: 8 * MINUTE,
+      jitterMs: 8 * MINUTE,
+      into: [
+        { kind: 'sapling', weight: 2 },
+        { kind: null, weight: 1 },
+      ],
+    },
+  },
+  {
+    id: 'rock',
+    label: 'rock',
+    tags: ['rock', 'quarryable'],
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    harvest: { item: 'stone', amount: 1, uses: 3, leaves: 'pebbles' },
+  },
+  {
+    id: 'pebbles',
+    label: 'pebbles',
+    tags: ['decoration'],
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    transition: { afterMs: 20 * MINUTE, jitterMs: 10 * MINUTE, into: [{ kind: null, weight: 1 }] },
+  },
+  {
+    id: 'bush',
+    label: 'berry bush',
+    tags: ['bush', 'forageable', 'plant'],
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    harvest: { item: 'berries', amount: 2, uses: 1, leaves: 'bare_bush' },
+  },
+  {
+    id: 'bare_bush',
+    label: 'bare bush',
+    tags: ['bush', 'plant'],
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    transition: { afterMs: 5 * MINUTE, jitterMs: 5 * MINUTE, into: [{ kind: 'bush', weight: 1 }] },
+  },
+  {
+    id: 'flowers',
+    label: 'flowers',
+    tags: ['decoration', 'plant'],
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+  },
+  {
+    id: 'dam',
+    label: 'dam',
+    tags: ['dam', 'built'],
+    // Walkable: a dam doubles as a footbridge, which makes damming a useful thing to do.
+    blocksMovement: false,
+    blocksWater: true,
+    emitsWater: false,
+    placeableOnWater: true,
+  },
+  {
+    id: 'spring',
+    label: 'spring',
+    tags: ['spring', 'water_source'],
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: true,
+    placeableOnWater: true,
+  },
+];
+
+export const DEFAULT_ITEM_KINDS: readonly ItemKind[] = [
+  { id: 'wood', label: 'wood', carryLimit: 12 },
+  { id: 'stone', label: 'stone', carryLimit: 12 },
+  { id: 'fish', label: 'fish', carryLimit: 6 },
+  { id: 'berries', label: 'berries', carryLimit: 8 },
+];
+
+/** Fresh registries holding the built-in kinds. Fresh each time, so a theme can extend its own copy. */
+export function createDefaultKinds(): KindRegistries {
+  return {
+    ground: new Registry('ground kind', DEFAULT_GROUND_KINDS),
+    features: new Registry('feature kind', DEFAULT_FEATURE_KINDS),
+    items: new Registry('item kind', DEFAULT_ITEM_KINDS),
+  };
+}
+
+export function hasTag(kind: FeatureKind, tag: string): boolean {
+  return kind.tags.includes(tag);
+}
