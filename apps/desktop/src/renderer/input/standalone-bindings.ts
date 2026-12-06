@@ -67,7 +67,8 @@ function isEditable(target: EventTarget | null): boolean {
  *   `villager.drop` on release; Escape while carrying: `villager.cancelCarry`
  * - right-click a villager: `villager.showMenu`; right-click the ground: `world.showMenu`
  * - hovering onto a villager: `villager.inspect`
- * - wheel: `camera.zoomIn` / `camera.zoomOut` around the pointer
+ * - wheel: `camera.zoom` by a fixed factor per notch around the pointer, by the delta for a trackpad pinch
+ * - + / = and -: `camera.zoomStep` to the next and previous whole level; 0: `camera.zoomReset`
  * - Escape: `ui.dismiss`; T: `director.toggle` (the town hall); B: `editor.toggle` (the map editor);
  *   Ctrl+Z (Cmd+Z): `editor.undo`
  * - the middle button drags the map from anywhere
@@ -97,9 +98,9 @@ export class StandaloneBindings {
         move: (point) => this.onMove(point),
         down: (point, button) => this.onDown(point, button),
         up: (point, button) => this.onUp(point, button),
-        zoom: (point, direction) => {
+        zoom: (point, factor) => {
           this.touch();
-          this.commands.execute(direction === 'in' ? 'camera.zoomIn' : 'camera.zoomOut', { at: point });
+          this.commands.execute('camera.zoom', { at: point, factor });
         },
         leave: () => {
           this.hovered = undefined;
@@ -116,6 +117,15 @@ export class StandaloneBindings {
           this.commands.execute('director.toggle', {});
         } else if (key === 'b' || key === 'B') {
           this.commands.execute('editor.toggle', {});
+        } else if (key === '+' || key === '=') {
+          this.touch();
+          this.commands.execute('camera.zoomStep', { direction: 'in' });
+        } else if (key === '-' || key === '_') {
+          this.touch();
+          this.commands.execute('camera.zoomStep', { direction: 'out' });
+        } else if (key === '0') {
+          this.touch();
+          this.commands.execute('camera.zoomReset', {});
         } else if (key === 'Mod+z') {
           this.commands.execute('editor.undo', {});
         }

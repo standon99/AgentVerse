@@ -48,8 +48,12 @@ export interface VillageCommands {
   'director.command': { readonly command: DirectorCommand };
   'credentials.save': { readonly key: string };
   'credentials.clear': NoArgs;
-  'camera.zoomIn': { readonly at: ScreenPoint };
-  'camera.zoomOut': { readonly at: ScreenPoint };
+  /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
+  'camera.zoom': { readonly at: ScreenPoint; readonly factor: number };
+  /** Step to the next or previous whole zoom level around the middle of the view (the + and - keys). */
+  'camera.zoomStep': { readonly direction: 'in' | 'out' };
+  /** Back to the starting zoom (the 0 key). */
+  'camera.zoomReset': NoArgs;
   'camera.pan': { readonly dx: number; readonly dy: number };
   /** The pan was let go; a brisk one carries on a little and slows down. */
   'camera.panEnd': NoArgs;

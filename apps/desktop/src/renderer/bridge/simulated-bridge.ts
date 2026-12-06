@@ -37,6 +37,7 @@ import { VillageCore } from '../../core/village-core.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
 import { WorldService } from '../../core/world/world-service.js';
 import { longHistory, shortHistory } from './seed-conversations.js';
+import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
 import { buildTown } from './town-scenario.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
@@ -129,7 +130,7 @@ export class SimulatedBridge implements AppBridge {
   private readonly ready: Promise<void>;
   private nextId = 1;
 
-  constructor(scenario: Scenario, seed: number | undefined, demoKinds = false) {
+  constructor(scenario: Scenario, seed: number | undefined, demoKinds = false, sky: PreviewSky = {}) {
     this.seed = seed ?? Math.floor(Math.random() * 1_000_000);
     const credentials = new PretendCredentials();
     const store = new InMemoryVillageStore();
@@ -149,11 +150,12 @@ export class SimulatedBridge implements AppBridge {
       now: () => Date.now(),
       newSeed: () => this.seed,
       reportError,
-      ...(scenario === 'town' || demoKinds
+      ...(scenario === 'town' || demoKinds || sky.weather || sky.time
         ? {
             prepare: (world: World) => {
               const prepared = scenario === 'town' ? buildTown(world) : world;
               if (demoKinds) for (const kind of DEMO_KINDS) prepared.registerCustomKind(kind);
+              applyPreviewSky(prepared, sky);
               return prepared;
             },
           }

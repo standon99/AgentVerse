@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Camera, MAX_ZOOM, MIN_ZOOM, ZOOM_GLIDE_MS } from './camera.js';
+import { Camera, MAGNET, MAX_ZOOM, MIN_ZOOM, SETTLE_AFTER_MS, ZOOM_GLIDE_MS, magnetLevel, steppedLevel } from './camera.js';
 
 describe('Camera', () => {
   it('round-trips between world and screen', () => {
@@ -9,36 +9,77 @@ describe('Camera', () => {
     expect(camera.screenToWorld({ x: 400, y: 300 })).toEqual({ x: 100, y: 50 });
   });
 
-  it('zooms in integer steps around the cursor', () => {
+  it('keeps the world point under the cursor still at fractional zooms', () => {
     const camera = new Camera(2);
     camera.centerOn({ x: 0, y: 0 }, 800, 600);
     const anchor = { x: 520, y: 130 };
     const before = camera.screenToWorld(anchor);
-    camera.zoomAt(anchor, 'in');
-    expect(camera.zoom).toBe(3);
-    const after = camera.worldToScreen(before);
-    expect(Math.abs(after.x - anchor.x)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(0.5);
+    // Each step lands on whole offset pixels, so the point may slip half a pixel per step, never more.
+    for (const factor of [1.12, 1.12, 1 / 1.12, 1.07]) {
+      camera.zoomBy(anchor, factor, 0, false);
+      const after = camera.worldToScreen(before);
+      expect(Math.abs(after.x - anchor.x)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(1.5);
+    }
+    expect(camera.zoom).toBeCloseTo(2 * 1.12 * 1.07, 6);
     expect(Number.isInteger(camera.offset.x)).toBe(true);
   });
 
   it('stays within the zoom limits', () => {
     const camera = new Camera(MAX_ZOOM);
-    camera.zoomAt({ x: 0, y: 0 }, 'in');
+    camera.zoomBy({ x: 0, y: 0 }, 1.12, 0, false);
     expect(camera.zoom).toBe(MAX_ZOOM);
     const low = new Camera(MIN_ZOOM);
-    low.zoomAt({ x: 0, y: 0 }, 'out');
+    low.zoomBy({ x: 0, y: 0 }, 1 / 1.12, 0, false);
     expect(low.zoom).toBe(MIN_ZOOM);
+    expect(MIN_ZOOM).toBe(0.75);
   });
 
-  it('keeps an area that fits on screen wholly on screen', () => {
+  it('magnetises only near a whole level', () => {
+    expect(magnetLevel(2.07)).toBe(2);
+    expect(magnetLevel(1.97)).toBe(2);
+    expect(magnetLevel(2 * (1 + MAGNET) + 0.001)).toBeCloseTo(2.08 + 0.001, 6);
+    expect(magnetLevel(2.2)).toBe(2.2);
+    expect(magnetLevel(0.8)).toBe(0.8);
+    expect(magnetLevel(5)).toBe(5);
+  });
+
+  it('steps to the next and previous whole level', () => {
+    expect(steppedLevel(2, 'in')).toBe(3);
+    expect(steppedLevel(2, 'out')).toBe(1);
+    expect(steppedLevel(2.3, 'in')).toBe(3);
+    expect(steppedLevel(2.3, 'out')).toBe(2);
+    expect(steppedLevel(1, 'out')).toBe(MIN_ZOOM);
+    expect(steppedLevel(MIN_ZOOM, 'in')).toBe(1);
+    expect(steppedLevel(MAX_ZOOM, 'in')).toBe(MAX_ZOOM);
+  });
+
+  it('centres an area smaller than the view', () => {
     const area = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
     const camera = new Camera(2);
-    camera.centerOn({ x: 50, y: 25 }, 800, 600);
     camera.panBy(-1000, 1000);
     camera.keepInView(area, 800, 600);
-    expect(camera.worldToScreen({ x: 0, y: 0 }).x).toBe(0);
-    expect(camera.worldToScreen({ x: 100, y: 50 }).y).toBe(600);
+    expect(camera.worldToScreen({ x: 50, y: 25 })).toEqual({ x: 400, y: 300 });
+    // At the far zoom-out a map smaller than a big window sits in the middle of it.
+    const far = new Camera(MIN_ZOOM);
+    far.keepInView({ minX: 0, minY: 0, maxX: 1600, maxY: 1600 }, 2000, 1500);
+    expect(far.worldToScreen({ x: 800, y: 800 })).toEqual({ x: 1000, y: 750 });
+  });
+
+  it('never lets the map leave the view while zooming out', () => {
+    const area = { minX: 0, minY: 0, maxX: 4096, maxY: 4096 };
+    const camera = new Camera(5);
+    camera.centerOn({ x: 100, y: 100 }, 1200, 800);
+    for (let i = 0; i < 30; i++) {
+      camera.zoomBy({ x: 300, y: 200 }, 1 / 1.12, 0, false);
+      camera.keepInView(area, 1200, 800);
+      const topLeft = camera.worldToScreen({ x: 0, y: 0 });
+      const bottomRight = camera.worldToScreen({ x: 4096, y: 4096 });
+      expect(topLeft.x).toBeLessThanOrEqual(0);
+      expect(topLeft.y).toBeLessThanOrEqual(0);
+      expect(bottomRight.x).toBeGreaterThanOrEqual(1200);
+      expect(bottomRight.y).toBeGreaterThanOrEqual(800);
+    }
   });
 
   it('keeps the screen wholly over an area larger than it', () => {
@@ -76,44 +117,73 @@ describe('Camera', () => {
 });
 
 describe('Camera glide and fling', () => {
-  it('glides to the next whole zoom around the cursor and lands on whole pixels', () => {
+  it('eases to the goal around the cursor and then rests', () => {
     const camera = new Camera(2);
     camera.centerOn({ x: 0, y: 0 }, 800, 600);
     const anchor = { x: 520, y: 130 };
     const world = camera.screenToWorld(anchor);
-    camera.glideZoomAt(anchor, 'in', 1000);
-    expect(camera.advance(1000 + ZOOM_GLIDE_MS / 2)).toBe(true);
+    camera.zoomBy(anchor, 1.12, 1000, true);
+    camera.advance(1000 + ZOOM_GLIDE_MS / 2);
     expect(camera.zoom).toBeGreaterThan(2);
-    expect(camera.zoom).toBeLessThan(3);
+    expect(camera.zoom).toBeLessThan(2.24);
+    const mid = camera.worldToScreen(world);
+    expect(Math.abs(mid.x - anchor.x)).toBeLessThanOrEqual(0.5);
     camera.advance(1000 + ZOOM_GLIDE_MS);
+    expect(camera.zoom).toBeCloseTo(2.24, 9);
+    camera.advance(1000 + ZOOM_GLIDE_MS + SETTLE_AFTER_MS);
     expect(camera.animating).toBe(false);
-    expect(camera.zoom).toBe(3);
-    expect(Number.isInteger(camera.offset.x) && Number.isInteger(camera.offset.y)).toBe(true);
+    expect(camera.zoom).toBeCloseTo(2.24, 9);
     const after = camera.worldToScreen(world);
     expect(Math.abs(after.x - anchor.x)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(0.5);
   });
 
-  it('adds up notches that arrive during a glide and respects the limits', () => {
+  it('multiplies notches that arrive during an ease and respects the limits', () => {
     const camera = new Camera(2);
-    camera.glideZoomAt({ x: 0, y: 0 }, 'in', 0);
-    camera.glideZoomAt({ x: 0, y: 0 }, 'in', 20);
+    camera.zoomBy({ x: 0, y: 0 }, 1.12, 0, true);
+    camera.zoomBy({ x: 0, y: 0 }, 1.12, 20, true);
+    expect(camera.targetZoom).toBeCloseTo(2 * 1.12 * 1.12, 9);
     camera.advance(20 + ZOOM_GLIDE_MS);
-    expect(camera.zoom).toBe(4);
-    for (let i = 0; i < 6; i++) camera.glideZoomAt({ x: 0, y: 0 }, 'in', 500);
+    expect(camera.zoom).toBeCloseTo(2 * 1.12 * 1.12, 9);
+    for (let i = 0; i < 20; i++) camera.zoomBy({ x: 0, y: 0 }, 1.12, 500, true);
     camera.advance(5000);
     expect(camera.zoom).toBe(MAX_ZOOM);
   });
 
-  it('keeps a pan during a glide', () => {
+  it('settles onto a whole level when a gesture ends near one, and otherwise stays put', () => {
+    const near = new Camera(2);
+    near.centerOn({ x: 0, y: 0 }, 800, 600);
+    const anchor = { x: 300, y: 200 };
+    const world = near.screenToWorld(anchor);
+    near.zoomBy(anchor, 1.03, 0, true);
+    near.advance(ZOOM_GLIDE_MS);
+    expect(near.zoom).toBeCloseTo(2.06, 9);
+    near.advance(SETTLE_AFTER_MS);
+    near.advance(SETTLE_AFTER_MS + ZOOM_GLIDE_MS + 1);
+    near.advance(SETTLE_AFTER_MS + 2 * ZOOM_GLIDE_MS + 2);
+    expect(near.zoom).toBe(2);
+    const back = near.worldToScreen(world);
+    expect(Math.abs(back.x - anchor.x)).toBeLessThanOrEqual(0.5);
+    const far = new Camera(2);
+    far.zoomBy(anchor, 1.12, 0, true);
+    far.advance(ZOOM_GLIDE_MS);
+    far.advance(10_000);
+    expect(far.zoom).toBeCloseTo(2.24, 9);
+    const jump = new Camera(2);
+    jump.zoomBy(anchor, 1.03, 0, false);
+    jump.advance(SETTLE_AFTER_MS);
+    expect(jump.zoom).toBe(2);
+  });
+
+  it('keeps a pan during an ease', () => {
     const camera = new Camera(2);
-    camera.glideZoomAt({ x: 100, y: 100 }, 'in', 0);
+    camera.zoomBy({ x: 100, y: 100 }, 1.12, 0, true);
     camera.advance(40);
     camera.panBy(30, 0);
     camera.advance(ZOOM_GLIDE_MS);
     const plain = new Camera(2);
-    plain.zoomAt({ x: 100, y: 100 }, 'in');
-    expect(camera.offset.x).toBe(plain.offset.x + 30);
+    plain.zoomBy({ x: 100, y: 100 }, 1.12, 0, false);
+    expect(camera.offset.x).toBeCloseTo(plain.offset.x + 30, 0);
   });
 
   it('carries on after a brisk pan, slows to a stop, and never leaves the bounds', () => {

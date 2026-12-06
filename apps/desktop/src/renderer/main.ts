@@ -26,6 +26,7 @@ import { PaletteArt } from './ui/palette-art.js';
 import { NoticeBanner } from './ui/notice-banner.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { el } from './ui/dom.js';
+import { SkyIndicator } from './ui/sky-indicator.js';
 import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
 import { WakePopup } from './ui/wake-popup.js';
@@ -49,6 +50,7 @@ async function main(): Promise<void> {
     // A plain browser: the whole core runs in the page. Loaded only here, so the desktop app's
     // view does not carry the simulation and director.
     const { SimulatedBridge, parseDemoKinds, parseScenario, parseSeed } = await import('./bridge/simulated-bridge.js');
+    const { parseSky } = await import('./bridge/preview-sky.js');
     const scenario = parseScenario(search);
     if (scenario === 'ui-gallery') {
       // A review page of every UI component, without the village.
@@ -56,7 +58,7 @@ async function main(): Promise<void> {
       await showGallery(document.body);
       return;
     }
-    const simulated = new SimulatedBridge(scenario, parseSeed(search), parseDemoKinds(search));
+    const simulated = new SimulatedBridge(scenario, parseSeed(search), parseDemoKinds(search), parseSky(search));
     bridge = simulated;
     previewLabel = `Browser preview: simulated agent · seed ${simulated.seed}`;
   }
@@ -79,6 +81,10 @@ async function main(): Promise<void> {
   overlay.append(corner);
   new TownHallButton(corner, commands);
   const editorButton = new EditorButton(corner, commands);
+  // Why the screen looks as it does: the weather and time of day, with a tooltip.
+  const skyIndicator = new SkyIndicator(corner);
+  skyIndicator.set(world.weather, world.dayPhase);
+  world.subscribe({ sky: () => skyIndicator.set(world.weather, world.dayPhase) });
 
   const app = new VillageApp({
     bridge,

@@ -5,7 +5,7 @@ import { anchorAttention, freshAttention, updateAttention, type AttentionState }
 import { CARRY_HANG, CARRY_LIFT, canDropOn, edgeScroll } from '../game/carry.js';
 import type { EditorController, Grab } from '../editor/editor-controller.js';
 import { SteppedGlide } from '../editor/stepped.js';
-import { Camera } from '../game/camera.js';
+import { Camera, steppedLevel } from '../game/camera.js';
 import type { DirectorState } from '../game/director-state.js';
 import { choosePose, PoseSwitcher, type ActionClips, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
@@ -222,6 +222,7 @@ export class VillageApp implements HitTester {
       conversation.place(this.headAnchor(talkingSlot.feet), this.feetAnchor(talkingSlot.feet), open);
     }
     scene.applyCamera(this.camera);
+    scene.drawSky(deltaMs, world.weather, world.dayPhase, this.deps.reducedMotion());
     scene.render();
   }
 
@@ -958,8 +959,14 @@ export class VillageApp implements HitTester {
     });
     commands.register('villager.cancelCarry', { run: () => this.letGo(null) });
 
-    commands.register('camera.zoomIn', { run: ({ at }) => this.zoom(at, 'in') });
-    commands.register('camera.zoomOut', { run: ({ at }) => this.zoom(at, 'out') });
+    commands.register('camera.zoom', {
+      run: ({ at, factor }) => {
+        this.lastInputAt = this.deps.localNow();
+        this.camera.zoomBy(at, factor, this.deps.localNow(), !this.deps.reducedMotion());
+      },
+    });
+    commands.register('camera.zoomStep', { run: ({ direction }) => this.zoomToLevel(steppedLevel(this.camera.targetZoom, direction)) });
+    commands.register('camera.zoomReset', { run: () => this.zoomToLevel(START_ZOOM) });
     commands.register('camera.pan', { run: ({ dx, dy }) => this.camera.drag(dx, dy, this.deps.localNow()) });
     commands.register('camera.panEnd', { run: () => this.camera.release(this.deps.localNow(), !this.deps.reducedMotion()) });
 
@@ -1068,9 +1075,12 @@ export class VillageApp implements HitTester {
     this.deps.editor.cancelErase();
   }
 
-  private zoom(at: ScreenPoint, direction: 'in' | 'out'): void {
-    if (this.deps.reducedMotion()) this.camera.zoomAt(at, direction);
-    else this.camera.glideZoomAt(at, direction, this.deps.localNow());
+  /** Goes to a whole zoom level around the middle of the part of the window the panels leave open. */
+  private zoomToLevel(level: number): void {
+    const viewport = this.deps.scene.viewportSize;
+    const open = Math.max(0, viewport.width - this.coveredRight(viewport.width));
+    this.lastInputAt = this.deps.localNow();
+    this.camera.zoomToLevel({ x: (open > 0 ? open : viewport.width) / 2, y: viewport.height / 2 }, level, this.deps.localNow(), !this.deps.reducedMotion());
   }
 
   /** What can be done on whatever is under a screen point: a tree, a rock, water, open ground. */

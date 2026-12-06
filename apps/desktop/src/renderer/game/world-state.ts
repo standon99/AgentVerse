@@ -36,6 +36,8 @@ export interface WorldListener {
   feature?(x: number, y: number, before: WorldFeature | undefined, after: WorldFeature | undefined): void;
   /** Villagers were added or removed. */
   population?(): void;
+  /** The weather or the time of day changed (also after a first load). */
+  sky?(): void;
 }
 
 /**
@@ -197,6 +199,7 @@ export class WorldState {
     this.phase = view.dayPhase;
     this.clock.sync(view.timeMs, this.localNow());
     this.listeners.forEach((l) => l.reset?.());
+    this.listeners.forEach((l) => l.sky?.());
   }
 
   /** Applies one batch of changes from the core. */
@@ -205,6 +208,7 @@ export class WorldState {
     const now = this.simNow();
     const tiles: TilePoint[] = [];
     let population = false;
+    let sky = false;
     for (const change of update.changes) {
       switch (change.type) {
         case 'ground':
@@ -257,6 +261,7 @@ export class WorldState {
         }
         case 'weather':
           this.weatherValue = change.weather;
+          sky = true;
           break;
         case 'movement':
           this.tracks.get(change.villagerId)?.motion.setPlan(change.plan, now);
@@ -296,6 +301,7 @@ export class WorldState {
           break;
         case 'day-phase':
           this.phase = change.phase;
+          sky = true;
           break;
         case 'held': {
           const track = this.tracks.get(change.villagerId);
@@ -322,6 +328,9 @@ export class WorldState {
     }
     if (population) {
       this.listeners.forEach((l) => l.population?.());
+    }
+    if (sky) {
+      this.listeners.forEach((l) => l.sky?.());
     }
   }
 

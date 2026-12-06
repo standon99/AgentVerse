@@ -1,3 +1,5 @@
+import { notchFactor, pinchFactor } from './zoom-factors.js';
+
 /** A point in CSS pixels relative to the top-left of the game surface. */
 export interface ScreenPoint {
   readonly x: number;
@@ -10,8 +12,8 @@ export interface PointerListener {
   move?(point: ScreenPoint): void;
   down?(point: ScreenPoint, button: PointerButton): void;
   up?(point: ScreenPoint, button: PointerButton): void;
-  /** One notch of zoom: 'in' for scrolling up/away, 'out' for down/towards. */
-  zoom?(point: ScreenPoint, direction: 'in' | 'out'): void;
+  /** A zoom by a factor (above 1 zooms in): a fixed one per wheel notch, a proportional one for a pinch. */
+  zoom?(point: ScreenPoint, factor: number): void;
   leave?(): void;
 }
 
@@ -106,16 +108,24 @@ export class DomPointerSource implements PointerSource {
 
   private onWheel(event: WheelEvent): void {
     event.preventDefault();
+    if (event.ctrlKey) {
+      // A trackpad pinch (or Ctrl and the wheel): follows the fingers, with no notches to wait for.
+      const pinch = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16;
+      this.wheelAccumulator = 0;
+      const at = this.toLocal(event);
+      this.listeners.forEach((l) => l.zoom?.(at, pinchFactor(pinch)));
+      return;
+    }
     // Line and page modes report tiny numbers; treat each as a full notch.
     const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : Math.sign(event.deltaY) * WHEEL_NOTCH;
     this.wheelAccumulator += delta;
     if (Math.abs(this.wheelAccumulator) < WHEEL_NOTCH) {
       return;
     }
-    const direction = this.wheelAccumulator < 0 ? 'in' : 'out';
+    const factor = notchFactor(this.wheelAccumulator < 0 ? 'in' : 'out');
     this.wheelAccumulator = 0;
     const point = this.toLocal(event);
-    this.listeners.forEach((l) => l.zoom?.(point, direction));
+    this.listeners.forEach((l) => l.zoom?.(point, factor));
   }
 }
 

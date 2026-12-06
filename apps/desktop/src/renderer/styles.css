@@ -1055,6 +1055,22 @@ p {
   box-shadow: var(--bevel-sunken-paper);
 }
 
+/* The weather and time of day, beside the corner buttons: a small dark plaque holding a pixel icon. */
+.sky-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--u2);
+  background: var(--c-slot);
+  box-shadow: var(--frame-slot);
+  cursor: default;
+}
+
+.sky-indicator canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
 /* ---- Town hall panel ---- */
 .director-controls {
   display: flex;

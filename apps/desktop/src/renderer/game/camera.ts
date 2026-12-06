@@ -1,10 +1,14 @@
 import type { ScreenPoint } from '../input/pointer-source.js';
 import type { Vec2, WorldBounds } from './world-geometry.js';
 
-/** One art pixel per screen pixel at most zoomed out: with 32-pixel tiles that shows a good part of the map. */
-export const MIN_ZOOM = 1;
+/** Zoom is continuous between these. Below 1 the art is drawn smaller than its pixels, which shows more of the map. */
+export const MIN_ZOOM = 0.75;
 /** Villagers are 64-pixel sprites, so beyond this they no longer fit a window comfortably. */
 export const MAX_ZOOM = 5;
+/** A zoom gesture that ends this close (as a fraction) to a whole level settles onto it. */
+export const MAGNET = 0.04;
+/** A zoom gesture is over when no zoom input has come for this long. */
+export const SETTLE_AFTER_MS = 160;
 
 /** A zoom step glides for this long. */
 export const ZOOM_GLIDE_MS = 160;
@@ -30,16 +34,20 @@ interface Glide {
 }
 
 /**
- * Maps world pixels to screen pixels with an integer zoom, so every art pixel is a whole
- * number of screen pixels and nearest-neighbour scaling stays crisp. Zooming can glide: for a
- * moment the zoom is between two whole numbers, then it lands exactly on the goal, on whole
- * pixels. Panning is 1:1 with the pointer; a fast release carries on a little and slows down.
+ * Maps world pixels to screen pixels with a continuous zoom (the scene keeps the pixels crisp at
+ * fractions). Zooming eases toward a goal over a short moment, always keeping the world point under
+ * the cursor still; a gesture that ends close to a whole level settles onto it. Panning is 1:1
+ * with the pointer; a fast release carries on a little and slows down.
  */
 export class Camera {
   private zoomLevel: number;
-  /** The whole-number zoom being glided to (equal to `zoomLevel` when not gliding). */
+  /** The zoom being eased to (equal to `zoomLevel` when not gliding). */
   private goalZoom: number;
   private glide: Glide | undefined;
+  /** When a zoom gesture counts as over and may settle onto a whole level; undefined when none is pending. */
+  private settleAt: number | undefined;
+  private settleAnchor: ScreenPoint = { x: 0, y: 0 };
+  private settleSmooth = true;
   /** Screen position of world (0, 0). Whole pixels, for the same crispness reason. */
   private offsetX = 0;
   private offsetY = 0;
@@ -61,11 +69,25 @@ export class Camera {
 
   /** Whether a glide or fling is still moving the view, so the loop should keep running at full rate. */
   get animating(): boolean {
-    return this.glide !== undefined || this.flingVx !== 0 || this.flingVy !== 0;
+    return this.glide !== undefined || this.settleAt !== undefined || this.flingVx !== 0 || this.flingVy !== 0;
+  }
+
+  /** The zoom the camera is heading for (the current one when still). */
+  get targetZoom(): number {
+    return this.goalZoom;
   }
 
   get zoom(): number {
     return this.zoomLevel;
+  }
+
+  /** Screen position of world (0, 0), without making an object (used every frame). */
+  get originX(): number {
+    return this.offsetX;
+  }
+
+  get originY(): number {
+    return this.offsetY;
   }
 
   get offset(): ScreenPoint {
@@ -87,34 +109,39 @@ export class Camera {
     this.offsetY = Math.round(viewportHeight / 2 - world.y * this.zoomLevel);
   }
 
-  /** One zoom step, keeping the world point under `anchor` where it is on screen. */
-  zoomAt(anchor: ScreenPoint, direction: 'in' | 'out'): void {
-    this.finish();
-    const next = clampZoom(this.zoomLevel + (direction === 'in' ? 1 : -1));
-    if (next === this.zoomLevel) {
-      return;
-    }
-    const world = this.screenToWorld(anchor);
-    this.zoomLevel = next;
-    this.goalZoom = next;
-    this.offsetX = Math.round(anchor.x - world.x * next);
-    this.offsetY = Math.round(anchor.y - world.y * next);
+  /**
+   * Multiplies the zoom by `factor` (a wheel notch, a pinch), keeping the world point under `anchor`
+   * where it is on screen. `smooth` eases there over a moment; factors that arrive during the ease
+   * multiply the goal, so a quick run of notches glides through to the end. Not smooth jumps.
+   */
+  zoomBy(anchor: ScreenPoint, factor: number, nowMs: number, smooth: boolean): void {
+    this.zoomTo(anchor, this.goalZoom * factor, nowMs, smooth, true);
   }
 
-  /**
-   * One zoom step like `zoomAt`, but arriving over a short moment as `advance` is called. Steps
-   * asked for while one is under way add to it (the goal moves a whole level on), so a quick
-   * run of wheel notches glides through to the final level.
-   */
-  glideZoomAt(anchor: ScreenPoint, direction: 'in' | 'out', nowMs: number): void {
-    const next = clampZoom(this.goalZoom + (direction === 'in' ? 1 : -1));
+  /** Goes to an exact zoom (the keys' whole levels), around `anchor`, with no magnetism after it. */
+  zoomToLevel(anchor: ScreenPoint, level: number, nowMs: number, smooth: boolean): void {
+    this.zoomTo(anchor, level, nowMs, smooth, false);
+  }
+
+  private zoomTo(anchor: ScreenPoint, goal: number, nowMs: number, smooth: boolean, gesture: boolean): void {
+    const next = clampZoom(goal);
+    this.settleAt = gesture ? nowMs + SETTLE_AFTER_MS : undefined;
+    this.settleAnchor = anchor;
+    this.settleSmooth = smooth;
     if (next === this.goalZoom) {
       return;
     }
     this.goalZoom = next;
-    const world = this.screenToWorld(anchor);
-    this.glide = { worldX: world.x, worldY: world.y, screenX: anchor.x, screenY: anchor.y, fromZoom: this.zoomLevel, startMs: nowMs };
     this.stopFling();
+    const world = this.screenToWorld(anchor);
+    if (!smooth) {
+      this.glide = undefined;
+      this.zoomLevel = next;
+      this.offsetX = Math.round(anchor.x - world.x * next);
+      this.offsetY = Math.round(anchor.y - world.y * next);
+      return;
+    }
+    this.glide = { worldX: world.x, worldY: world.y, screenX: anchor.x, screenY: anchor.y, fromZoom: this.zoomLevel, startMs: nowMs };
   }
 
   /** Pans by a pointer movement and remembers how fast it was going, for a fling on release. */
@@ -178,6 +205,11 @@ export class Camera {
       this.flingVy *= slow;
       if (Math.hypot(this.flingVx, this.flingVy) < FLING_STOP) this.stopFling();
     }
+    if (this.settleAt !== undefined && !this.glide && nowMs >= this.settleAt) {
+      this.settleAt = undefined;
+      const level = magnetLevel(this.goalZoom);
+      if (level !== this.goalZoom) this.zoomTo(this.settleAnchor, level, nowMs, this.settleSmooth, false);
+    }
     return this.animating;
   }
 
@@ -232,8 +264,8 @@ export class Camera {
 
   /**
    * Stops panning and zooming from losing `area` (where the villagers roam). Per axis: when the
-   * area fits on screen it must stay wholly on screen; when it is larger, the screen must stay
-   * wholly over it. Call after every camera change and on resize.
+   * area is larger than the screen, the screen must stay wholly over it; when it is smaller (zoomed
+   * far out) it is centred. Call after every camera change and on resize.
    */
   keepInView(area: WorldBounds, viewportWidth: number, viewportHeight: number): void {
     const x = clampAxis(this.offsetX, area.minX * this.zoomLevel, area.maxX * this.zoomLevel, viewportWidth);
@@ -267,10 +299,22 @@ function clampAxis(offset: number, start: number, end: number, viewport: number)
   // Offsets that put the area's start at the left edge, and its end at the right edge.
   const startAtEdge = 0 - start;
   const endAtEdge = viewport - end;
-  const [low, high] = size <= viewport ? [startAtEdge, endAtEdge] : [endAtEdge, startAtEdge];
-  return Math.round(Math.min(high, Math.max(low, offset)));
+  if (size <= viewport) return Math.round((startAtEdge + endAtEdge) / 2);
+  return Math.round(Math.min(startAtEdge, Math.max(endAtEdge, offset)));
 }
 
 function clampZoom(zoom: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(zoom)));
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+}
+
+/** The whole level (1 to 5) a zoom is within `MAGNET` of, or the zoom itself when it is not near one. */
+export function magnetLevel(zoom: number): number {
+  const level = Math.round(zoom);
+  return level >= 1 && level <= MAX_ZOOM && Math.abs(zoom - level) <= level * MAGNET ? level : zoom;
+}
+
+/** The whole level after (`in`) or before (`out`) a zoom, within the limits: what the + and - keys go to. */
+export function steppedLevel(zoom: number, direction: 'in' | 'out'): number {
+  const eps = 1e-6;
+  return clampZoom(direction === 'in' ? Math.floor(zoom + eps) + 1 : Math.ceil(zoom - eps) - 1);
 }

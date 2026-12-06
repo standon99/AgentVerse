@@ -1,7 +1,8 @@
 // Must come before any renderer is created: the strict CSP forbids eval, which PixiJS
 // otherwise uses to generate shader upload code.
 import 'pixi.js/unsafe-eval';
-import { Application, Container, Graphics, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
+import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
+import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
 import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
 import { castsTreeShadow, featureArt } from '../art/feature-art.js';
 import { CONTEXTUAL_KINDS, featureParts, type Surroundings } from '../art/feature-parts.js';
@@ -9,12 +10,15 @@ import type { FrameRef } from '../art/look-composer.js';
 import type { SpriteDefinition } from '../art/manifest.js';
 import type { VillageArt } from '../art/village-art.js';
 import type { AtlasFrame } from '../art/world-sprites.js';
-import type { Camera } from '../game/camera.js';
+import { MIN_ZOOM, type Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { EditorLayer } from './editor-layer.js';
+import { LampLights } from './lamp-lights.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
 import { TerrainLayer } from './terrain-layer.js';
+import { drawWeatherArt } from './weather-art.js';
+import { WeatherLayer, type SkyView } from './weather-layer.js';
 
 /** How a villager is drawn this frame. */
 export interface VillagerDrawing {
@@ -104,6 +108,13 @@ interface VillagerSprites {
 /** The effect played on springs and where a villager fishes. */
 const RIPPLE = 'water_ripple';
 
+/** How high above a lamp post's foot its light sits, in world pixels. */
+const LAMP_LIGHT_HEIGHT = 68;
+/** The most a render texture is made across, in device pixels. */
+const MAX_TEXTURE_PX = 8192;
+/** Zoom this close to a whole number counts as whole: the world is then drawn straight to the screen. */
+const WHOLE_EPSILON = 1e-6;
+
 /** Effect frames advance this often. */
 const EFFECT_FRAME_MS = 180;
 
@@ -113,9 +124,28 @@ const EFFECT_FRAME_MS = 180;
  * touches the ground); and status markers. Static things are created once and changed only when
  * the world changes; per frame only villagers and a few effect sprites are touched. It has no
  * timing or input of its own: the render loop and the app decide those.
+ *
+ * Over the world, in screen space: the sky's tint, lamp glows, then fog, rain and lightning.
+ * At a whole zoom the world is drawn straight to the screen. At a fractional zoom it is drawn
+ * with nearest sampling into a render texture at the next whole scale up and that texture is shown
+ * scaled down with linear sampling, so art pixels stay even and do not shimmer when panning.
  */
 export class VillageScene {
+  /** Not on the stage: it is rendered by `render`, to the screen or to the render texture. */
   private readonly world = new Container();
+  private readonly weather: WeatherLayer;
+  private readonly lamps: LampLights;
+  private readonly sky: SkyView;
+  /** Where the camera has the world's origin, and its zoom, for putting weather on the map. */
+  private camX = 0;
+  private camY = 0;
+  private camZoom = 1;
+  private readonly textureSprite = new Sprite();
+  private texture: RenderTexture | undefined;
+  private textureWidth = 0;
+  private textureHeight = 0;
+  private drawnViaTexture = false;
+  private readonly background: string | undefined;
   private readonly effects = new Container();
   /** Bridge decks: with the ground, so villagers walk over them. */
   private readonly decks = new Container();
@@ -154,8 +184,15 @@ export class VillageScene {
       state,
       makeParts: (feature, around) => this.makeParts(feature, around).map((part) => ({ sprite: part.sprite, depth: part.layer === 'deck' ? -1 : part.depth })),
     });
+    const style = getComputedStyle(document.documentElement);
+    this.background = style.getPropertyValue('--c-world').trim() || undefined;
+    const weatherArt = drawWeatherArt(style);
+    this.sky = { width: 0, height: 0, zoom: 1, offsetX: 0, waterAt: (x, y) => this.waterAtScreen(x, y) };
+    this.weather = new WeatherLayer(weatherArt.frames, style, this.sky);
+    this.lamps = new LampLights(weatherArt.frames.glow);
     this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
-    app.stage.addChild(this.world);
+    this.textureSprite.visible = false;
+    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
       tiles: (changed) => {
@@ -333,18 +370,86 @@ export class VillageScene {
   }
 
   applyCamera(camera: Camera): void {
-    this.world.scale.set(camera.zoom);
-    this.world.position.set(camera.offset.x, camera.offset.y);
+    const zoom = camera.zoom;
+    this.camX = camera.originX;
+    this.camY = camera.originY;
+    this.camZoom = zoom;
+    this.sky.zoom = zoom;
+    this.sky.offsetX = this.camX;
+    this.lamps.container.scale.set(zoom);
+    this.lamps.container.position.set(this.camX, this.camY);
+    const whole = Math.max(1, Math.ceil(zoom - WHOLE_EPSILON));
+    if (Math.abs(zoom - whole) < WHOLE_EPSILON) {
+      this.drawnViaTexture = false;
+      this.textureSprite.visible = false;
+      this.world.scale.set(whole);
+      this.world.position.set(this.camX, this.camY);
+      return;
+    }
+    // Drawn at the whole scale above, then shown smaller by `factor`: the world sits where it would
+    // at that scale, so its position is divided by the same factor.
+    const factor = zoom / whole;
+    this.ensureTexture(whole);
+    this.drawnViaTexture = true;
+    this.textureSprite.visible = true;
+    this.textureSprite.scale.set(factor);
+    this.world.scale.set(whole);
+    this.world.position.set(this.camX / factor, this.camY / factor);
+  }
+
+  /** The sky for this frame: weather and time of day, eased and drawn by the weather layer. */
+  drawSky(deltaMs: number, weather: WeatherName, phase: DayPhaseName, reducedMotion: boolean): void {
+    this.sky.width = this.app.screen.width;
+    this.sky.height = this.app.screen.height;
+    this.weather.update(deltaMs, weather, phase, reducedMotion);
+    this.lamps.setLevel(this.weather.lampLevel);
   }
 
   render(): void {
-    this.app.render();
+    const renderer = this.app.renderer;
+    if (this.drawnViaTexture && this.texture) {
+      renderer.render({ container: this.world, target: this.texture, clear: true, ...(this.background ? { clearColor: this.background } : {}) });
+      renderer.render({ container: this.app.stage, clear: true });
+    } else {
+      renderer.render({ container: this.world, clear: true });
+      renderer.render({ container: this.app.stage, clear: false });
+    }
+  }
+
+  /**
+   * The render texture for a whole scale: big enough that the part shown at the smallest zoom of
+   * that scale still fits, so it is made again only when the window or the whole scale changes,
+   * never while the zoom moves between.
+   */
+  private ensureTexture(whole: number): void {
+    const { width, height } = this.app.screen;
+    const resolution = this.app.renderer.resolution;
+    const limit = Math.floor(MAX_TEXTURE_PX / resolution);
+    const growth = whole / Math.max(whole - 1, MIN_ZOOM);
+    const w = Math.min(limit, Math.ceil(width * growth));
+    const h = Math.min(limit, Math.ceil(height * growth));
+    if (this.texture && w === this.textureWidth && h === this.textureHeight) return;
+    const old = this.texture;
+    this.texture = RenderTexture.create({ width: w, height: h, resolution, scaleMode: 'linear' });
+    this.textureWidth = w;
+    this.textureHeight = h;
+    this.textureSprite.texture = this.texture;
+    old?.destroy(true);
+  }
+
+  /** Whether the ground under a screen point is water, for rain that rings on ponds. */
+  private waterAtScreen(x: number, y: number): boolean {
+    const tx = Math.floor((x - this.camX) / this.camZoom / TILE_PX);
+    const ty = Math.floor((y - this.camY) / this.camZoom / TILE_PX);
+    return this.state.waterAt(tx, ty) >= 1;
   }
 
   destroy(): void {
     this.unsubscribe();
     this.editor.destroy();
     this.terrain.destroy();
+    this.world.destroy({ children: true, texture: true, textureSource: true });
+    this.texture?.destroy(true);
     this.app.destroy(true, { children: true, texture: true, textureSource: true });
   }
 
@@ -398,6 +503,7 @@ export class VillageScene {
     }
     this.springs.get(id)?.destroy();
     this.springs.delete(id);
+    this.lamps.remove(id);
   }
 
   private surroundings(): Surroundings {
@@ -411,6 +517,7 @@ export class VillageScene {
 
   private addFeature(feature: WorldFeature): void {
     const { x, y } = feature;
+    if (feature.kind === 'lamp_post') this.lamps.add(feature.id, x * TILE_PX + TILE_PX / 2, y * TILE_PX + TILE_PX - LAMP_LIGHT_HEIGHT);
     const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y);
     if (art.type === 'effect') {
       const first = this.art.sprites.effect(art.effect)[0];

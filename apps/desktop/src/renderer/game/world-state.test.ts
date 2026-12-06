@@ -26,6 +26,22 @@ function loaded(): WorldState {
   return state;
 }
 
+describe('WorldState sky', () => {
+  it('tells listeners when the weather or the time of day changes, and after a load', () => {
+    const state = new WorldState(() => 0);
+    let calls = 0;
+    state.subscribe({ sky: () => calls++ });
+    state.load(view);
+    expect(calls).toBe(1);
+    state.apply({ timeMs: 1100, changes: [{ type: 'weather', weather: 'rain' }] });
+    state.apply({ timeMs: 1200, changes: [{ type: 'day-phase', phase: 'night', day: 1 }] });
+    state.apply({ timeMs: 1300, changes: [{ type: 'displaced', villagerId: 'mia', to: { x: 1, y: 1 } }] });
+    expect(calls).toBe(3);
+    expect(state.weather).toBe('rain');
+    expect(state.dayPhase).toBe('night');
+  });
+});
+
 describe('WorldState features with footprints', () => {
   it('finds a building from any of its tiles and lists it once', () => {
     const state = loaded();
