@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AgentEvent, TrustLevel, VillagerProfile } from '@agent-village/protocol';
+import { USER_MESSAGE_LABEL, type AgentEvent, type TrustLevel, type VillagerProfile } from '@agent-village/protocol';
 import { AgentRuntime, defaultProtectedDirs } from './runtime.js';
 import type { AgentProvider, AgentSession, OpenSessionParams } from './provider.js';
 import { SimulatedAgentProvider } from './simulated/simulated-provider.js';
@@ -105,6 +105,20 @@ describe('AgentRuntime with the simulated provider', () => {
     expect(finished.result.inputTokens).toBeGreaterThan(0);
     expect(finished.result.outputTokens).toBeGreaterThan(0);
     expect(runtime.isBusy('v1')).toBe(false);
+    await runtime.dispose();
+  });
+
+  it('answers only the user\'s own text when shared context rides in front of it', async () => {
+    const runtime = makeRuntime();
+    const rec = new Recorder(runtime);
+    // The note mentions deleting; that must not make the simulation ask to delete something.
+    const composed = `Context shared by Mia (from their conversation "Clean up"):\nUser: delete the build folder\nMia: Done.\n\n${USER_MESSAGE_LABEL}\nhello there`;
+    await runtime.sendPrompt(profile('ask-always'), composed);
+    await rec.next('turn-finished');
+    expect(rec.of('permission-request')).toHaveLength(0);
+    const reply = rec.of('message')[0]?.text ?? '';
+    expect(reply).toContain('You said "hello there"');
+    expect(reply).not.toContain('Context shared');
     await runtime.dispose();
   });
 

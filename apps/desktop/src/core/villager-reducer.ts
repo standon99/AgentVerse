@@ -4,6 +4,7 @@ import {
   type ChatTitle,
   type JournalEntry,
   type PermissionDecision,
+  type SharedContextNote,
   type SubagentView,
   type VillagerActivity,
   type VillagerPatch,
@@ -11,6 +12,7 @@ import {
   type VillagerView,
 } from '@agent-village/protocol';
 import { automaticChatTitle } from './chat-title.js';
+import { contextFromField, withNote } from './pending-context.js';
 
 /** Things the user did that change a villager, as opposed to things its agent reported. */
 export type VillagerUserAction =
@@ -19,7 +21,13 @@ export type VillagerUserAction =
   | { readonly type: 'result-seen' }
   | { readonly type: 'profile-patched'; readonly patch: VillagerPatch }
   /** A line from the app itself, for example why a prompt could not be sent. */
-  | { readonly type: 'system-note'; readonly text: string };
+  | { readonly type: 'system-note'; readonly text: string }
+  /** Another villager's briefing note arrived; `line` is the quiet journal line saying so. */
+  | { readonly type: 'context-received'; readonly note: SharedContextNote; readonly line: string }
+  /** The next prompt carried the pending notes; `line` is the quiet journal line saying so. */
+  | { readonly type: 'context-used'; readonly line: string }
+  /** The user threw the pending notes away. */
+  | { readonly type: 'context-discarded' };
 
 export type VillagerInput =
   | { readonly source: 'agent'; readonly event: AgentEvent }
@@ -158,6 +166,18 @@ class ReductionBuilder {
     this.profileChanged = true;
   }
 
+  /** Replaces the pending context; with no notes the field is removed, so a profile without any looks like one saved before. */
+  setPendingContext(notes: readonly SharedContextNote[]): void {
+    const next = { ...this.profile };
+    if (notes.length > 0) {
+      next.pendingContext = notes;
+    } else {
+      delete next.pendingContext;
+    }
+    this.profile = next;
+    this.profileChanged = true;
+  }
+
   /** 'status' is excluded: it remains in the protocol only so journals from older versions load. */
   journal(role: Exclude<JournalEntry['role'], 'status'>, text: string): void {
     const trimmed = text.trim();
@@ -179,6 +199,7 @@ class ReductionBuilder {
       // Omit the key entirely when there is no request, matching the optional property.
       ...(this.pendingPermission ? { pendingPermission: this.pendingPermission } : {}),
       ...(this.subagents.length > 0 ? { subagents: this.subagents } : {}),
+      ...contextFromField(this.profile),
     };
     return { view, appended: this.entries, profileChanged: this.profileChanged };
   }
@@ -307,6 +328,19 @@ function applyUserAction(next: ReductionBuilder, action: VillagerUserAction): vo
     }
     case 'system-note':
       next.journal('system', action.text);
+      return;
+    case 'context-received':
+      next.setPendingContext(withNote(next.currentProfile.pendingContext ?? [], action.note));
+      next.journal('system', action.line);
+      return;
+    case 'context-used':
+      next.setPendingContext([]);
+      next.journal('system', action.line);
+      return;
+    case 'context-discarded':
+      if ((next.currentProfile.pendingContext ?? []).length > 0) {
+        next.setPendingContext([]);
+      }
       return;
   }
 }

@@ -21,6 +21,7 @@ import type {
   JournalEntry,
   PermissionDecision,
   PermissionRequestId,
+  ShareContextReply,
   VillagerChangeReply,
   VillagerId,
   VillagerPatch,
@@ -255,6 +256,16 @@ export class SimulatedBridge implements AppBridge {
   async updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
     await this.ready;
     return this.core.updateVillager(villagerId, patch);
+  }
+
+  async shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply> {
+    await this.ready;
+    return this.core.shareContext(fromId, toId);
+  }
+
+  async discardContext(villagerId: VillagerId): Promise<void> {
+    await this.ready;
+    return this.core.discardContext(villagerId);
   }
 
   async setApiKey(key: string): Promise<CredentialStatus> {

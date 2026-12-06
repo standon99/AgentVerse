@@ -1,6 +1,7 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
+import type { ShareContextReply } from './shared-context.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
 import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
@@ -35,6 +36,8 @@ export interface VillagerView {
   readonly journal: readonly JournalEntry[];
   /** Helper agents running in the current turn, oldest first. Absent when there are none; never saved. */
   readonly subagents?: readonly SubagentView[];
+  /** Names of the villagers whose shared context this one holds for its next prompt, oldest first. Absent when there is none. */
+  readonly contextFrom?: readonly string[];
 }
 
 /** A helper agent started by a villager's agent, as the view shows it (a ghost beside the villager). */
@@ -77,6 +80,14 @@ export interface VillageBridge {
   /** has-result to idle. */
   markResultSeen(villagerId: VillagerId): Promise<void>;
   updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void>;
+  /**
+   * The first villager tells the second what its conversation knows: a briefing note made from its
+   * journal, kept until the second one's next prompt. Calls no model. Refused with a reason, among
+   * others, while the listener is mid-turn.
+   */
+  shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply>;
+  /** Throws away the shared context a villager is holding. */
+  discardContext(villagerId: VillagerId): Promise<void>;
   /** The key goes straight to secure storage in the main process and is never returned. */
   setApiKey(key: string): Promise<CredentialStatus>;
   clearApiKey(): Promise<CredentialStatus>;
@@ -167,6 +178,8 @@ export const IPC = {
   wake: 'village:wake',
   markResultSeen: 'village:mark-result-seen',
   updateVillager: 'village:update-villager',
+  shareContext: 'village:share-context',
+  discardContext: 'village:discard-context',
   setApiKey: 'village:set-api-key',
   clearApiKey: 'village:clear-api-key',
   getWorld: 'village:get-world',

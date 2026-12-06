@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import type { AgentEvent, PermissionDecision, PermissionRequestId, VillagerId } from '@agent-village/protocol';
+import { userMessageOf, type AgentEvent, type PermissionDecision, type PermissionRequestId, type VillagerId } from '@agent-village/protocol';
 import type { PermissionBroker } from '../permission-broker.js';
 import type { AgentProvider, AgentSession, Delay, OpenSessionParams } from '../provider.js';
 import type { ToolCall } from '../trust/trust-policy.js';
@@ -164,8 +164,10 @@ class SimulatedSession implements AgentSession {
     return this.current;
   }
 
-  private async turn(prompt: string): Promise<void> {
+  private async turn(received: string): Promise<void> {
     const { villagerId, emit, delay, transcript } = this.deps;
+    // Context other villagers shared may ride in front of what the user typed; the simulation answers only the latter.
+    const prompt = userMessageOf(received);
     this.running = true;
     this.interrupted = false;
     emit({ type: 'turn-started', villagerId });
@@ -207,7 +209,7 @@ class SimulatedSession implements AgentSession {
       emit({ type: 'message', villagerId, text: reply });
       transcript.exchanges.push({ prompt, reply, at: new Date().toISOString() });
       await this.deps.store.save(transcript);
-      return this.finish('completed', prompt, reply);
+      return this.finish('completed', received, reply);
     } catch (err) {
       emit({ type: 'error', villagerId, code: 'unknown', message: errorText(err) });
       return this.finish('failed', undefined, undefined, errorText(err));

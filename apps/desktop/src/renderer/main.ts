@@ -29,6 +29,7 @@ import { PaletteArt } from './ui/palette-art.js';
 import { PerformanceButton } from './ui/performance-button.js';
 import { NoticeBanner } from './ui/notice-banner.js';
 import { SettingsPanel } from './ui/settings-panel.js';
+import { ShareBubble } from './ui/share-bubble.js';
 import { el } from './ui/dom.js';
 import { SkyIndicator } from './ui/sky-indicator.js';
 import { Toasts } from './ui/toast.js';
@@ -146,6 +147,7 @@ async function main(): Promise<void> {
     editorPanel: new EditorPanel(panels, editor, new PaletteArt(art), commands),
     editorButton,
     confirm,
+    share: new ShareBubble(overlay),
     toasts,
     now: () => Date.now(),
     localNow: () => performance.now(),

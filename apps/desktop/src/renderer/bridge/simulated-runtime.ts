@@ -1,12 +1,13 @@
-import type {
-  AgentEvent,
-  AgentEventListener,
-  AgentRuntimeApi,
-  PermissionDecision,
-  PermissionRequest,
-  PermissionRequestId,
-  VillagerId,
-  VillagerProfile,
+import {
+  userMessageOf,
+  type AgentEvent,
+  type AgentEventListener,
+  type AgentRuntimeApi,
+  type PermissionDecision,
+  type PermissionRequest,
+  type PermissionRequestId,
+  type VillagerId,
+  type VillagerProfile,
 } from '@agent-village/protocol';
 
 /** A cancellable delay. Injected so the script could run on a fake clock. */
@@ -134,8 +135,10 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
     this.listeners.forEach((listener) => listener(event));
   }
 
-  private async runTurn(profile: VillagerProfile, prompt: string, turn: Turn): Promise<void> {
+  private async runTurn(profile: VillagerProfile, received: string, turn: Turn): Promise<void> {
     const villagerId = profile.id;
+    // Shared notes ride in front of what the user typed; the pretend agent answers only the latter.
+    const prompt = userMessageOf(received);
     this.emit({ type: 'turn-started', villagerId });
     try {
       if (!profile.sessionId) {
@@ -182,7 +185,7 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
         }
       }
 
-      await this.finishReply(turn, villagerId, prompt, reply);
+      await this.finishReply(turn, villagerId, received, reply);
     } catch (error) {
       if (error instanceof Interrupted) {
         this.emit({ type: 'turn-finished', villagerId, result: { status: 'interrupted' } });

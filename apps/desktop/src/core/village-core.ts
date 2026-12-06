@@ -20,6 +20,7 @@ import type {
   DirectorView,
   PermissionDecision,
   PermissionRequestId,
+  ShareContextReply,
   VillagerChangeReply,
   VillagerId,
   VillagerPatch,
@@ -123,6 +124,14 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
       const view = (await this.deps.controller.getSnapshot()).villagers.find((v) => v.profile.id === villagerId);
       if (view) this.deps.world.rename(villagerId, view.profile.name);
     }
+  }
+
+  shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply> {
+    return this.deps.controller.shareContext(fromId, toId);
+  }
+
+  discardContext(villagerId: VillagerId): Promise<void> {
+    return this.deps.controller.discardContext(villagerId);
   }
 
   setApiKey(key: string): Promise<CredentialStatus> {

@@ -7,14 +7,19 @@ import {
   type CredentialStatus,
   type PermissionDecision,
   type PermissionRequestId,
+  namesPhrase,
+  type ShareContextReply,
+  type SharedContextNote,
   type VillageBridge,
   type VillagerId,
   type VillagerPatch,
   type VillagerProfile,
   type VillagerView,
 } from '@agent-village/protocol';
+import { briefingNote, conversationTitle, hasConversation } from './briefing-note.js';
 import { automaticChatTitle, cleanManualChatTitle } from './chat-title.js';
 import { LOOK_PRESETS, pickLook } from './looks.js';
+import { composePrompt, contextFromField, senderNames } from './pending-context.js';
 import type { Clock, CredentialManager, IdGenerator, WorkspaceProvisioner } from './ports.js';
 import type { VillageStore } from './village-store.js';
 import { villagerReducer, type Reduction, type VillagerInput } from './villager-reducer.js';
@@ -69,6 +74,8 @@ export class VillageController implements VillageBridge {
   private unsubscribeRuntime: (() => void) | undefined;
   /** Writes are chained so journal lines land in the order they happened. */
   private persistQueue: Promise<void> = Promise.resolve();
+  /** Villagers whose prompt is being handed to the runtime, so a note shared meanwhile is refused rather than lost. */
+  private readonly sending = new Set<VillagerId>();
 
   constructor(private readonly deps: VillageControllerDeps) {}
 
@@ -109,7 +116,7 @@ export class VillageController implements VillageBridge {
         }
       }
       // Nothing is running at launch. A saved session means there is something to resume.
-      this.views.set(profile.id, { profile, activity: profile.sessionId ? 'dormant' : 'idle', journal });
+      this.views.set(profile.id, { profile, activity: profile.sessionId ? 'dormant' : 'idle', journal, ...contextFromField(profile) });
     }
     this.readCredentialStatus();
     this.unsubscribeRuntime = this.deps.runtime.onEvent((event) => this.handleAgentEvent(event));
@@ -139,14 +146,59 @@ export class VillageController implements VillageBridge {
     }
     this.apply(villagerId, { source: 'user', action: { type: 'prompt-sent', text: prompt } });
     const profile = this.requireView(villagerId).profile;
+    // The agent gets the shared notes before the user's text; the journal keeps only the text.
+    const notes = profile.pendingContext ?? [];
+    this.sending.add(villagerId);
     try {
       // A copy, so the runtime can never mutate the controller's state.
-      await this.deps.runtime.sendPrompt({ ...profile }, prompt);
+      await this.deps.runtime.sendPrompt({ ...profile }, composePrompt(notes, prompt));
+      if (notes.length > 0) {
+        // Only once the agent has it: a prompt that could not start leaves the notes for the next try.
+        this.apply(villagerId, { source: 'user', action: { type: 'context-used', line: `Used the context ${namesPhrase(senderNames(notes))} shared` } });
+      }
     } catch (error) {
       // The journal is where the user looks for what happened, so the failure goes there
       // instead of rejecting into the view.
       this.apply(villagerId, { source: 'user', action: { type: 'system-note', text: `Could not start: ${describeError(error)}` } });
+    } finally {
+      this.sending.delete(villagerId);
     }
+  }
+
+  async shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply> {
+    const teller = this.views.get(fromId);
+    const listener = this.views.get(toId);
+    if (!teller || !listener) {
+      return { ok: false, reason: 'There is no such villager.' };
+    }
+    if (fromId === toId) {
+      return { ok: false, reason: `${teller.profile.name} cannot share context with itself.` };
+    }
+    const tellerName = teller.profile.name;
+    const listenerName = listener.profile.name;
+    if (!hasConversation(teller.journal)) {
+      return { ok: false, reason: `${tellerName} has no conversation yet, so there is nothing to share.` };
+    }
+    // A prompt already on its way would not see the note, so it would sit there unused and look as if it had been.
+    if (listener.activity === 'working' || listener.activity === 'waiting-approval' || this.sending.has(toId)) {
+      return { ok: false, reason: `${listenerName} is busy with a task. Share again when it has finished.` };
+    }
+    const note: SharedContextNote = {
+      fromId,
+      fromName: tellerName,
+      title: conversationTitle(teller.journal),
+      text: briefingNote(tellerName, teller.journal),
+      sharedAt: this.deps.clock.now().toISOString(),
+    };
+    const line = `${tellerName} shared their context with ${listenerName}`;
+    this.apply(toId, { source: 'user', action: { type: 'context-received', note, line } });
+    this.apply(fromId, { source: 'user', action: { type: 'system-note', text: line } });
+    return { ok: true };
+  }
+
+  async discardContext(villagerId: VillagerId): Promise<void> {
+    this.requireView(villagerId);
+    this.apply(villagerId, { source: 'user', action: { type: 'context-discarded' } });
   }
 
   async resolvePermission(villagerId: VillagerId, requestId: PermissionRequestId, decision: PermissionDecision): Promise<void> {

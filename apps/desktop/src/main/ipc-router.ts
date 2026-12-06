@@ -70,6 +70,8 @@ export class IpcRouter {
     this.handle(IPC.wake, (id) => this.service.wake(str(id)));
     this.handle(IPC.markResultSeen, (id) => this.service.markResultSeen(str(id)));
     this.handle(IPC.updateVillager, (id, patch) => this.service.updateVillager(str(id), toPatch(patch)));
+    this.handle(IPC.shareContext, (fromId, toId) => this.service.shareContext(id(fromId), id(toId)));
+    this.handle(IPC.discardContext, (villagerId) => this.service.discardContext(id(villagerId)));
     this.handle(IPC.setApiKey, (key) => this.service.setApiKey(str(key)));
     this.handle(IPC.clearApiKey, () => this.service.clearApiKey());
     this.handle(IPC.getWorld, () => this.service.getWorld());

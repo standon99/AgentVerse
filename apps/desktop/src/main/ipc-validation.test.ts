@@ -150,6 +150,51 @@ describe('IPC argument checks', () => {
     router.dispose();
   });
 
+  it('checks the arguments of the share and discard context calls before they reach the service', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: true });
+              },
+      },
+    ) as unknown as AppBridge;
+    let trusted = true;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => trusted },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+
+    await call(IPC.shareContext, 'mia', 'bram');
+    await call(IPC.discardContext, 'bram');
+    expect(calls).toEqual([
+      { name: 'shareContext', args: ['mia', 'bram'] },
+      { name: 'discardContext', args: ['bram'] },
+    ]);
+
+    for (const bad of [undefined, null, 4, '', {}, ['mia'], 'x'.repeat(201)]) {
+      expect(() => call(IPC.shareContext, bad, 'bram')).toThrow();
+      expect(() => call(IPC.shareContext, 'mia', bad)).toThrow();
+      expect(() => call(IPC.discardContext, bad)).toThrow();
+    }
+    expect(() => call(IPC.shareContext, 'mia')).toThrow();
+    trusted = false;
+    expect(() => call(IPC.shareContext, 'mia', 'bram')).toThrow('untrusted frame');
+    expect(() => call(IPC.discardContext, 'bram')).toThrow('untrusted frame');
+    expect(calls).toHaveLength(2);
+    router.dispose();
+  });
+
   it('checks the arguments of the town register calls before they reach the service', async () => {
     const calls: { name: string; args: unknown[] }[] = [];
     const service = new Proxy(

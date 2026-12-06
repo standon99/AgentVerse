@@ -18,7 +18,7 @@ import { EditorLayer } from './editor-layer.js';
 import type { Ambience } from '../game/performance.js';
 import { Ghosts } from './ghosts.js';
 import { LampLights } from './lamp-lights.js';
-import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
+import { MARKER_OLD, MARKER_SLEEP, MARKER_TARGET } from './markers.js';
 import { TallTrees } from './tall-trees.js';
 import { TerrainLayer } from './terrain-layer.js';
 import { WaterShimmer } from './water-shimmer.js';
@@ -203,6 +203,8 @@ export class VillageScene {
   /** The drop outline, on the ground under everything that stands. */
   private readonly dropOutline = new Graphics();
   private dropShown: string | undefined;
+  /** The ring on the ground under the villager a carried one is held over; hidden otherwise. */
+  private readonly targetRing: Sprite;
   private cursor = '';
   private lift: Lift | undefined;
   private placeholderColours: { readonly face: string; readonly light: string; readonly dark: string; readonly edge: string } | undefined;
@@ -257,7 +259,10 @@ export class VillageScene {
     this.sky = { width: 0, height: 0, zoom: 1, offsetX: 0, waterAt: (x, y) => this.waterAtScreen(x, y) };
     this.weather = new WeatherLayer(weatherArt.frames, style, this.sky);
     this.lamps = new LampLights(weatherArt.frames.glow);
-    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
+    this.targetRing = this.atlasSprite(MARKER_TARGET);
+    this.targetRing.anchor.set(0.5, 0.5);
+    this.targetRing.visible = false;
+    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
     this.textureSprite.visible = false;
     app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay);
     this.unsubscribe = state.subscribe({
@@ -476,6 +481,12 @@ export class VillageScene {
     frame(0, 1, edge);
     frame(1, 2, colour);
     this.dropOutline.rect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6).fill({ color: colour, alpha: 0.2 });
+  }
+
+  /** Rings the ground at a villager's feet, the one a carried villager would share context with; undefined hides it. */
+  showTargetRing(feet: Vec2 | undefined): void {
+    this.targetRing.visible = feet !== undefined;
+    if (feet) this.targetRing.position.set(Math.round(feet.x), Math.round(feet.y));
   }
 
   /** The mouse cursor over the village: grab over a villager, grabbing while carrying one, a cross while placing. */

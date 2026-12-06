@@ -1,5 +1,6 @@
 import type { BuildMode, DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
+import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
 
 interface OnVillager {
@@ -39,6 +40,10 @@ export interface VillageCommands {
   'animal.pickUp': { readonly animalId: string; readonly at: ScreenPoint };
   /** The menu on an animal: tend it. */
   'animal.showMenu': { readonly animalId: string; readonly at: ScreenPoint };
+  /** Share context between two villagers in the chosen direction; a refusal shows as a notice. */
+  'villager.shareContext': { readonly carriedId: VillagerId; readonly targetId: VillagerId; readonly direction: ShareDirection };
+  /** Throw away the shared context a villager is holding for its next prompt. */
+  'villager.discardContext': OnVillager;
   /** Put the carried villager back where it was picked up. */
   'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */

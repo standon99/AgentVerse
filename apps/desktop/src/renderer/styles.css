@@ -1537,6 +1537,68 @@ p {
   justify-content: flex-end;
 }
 
+/* ---- Sharing context: the choice between two villagers, and the chip over a prompt field ---- */
+.share-bubble {
+  position: absolute;
+  width: max-content;
+  max-width: min(320px, 90vw);
+  padding: var(--u3) var(--u4);
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+  animation: px-pop-in var(--step-pop);
+}
+
+.share-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u4);
+  margin-bottom: var(--u3);
+}
+
+.share-title {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+}
+
+.share-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.cb-context {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  margin-top: var(--u3);
+  padding: var(--u1) var(--u3);
+  font-size: var(--text-small);
+  background: var(--c-paper-deep);
+  box-shadow: var(--bevel-sunken-paper);
+}
+
+.cb-context-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cb-context-discard {
+  padding: 0 var(--u2);
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: 1;
+  border: none;
+  background: none;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+
+.cb-context-discard:hover {
+  color: var(--c-danger);
+}
+
 .gallery-second-row {
   top: calc(var(--u6) + 56px);
 }

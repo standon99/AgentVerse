@@ -4,7 +4,7 @@ import { animalPose } from '../art/animals.js';
 import type { LookComposer, LookSheet } from '../art/look-composer.js';
 import type { GameAnimation } from '../art/manifest.js';
 import { anchorAttention, freshAttention, updateAttention, type AttentionState } from '../game/attention.js';
-import { CARRY_HANG, CARRY_LIFT, canDropAnimalOn, canDropOn, edgeScroll } from '../game/carry.js';
+import { CARRY_HANG, CARRY_LIFT, canDropAnimalOn, canDropOn, dropTargetAt, edgeScroll, freeTileBeside } from '../game/carry.js';
 import type { EditorController, Grab } from '../editor/editor-controller.js';
 import { SteppedGlide } from '../editor/stepped.js';
 import { Camera, steppedLevel } from '../game/camera.js';
@@ -34,6 +34,8 @@ import { GhostCard, ghostCardContent } from '../ui/ghost-card.js';
 import type { GhostHit } from '../scene/ghosts.js';
 import type { InlineConfirm } from '../ui/inline-confirm.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
+import type { ShareBubble } from '../ui/share-bubble.js';
+import { shareChoices } from '../ui/share-choices.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
 import type { Toasts } from '../ui/toast.js';
 import type { WakePopup } from '../ui/wake-popup.js';
@@ -133,6 +135,8 @@ export interface VillageAppDeps {
   readonly editorPanel: EditorPanel;
   readonly editorButton: EditorButton;
   readonly confirm: InlineConfirm;
+  /** The "Share context" question that opens when one villager is dropped on another. */
+  readonly share: ShareBubble;
   readonly toasts: Toasts;
   /** Wall-clock time, for "last active" ages. */
   readonly now: () => number;
@@ -164,6 +168,8 @@ export class VillageApp implements HitTester {
   private treeFading = false;
   private carry: Carry | undefined;
   private animalCarry: AnimalCarry | undefined;
+  /** The two villagers the open "Share context" choice is about. */
+  private sharing: { readonly carriedId: VillagerId; readonly targetId: VillagerId } | undefined;
   private readonly animalSlots = new Map<string, AnimalSlot>();
   /** Pixels the camera has been shifted to keep the map's centre clear of the editor pane. */
   private editorShift = 0;
@@ -249,8 +255,10 @@ export class VillageApp implements HitTester {
     this.frameEditor(deltaMs, localNow, pointerScreen, cursorTile, viewport, open);
     if (!this.carry && !this.animalCarry) {
       scene.showDropMarker(undefined);
+      scene.showTargetRing(undefined);
       scene.setCursor(this.pointerCursor(pointerScreen));
     }
+    this.placeShareChoice();
     scene.drawEffects(localNow, this.fishing);
     this.updateCamera(viewport, open);
     for (const slot of this.slots.values()) {
@@ -702,7 +710,10 @@ export class VillageApp implements HitTester {
     const view = state.villager(slot.id);
     scene.drawVillager(slot.id, { feet, frame: body, shadow, lift: held ? CARRY_LIFT : 0, onTop: held, sleeping: view?.activity === 'dormant', old: false }, localNow);
     this.followGhosts(slot, view, feet, held ? CARRY_LIFT : 0, held, { animation: 'idle', tool: null, direction: 's', frame: 0 });
-    if (held) {
+    // Held over another villager, the ring under it replaces the marker on the ground: letting go shares context.
+    const target = held ? this.shareTargetAt(carry.screen, slot.id) : undefined;
+    scene.showTargetRing(target?.feet);
+    if (held && !target) {
       const tile = tileAt(feet);
       scene.showDropMarker({ tile, valid: canDropOn(world, slot.id, tile) });
     } else {
@@ -710,13 +721,23 @@ export class VillageApp implements HitTester {
     }
   }
 
-  /** Lets go of the carried villager: on `tile`, or back where it came from when null. */
-  private letGo(tile: TilePoint | null): void {
+  /** The villager under the pointer that a carried one would share context with, if any. */
+  private shareTargetAt(screen: ScreenPoint, carriedId: VillagerId): VillagerSlot | undefined {
+    const id = dropTargetAt(this.camera.screenToWorld(screen), this.slots.values(), carriedId);
+    return id === undefined ? undefined : this.slots.get(id);
+  }
+
+  /**
+   * Lets go of the carried villager: on `tile`, or back where it came from when null. With a
+   * `shareWith` villager, the choice of what to share opens once it has been put down.
+   */
+  private letGo(tile: TilePoint | null, shareWith?: VillagerId): void {
     const carry = this.carry;
     if (!carry || carry.phase !== 'held') return;
     carry.phase = 'dropping';
     carry.dropTile = tile;
     this.deps.scene.showDropMarker(undefined);
+    this.deps.scene.showTargetRing(undefined);
     const villagerId = carry.villagerId;
     this.deps.bridge
       .dropVillager(villagerId, tile)
@@ -724,6 +745,7 @@ export class VillageApp implements HitTester {
         if (reply.outcome !== 'placed' && tile !== null && reply.reason) {
           this.deps.toasts.show(reply.reason, 'refusal');
         }
+        if (shareWith !== undefined) this.openShareChoice(villagerId, shareWith, reply.at);
         // One that needs the user stays where it was put, rather than walking back to the cursor.
         const activity = this.deps.state.villager(villagerId)?.activity;
         const slot = this.slots.get(villagerId);
@@ -739,6 +761,41 @@ export class VillageApp implements HitTester {
           this.deps.scene.setCursor('');
         }
       });
+  }
+
+  /** Opens the "Share context" choice between a villager just put down and the one it was dropped on. */
+  private openShareChoice(carriedId: VillagerId, targetId: VillagerId, carriedAt: TilePoint): void {
+    const { state, commands, share } = this.deps;
+    const carried = state.villager(carriedId);
+    const target = state.villager(targetId);
+    const targetSlot = this.slots.get(targetId);
+    if (!carried || !target || !targetSlot) return;
+    const party = (view: VillagerView) => ({ name: view.profile.name, hasConversation: view.journal.some((entry) => entry.role === 'user') });
+    this.closeTransientUi();
+    this.sharing = { carriedId, targetId };
+    share.open(
+      this.shareAnchor(feetPixel(carriedAt.x, carriedAt.y), targetSlot.feet),
+      shareChoices(party(carried), party(target)),
+      (direction) => commands.execute('villager.shareContext', { carriedId, targetId, direction }),
+    );
+  }
+
+  /** Where the choice bubble hangs: above the heads of the two villagers, halfway between them. */
+  private shareAnchor(a: Vec2, b: Vec2): ScreenPoint {
+    return this.camera.worldToScreen({ x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - VILLAGER_BODY.height - HEAD_ROOM / this.camera.zoom });
+  }
+
+  /** Keeps the open choice bubble between its two villagers as they or the view move. */
+  private placeShareChoice(): void {
+    const sharing = this.sharing;
+    if (!sharing) return;
+    if (!this.deps.share.isOpen) {
+      this.sharing = undefined;
+      return;
+    }
+    const carried = this.slots.get(sharing.carriedId);
+    const target = this.slots.get(sharing.targetId);
+    if (carried?.placed && target?.placed) this.deps.share.place(this.shareAnchor(carried.feet, target.feet));
   }
 
   private agentPose(id: VillagerId, activity: VillagerActivity): AgentPose {
@@ -1046,6 +1103,21 @@ export class VillageApp implements HitTester {
     });
 
     commands.register('villager.update', { run: ({ villagerId, patch }) => bridge.updateVillager(villagerId, patch) });
+    commands.register('villager.discardContext', { run: ({ villagerId }) => bridge.discardContext(villagerId) });
+    commands.register('villager.shareContext', {
+      run: async ({ carriedId, targetId, direction }) => {
+        const pairs: readonly (readonly [VillagerId, VillagerId])[] =
+          direction === 'carried-tells-target' ? [[carriedId, targetId]] : direction === 'target-tells-carried' ? [[targetId, carriedId]] : [[carriedId, targetId], [targetId, carriedId]];
+        for (const [from, to] of pairs) {
+          const reply = await bridge.shareContext(from, to);
+          if (reply.ok) {
+            this.deps.toasts.show(`${view(from)?.profile.name ?? 'A villager'} shared their context with ${view(to)?.profile.name ?? 'another villager'}.`, 'info');
+          } else {
+            this.deps.toasts.show(reply.reason, 'refusal');
+          }
+        }
+      },
+    });
     commands.register('credentials.save', { run: async ({ key }) => void (await bridge.setApiKey(key)) });
     commands.register('credentials.clear', { run: async () => void (await bridge.clearApiKey()) });
 
@@ -1187,7 +1259,16 @@ export class VillageApp implements HitTester {
         if (!carry || carry.phase !== 'held') return;
         carry.screen = at;
         const pointer = this.camera.screenToWorld(at);
-        this.letGo(tileAt({ x: pointer.x, y: pointer.y + CARRY_HANG }));
+        const hand = tileAt({ x: pointer.x, y: pointer.y + CARRY_HANG });
+        const target = this.shareTargetAt(at, carry.villagerId);
+        const targetTile = target ? this.deps.world.villager(target.id)?.motion.restingTile : undefined;
+        if (!target || !targetTile) {
+          this.letGo(hand);
+          return;
+        }
+        // Not on the target's own tile: beside it. With no free tile in reach, the simulation picks the nearest one.
+        const beside = freeTileBeside(targetTile, hand, (candidate) => canDropOn(this.deps.world, carry.villagerId, candidate));
+        this.letGo(beside ?? targetTile, target.id);
       },
     });
     commands.register('villager.cancelCarry', { run: () => (this.animalCarry ? this.letGoAnimal(null) : this.letGo(null)) });
@@ -1354,6 +1435,7 @@ export class VillageApp implements HitTester {
   private closeTransientUi(): void {
     this.deps.menu.close();
     this.deps.wakePopup.close();
+    this.deps.share.close();
     this.closeEditorUi();
     this.deps.conversation.close();
     for (const slot of this.slots.values()) {

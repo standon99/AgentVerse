@@ -1,3 +1,5 @@
+import type { SharedContextNote } from './shared-context.js';
+
 export type VillagerId = string;
 
 /** Which agent implementation backs a villager. */
@@ -51,6 +53,8 @@ export interface VillagerProfile {
   sessionId?: string;
   /** What the conversation is about, for the town register. Undefined until the first prompt. */
   chatTitle?: ChatTitle;
+  /** Briefing notes other villagers shared that the next prompt will carry, oldest first, at most three. Absent when there are none. */
+  pendingContext?: readonly SharedContextNote[];
   /** ISO 8601 timestamps. */
   createdAt: string;
   lastActiveAt: string;
