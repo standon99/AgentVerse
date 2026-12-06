@@ -70,14 +70,14 @@ class FakeCredentials implements CredentialManager {
   }
 }
 
-function setup(store = new InMemoryVillageStore()) {
+function setup(store = new InMemoryVillageStore(), credentials: CredentialManager = new FakeCredentials()) {
   let n = 0;
   const runtime = new FakeRuntime();
   const provisioned: string[] = [];
   const controller = new VillageController({
     store,
     runtime,
-    credentials: new FakeCredentials(),
+    credentials,
     workspaces: {
       provision: async (id) => {
         provisioned.push(id);
@@ -194,5 +194,39 @@ describe('VillageController', () => {
     const status = await controller.setApiKey('sk-test');
     expect(status.hasApiKey).toBe(true);
     expect((await controller.getSnapshot()).credentials.hasApiKey).toBe(true);
+  });
+
+  /** A key store whose first answer waits, as the macOS Keychain does behind its permission prompt. */
+  function slowCredentials() {
+    let answer: (status: CredentialStatus) => void = () => {};
+    const waiting = new Promise<CredentialStatus>((resolve) => { answer = resolve; });
+    const stored: CredentialStatus = { hasApiKey: true, encryptionAvailable: true };
+    const credentials: CredentialManager = { status: () => waiting, save: async () => stored, clear: async () => ({ ...stored, hasApiKey: false }) };
+    return { credentials, answer };
+  }
+
+  it('starts without waiting for the key store, and sends a fresh snapshot when it answers', async () => {
+    const { credentials, answer } = slowCredentials();
+    const { controller } = setup(new InMemoryVillageStore(), credentials);
+    await controller.start(new FakePopulation());
+    expect((await controller.getSnapshot()).credentials).toEqual({ hasApiKey: false, encryptionAvailable: false });
+    const seen: boolean[] = [];
+    controller.onSnapshot((snapshot) => seen.push(snapshot.credentials.hasApiKey));
+    answer({ hasApiKey: true, encryptionAvailable: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen).toEqual([true]);
+    expect((await controller.getSnapshot()).credentials).toEqual({ hasApiKey: true, encryptionAvailable: true });
+  });
+
+  it('keeps a key cleared during startup when the key store answers late', async () => {
+    const { credentials, answer } = slowCredentials();
+    const { controller } = setup(new InMemoryVillageStore(), credentials);
+    await controller.start(new FakePopulation());
+    await controller.clearApiKey();
+    answer({ hasApiKey: true, encryptionAvailable: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect((await controller.getSnapshot()).credentials.hasApiKey).toBe(false);
   });
 });

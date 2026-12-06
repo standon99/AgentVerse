@@ -61,6 +61,8 @@ const MAX_NAME_LENGTH = 40;
 export class VillageController implements VillageBridge {
   private readonly views = new Map<VillagerId, VillagerView>();
   private credentialStatus: CredentialStatus = { hasApiKey: false, encryptionAvailable: false };
+  /** Counts saves and clears, so a late answer to the launch-time status check cannot overwrite them. */
+  private credentialChanges = 0;
   private readonly snapshotListeners = new Set<(snapshot: AppSnapshot) => void>();
   private readonly eventListeners = new Set<AgentEventListener>();
   private unsubscribeRuntime: (() => void) | undefined;
@@ -98,7 +100,7 @@ export class VillageController implements VillageBridge {
       // Nothing is running at launch. A saved session means there is something to resume.
       this.views.set(profile.id, { profile, activity: profile.sessionId ? 'dormant' : 'idle', journal });
     }
-    this.credentialStatus = await this.deps.credentials.status();
+    this.readCredentialStatus();
     this.unsubscribeRuntime = this.deps.runtime.onEvent((event) => this.handleAgentEvent(event));
     this.emitSnapshot();
   }
@@ -161,12 +163,14 @@ export class VillageController implements VillageBridge {
   }
 
   async setApiKey(key: string): Promise<CredentialStatus> {
+    this.credentialChanges++;
     this.credentialStatus = await this.deps.credentials.save(key.trim());
     this.emitSnapshot();
     return this.credentialStatus;
   }
 
   async clearApiKey(): Promise<CredentialStatus> {
+    this.credentialChanges++;
     this.credentialStatus = await this.deps.credentials.clear();
     this.emitSnapshot();
     return this.credentialStatus;
@@ -240,6 +244,24 @@ export class VillageController implements VillageBridge {
 
   private snapshot(): AppSnapshot {
     return { villagers: [...this.views.values()], credentials: this.credentialStatus };
+  }
+
+  /**
+   * Asks whether a key is stored without holding up startup. On macOS the answer can wait on a
+   * Keychain prompt, and the window must not wait with it: snapshots say "no key" until the answer
+   * arrives, then a fresh one goes out.
+   */
+  private readCredentialStatus(): void {
+    const changesBefore = this.credentialChanges;
+    this.deps.credentials
+      .status()
+      .then((status) => {
+        // The user saved or cleared a key meanwhile: that answer is newer than this one.
+        if (this.credentialChanges !== changesBefore) return;
+        this.credentialStatus = status;
+        this.emitSnapshot();
+      })
+      .catch((error: unknown) => this.deps.reportError('Could not read whether an API key is stored', error));
   }
 
   private emitSnapshot(): void {
