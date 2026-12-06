@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_LICENCES, normaliseLicence } from './runtime/licences.mjs';
+import { ALLOWED_LICENCES, normaliseLicence, isProjectCredit, PROJECT_AUTHOR } from './runtime/licences.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--assets');
@@ -32,14 +32,21 @@ for (const l of allowed) if (!ALLOWED_LICENCES.includes(l)) err(`manifest allows
 
 // 1. every file on disk is known
 const onDisk = walk(ROOT).map((f) => path.relative(ROOT, f).replace(/\\/g, '/'));
+const dataFiles = new Set(m.customArt?.dataFiles || []);
+for (const f of dataFiles) if (!onDisk.includes(f)) err(`customArt.dataFiles: missing ${f}`);
 for (const f of onDisk) {
-  if (['manifest.json', 'README.md', 'CREDITS.md'].includes(f)) continue;
+  if (['manifest.json', 'README.md', 'CREDITS.md'].includes(f) || dataFiles.has(f)) continue;
   if (!f.endsWith('.png')) { err(`unexpected file ${f}`); continue; }
   const e = m.files?.[f];
   if (!e) { err(`${f}: no entry in manifest.files`); continue; }
   if (!pngSize(path.join(ROOT, f))) err(`${f}: not a PNG`);
   if (!e.credits?.length) err(`${f}: no credits`);
   for (const c of e.credits || []) {
+    // project-made art: exactly the project credit (this author, CC0, no URL) and nothing looser
+    if (c.projectMade || (c.authors || []).includes(PROJECT_AUTHOR)) {
+      if (!isProjectCredit(c)) err(`${f}: project-made credit is not exactly the project credit (author "${PROJECT_AUTHOR}", CC0, no URL)`);
+      continue;
+    }
     if (!c.authors?.length || c.authors.some((a) => !String(a).trim())) err(`${f}: credit without author (${c.sources?.join(', ')})`);
     if (!c.urls?.length || c.urls.some((u) => !/^https?:\/\//.test(u))) err(`${f}: credit without a source URL (${c.sources?.join(', ')})`);
     if (!c.usedUnder?.length) err(`${f}: credit without a licence`);
@@ -64,6 +71,14 @@ for (const [id, p] of Object.entries(m.parts)) {
 }
 for (const [id, p] of Object.entries(m.presets)) for (const e of p.look.parts) if (!m.parts[e.part]) err(`preset ${id}: unknown part ${e.part}`);
 need(m.terrain.sheet, 'terrain');
+for (const [id, set] of Object.entries(m.terrain.sets)) if (set.sheet) need(set.sheet, `terrain set ${id}`);
+for (const [id, e] of Object.entries(m.customArt?.examples || {})) { need(e.file, `customArt example ${id}`); if (!onDisk.includes(e.grid)) err(`customArt example ${id}: missing ${e.grid}`); }
+for (const [cid, c] of Object.entries(m.connectors || {})) {
+  const ids = JSON.stringify(c.pieces).match(/"[^"]+"/g)?.map((q) => q.slice(1, -1)).filter((v) => m.features[v]) ?? [];
+  const named = (function collect(o) { return typeof o === 'string' ? [o] : Object.values(o).flatMap(collect); })(c.pieces);
+  for (const id of named) if (!m.features[id]) err(`connector ${cid}: unknown piece ${id}`);
+  void ids;
+}
 for (const g of Object.values(m.terrain.grounds)) for (const f of g.decals?.files || []) need(f, 'terrain decals');
 for (const [k, group] of [['features', m.features], ['buildings', m.buildings], ['props', m.props], ['effects', m.effects]])
   for (const [id, e] of Object.entries(group)) {

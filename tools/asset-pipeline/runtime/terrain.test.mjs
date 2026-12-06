@@ -12,7 +12,7 @@ const has = fs.existsSync(manifestFile);
 const m = has ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
 const grid = (rows) => ({
   width: rows[0].length, height: rows.length,
-  ground: (x, y) => ({ '.': 'grass', '_': 'dirt', ':': 'sand', '^': 'stone', ',': 'meadow', '~': 'grass', '=': 'grass', 's': 'sand' })[rows[y][x]],
+  ground: (x, y) => ({ '.': 'grass', '_': 'dirt', ':': 'sand', '^': 'stone', ',': 'meadow', '~': 'grass', '=': 'grass', 's': 'sand', 'r': 'road', 't': 'tilled_soil' })[rows[y][x]],
   depth: (x, y) => ({ '~': 1, '=': 2, 's': 1 })[rows[y][x]] ?? 0,
 });
 const tileAt = (o) => [o.sx >> 5, o.sy >> 5];
@@ -99,4 +99,25 @@ test('meadow and stone add decals away from water; unknown ground fails', { skip
   assert.ok(ops.some((o) => o.decal));
   assert.ok(!terrainOps(m, grid([',,,', ',~,', ',,,'])).some((o) => o.decal));
   assert.throws(() => terrainOps(m, { width: 1, height: 1, ground: () => 'lava', depth: () => 0 }), /no art for ground lava/);
+});
+
+test('a one-cell road is drawn from the road sheet over the grass, full width', { skip: !has }, () => {
+  const ops = terrainOps(m, grid(['..r..', '..r..', '..r..']));
+  const road = m.terrain.sets.road.sheet, grassAt = ops.findIndex((o) => o.file === m.terrain.sheet && o.y < 0);
+  const roadOps = ops.filter((o) => o.file === road);
+  assert.ok(roadOps.length > 0);
+  assert.ok(ops.findIndex((o) => o.file === road) > grassAt, 'road after grass');
+  // the middle row's two corner tiles around the road cell are its vertical edges (masks 5 and 10)
+  const mid = roadOps.filter((o) => o.y === 16);
+  assert.deepEqual(mid.map((o) => [o.x, o.sx / 32, o.sy / 32]).sort((a, b) => a[0] - b[0]), [[48, 0, 1], [80, 2, 1]]);
+});
+
+test('road beside water stops at the bank; tilled soil comes after grass', { skip: !has }, () => {
+  const ops = terrainOps(m, grid(['rr~..', 'rr~tt', 'rr~tt']));
+  const road = m.terrain.sets.road.sheet, tilled = m.terrain.sets.tilled_soil.sheet;
+  assert.ok(!ops.some((o) => o.file === road && o.x >= 80));
+  const isGrassTile = (o) => o.file === m.terrain.sheet && (o.x + 16) % 32 === 0 && o.sx < 96 && (o.sy < 96 || (o.sy >= 192 && o.sy < 256));
+  const lastGrass = ops.map(isGrassTile).lastIndexOf(true);
+  assert.ok(lastGrass >= 0 && ops.findIndex((o) => o.file === tilled) > lastGrass);
+  assert.ok(ops.some((o) => o.file === tilled));
 });

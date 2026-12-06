@@ -10,16 +10,18 @@ import { normaliseLicence } from '../runtime/licences.mjs';
 const REPO = 'https://github.com/ElizaWy/LPC';
 const T = 32;
 
-export function buildWorld(revRoot, outDir, files) {
+// Credit for an LPC Revised file from the entry named `entry` in the Credits.txt beside it
+// (exact name match required). Shared by every importer of LPC Revised art.
+export function makeRevisedCredit(revRoot) {
   const root = path.resolve(revRoot);
   const creditCache = new Map();
-
-  // Credit entry named `entry` in the Credits.txt next to `rel` (exact name match required).
-  function credit(rel, entry) {
-    const dir = path.dirname(path.join(root, rel));
+  return function credit(rel, entry) {
+    // nearest Credits.txt: beside the file, else in the closest parent folder inside the pack
+    let dir = path.dirname(path.join(root, rel));
+    while (!fs.existsSync(path.join(dir, 'Credits.txt')) && dir.length > root.length) dir = path.dirname(dir);
     const f = path.join(dir, 'Credits.txt');
     if (!creditCache.has(f)) {
-      if (!fs.existsSync(f)) throw new Error(`no Credits.txt beside ${rel}`);
+      if (!fs.existsSync(f) || dir === root) throw new Error(`no Credits.txt for ${rel}`);
       creditCache.set(f, parseCredits(f));
     }
     const e = creditCache.get(f).find((x) => x.name === entry);
@@ -36,7 +38,12 @@ export function buildWorld(revRoot, outDir, files) {
       urls: e.sources.length ? [...e.sources, REPO] : [REPO],
       notes: [e.details, `credit entry "${entry}" in ${path.relative(root, f).replace(/\\/g, '/')}`].filter(Boolean).join(' / '),
     };
-  }
+  };
+}
+
+export function buildWorld(revRoot, outDir, files) {
+  const root = path.resolve(revRoot);
+  const credit = makeRevisedCredit(root);
 
   function sheet(rel, w, h) {
     const img = load(path.join(root, rel));
@@ -105,13 +112,16 @@ export function buildWorld(revRoot, outDir, files) {
     },
     waterBanks: { grass: 'water_grass_bank', meadow: 'water_grass_bank', dirt: 'water_dirt_bank', stone: 'water_dirt_bank', dry_bed: 'water_dirt_bank', sand: 'water_sand_bank' },
     layers: [
-      'underlay: every land cell, a fill of its ground\'s underlay (dirt fills); water cells too (hidden later)',
-      'sand set: cells whose ground uses set "sand", plus grass/meadow cells next to sand (so sand meets grass without a dirt rim); water cells count as inside every land region so land never draws an edge toward water',
-      'wet_sand set: sand cells with water among their 8 neighbours (water cells count as inside)',
-      'grass set: grass and meadow cells that hold no water',
-      'decals: meadow and stone, deterministic per cell',
-      'water: depth >= 1; each quadrant\'s bank style from the ground just outside it (terrain.waterBanks)',
-      'deep_water: depth >= 2 and all 8 neighbours hold water',
+      'All set layers use corner-based (dual grid) tiles: display tile (i, j) sits on the corners of cells (i-1..i, j-1..j), half a tile up and left of cell (i, j), and is chosen by which of its four corner cells are in the region (16 cases, manifest.autotile.dualTable). Region edges fall between cell centres, so one-cell streams and single patches work. Reference: runtime/terrain.mjs.',
+      '1 underlay: per cell, a fill of the underlay of its ground (dirt fills)',
+      '2 sand: sand cells, bare ground on a sandy shore, grass/meadow cells touching sand, and water cells (land never draws an edge toward water); tiles wholly under water skipped',
+      '3 wet_sand: beach cells next to water, plus water cells; only on tiles that are all sand underneath',
+      '4 water: depth >= 1; one bank set per display tile, chosen from its dry corner cells: sand bank if any is sandy, else dirt bank for dirt, stone, road or tilled soil, else grass bank (terrain.waterBanks)',
+      '5 deep_water: cells of depth >= 2 whose 8 neighbours all hold water',
+      '6 grass: dry grass and meadow cells, drawn over the banks; diagonal pairs drawn "separate" so water stays connected',
+      '6a road: dry road cells, cobbles with a kerb over the grass; edges fall on cell boundaries (a one-cell road is a full tile wide)',
+      '6b tilled_soil: dry tilled cells, furrowed soil over the grass',
+      '7 decals: meadow flowers and stone pebbles, at most one per cell, never on or next to water',
     ],
   };
 
@@ -251,7 +261,7 @@ function tiles(x0, x1, y0, y1) {
 
 // The railed arched bridge = no-rails deck + far rail + near rail. Find where each
 // piece sits in the railed sprite by exact pixel matching, then split.
-function splitBridge(root) {
+export function splitBridge(root) {
   const railed = load(path.join(root, 'Structure/Bridges/Wood Bridge A - Rails.png'));
   const full = railed.crop(128, 0, 96, 96);
   const backRail = railed.crop(224, 0, 96, 48);

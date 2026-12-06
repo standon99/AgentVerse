@@ -18,6 +18,12 @@ the game recolours at run time with the palettes in the manifest.
 
 ## By author
 
+### Agent Village project (made with AI assistance)
+
+- Licence(s) used: CC0
+- Sources: 
+- Work used in: custom-art/examples, world/town
+
 ### Ahmad3366
 
 - Licence(s) used: OGA-BY 3.0
@@ -34,8 +40,8 @@ the game recolours at run time with the palettes in the manifest.
 
 - Also credited as: Bluecarrot16, BlueCarrot16
 - Licence(s) used: CC-BY 3.0, CC-BY 4.0, CC-BY 4.0+, CC0, OGA-BY 3.0, OGA-BY 3.0+
-- Sources: http://opengameart.org/content/dungeon-crawl-32x32-tiles http://opengameart.org/content/lpc-clothing-updates http://opengameart.org/content/sara-wizard https://github.com/ElizaWy/LPC https://github.com/ElizaWy/LPC/blob/main/Characters/Hair https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing https://gitlab.com/vagabondgame/lpc-characters https://opengameart.org/content/ https://opengameart.org/content/cc0-headgear-icons https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lpc-2-characters https://opengameart.org/content/lpc-7-womens-shirts https://opengameart.org/content/lpc-be-seated https://opengameart.org/content/lpc-blacksmith https://opengameart.org/content/lpc-character-bases https://opengameart.org/content/lpc-clothes-and-hair https://opengameart.org/content/lpc-clothing-updates https://opengameart.org/content/lpc-combat-armor-for-women https://opengameart.org/content/lpc-curly-hair-elven-ears-white-cape-with-blue-trim-and-more https://opengameart.org/content/lpc-expanded-armor https://opengameart.org/content/lpc-expanded-hair https://opengameart.org/content/lpc-expanded-hats-facial-helmets https://opengameart.org/content/lpc-expanded-pants https://opengameart.org/content/lpc-expanded-sit-run-jump-more https://opengameart.org/content/lpc-expanded-socks-shoes https://opengameart.org/content/lpc-folk https://opengameart.org/content/lpc-gentleman https://opengameart.org/content/lpc-hair https://opengameart.org/content/lpc-hand-tools https://opengameart.org/content/lpc-helmets https://opengameart.org/content/lpc-helmets-mega-pack https://opengameart.org/content/lpc-jewelry https://opengameart.org/content/lpc-jump-expanded https://opengameart.org/content/lpc-ladies https://opengameart.org/content/lpc-long-straight-hair-with-12-colors https://opengameart.org/content/lpc-male-jumping-animation-by-durrani https://opengameart.org/content/lpc-medieval-fantasy-character-sprites https://opengameart.org/content/lpc-more-backpacks https://opengameart.org/content/lpc-pink-short-hair https://opengameart.org/content/lpc-pirates https://opengameart.org/content/lpc-revised-character-basics https://opengameart.org/content/lpc-roman-armor https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads https://opengameart.org/content/lpc-santa https://opengameart.org/content/lpc-sara https://opengameart.org/content/lpc-woodshop https://opengameart.org/content/more-lpc-clothes-and-hair https://opengameart.org/content/star-overland
-- Work used in: accessory.beads, accessory.cape_clip, accessory.cravat, accessory.eyepatch, accessory.jabot, arms.armour, arms.epaulets, arms.gloves, arms.mantle, arms.pauldrons, back.basket.round, back.cape_solid, back.cape_trim, body.human, facial_hair.beard_winter, feet.boots, feet.boots_revised, feet.shoes, feet.shoes_revised, hair.afro, hair.bangs_bun, hair.bob, hair.bob_side_part, hair.cornrows, hair.curtains, hair.dreadlocks_short, hair.halfmessy, hair.high_ponytail, hair.long_straight, hair.natural, head.female, head.male, head.male_gaunt, headwear.bicorne_admiral, headwear.cap_feather, headwear.cavalier_cap, headwear.elf_hat, headwear.helmet_armet, headwear.helmet_greathelm, headwear.helmet_nasal, headwear.helmet_viking, headwear.horns, headwear.santa_hat, headwear.tricorne, headwear.tricorne_captain, headwear.wings, legs.armour, legs.cuffed, legs.formal_striped, legs.hose, legs.leggings, legs.long_pants, legs.pants, legs.shorts, legs.skirt, overgarment.overalls, overgarment.tabard.blue, overgarment.tabard.red, overgarment.tabard.white, tool.axe, tool.fishing_rod, tool.hammer, tool.pickaxe, tool.watering_can, top.armour_leather, top.armour_legion, top.armour_plate, waist.belt_leather.brown, waist.belt_leather.leather, waist.sash, world/props
+- Sources: http://opengameart.org/content/dungeon-crawl-32x32-tiles http://opengameart.org/content/lpc-clothing-updates http://opengameart.org/content/sara-wizard https://github.com/ElizaWy/LPC https://github.com/ElizaWy/LPC/blob/main/Characters/Hair https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing https://gitlab.com/vagabondgame/lpc-characters https://opengameart.org/content/ https://opengameart.org/content/cc0-headgear-icons https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lpc-2-characters https://opengameart.org/content/lpc-7-womens-shirts https://opengameart.org/content/lpc-be-seated https://opengameart.org/content/lpc-blacksmith https://opengameart.org/content/lpc-character-bases https://opengameart.org/content/lpc-clothes-and-hair https://opengameart.org/content/lpc-clothing-updates https://opengameart.org/content/lpc-combat-armor-for-women https://opengameart.org/content/lpc-curly-hair-elven-ears-white-cape-with-blue-trim-and-more https://opengameart.org/content/lpc-expanded-armor https://opengameart.org/content/lpc-expanded-hair https://opengameart.org/content/lpc-expanded-hats-facial-helmets https://opengameart.org/content/lpc-expanded-pants https://opengameart.org/content/lpc-expanded-sit-run-jump-more https://opengameart.org/content/lpc-expanded-socks-shoes https://opengameart.org/content/lpc-folk https://opengameart.org/content/lpc-food https://opengameart.org/content/lpc-gentleman https://opengameart.org/content/lpc-hair https://opengameart.org/content/lpc-hand-tools https://opengameart.org/content/lpc-helmets https://opengameart.org/content/lpc-helmets-mega-pack https://opengameart.org/content/lpc-jewelry https://opengameart.org/content/lpc-jump-expanded https://opengameart.org/content/lpc-ladies https://opengameart.org/content/lpc-long-straight-hair-with-12-colors https://opengameart.org/content/lpc-male-jumping-animation-by-durrani https://opengameart.org/content/lpc-medieval-fantasy-character-sprites https://opengameart.org/content/lpc-more-backpacks https://opengameart.org/content/lpc-pink-short-hair https://opengameart.org/content/lpc-pirates https://opengameart.org/content/lpc-revised-character-basics https://opengameart.org/content/lpc-roman-armor https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads https://opengameart.org/content/lpc-santa https://opengameart.org/content/lpc-sara https://opengameart.org/content/lpc-woodshop https://opengameart.org/content/more-lpc-clothes-and-hair https://opengameart.org/content/star-overland
+- Work used in: accessory.beads, accessory.cape_clip, accessory.cravat, accessory.eyepatch, accessory.jabot, arms.armour, arms.epaulets, arms.gloves, arms.mantle, arms.pauldrons, back.basket.round, back.cape_solid, back.cape_trim, body.human, facial_hair.beard_winter, feet.boots, feet.boots_revised, feet.shoes, feet.shoes_revised, hair.afro, hair.bangs_bun, hair.bob, hair.bob_side_part, hair.cornrows, hair.curtains, hair.dreadlocks_short, hair.halfmessy, hair.high_ponytail, hair.long_straight, hair.natural, head.female, head.male, head.male_gaunt, headwear.bicorne_admiral, headwear.cap_feather, headwear.cavalier_cap, headwear.elf_hat, headwear.helmet_armet, headwear.helmet_greathelm, headwear.helmet_nasal, headwear.helmet_viking, headwear.horns, headwear.santa_hat, headwear.tricorne, headwear.tricorne_captain, headwear.wings, legs.armour, legs.cuffed, legs.formal_striped, legs.hose, legs.leggings, legs.long_pants, legs.pants, legs.shorts, legs.skirt, overgarment.overalls, overgarment.tabard.blue, overgarment.tabard.red, overgarment.tabard.white, tool.axe, tool.fishing_rod, tool.hammer, tool.pickaxe, tool.watering_can, top.armour_leather, top.armour_legion, top.armour_plate, waist.belt_leather.brown, waist.belt_leather.leather, waist.sash, world/props, world/town
 
 ### DCSS authors
 
@@ -61,11 +67,17 @@ the game recolours at run time with the palettes in the manifest.
 - Sources: https://gitlab.com/vagabondgame/lpc-characters https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lpc-7-womens-shirts https://opengameart.org/content/lpc-be-seated https://opengameart.org/content/lpc-character-bases https://opengameart.org/content/lpc-jump-expanded https://opengameart.org/content/lpc-ladies https://opengameart.org/content/lpc-male-jumping-animation-by-durrani https://opengameart.org/content/lpc-medieval-fantasy-character-sprites https://opengameart.org/content/lpc-revised-character-basics https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads
 - Work used in: body.human
 
+### Eliza Wyatt
+
+- Licence(s) used: OGA-BY 3.0
+- Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+- Work used in: world/town
+
 ### Eliza Wyatt (DeathsDarling)
 
 - Licence(s) used: OGA-BY 3.0
-- Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis https://opengameart.org/content/lpc-interior-castle-tiles https://opengameart.org/content/lpc-modified-base-tiles https://opengameart.org/content/lpc-winter-tiles
-- Work used in: world/buildings, world/effects, world/features, world/props, world/terrain
+- Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis https://opengameart.org/content/lpc-adobe-building-set https://opengameart.org/content/lpc-animated-doors https://opengameart.org/content/lpc-food https://opengameart.org/content/lpc-interior-castle-tiles https://opengameart.org/content/lpc-modified-base-tiles https://opengameart.org/content/lpc-winter-tiles
+- Work used in: world/buildings, world/effects, world/features, world/props, world/terrain, world/town
 
 ### Eliza Wyatt (ElizaWy)
 
@@ -89,7 +101,7 @@ the game recolours at run time with the palettes in the manifest.
 
 - Licence(s) used: OGA-BY 3.0
 - Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis https://opengameart.org/content/lpc-interior-castle-tiles
-- Work used in: world/features
+- Work used in: world/features, world/town
 
 ### JaidynReiman
 
@@ -121,11 +133,17 @@ the game recolours at run time with the palettes in the manifest.
 - Sources: https://github.com/ElizaWy/LPC
 - Work used in: world/buildings
 
+### Lanea Zimmerman (aka Sharm)
+
+- Licence(s) used: OGA-BY 3.0
+- Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+- Work used in: world/town
+
 ### Lanea Zimmerman (Sharm)
 
 - Licence(s) used: OGA-BY 3.0
-- Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis https://opengameart.org/content/lpc-expanded-hair https://opengameart.org/content/lpc-interior-castle-tiles https://opengameart.org/content/lpc-modified-base-tiles https://opengameart.org/content/lpc-winter-tiles
-- Work used in: hair.princess, world/buildings, world/features, world/props, world/terrain
+- Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis https://opengameart.org/content/lpc-adobe-building-set https://opengameart.org/content/lpc-animated-doors https://opengameart.org/content/lpc-expanded-hair https://opengameart.org/content/lpc-interior-castle-tiles https://opengameart.org/content/lpc-modified-base-tiles https://opengameart.org/content/lpc-winter-tiles
+- Work used in: hair.princess, world/buildings, world/features, world/props, world/terrain, world/town
 
 ### Mandi Paugh
 

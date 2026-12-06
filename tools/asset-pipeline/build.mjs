@@ -6,12 +6,30 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCharacters } from './lib/build-characters.mjs';
 import { buildWorld } from './lib/build-world.mjs';
+import { buildTown } from './lib/build-town.mjs';
+import { measurePalette, CONVENTIONS, writeExamples } from './lib/kit.mjs';
+import { PROJECT_CREDIT, PROJECT_AUTHOR } from './runtime/licences.mjs';
 import { PRESETS, ARCHETYPE_GAPS } from './lib/presets.mjs';
 import { THEMES } from './lib/themes.mjs';
 import { writeCredits } from './lib/credits.mjs';
 import { BASE_SHEET, GAME_ANIMATIONS, DIRECTIONS } from './runtime/animations.mjs';
-import { AUTOTILE_TABLE, describeTable } from './runtime/autotile.mjs';
+import { AUTOTILE_TABLE, describeTable, DUAL_TABLE, C_NW, C_NE, C_SW, C_SE } from './runtime/autotile.mjs';
 import { ALLOWED_LICENCES } from './runtime/licences.mjs';
+
+// Which existing animation (and tool) each villager action uses. No sowing, harvesting or
+// building animation exists in the permissive art, and the hoe is share-alike only.
+const ACTIONS = {
+  sow: { animation: 'watering', tool: null, note: 'reaching down and forward, empty-handed: scattering or pressing in seed' },
+  water: { animation: 'watering', tool: 'tool.watering_can' },
+  harvest: { animation: 'tool_axe', tool: null, note: 'the two-handed downward swing with no tool reads as cutting or pulling a crop; there is no sickle or scythe under a permissive licence' },
+  build: { animation: 'tool_hammer', tool: 'tool.hammer' },
+  chop: { animation: 'tool_axe', tool: 'tool.axe' },
+  mine: { animation: 'tool_axe', tool: 'tool.pickaxe' },
+  fish: { animation: 'tool_rod', tool: 'tool.fishing_rod' },
+  carry: { animation: 'walk', tool: null, note: 'add back.basket.round to the look while carrying (walk frames only)' },
+  rest: { animation: 'sit', tool: null },
+  celebrate: { animation: 'hop', tool: null },
+};
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (k, env, d) => {
@@ -20,20 +38,30 @@ const arg = (k, env, d) => {
 };
 const GEN = arg('--generator', 'LPC_GENERATOR');
 const REV = arg('--revised', 'LPC_REVISED');
-const OUT = path.resolve(arg('--out', 'ASSETS_OUT', path.join(here, '..', '..', 'assets')));
+let OUT = path.resolve(arg('--out', 'ASSETS_OUT', path.join(here, '..', '..', 'assets')));
 if (!GEN || !REV) {
   console.error('usage: node build.mjs --generator <lpc-generator dir> --revised <lpc-revised dir> [--out <dir>]\n(or set LPC_GENERATOR and LPC_REVISED)');
   process.exit(1);
 }
 for (const [n, d] of [['generator', GEN], ['revised', REV]]) if (!fs.existsSync(d)) { console.error(`${n} source not found: ${d}`); process.exit(1); }
 
-// start clean, but keep nothing hand-written in assets/: README.md is copied from here
+// Build into a sibling folder and swap it in only when everything succeeded, so a failed
+// build never leaves assets/ half-written. Nothing in assets/ is hand-written: README.md is copied from here.
+const FINAL = OUT;
+OUT = `${FINAL}.building`;
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 const files = {};
 
 const chars = buildCharacters(GEN, OUT, files);
 const world = buildWorld(REV, OUT, files);
+const palette = measurePalette(path.resolve(REV));
+const town = buildTown(REV, OUT, files, palette);
+Object.assign(world.terrain.sets, town.terrainSets);
+Object.assign(world.terrain.grounds, town.grounds);
+Object.assign(world.terrain.waterBanks, town.waterBanks);
+const examples = writeExamples(palette, OUT, files, { ...PROJECT_CREDIT });
+const extraFiles = Object.values(examples).map((e) => e.grid);
 
 // presets must use only imported parts and valid ramps; validated here
 const manifest = {
@@ -51,17 +79,29 @@ const manifest = {
     sheet: BASE_SHEET,
     animations: GAME_ANIMATIONS,
     materials: chars.materials,
+    actions: ACTIONS,
   },
   parts: chars.parts,
   presets: PRESETS,
   archetypeGaps: ARCHETYPE_GAPS,
   terrain: world.terrain,
-  autotile: { table: AUTOTILE_TABLE, quadrantTypes: describeTable() },
-  features: world.features,
-  buildings: world.buildings,
+  autotile: {
+    scheme: 'corner-based (dual grid): see README.md "Autotile scheme" and runtime/autotile.mjs dualOps',
+    cornerBits: { NW: C_NW, NE: C_NE, SW: C_SW, SE: C_SE },
+    displayTile: 'display tile (i, j) has corners NW = cell (i-1, j-1), NE = (i, j-1), SW = (i-1, j), SE = (i, j); its top-left is at pixel (i*32 - 16, j*32 - 16)',
+    dualTable: DUAL_TABLE,
+    dualTableKey: 'index = corner mask (0..15); entry { whole: {from: "blob"|"inner"|"fill", x, y} } or { quads: {nw, ne, sw, se: whole} } for the two diagonal masks; x, y relative to the set origin; null for 0',
+    separateSaddles: { 9: [8, 1], 6: [4, 2], note: 'for sets with a transparent outside (grass): draw the two convex corners whole, one over the other, so the region stays apart on a diagonal' },
+    legacyCellTable: { note: 'the earlier cell-based 256-mask table; no longer used by the renderer, kept for reference', table: AUTOTILE_TABLE, quadrantTypes: describeTable() },
+  },
+  features: { ...world.features, ...town.features },
+  buildings: { ...world.buildings, ...town.buildings },
+  connectors: town.connectors,
+  growth: town.growth,
   props: world.props,
   effects: world.effects,
   themes: THEMES,
+  customArt: { palette, conventions: CONVENTIONS, examples, projectAuthor: PROJECT_AUTHOR, dataFiles: extraFiles },
   buildNotes: { recolour: chars.report.dropped, excludedParts: chars.report.excluded },
   files,
 };
@@ -71,6 +111,9 @@ fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null,
 writeCredits(manifest, path.join(OUT, 'CREDITS.md'));
 fs.copyFileSync(path.join(here, 'ASSETS-README.md'), path.join(OUT, 'README.md'));
 
+fs.rmSync(FINAL, { recursive: true, force: true });
+fs.renameSync(OUT, FINAL);
+OUT = FINAL;
 const size = dirSize(OUT);
 console.log(`assets written to ${OUT}`);
 console.log(`parts: ${Object.keys(chars.parts).length}, presets: ${Object.keys(PRESETS).length}, images: ${Object.keys(files).length}, size: ${(size / 1048576).toFixed(2)} MB`);
@@ -99,7 +142,9 @@ function validatePresets(m) {
 }
 function validateThemes(m) {
   for (const [tid, t] of Object.entries(m.themes)) {
-    for (const [kind, ids] of Object.entries(t.features)) for (const id of ids) if (!m.features[id]) throw new Error(`theme ${tid}: feature ${kind} -> unknown sprite ${id}`);
+    for (const [kind, ids] of Object.entries(t.features)) for (const id of ids) if (!m.features[id] && !m.buildings[id] && !m.props[id]) throw new Error(`theme ${tid}: feature ${kind} -> unknown sprite ${id}`);
+    for (const [kind, id] of Object.entries(t.connectors || {})) if (!m.connectors[id] || m.connectors[id].kind !== kind) throw new Error(`theme ${tid}: connector ${kind} -> ${id}`);
+    for (const fam of t.growthFamilies || []) for (const id of Object.values(fam)) if (!m.features[id]) throw new Error(`theme ${tid}: growth family -> unknown ${id}`);
     for (const [g, id] of Object.entries(t.ground)) if (!m.terrain.grounds[id]) throw new Error(`theme ${tid}: ground ${g} -> unknown ${id}`);
     for (const id of t.buildings) if (!m.buildings[id]) throw new Error(`theme ${tid}: unknown building ${id}`);
     for (const id of t.presets) if (!m.presets[id]) throw new Error(`theme ${tid}: unknown preset ${id}`);
