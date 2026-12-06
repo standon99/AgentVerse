@@ -13,11 +13,11 @@ This section records what was decided after the first read. Where it conflicts w
 3. **Performance target: both machines**, this desktop and a 6 GB laptop, with performance levels that adapt to the machine (below).
 4. **Old villagers carry a marker.** A dormant villager untouched for a long time shows a small icon over its head. Clicking it opens a pop-up with its title, summary, last-active date and estimated wake cost, and two buttons: wake with full memory, or wake with a summary.
 5. **Art direction is a gate.** Two or three candidate style renders are shown for approval before the asset pipeline is built.
+6. **Stack: Electron, TypeScript and PixiJS.** Chosen after the comparison below.
 
 ### Still open
 
-- **Stack.** Electron is recommended; the comparison below adds the portability detail that was asked for.
-- **Credentials.** See the credentials note below.
+- **Credentials.** See the credentials note below. Until decided, development uses the simulated agent.
 
 ### Does standalone-first change the development path?
 
@@ -25,7 +25,7 @@ Not significantly. The game is the same; wallpaper is a host around it (section 
 
 1. The game reads the pointer through an interface, never from browser mouse events directly.
 2. Text entry goes through one text-input component. In a window it is an inline field; on a wallpaper it becomes a pop-up window.
-3. Nothing essential depends on right-click or the mouse wheel. Both may exist as shortcuts, but every action is reachable by left-click, because true wallpaper mode has neither.
+3. The standalone game uses right-click (context actions) and the scroll wheel (zoom) freely. Each action is defined once as a command, and input bindings are per host, so wallpaper mode, which has neither, binds the same commands to left-click menus and on-screen zoom controls.
 4. The renderer can be stopped and resumed at any moment while the simulation and agents carry on.
 
 What deferring does cost: the limits of wallpaper mode (input quirks, the performance floor of an always-on window) are learned late. A one-day throwaway check before the v1 input design is frozen would remove most of that risk.
