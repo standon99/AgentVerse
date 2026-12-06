@@ -8,8 +8,13 @@ import type { CredentialManager } from '../core/ports.js';
  * KWallet on Linux). Behind an interface so the store itself has no Electron or OS knowledge.
  */
 export interface Encryptor {
-  /** False when no real OS-backed encryption exists; secrets must then not be stored. */
+  /**
+   * False when no real OS-backed encryption exists; secrets must then not be stored. May answer
+   * true without asking the system (macOS), in which case `encrypt` and `decrypt` are where a
+   * refusal shows up.
+   */
   isAvailable(): Promise<boolean>;
+  /** Rejects when the system will not encrypt (for example the user refused access to the Keychain). */
   encrypt(plainText: string): Promise<Uint8Array>;
   decrypt(cipher: Uint8Array): Promise<{ readonly plainText: string; readonly shouldReEncrypt: boolean }>;
 }
@@ -38,7 +43,15 @@ export class EncryptedFileSecretStore implements SecretStore {
     if (key.length === 0 || !(await this.encryptor.isAvailable())) {
       return this.status();
     }
-    await this.writeCipher(await this.encryptor.encrypt(key));
+    let cipher: Uint8Array;
+    try {
+      cipher = await this.encryptor.encrypt(key);
+    } catch {
+      // The system refused (on macOS, the user denied access to the Keychain). Nothing is stored and
+      // whatever was there before stays; the error is not logged because it could carry the secret.
+      return { encryptionAvailable: false, hasApiKey: (await this.readCipher()) !== undefined };
+    }
+    await this.writeCipher(cipher);
     return this.status();
   }
 
