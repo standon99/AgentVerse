@@ -9,6 +9,8 @@ import type { SimClock } from '../world/sim-clock.js';
 import type { TileGrid } from '../world/tile-grid.js';
 import type { WorldEditor } from '../world/world-editor.js';
 import type { ActionDefinition } from './action-types.js';
+import type { ConstructionService } from '../building/construction.js';
+import type { WeatherSystem } from '../world/weather.js';
 
 /** The world's parts, as seen by action rules, the validator and the task runner. */
 export interface SimServices {
@@ -22,6 +24,8 @@ export interface SimServices {
   readonly pathfinder: Pathfinder;
   readonly landmarks: LandmarkIndex;
   readonly villagers: ReadonlyMap<string, Villager>;
+  readonly construction: ConstructionService;
+  readonly weather: WeatherSystem;
 }
 
 /** Everything a condition or effect may look at. */

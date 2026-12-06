@@ -1,0 +1,352 @@
+import { Registry } from '../core/registry.js';
+import type { FeatureKind, KindRegistries } from '../world/kinds.js';
+
+export type PlaceableCategory = 'infrastructure' | 'farming' | 'housing' | 'decoration';
+export const PLACEABLE_CATEGORIES: readonly PlaceableCategory[] = ['infrastructure', 'farming', 'housing', 'decoration'];
+
+/**
+ * Where a thing may go. The world works out exact tiles from the shape, so a model only picks a
+ * kind and roughly where.
+ */
+export type PlacementShape =
+  /** Across or on water: a bridge spans the narrowest crossing, a dam sits on one water tile. */
+  | 'on_water'
+  /** One footprint on free, dry, open ground. */
+  | 'free_ground'
+  /** A route of tiles between two places. */
+  | 'line'
+  /** A rectangle of ground (a farm plot). */
+  | 'rectangle'
+  /** A ring around a place or rectangle. */
+  | 'perimeter';
+
+/** How a request may say where. */
+export type PlacementForm = 'near' | 'at' | 'from_to' | 'around';
+
+/**
+ * Something that can be placed in the world, as data. Most become construction sites that
+ * villagers supply and build; `instant` ones appear at once.
+ */
+export interface PlaceableDefinition {
+  readonly id: string;
+  readonly title: string;
+  /** One line for the orchestrator: what it is and what it is good for. */
+  readonly description: string;
+  readonly category: PlaceableCategory;
+  /** What a finished piece is: a feature kind, or a kind of ground. */
+  readonly becomes: { readonly feature: string } | { readonly ground: string };
+  /** Size of one piece. For a rectangle, the default size of the whole plot. */
+  readonly footprint: { readonly w: number; readonly h: number };
+  readonly shapes: readonly PlacementShape[];
+  readonly forms: readonly PlacementForm[];
+  /** Materials per piece (per tile of a line or ring, per building, per plot). */
+  readonly cost: Readonly<Record<string, number>>;
+  /** Work per piece, in simulated ms, once the materials are there. */
+  readonly workMs: number;
+  /** Appears at once with no villager work (custom decorations). */
+  readonly instant: boolean;
+  /** Set for kinds the user or their agents registered at run time. */
+  readonly custom: boolean;
+}
+
+const S = 1000;
+
+export const STOCK_PLACEABLES: readonly PlaceableDefinition[] = [
+  {
+    id: 'bridge',
+    title: 'Bridge',
+    description: 'Crosses water at the narrowest point near the place (5 tiles at most). Water still flows under it.',
+    category: 'infrastructure',
+    becomes: { feature: 'bridge' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['on_water'],
+    forms: ['near', 'at'],
+    cost: { wood: 2 },
+    workMs: 8 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'road',
+    title: 'Road',
+    description: 'Twice as fast to walk; gets bridges where it crosses water.',
+    category: 'infrastructure',
+    becomes: { ground: 'road' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['line'],
+    forms: ['from_to', 'at'],
+    cost: {},
+    workMs: 3 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'wall',
+    title: 'Stone wall',
+    description: 'Blocks walking; gates are added so nobody is shut in.',
+    category: 'infrastructure',
+    becomes: { feature: 'wall' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['line', 'perimeter'],
+    forms: ['from_to', 'around'],
+    cost: { stone: 1 },
+    workMs: 5 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'fence',
+    title: 'Fence',
+    description: 'Like a wall but wooden; good around farms.',
+    category: 'farming',
+    becomes: { feature: 'fence' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['line', 'perimeter'],
+    forms: ['from_to', 'around'],
+    cost: { wood: 1 },
+    workMs: 3 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'gate',
+    title: 'Gate',
+    description: 'A way through a wall or fence.',
+    category: 'infrastructure',
+    becomes: { feature: 'gate' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['free_ground'],
+    forms: ['near', 'at'],
+    cost: { wood: 2 },
+    workMs: 6 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'farm_plot',
+    title: 'Farm plot',
+    description: 'Tilled soil; villagers sow and harvest food there.',
+    category: 'farming',
+    becomes: { ground: 'tilled_soil' },
+    footprint: { w: 4, h: 3 },
+    shapes: ['rectangle'],
+    forms: ['near', 'at'],
+    cost: {},
+    workMs: 20 * S,
+    instant: false,
+    custom: false,
+  },
+  housing('hut', 'Hut', 'A home; shelter in storms.', { w: 2, h: 2 }, { wood: 6, stone: 2 }, 40),
+  housing('storehouse', 'Storehouse', 'A store; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
+  { ...housing('well', 'Well', 'The heart of a village square.', { w: 1, h: 1 }, { stone: 4 }, 25), category: 'infrastructure' },
+  { ...housing('market_stall', 'Market stall', 'For a village square.', { w: 2, h: 1 }, { wood: 4 }, 20), category: 'decoration' },
+  { ...housing('lamp_post', 'Lamp post', 'Lights a road or square.', { w: 1, h: 1 }, { wood: 1, stone: 1 }, 8), category: 'decoration' },
+  {
+    id: 'dam',
+    title: 'Dam',
+    description: 'Blocks a stream so it pools and finds a new course; walkable.',
+    category: 'infrastructure',
+    becomes: { feature: 'dam' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['on_water'],
+    forms: ['near', 'at'],
+    cost: { wood: 2, stone: 1 },
+    workMs: 20 * S,
+    instant: false,
+    custom: false,
+  },
+];
+
+function housing(id: string, title: string, description: string, footprint: { w: number; h: number }, cost: Record<string, number>, workSeconds: number): PlaceableDefinition {
+  return { id, title, description, category: 'housing', becomes: { feature: id }, footprint, shapes: ['free_ground'], forms: ['near', 'at'], cost, workMs: workSeconds * S, instant: false, custom: false };
+}
+
+/**
+ * A kind the user (or one of their agents) adds at run time, as plain data. It becomes both a
+ * feature kind and a placeable; the art is supplied by the app under the same id.
+ */
+export interface CustomKindDefinition {
+  /** Namespaced, e.g. `custom:castle_tower`, so it can never collide with a stock id. */
+  readonly id: string;
+  readonly title: string;
+  /** One line for the orchestrator. */
+  readonly description: string;
+  readonly category: PlaceableCategory;
+  readonly footprint: { readonly w: number; readonly h: number };
+  readonly blocksMovement: boolean;
+  /** Built by villagers from materials, or appears at once. */
+  readonly build: { readonly instant: true } | { readonly instant: false; readonly cost: Readonly<Record<string, number>>; readonly workSeconds: number };
+  readonly tags?: readonly string[];
+}
+
+export const CUSTOM_PREFIX = 'custom:';
+export const MAX_CUSTOM_FOOTPRINT = 8;
+const MAX_TITLE = 40;
+const MAX_DESCRIPTION = 160;
+const MAX_TAGS = 8;
+const MAX_WORK_SECONDS = 600;
+/** Tags that would make the simulation treat a custom thing as something it is not. */
+const RESERVED_TAGS = new Set(['site', 'placeholder', 'spring', 'water_source', 'crossing', 'bridge', 'dam', 'choppable', 'quarryable', 'forageable', 'harvestable', 'crop', 'tree']);
+
+/** Checks a custom definition; returns every problem as a readable sentence, or nothing. */
+export function validateCustomKind(def: CustomKindDefinition, items: Registry<{ id: string }>): string[] {
+  const problems: string[] = [];
+  if (typeof def.id !== 'string' || !/^custom:[a-z0-9][a-z0-9_]{0,39}$/.test(def.id)) {
+    problems.push(`the id must look like "custom:name" with lower-case letters, digits and underscores (got ${JSON.stringify(def.id)})`);
+  }
+  if (typeof def.title !== 'string' || def.title.trim() === '' || def.title.length > MAX_TITLE) problems.push(`the title needs 1 to ${MAX_TITLE} characters`);
+  if (typeof def.description !== 'string' || def.description.trim() === '' || def.description.length > MAX_DESCRIPTION) problems.push(`the description needs 1 to ${MAX_DESCRIPTION} characters`);
+  if (!PLACEABLE_CATEGORIES.includes(def.category)) problems.push(`the category must be one of ${PLACEABLE_CATEGORIES.join(', ')}`);
+  const { w, h } = def.footprint ?? { w: 0, h: 0 };
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > MAX_CUSTOM_FOOTPRINT || h > MAX_CUSTOM_FOOTPRINT) {
+    problems.push(`the footprint must be whole tiles from 1 by 1 to ${MAX_CUSTOM_FOOTPRINT} by ${MAX_CUSTOM_FOOTPRINT}`);
+  }
+  if (typeof def.blocksMovement !== 'boolean') problems.push('blocksMovement must be true or false');
+  const build = def.build;
+  if (build === undefined || typeof build.instant !== 'boolean') problems.push('build must say whether it is instant');
+  else if (!build.instant) {
+    if (!Number.isFinite(build.workSeconds) || build.workSeconds <= 0 || build.workSeconds > MAX_WORK_SECONDS) problems.push(`work must be between 1 and ${MAX_WORK_SECONDS} seconds`);
+    for (const [item, n] of Object.entries(build.cost ?? {})) {
+      if (!items.has(item)) problems.push(`unknown material "${item}"; use ${items.all().map((i) => i.id).join(', ')}`);
+      else if (!Number.isInteger(n) || n < 0 || n > 50) problems.push(`the amount of ${item} must be a whole number from 0 to 50`);
+    }
+  }
+  const tags = def.tags ?? [];
+  if (tags.length > MAX_TAGS) problems.push(`at most ${MAX_TAGS} tags`);
+  for (const t of tags) {
+    if (typeof t !== 'string' || !/^[a-z0-9_]{1,24}$/.test(t)) problems.push(`tag ${JSON.stringify(t)} must be lower-case letters, digits or underscores`);
+    else if (RESERVED_TAGS.has(t)) problems.push(`tag "${t}" is reserved for stock kinds`);
+  }
+  return problems;
+}
+
+export function customFeatureKind(def: CustomKindDefinition): FeatureKind {
+  return {
+    id: def.id,
+    label: def.title,
+    tags: ['custom', ...(def.tags ?? [])],
+    blocksMovement: def.blocksMovement,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    footprint: { w: def.footprint.w, h: def.footprint.h },
+  };
+}
+
+export function customPlaceable(def: CustomKindDefinition): PlaceableDefinition {
+  return {
+    id: def.id,
+    title: def.title,
+    description: def.description,
+    category: def.category,
+    becomes: { feature: def.id },
+    footprint: { w: def.footprint.w, h: def.footprint.h },
+    shapes: ['free_ground'],
+    forms: ['near', 'at'],
+    cost: def.build.instant ? {} : { ...def.build.cost },
+    workMs: def.build.instant ? 0 : Math.round(def.build.workSeconds * S),
+    instant: def.build.instant,
+    custom: true,
+  };
+}
+
+/** How often a custom kind was placed and when last; decides which ones the orchestrator sees. */
+export interface PlaceableUsage {
+  readonly placed: number;
+  readonly lastMs: number;
+}
+
+/**
+ * The list of things that can be placed: stock ones from code, custom ones registered at run time.
+ * Keeps usage per custom kind so a long list can be cut to the ones that matter.
+ */
+export class PlaceableCatalog {
+  private readonly registry: Registry<PlaceableDefinition>;
+  private readonly customDefs = new Map<string, CustomKindDefinition>();
+  private readonly usageMap = new Map<string, PlaceableUsage>();
+  private readonly kinds: KindRegistries;
+
+  constructor(kinds: KindRegistries, stock: readonly PlaceableDefinition[] = STOCK_PLACEABLES) {
+    this.kinds = kinds;
+    this.registry = new Registry('placeable');
+    for (const p of stock) this.add(p);
+  }
+
+  add(p: PlaceableDefinition): void {
+    const becomes = p.becomes;
+    if ('feature' in becomes && !this.kinds.features.has(becomes.feature)) throw new Error(`Placeable ${p.id}: unknown feature kind "${becomes.feature}".`);
+    if ('ground' in becomes && !this.kinds.ground.has(becomes.ground)) throw new Error(`Placeable ${p.id}: unknown ground kind "${becomes.ground}".`);
+    for (const item of Object.keys(p.cost)) if (!this.kinds.items.has(item)) throw new Error(`Placeable ${p.id}: unknown item "${item}".`);
+    this.registry.register(p);
+  }
+
+  get(id: string): PlaceableDefinition | undefined {
+    return this.registry.get(id);
+  }
+
+  all(): readonly PlaceableDefinition[] {
+    return this.registry.all();
+  }
+
+  customDefinitions(): readonly CustomKindDefinition[] {
+    return [...this.customDefs.values()];
+  }
+
+  customDefinition(id: string): CustomKindDefinition | undefined {
+    return this.customDefs.get(id);
+  }
+
+  /** Registers or replaces a custom kind (validated by the caller). */
+  putCustom(def: CustomKindDefinition): 'registered' | 'updated' {
+    const kind = customFeatureKind(def);
+    const placeable = customPlaceable(def);
+    if (this.customDefs.has(def.id)) {
+      this.kinds.features.replace(kind);
+      this.registry.replace(placeable);
+      this.customDefs.set(def.id, def);
+      return 'updated';
+    }
+    // The kind may already be known when registries are shared between worlds; keep one definition.
+    if (this.kinds.features.has(kind.id)) this.kinds.features.replace(kind);
+    else this.kinds.features.register(kind);
+    this.registry.register(placeable);
+    this.customDefs.set(def.id, def);
+    return 'registered';
+  }
+
+  removeCustom(id: string): void {
+    this.customDefs.delete(id);
+    this.usageMap.delete(id);
+    this.registry.unregister(id);
+    this.kinds.features.unregister(id);
+  }
+
+  noteUsed(id: string, at: number): void {
+    const u = this.usageMap.get(id);
+    this.usageMap.set(id, { placed: (u?.placed ?? 0) + 1, lastMs: at });
+  }
+
+  usage(): Readonly<Record<string, PlaceableUsage>> {
+    return Object.fromEntries(this.usageMap);
+  }
+
+  restoreUsage(usage: Readonly<Record<string, PlaceableUsage>>): void {
+    for (const [id, u] of Object.entries(usage)) this.usageMap.set(id, { ...u });
+  }
+
+  /**
+   * Stock placeables, then custom ones most recently used first, then most placed, then by id;
+   * customs past `maxCustom` are only counted, so the orchestrator's prompt stays bounded.
+   */
+  forOrchestrator(maxCustom: number): { listed: PlaceableDefinition[]; moreCustom: number } {
+    const stock = this.all().filter((p) => !p.custom);
+    const customs = this.all()
+      .filter((p) => p.custom)
+      .sort((a, b) => {
+        const ua = this.usageMap.get(a.id);
+        const ub = this.usageMap.get(b.id);
+        return (ub?.lastMs ?? -1) - (ua?.lastMs ?? -1) || (ub?.placed ?? 0) - (ua?.placed ?? 0) || (a.id < b.id ? -1 : 1);
+      });
+    return { listed: [...stock, ...customs.slice(0, maxCustom)], moreCustom: Math.max(0, customs.length - maxCustom) };
+  }
+}

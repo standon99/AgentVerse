@@ -1,4 +1,5 @@
-// Terminal demo of the village simulation: generate, live a while, dam the stream, show the reroute.
+// Terminal demo of the village simulation: generate, build a town by placing things (scripted life
+// does the work), watch the weather change, dam the stream and show the reroute.
 // Run from the repo root: npm run demo -w @agent-village/sim -- [seed]
 import { AsciiMap, World, type IntentTarget, type SimEvent, type VillagerView } from '../src/index.js';
 
@@ -32,18 +33,61 @@ out();
 out(ascii.legend());
 out(`Landmarks: ${world.landmarks().map((l) => l.id).join(', ')}`);
 
-section('Scripted life (no LLM): a frame every 3 simulated minutes');
-for (let frame = 1; frame <= 3; frame++) {
-  events.length = 0;
-  run(3 * 60_000);
+section('A town gets built: placements only; scripted life fetches materials and builds');
+// What a user or the director would ask: what, and roughly where. The world works out the tiles.
+const home = world.villagers()[0]?.id ?? '';
+const stream = world.landmarks().find((l) => l.kind === 'stream')?.id ?? home;
+const forestId = world.landmarks().find((l) => l.kind === 'forest')?.id ?? home;
+const requests = [
+  { placeable: 'bridge', near: stream },
+  { placeable: 'farm_plot', near: home },
+  { placeable: 'hut', near: home },
+  { placeable: 'hut', near: home },
+  { placeable: 'well', near: home },
+  { placeable: 'road', from: home, to: forestId },
+];
+for (const r of requests) {
+  const result = world.place({ ...r, source: 'director' });
+  out(`place ${r.placeable} ${'near' in r ? `near ${r.near}` : `from ${r.from} to ${r.to}`}: ${result.accepted ? result.summary : `REFUSED ${result.reason}`}`);
+}
+const tally = (): string => {
   const finished = events.filter((e): e is Extract<SimEvent, { type: 'actionFinished' }> => e.type === 'actionFinished');
   const byAction = new Map<string, number>();
   for (const e of finished) byAction.set(e.actionId, (byAction.get(e.actionId) ?? 0) + 1);
-  const forest = world.forest();
+  return ['construct', 'chop_tree', 'gather_stone', 'sow', 'harvest', 'eat'].map((a) => `${a} x${byAction.get(a) ?? 0}`).join(', ');
+};
+const frame = (label: string): void => {
   out();
-  out(`-- ${world.clock.describe()} | trees ${forest.trees} (target ${forest.target}) | done: ${[...byAction].map(([a, n]) => `${a} x${n}`).join(', ')}`);
+  out(`-- ${world.clock.describe()} | weather ${world.weather.kind} | open sites ${world.sites().length} | ${label}`);
   out(ascii.render(world.map, { villagers: positions() }).map((r, y) => `${String(y).padStart(2)} ${r}`).join('\n'));
+};
+events.length = 0;
+let wallPlaced = false;
+for (let minute = 5; minute <= 30; minute += 5) {
+  run(5 * 60_000);
+  // Once the huts stand there is a town to wall in; the wall gets a gate so nobody is shut in.
+  const town = world.landmarks().find((l) => l.kind === 'town');
+  if (!wallPlaced && town !== undefined) {
+    const wall = world.place({ placeable: 'wall', around: town.id, source: 'director' });
+    out(`place wall around ${town.id}: ${wall.accepted ? wall.summary : `REFUSED ${wall.reason}`}`);
+    wallPlaced = wall.accepted;
+  }
+  if (minute === 10) {
+    world.setWeather('rain', 8 * 60_000);
+    out('The weather turns: rain. Crops grow twice as fast; no campfires.');
+  }
+  if (minute % 10 === 0) frame(`since the start of building: ${tally()}`);
 }
+const shelter = (): number => world.villagers().filter((v) => v.task?.actionId === 'shelter').length;
+world.setWeather('storm', 3 * 60_000);
+run(5_000);
+out();
+out(`A storm breaks: ${shelter()} of ${world.villagers().length} villagers head for shelter (huts first, else trees); outdoor work pauses.`);
+run(4 * 60_000);
+frame(`after the storm: ${tally()}`);
+const built = new Map<string, number>();
+for (const f of world.features()) if (f.placedBy === 'director') built.set(f.kind, (built.get(f.kind) ?? 0) + 1);
+out(`Built so far: ${[...built].map(([k, n]) => `${k} x${n}`).join(', ')}; road tiles ${countGround('road')}, tilled soil ${countGround('tilled_soil')}.`);
 
 section('Damming the stream');
 const site = bestDamSite();
@@ -61,7 +105,7 @@ if (site === null) {
     waitFor(builder.id, 'build_dam');
     const after = ascii.render(world.map);
     out();
-    out(`${' '.repeat(3)}BEFORE${' '.repeat(world.map.width - 3)}AFTER (# is the dam)`);
+    out(`${' '.repeat(3)}BEFORE${' '.repeat(world.map.width - 3)}AFTER (D is the dam)`);
     out(ascii.sideBySide(before, after).join('\n'));
     const marks = new Map<number, string>();
     for (let i = 0; i < waterBefore.length; i++) {
@@ -85,6 +129,15 @@ for (const a of description.actions) {
 out();
 out(`Intent schema: ${JSON.stringify(description.intentSchema).length} characters of JSON.`);
 
+section('Placeable catalogue (what the orchestrator may build)');
+const placeables = world.describePlaceables();
+for (const p of placeables.placeables) {
+  const cost = p.cost === undefined ? 'free' : Object.entries(p.cost).map(([k, n]) => `${n} ${k}`).join(', ');
+  out(`${p.id.padEnd(14)} ${p.category.padEnd(14)} ${p.size.padEnd(8)} [${p.where}]  ${cost}; ${p.workSeconds}s per piece`);
+}
+out();
+out(`Placement schema: ${JSON.stringify(placeables.placementSchema).length} characters of JSON.`);
+
 section('Digest (what the orchestrator reads each call)');
 const digest = world.digest();
 out(digest);
@@ -97,6 +150,12 @@ out(`Digest size: ${digest.length} characters, roughly ${Math.round(digest.lengt
  * The stream tile where one dam reroutes the most: it dries the most old bed and opens the longest
  * new running course (a pool alone does not count), preferring new courses far from the old one.
  */
+function countGround(kind: string): number {
+  let n = 0;
+  for (let y = 0; y < world.map.height; y++) for (let x = 0; x < world.map.width; x++) if (world.map.groundAt(x, y) === kind) n++;
+  return n;
+}
+
 function bestDamSite(): { x: number; y: number; dried: number; wetted: number } | null {
   const map = world.map;
   const standing = world.water?.standing;

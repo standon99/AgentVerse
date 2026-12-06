@@ -1,4 +1,5 @@
 import { chebyshev } from '../core/geometry.js';
+import { hasTag } from '../world/kinds.js';
 import type { Intent, IntentResult, IntentTarget } from '../actions/action-types.js';
 import type { SimServices } from '../actions/sim-services.js';
 import type { Villager } from '../villagers/villager.js';
@@ -11,6 +12,15 @@ export interface AutonomyContext {
   readonly treeTarget: number;
   /** The nearest idle, free villager within chatting distance, if any. */
   partnerFor(villager: Villager): Villager | undefined;
+  /** Materials open sites still lack beyond what villagers already carry, by item. */
+  readonly shortfall: Readonly<Record<string, number>>;
+  /** Materials open sites lack at all (some villager may already carry them). */
+  readonly siteNeeds: ReadonlySet<string>;
+  /** Sites with every material delivered, waiting for work. */
+  readonly readySites: number;
+  /** Empty tilled soil, and ripe crops. */
+  readonly sowable: number;
+  readonly ripe: number;
 }
 
 /**
@@ -21,7 +31,12 @@ export interface AutonomyOption {
   readonly actionId: string;
   score(villager: Villager, ctx: AutonomyContext): number;
   target?(villager: Villager, ctx: AutonomyContext): IntentTarget;
+  /** Still chosen in a storm (resting, eating, sheltering); outdoor work pauses. */
+  readonly indoor?: boolean;
 }
+
+/** Which action gathers each building material; data, so a theme with new materials adds a line. */
+export const SUPPLY_ACTIONS: Readonly<Record<string, string>> = { wood: 'chop_tree', stone: 'gather_stone' };
 
 export interface AutonomyState {
   readonly enabled: boolean;
@@ -37,9 +52,21 @@ function forestPressure(ctx: AutonomyContext): number {
 }
 
 export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
-  { actionId: 'sleep', score: (v, c) => (c.sim.clock.isNight ? 90 : v.needs.energy < 25 ? 70 : 0) },
-  { actionId: 'rest', score: (v) => (v.needs.energy < 45 ? 60 - v.needs.energy : 0) },
-  { actionId: 'eat', score: (v) => (v.needs.energy < 60 && (v.count('berries') > 0 || v.count('fish') > 0) ? 30 : 0) },
+  { actionId: 'shelter', indoor: true, score: (_v, c) => (c.sim.weather.effects.seekShelter ? 500 : 0) },
+  { actionId: 'sleep', indoor: true, score: (v, c) => (c.sim.clock.isNight ? 90 : v.needs.energy < 25 ? 70 : 0) },
+  { actionId: 'rest', indoor: true, score: (v) => (v.needs.energy < 45 ? 60 - v.needs.energy : 0) },
+  { actionId: 'eat', indoor: true, score: (v) => (v.needs.energy < 60 && (v.count('food') > 0 || v.count('berries') > 0 || v.count('fish') > 0) ? 30 : 0) },
+  // Building what the user or director placed: bring what a site lacks, or work a ready one.
+  {
+    actionId: 'construct',
+    score: (v, c) => ([...c.siteNeeds].some((i) => v.count(i) > 0) ? 70 : c.readySites > 0 ? 50 : 0),
+  },
+  ...Object.entries(SUPPLY_ACTIONS).map(([item, actionId]): AutonomyOption => ({
+    actionId,
+    score: (v, c) => ((c.shortfall[item] ?? 0) > 0 && v.count(item) < 6 ? 40 : 0),
+  })),
+  { actionId: 'harvest', score: (v, c) => (c.ripe > 0 && v.count('food') < 8 ? 40 : 0) },
+  { actionId: 'sow', score: (v, c) => (c.sowable > 0 && v.count('seeds') > 0 ? 32 : 0) },
   {
     actionId: 'chat',
     score: (v, c) => (v.needs.social < 55 && c.partnerFor(v) !== undefined ? 75 - v.needs.social : 0),
@@ -57,7 +84,7 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
   { actionId: 'forage', score: (v) => (v.count('berries') < 3 ? 6 : 0) },
   { actionId: 'clear_stump', score: (v) => (v.count('wood') < 10 ? 3 : 0) },
   // Spare wood goes on the fire, so woodcutting never stalls on full arms.
-  { actionId: 'campfire', score: (v, c) => (v.count('wood') >= 6 ? (c.sim.clock.phase === 'day' ? 12 : 35) : 0) },
+  { actionId: 'campfire', score: (v, c) => (v.count('wood') >= 6 && !c.siteNeeds.has('wood') && c.sim.weather.effects.firesAllowed ? (c.sim.clock.phase === 'day' ? 12 : 35) : 0) },
   { actionId: 'celebrate', score: (v) => (v.needs.social > 80 ? 4 : 1) },
 ];
 
@@ -132,7 +159,8 @@ export class AutonomyPlanner {
 
   /** Tries the most wanted options in a weighted-random order until one is accepted. */
   private choose(villager: Villager, ctx: AutonomyContext): void {
-    let pool = this.options.map((o) => ({ o, s: o.score(villager, ctx) })).filter((e) => e.s > 0);
+    const storm = this.sim.weather.effects.seekShelter;
+    let pool = this.options.filter((o) => !storm || o.indoor === true).map((o) => ({ o, s: o.score(villager, ctx) })).filter((e) => e.s > 0);
     for (let attempt = 0; attempt < 3 && pool.length > 0; attempt++) {
       // Squaring sharpens preferences while still leaving the odd surprise.
       const pick = this.sim.rng.weighted(pool, (e) => e.s * e.s);
@@ -146,8 +174,39 @@ export class AutonomyPlanner {
 
   private context(): AutonomyContext {
     const sim = this.sim;
+    const lacking: Record<string, number> = {};
+    let readySites = 0;
+    for (const f of sim.construction.openSites()) {
+      const missing = sim.construction.missing(f);
+      if (Object.keys(missing).length === 0) readySites++;
+      for (const [k, n] of Object.entries(missing)) lacking[k] = (lacking[k] ?? 0) + n;
+    }
+    const shortfall: Record<string, number> = {};
+    for (const [k, n] of Object.entries(lacking)) {
+      let carried = 0;
+      for (const v of sim.villagers.values()) carried += v.count(k);
+      if (n > carried) shortfall[k] = n - carried;
+    }
+    let sowable = 0;
+    let ripe = 0;
+    const g = sim.grid;
+    for (let i = 0; i < g.size; i++) {
+      const f = g.featureAtIndex(i);
+      if (f !== undefined) {
+        const kind = sim.kinds.features.get(f.kind);
+        if (kind !== undefined && hasTag(kind, 'harvestable')) ripe++;
+        continue;
+      }
+      const p = g.pointOf(i);
+      if (sim.kinds.ground.get(g.groundAt(p.x, p.y))?.farmland === true) sowable++;
+    }
     return {
       sim,
+      shortfall,
+      siteNeeds: new Set(Object.keys(lacking)),
+      readySites,
+      sowable,
+      ripe,
       treeCount: this.treeCount(),
       treeTarget: this.treeTarget(),
       partnerFor(villager) {

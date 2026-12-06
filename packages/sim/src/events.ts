@@ -1,5 +1,6 @@
 import type { Direction, Point } from './core/geometry.js';
 import type { DayPhase } from './world/sim-clock.js';
+import type { WeatherKind } from './world/weather.js';
 import type { FeatureView, Placer } from './world/tile-grid.js';
 import type { WaterChange } from './water/water-system.js';
 
@@ -99,7 +100,70 @@ export type SimEvent =
     }
   | { readonly type: 'villagerRenamed'; readonly timeMs: number; readonly villagerId: string; readonly name: string }
   | { readonly type: 'dayPhaseChanged'; readonly timeMs: number; readonly day: number; readonly phase: DayPhase }
-  | { readonly type: 'zoneChanged'; readonly timeMs: number; readonly zoneId: string; readonly protectedNow: boolean };
+  | { readonly type: 'zoneChanged'; readonly timeMs: number; readonly zoneId: string; readonly protectedNow: boolean }
+  | {
+      /** A feature moved with its whole footprint (the user dragging it). */
+      readonly type: 'featureMoved';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly from: Point;
+      readonly to: Point;
+      readonly feature: FeatureView;
+      readonly by: Placer;
+    }
+  | {
+      /** The world moved a villager off a tile it can no longer stand on (water rose, a building went up). */
+      readonly type: 'villagerDisplaced';
+      readonly timeMs: number;
+      readonly villagerId: string;
+      readonly from: Point;
+      readonly to: Point;
+      readonly reason: string;
+    }
+  | {
+      readonly type: 'placementAccepted';
+      readonly timeMs: number;
+      readonly placementId: string;
+      readonly placeable: string;
+      readonly source: PlacementSource;
+      /** The construction sites made (empty when the thing appeared at once). */
+      readonly siteIds: readonly string[];
+      readonly tiles: readonly Point[];
+      readonly cost: Readonly<Record<string, number>>;
+      readonly summary: string;
+    }
+  | { readonly type: 'placementRejected'; readonly timeMs: number; readonly placeable: string; readonly source: PlacementSource; readonly code: PlacementRejection; readonly reason: string }
+  | {
+      readonly type: 'siteProgress';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly placementId: string;
+      readonly delivered: Readonly<Record<string, number>>;
+      readonly workLeftMs: number;
+      readonly workTotalMs: number;
+    }
+  | {
+      readonly type: 'siteCompleted';
+      readonly timeMs: number;
+      readonly featureId: string;
+      readonly placementId: string;
+      readonly placeable: string;
+      /** The whole request this piece belongs to ("road" for a road's bridge piece). */
+      readonly partOf: string;
+      /** This was the placement's last open site: the whole thing is built. */
+      readonly placementDone: boolean;
+      readonly at: Point;
+      /** Who placed it (the builders are whoever came by). */
+      readonly placedBy: Placer;
+    }
+  | { readonly type: 'siteCancelled'; readonly timeMs: number; readonly featureId: string; readonly placementId: string; readonly placeable: string; readonly by: PlacementSource; readonly reason: string }
+  | { readonly type: 'weatherChanged'; readonly timeMs: number; readonly from: WeatherKind; readonly to: WeatherKind; readonly untilMs: number }
+  | { readonly type: 'customKindChanged'; readonly timeMs: number; readonly kindId: string; readonly change: 'registered' | 'updated' | 'unregistered' };
+
+/** Who may place things: the user and the director. Scripted life only builds what they placed. */
+export type PlacementSource = 'user' | 'director';
+
+export type PlacementRejection = 'unknown_placeable' | 'bad_request' | 'no_room' | 'protected' | 'unreachable' | 'would_enclose' | 'too_big';
 
 export type SimEventType = SimEvent['type'];
 

@@ -33,7 +33,7 @@ function completion(content: string, finish = 'stop', usage: Record<string, unkn
 }
 
 const { request, villager } = sampleRequest();
-const goodPlan = JSON.stringify({ intents: [{ villager, action: 'fish', target: { landmark: 'lake_1' } }], note: 'Fishing.', completed: [] });
+const goodPlan = JSON.stringify({ intents: [{ villager, action: 'fish', target: { landmark: 'lake_1' } }], placements: [], note: 'Fishing.', completed: [] });
 
 function model(fetch: FetchLike, thinkingOff: ThinkingOff = 'reasoning_effort'): OpenAiCompatibleDirectorModel {
   return new OpenAiCompatibleDirectorModel({ baseUrl: 'http://192.168.1.20:11434/v1/', model: 'qwen3.5:4b', thinkingOff, fetch });
@@ -82,7 +82,7 @@ describe('OpenAiCompatibleDirectorModel request', () => {
 describe('OpenAiCompatibleDirectorModel validation and failures', () => {
   it('validates every reply and retries once with the problems spelled out', async () => {
     // Well-formed but wrong: the kind of answer small models give.
-    const wrong = JSON.stringify({ intents: [{ villager, action: 'fly_to_moon' }], note: 'x', completed: [] });
+    const wrong = JSON.stringify({ intents: [{ villager, action: 'fly_to_moon' }], placements: [], note: 'x', completed: [] });
     const f = fakeFetch([completion(wrong), completion(goodPlan)]);
     const result = await model(f.fetch).plan(request);
     expect(result).toMatchObject({ ok: true, calls: 2 });

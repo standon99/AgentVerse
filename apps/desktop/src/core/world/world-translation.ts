@@ -165,6 +165,16 @@ export function translateEvent(event: SimEvent, lookup: (villagerId: string) => 
       return [{ type: 'renamed', villagerId: event.villagerId, name: event.name }];
     case 'intentRejected':
     case 'zoneChanged':
+    // Not drawn yet: the town, weather and custom-kind events are for the engineer adding them to the view.
+    case 'featureMoved':
+    case 'villagerDisplaced':
+    case 'placementAccepted':
+    case 'placementRejected':
+    case 'siteProgress':
+    case 'siteCompleted':
+    case 'siteCancelled':
+    case 'weatherChanged':
+    case 'customKindChanged':
       return [];
   }
 }

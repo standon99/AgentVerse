@@ -110,7 +110,7 @@ export class TaskRunner {
     for (const p of path) {
       const cost = walk.costAt(p.x, p.y);
       const diagonal = p.x !== prev.x && p.y !== prev.y;
-      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1)));
+      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1) * this.deps.sim.weather.effects.walkFactor));
       prev = p;
     }
     const movement: Movement = { path, index: 0, stepStartMs: now, stepDurations, planVersion: this.deps.sim.grid.version };
@@ -174,8 +174,9 @@ export class TaskRunner {
     const action = this.deps.catalog.require(task.actionId);
     const invalid = this.deps.validator.resolver.stillValid(action, task.target);
     if (invalid !== null) return this.end(villager, 'failed', invalid);
-    // A moving target (a chat partner) may have shifted: walk on if no longer beside it.
-    if (task.target.villagerId !== null) {
+    // The target may have moved (a chat partner, a dragged feature) or the villager been moved off
+    // its path (flooding): walk on if it is not standing where it can act.
+    if (action.target.stand !== 'here') {
       task.goals = this.deps.validator.resolver.goalsFor(action, task.target);
       if (task.goals.length > 0 && !task.goals.some((g) => samePoint(g, villager.position))) return this.replan(villager, now);
     }

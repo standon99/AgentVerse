@@ -1,4 +1,4 @@
-import type { PlanFailureKind, IntentOutcome } from './model/director-model.js';
+import type { PlanFailureKind, IntentOutcome, PlacementOutcome } from './model/director-model.js';
 import type { TokenUsage } from './plan.js';
 import type { UsageSnapshot } from './usage/usage-meter.js';
 
@@ -7,7 +7,10 @@ export interface Instruction {
   readonly text: string;
   /** Clock time it was given. */
   readonly createdAt: number;
-  /** Director actions finished since it was given, by action id. */
+  /**
+   * Director progress since it was given: finished actions by action id, plus `place:<kind>` for
+   * placements accepted and `built:<kind>` for placements fully built.
+   */
   readonly progress: Readonly<Record<string, number>>;
 }
 
@@ -46,6 +49,8 @@ export type DirectorEvent =
       readonly at: number;
       readonly note: string;
       readonly outcomes: readonly IntentOutcome[];
+      /** What became of the plan's placements. */
+      readonly placements: readonly PlacementOutcome[];
       /** Instructions the model reported complete in this plan. */
       readonly completed: readonly string[];
       readonly usage: TokenUsage;

@@ -62,15 +62,21 @@ export class NatureSystem {
   private grow(at: number): void {
     const { grid, kinds, rng, protection, editor } = this.sim;
     let trees = -1;
+    const rain = this.sim.weather.effects.cropGrowth;
     for (const f of grid.allFeatures()) {
-      if (f.changeAtMs === null || f.changeAtMs > at) continue;
+      if (f.changeAtMs === null) continue;
       const kind = kinds.features.require(f.kind);
+      // Rain brings rain-fed growth forward: each wet second counts as `cropGrowth` seconds.
+      if (rain !== 1 && kind.rainFed === true) f.changeAtMs -= (rain - 1) * this.config.growthEveryMs;
+      if (f.changeAtMs > at) continue;
       const transition = kind.transition;
       if (transition === undefined) {
         f.changeAtMs = null;
         continue;
       }
-      if (protection.isProtected(f.x, f.y, 'world') || this.isBeingWorked(f.id)) {
+      // Growth carries on everywhere; decay waits while the thing is the user's, protected, or in use.
+      const held = transition.growth !== true && protection.isProtected(f.x, f.y, 'world');
+      if (held || this.isBeingWorked(f.id)) {
         // Try again later rather than never: protection may be lifted, work may finish.
         f.changeAtMs = at + transition.afterMs;
         continue;

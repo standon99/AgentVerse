@@ -18,9 +18,26 @@ export type PlanTarget =
   | { readonly villager: string }
   | { readonly feature: string };
 
+/**
+ * One thing to place, in the sim's wire shape: WHAT (`place`, a placeable id) and roughly WHERE,
+ * by exactly one of `near`, `at`, `from` + `to`, or `around`. The world picks the exact tiles.
+ */
+export interface PlanPlacement {
+  readonly place: string;
+  readonly near?: string;
+  readonly at?: { readonly x: number; readonly y: number };
+  readonly from?: string;
+  readonly to?: string;
+  readonly around?: string;
+}
+
+/** Placements per plan: enough to lay out a hamlet in a few calls, few enough to stay deliberate. */
+export const MAX_PLACEMENTS = 3;
+
 /** What every model returns: the sim's plan plus what the director needs around it. */
 export interface DirectorPlan {
   readonly intents: readonly PlanIntent[];
+  readonly placements: readonly PlanPlacement[];
   /** One short sentence for the user. May be empty. */
   readonly note: string;
   /** Ids of standing instructions the model judges finished. */
@@ -59,16 +76,17 @@ export const MAX_NOTE_LENGTH = 200;
  * than an enumeration of ids so the schema, and with it the provider's compiled grammar and the
  * prompt cache, does not change whenever an instruction is added.
  */
-export function buildPlanSchema(intentSchema: JsonSchema): JsonSchema {
+export function buildPlanSchema(intentSchema: JsonSchema, placementSchema: JsonSchema): JsonSchema {
   const props = intentSchema['properties'];
   const intents = isRecord(props) ? (props['intents'] as JsonValue | undefined) : undefined;
   if (intents === undefined) throw new Error('The sim intent schema has no "intents" property.');
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['intents', 'note', 'completed'],
+    required: ['intents', 'placements', 'note', 'completed'],
     properties: {
       intents,
+      placements: { type: 'array', maxItems: MAX_PLACEMENTS, items: placementSchema },
       note: { type: 'string' },
       completed: { type: 'array', items: { type: 'string' } },
     },
@@ -91,8 +109,8 @@ export function readPlanReply(text: string, schema: JsonSchema): ReadReply {
   }
   const problems = checkJsonSchema(value, schema);
   if (problems.length > 0) return { ok: false, problems: problems.slice(0, 8) };
-  const v = value as { intents: PlanIntent[]; note: string; completed: string[] };
-  return { ok: true, plan: { intents: v.intents, note: v.note.trim().slice(0, MAX_NOTE_LENGTH), completed: v.completed } };
+  const v = value as { intents: PlanIntent[]; placements?: PlanPlacement[]; note: string; completed: string[] };
+  return { ok: true, plan: { intents: v.intents, placements: v.placements ?? [], note: v.note.trim().slice(0, MAX_NOTE_LENGTH), completed: v.completed } };
 }
 
 function extractJson(text: string): string {
@@ -105,6 +123,14 @@ function extractJson(text: string): string {
 /** "mia chop_tree @forest_2" — the compact form used in feedback lines and repeat detection. */
 export function describeIntent(i: PlanIntent): string {
   return `${i.villager} ${i.action}${i.target === undefined ? '' : ` @${describeTarget(i.target)}`}`;
+}
+
+/** "place road from town_1 to forest_2" — feedback lines and repeat detection for placements. */
+export function describePlacement(p: PlanPlacement): string {
+  if (p.near !== undefined) return `place ${p.place} near ${p.near}`;
+  if (p.at !== undefined) return `place ${p.place} at ${p.at.x},${p.at.y}`;
+  if (p.around !== undefined) return `place ${p.place} around ${p.around}`;
+  return `place ${p.place} from ${p.from ?? '?'} to ${p.to ?? '?'}`;
 }
 
 export function describeTarget(t: PlanTarget): string {

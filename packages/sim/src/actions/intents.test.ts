@@ -143,12 +143,15 @@ describe('the world works around the user', () => {
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'build_dam', target: { type: 'tile', x: 4, y: 3 }, source: 'user' })).toMatchObject({ accepted: true });
   });
 
-  it('nature leaves the user\'s things alone while the rest of the woods grow', () => {
+  it('nature never decays the user\'s things, though their plants still grow', () => {
     const world = sketchWorld(WOODS);
     world.applyUserEdit({ type: 'placeFeature', x: 8, y: 2, kind: 'sapling' });
+    world.applyUserEdit({ type: 'placeFeature', x: 9, y: 4, kind: 'stump' });
     world.submitIntent({ villagerId: 'ada', actionId: 'plant_sapling', target: { type: 'tile', x: 2, y: 4 }, source: 'director' });
-    world.step(25 * 60_000);
-    expect(world.map.featureAt(8, 2)?.kind).toBe('sapling');
+    world.step(40 * 60_000);
+    // A stump sprouts or rots within 16 minutes; the user's stays a stump.
+    expect(world.map.featureAt(9, 4)?.kind).toBe('stump');
+    expect(['young_tree', 'tree']).toContain(world.map.featureAt(8, 2)?.kind);
     expect(['young_tree', 'tree']).toContain(world.map.featureAt(2, 4)?.kind);
   });
 

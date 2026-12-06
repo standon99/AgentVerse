@@ -12,7 +12,7 @@ export interface GlyphTable {
 }
 
 export const DEFAULT_GLYPHS: GlyphTable = {
-  ground: { grass: '.', meadow: '.', dirt: '_', sand: ':', stone: '^' },
+  ground: { grass: '.', meadow: '.', dirt: '_', sand: ':', stone: '^', road: '#', tilled_soil: '"' },
   features: {
     tree: 'T',
     young_tree: 't',
@@ -23,8 +23,22 @@ export const DEFAULT_GLYPHS: GlyphTable = {
     bush: 'b',
     bare_bush: 'b',
     flowers: '*',
-    dam: '#',
+    dam: 'D',
     spring: 'S',
+    bridge: 'B',
+    wall: 'W',
+    gate: 'G',
+    fence: 'F',
+    crop_seedling: 'v',
+    crop_growing: 'y',
+    crop_ripe: 'Y',
+    hut: 'h',
+    storehouse: 'H',
+    well: 'O',
+    market_stall: 'M',
+    lamp_post: 'i',
+    construction_site: '&',
+    placeholder: '?',
   },
   shallowWater: '~',
   deepWater: '=',
@@ -73,7 +87,7 @@ export class AsciiMap {
     const ground = Object.entries(g.ground)
       .map(([k, c]) => `${c} ${k}`)
       .join('  ');
-    return `${g.villager} villager  ${g.shallowWater} shallow water  ${g.deepWater} deep water\n${features}\n${ground}`;
+    return `${g.villager} villager  ${g.shallowWater} shallow water  ${g.deepWater} deep water  ${g.unknown} custom or unknown\n${features}\n${ground}`;
   }
 
   private tile(map: MapView, x: number, y: number): string {

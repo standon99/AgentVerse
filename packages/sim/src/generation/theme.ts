@@ -1,3 +1,5 @@
+import { DEFAULT_WEATHER_TABLE, type WeatherTable } from '../world/weather.js';
+
 /**
  * Plain data that steers world generation, landmark names and the director's guidance. Every
  * kind it names is an id in the kind registries, so a "medieval village" or "city" theme is a
@@ -57,6 +59,10 @@ export interface WorldTheme {
   /** Landmark label per detector kind, e.g. { forest: 'grove' }. */
   readonly landmarkLabels: Readonly<Record<string, string>>;
   readonly villagerNames: readonly string[];
+  /** How often each kind of weather comes and how long it lasts. */
+  readonly weather: WeatherTable;
+  /** Seeds each villager starts with, so farming can begin. */
+  readonly startingSeeds: number;
 }
 
 export const WILD_MEADOW: WorldTheme = {
@@ -91,6 +97,8 @@ export const WILD_MEADOW: WorldTheme = {
     'Ada', 'Jonas', 'Wren', 'Pip', 'Clara', 'Emil', 'Tess', 'Ravi', 'Juno', 'Kai',
     'Saga', 'Ezra', 'Lotte', 'Milo', 'Nora', 'Oskar', 'Pia', 'Quinn', 'Ruth', 'Sami',
   ],
+  weather: DEFAULT_WEATHER_TABLE,
+  startingSeeds: 3,
 };
 
 export const BUILT_IN_THEMES: readonly WorldTheme[] = [WILD_MEADOW];

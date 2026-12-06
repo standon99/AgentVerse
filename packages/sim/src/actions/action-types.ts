@@ -33,6 +33,8 @@ export interface ActionTargetSpec {
   readonly accepts: readonly TargetKind[];
   /** The target must be, or resolve to, a feature carrying this tag. */
   readonly featureTag?: string;
+  /** With no target, when nothing nearby has `featureTag`, look for this tag instead (shelter: a hut, else a tree). */
+  readonly fallbackTag?: string;
   /** The target tile must pass this registered tile rule. */
   readonly tileRule?: string;
   /** With no target: pick the nearest suitable one, a random nearby tile, or act on the spot. */
@@ -71,6 +73,11 @@ export interface ActionDefinition {
   readonly notable: boolean;
   /** Not offered to the director or autonomy; used internally (the listening half of a chat). */
   readonly internal?: boolean;
+  /**
+   * Left out of the orchestrator's catalogue because the world already does it unasked (building
+   * placed sites, sheltering from storms). Still valid for the user and scripted life.
+   */
+  readonly notForDirector?: boolean;
   /** For two-villager actions: the internal action the target villager performs meanwhile. */
   readonly partnerAction?: string;
 }

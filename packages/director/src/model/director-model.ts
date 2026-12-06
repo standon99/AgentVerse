@@ -1,5 +1,5 @@
 import type { JsonSchema, Point, VillagerView } from '@agent-village/sim';
-import type { DirectorPlan, PlanIntent, TokenUsage } from '../plan.js';
+import type { DirectorPlan, PlanIntent, PlanPlacement, TokenUsage } from '../plan.js';
 
 /** A standing instruction as models see it. */
 export interface InstructionView {
@@ -20,6 +20,16 @@ export interface IntentOutcome {
   readonly message: string;
 }
 
+/** What happened to one placement of the previous plan. */
+export interface PlacementOutcome {
+  readonly placement: PlanPlacement;
+  readonly status: 'accepted' | 'rejected' | 'repeat';
+  /** The sim's code (`no_room`, `would_enclose`, `protected`, ...). */
+  readonly code?: string;
+  /** What will be built, or why not. */
+  readonly message: string;
+}
+
 /**
  * The same facts as the prompt text, structured. Language models read `system` and `context`;
  * the scripted model, which has no language understanding beyond keywords, reads this.
@@ -30,6 +40,9 @@ export interface PlanSituation {
   readonly villagers: readonly VillagerView[];
   readonly landmarks: readonly { readonly id: string; readonly kind: string; readonly center: Point }[];
   readonly lastOutcomes: readonly IntentOutcome[];
+  readonly lastPlacements: readonly PlacementOutcome[];
+  /** Placeable ids the world offers now, with the request forms each takes. */
+  readonly placeables: readonly { readonly id: string; readonly forms: string }[];
 }
 
 export interface PlanRequest {

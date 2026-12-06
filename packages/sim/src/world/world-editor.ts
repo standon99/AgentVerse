@@ -4,9 +4,9 @@ import type { SeededRandom } from '../core/random.js';
 import type { SimEvent } from '../events.js';
 import { GridWaterTerrain } from '../water/grid-water-terrain.js';
 import { diffWater, type WaterChange, type WaterField, type WaterSystem } from '../water/water-system.js';
-import type { FeatureKind, KindRegistries } from './kinds.js';
+import { footprintOf, type FeatureKind, type KindRegistries } from './kinds.js';
 import type { SimClock } from './sim-clock.js';
-import type { Feature, FeatureView, Placer, TileGrid } from './tile-grid.js';
+import { copyFeature, type Feature, type FeatureView, type Placer, type SiteState, type TileGrid } from './tile-grid.js';
 
 export interface WorldEditorDeps {
   readonly grid: TileGrid;
@@ -45,16 +45,24 @@ export class WorldEditor {
     return this.lastField;
   }
 
-  placeFeature(x: number, y: number, kindId: string, by: Placer): Feature {
+  /**
+   * Puts a feature with its top-left tile at (x, y). Its footprint comes from the kind unless
+   * `size` is given (construction sites take the size of what they will become).
+   */
+  placeFeature(x: number, y: number, kindId: string, by: Placer, extra: { size?: { w: number; h: number }; site?: SiteState } = {}): Feature {
     const kind = this.deps.kinds.features.require(kindId);
+    const size = extra.size ?? footprintOf(kind);
     const feature: Feature = {
       id: this.deps.ids.next('f'),
       kind: kindId,
       x,
       y,
+      w: size.w,
+      h: size.h,
       usesLeft: kind.harvest?.uses ?? 0,
       placedBy: by,
       changeAtMs: this.scheduleChange(kind),
+      ...(extra.site !== undefined ? { site: extra.site } : {}),
     };
     this.deps.grid.addFeature(feature);
     this.emitFeature(x, y, null, feature, by);
@@ -64,7 +72,7 @@ export class WorldEditor {
 
   /** Changes a feature into another kind in place (tree to stump), or removes it when `kindId` is null. */
   changeFeature(feature: Feature, kindId: string | null, by: Placer): Feature | null {
-    const before = { ...feature };
+    const before = copyFeature(feature);
     const oldKind = this.deps.kinds.features.require(feature.kind);
     if (kindId === null) {
       this.deps.grid.removeFeature(feature);
@@ -76,6 +84,8 @@ export class WorldEditor {
     feature.kind = kindId;
     feature.usesLeft = kind.harvest?.uses ?? 0;
     feature.changeAtMs = this.scheduleChange(kind);
+    // A site that becomes the real thing sheds its bookkeeping.
+    if (kindId !== 'construction_site') delete feature.site;
     // Ownership follows the hand that last shaped it; a user-placed tree chopped by the user stays the user's stump.
     feature.placedBy = by === 'world' ? feature.placedBy : by;
     this.deps.grid.touch();
@@ -86,15 +96,33 @@ export class WorldEditor {
 
   /** Records a harvest that leaves the feature in place with fewer uses. */
   noteUsed(feature: Feature, by: Placer): void {
-    const before = { ...feature, usesLeft: feature.usesLeft + 1 };
+    const before = { ...copyFeature(feature), usesLeft: feature.usesLeft + 1 };
     this.emitFeature(feature.x, feature.y, before, feature, by);
   }
 
-  setGround(x: number, y: number, kindId: string, by: Placer): void {
+  /** Records that a site's bookkeeping changed (materials delivered, work done). */
+  noteSite(feature: Feature, by: Placer): void {
+    this.emitFeature(feature.x, feature.y, copyFeature(feature), feature, by);
+  }
+
+  /** Moves a feature with its whole footprint. The caller has checked that it fits. */
+  moveFeature(feature: Feature, x: number, y: number, by: Placer): void {
+    const from = { x: feature.x, y: feature.y };
+    this.deps.grid.moveFeature(feature, x, y);
+    if (by === 'user') feature.placedBy = 'user';
+    this.deps.bus.emit({ type: 'featureMoved', timeMs: this.deps.clock.timeMs, featureId: feature.id, from, to: { x, y }, feature: copyFeature(feature), by });
+    if (affectsWater(this.deps.kinds.features.require(feature.kind))) this.recomputeWater();
+  }
+
+  /**
+   * `markUser` false is for ground villagers built at the user's request (a farm plot): it is the
+   * user's to keep, but villagers must still be free to work it.
+   */
+  setGround(x: number, y: number, kindId: string, by: Placer, markUser = true): void {
     this.deps.kinds.ground.require(kindId);
     this.deps.grid.setGround(x, y, kindId);
     this.deps.bus.emit({ type: 'groundChanged', timeMs: this.deps.clock.timeMs, x, y, ground: kindId, elevation: this.deps.grid.elevationAt(x, y) });
-    if (by === 'user') this.deps.grid.markUserTile(x, y, true);
+    if (by === 'user' && markUser) this.deps.grid.markUserTile(x, y, true);
   }
 
   setElevation(x: number, y: number, value: number, by: Placer): void {
@@ -135,7 +163,7 @@ export class WorldEditor {
       x,
       y,
       before,
-      after: after === null ? null : { ...after },
+      after: after === null ? null : copyFeature(after),
       by,
     });
   }

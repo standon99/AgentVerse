@@ -1,19 +1,25 @@
 import type { AutonomyState } from '../autonomy/autonomy-planner.js';
-import type { WorldTheme } from '../generation/theme.js';
+import type { CustomKindDefinition, PlaceableUsage } from '../building/placeables.js';
+import { WILD_MEADOW, type WorldTheme } from '../generation/theme.js';
 import type { Point } from '../core/geometry.js';
 import type { VillagerState } from '../villagers/villager.js';
 import type { NatureState } from '../world/nature.js';
 import type { ProtectedZone } from '../world/protection.js';
 import type { DayPhase } from '../world/sim-clock.js';
 import type { FeatureView } from '../world/tile-grid.js';
+import type { WeatherState } from '../world/weather.js';
 
 export const SNAPSHOT_FORMAT = 'agent-village/sim-world';
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 
 /**
  * Everything needed to continue a world exactly, as plain JSON. Water and landmarks are not
- * stored: they are pure functions of the terrain and are recomputed on restore. Kind, action and
- * rule registries are code-supplied and must match on restore; the snapshot stores only ids.
+ * stored: they are pure functions of the terrain and are recomputed on restore. Stock kind,
+ * action and rule registries are code-supplied; custom kinds the user added are stored here as
+ * data, so they come back with the world.
+ *
+ * Version 2 added footprints (`w`, `h`) and construction sites on features, the weather, custom
+ * kinds and their usage. Version 1 snapshots are migrated on read.
  */
 export interface WorldSnapshot {
   readonly format: typeof SNAPSHOT_FORMAT;
@@ -41,18 +47,43 @@ export interface WorldSnapshot {
   readonly autonomy: AutonomyState;
   readonly notes: readonly string[];
   readonly lastPhase: DayPhase;
+  readonly weather: WeatherState;
+  readonly customKinds: readonly CustomKindDefinition[];
+  readonly placeableUsage: Readonly<Record<string, PlaceableUsage>>;
 }
 
 /**
- * Checks a parsed JSON value is a snapshot this version can read. The place to add migrations
- * when the format changes: read the old version, return the current one.
+ * Checks a parsed JSON value is a snapshot this version can read, migrating older versions
+ * forward. Version 1 worlds were saved before footprints, weather and custom kinds existed.
  */
 export function readSnapshot(raw: unknown): WorldSnapshot {
   if (typeof raw !== 'object' || raw === null) throw new Error('A world snapshot must be a JSON object.');
   const candidate = raw as { format?: unknown; version?: unknown };
   if (candidate.format !== SNAPSHOT_FORMAT) throw new Error(`Not a world snapshot (format is ${String(candidate.format)}).`);
+  if (candidate.version === 1) return migrateV1(raw as Record<string, unknown>);
   if (candidate.version !== SNAPSHOT_VERSION) {
-    throw new Error(`World snapshot version ${String(candidate.version)} is not supported; this build reads version ${SNAPSHOT_VERSION}.`);
+    throw new Error(`World snapshot version ${String(candidate.version)} is not supported; this build reads versions 1 and ${SNAPSHOT_VERSION}.`);
   }
   return raw as WorldSnapshot;
+}
+
+/**
+ * Version 1 to 2: every feature was one tile; there was no weather (start clear, for ten
+ * minutes); no custom kinds; and themes lacked weather odds and starting seeds (taken from the
+ * built-in theme). Villagers saved standing in shallow water, which v1 let them wade, are moved
+ * to dry land by the world on its first tick.
+ */
+function migrateV1(v1: Record<string, unknown>): WorldSnapshot {
+  const clock = v1['clock'] as { timeMs: number };
+  const theme = v1['theme'] as Partial<WorldTheme>;
+  const features = (v1['features'] as readonly Record<string, unknown>[]).map((f) => ({ ...f, w: 1, h: 1 }));
+  return {
+    ...(v1 as unknown as WorldSnapshot),
+    version: SNAPSHOT_VERSION,
+    theme: { ...WILD_MEADOW, ...theme, weather: theme.weather ?? WILD_MEADOW.weather, startingSeeds: theme.startingSeeds ?? 0 } as WorldTheme,
+    features: features as unknown as FeatureView[],
+    weather: { kind: 'clear', sinceMs: clock.timeMs, untilMs: clock.timeMs + 10 * 60_000 },
+    customKinds: [],
+    placeableUsage: {},
+  };
 }

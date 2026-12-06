@@ -98,6 +98,23 @@ const CONDITIONS: readonly ConditionRule[] = [
     check: (ctx, p) => (itemList(p).some((i) => ctx.villager.count(i) > 0) ? null : `${ctx.villager.name} has no ${itemList(p).join(' or ')}`),
   },
   {
+    id: 'canContribute',
+    describe: () => 'carrying what a site lacks, or a site with all its materials',
+    check: (ctx) => {
+      const f = targetFeature(ctx);
+      if (f?.site === undefined) return 'that is not a construction site';
+      const missing = ctx.sim.construction.missing(f);
+      const items = Object.keys(missing);
+      if (items.length === 0 || items.some((i) => ctx.villager.count(i) > 0)) return null;
+      return `the site at ${formatPoint(f)} still needs ${items.map((i) => `${missing[i]} ${i}`).join(', ')}, and ${ctx.villager.name} carries none of it`;
+    },
+  },
+  {
+    id: 'firesAllowed',
+    describe: () => 'no rain or storm',
+    check: (ctx) => (ctx.sim.weather.effects.firesAllowed ? null : `no fire will light in the ${ctx.sim.weather.kind}`),
+  },
+  {
     // Damming or undamming moves water far from the dam. Refuse if that would wet or dry a tile
     // the user protected; the user's own commands may still do it.
     id: 'waterSparesProtected',
@@ -144,10 +161,15 @@ const EFFECTS: readonly EffectRule[] = [
       if (f === undefined || harvest === undefined) return null;
       const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
       const got = ctx.villager.adjust(harvest.item, harvest.amount, limit);
+      const notes = [`+${got} ${harvest.item}`];
+      for (const extra of harvest.extra ?? []) {
+        const more = ctx.villager.adjust(extra.item, extra.amount, ctx.sim.kinds.items.get(extra.item)?.carryLimit ?? Infinity);
+        if (more > 0) notes.push(`+${more} ${extra.item}`);
+      }
       f.usesLeft -= 1;
       if (f.usesLeft <= 0) ctx.sim.editor.changeFeature(f, harvest.leaves, ctx.source);
       else ctx.sim.editor.noteUsed(f, ctx.source);
-      return `+${got} ${harvest.item}`;
+      return notes.join(', ');
     },
   },
   {
@@ -157,6 +179,13 @@ const EFFECTS: readonly EffectRule[] = [
       if (focus === null) return null;
       ctx.sim.editor.placeFeature(focus.x, focus.y, str(p, 'kind'), ctx.source);
       return null;
+    },
+  },
+  {
+    id: 'buildSite',
+    apply: (ctx) => {
+      const f = targetFeature(ctx);
+      return f === undefined ? null : ctx.sim.construction.contribute(f, ctx.villager, ctx.action.durationMs);
     },
   },
   {
@@ -208,6 +237,17 @@ const TILE_RULES: readonly TileRule[] = [
       if (sim.grid.featureAt(x, y) !== undefined) return `tile ${where} is already occupied`;
       if (sim.grid.waterAt(x, y) > 0) return `tile ${where} is under water`;
       if (sim.kinds.ground.get(sim.grid.groundAt(x, y))?.fertile !== true) return `nothing grows on the ${sim.grid.groundAt(x, y)} at ${where}`;
+      return null;
+    },
+  },
+  {
+    id: 'sowable',
+    describe: 'an empty tile of tilled soil',
+    check: (sim, x, y) => {
+      const where = formatPoint({ x, y });
+      if (sim.kinds.ground.get(sim.grid.groundAt(x, y))?.farmland !== true) return `${where} is not tilled soil`;
+      if (sim.grid.featureAt(x, y) !== undefined) return `${where} is already sown or occupied`;
+      if (sim.grid.waterAt(x, y) > 0) return `${where} is under water`;
       return null;
     },
   },

@@ -1,4 +1,4 @@
-import type { ActionDescription, IntentResult, Landmark, SimEvent, VillagerView } from '@agent-village/sim';
+import type { ActionDescription, IntentResult, Landmark, PlaceableDescription, PlacementResult, SimEvent, VillagerView } from '@agent-village/sim';
 
 /**
  * Exactly what the director needs from the world. The sim's `World` satisfies it as it is
@@ -11,10 +11,15 @@ import type { ActionDescription, IntentResult, Landmark, SimEvent, VillagerView 
 export interface DirectorWorld {
   /** The action catalogue and the reply schema over what exists right now. */
   describeActions(): ActionDescription;
+  /** The things that can be placed (stock, and the user's custom kinds, capped) and a placement schema. */
+  describePlaceables(): PlaceableDescription;
   /** A compact plain-text world summary. */
   digest(): string;
-  /** Submits a plan in the sim's director-plan shape; one result per readable intent, in order. */
-  submitDirectorPlan(plan: unknown): { readonly results: readonly IntentResult[]; readonly errors: readonly string[] };
+  /**
+   * Submits a plan in the sim's director-plan shape: one result per readable intent and per
+   * readable placement, in order. Placements are made first, so the sites exist for the intents.
+   */
+  submitDirectorPlan(plan: unknown): { readonly results: readonly IntentResult[]; readonly placements: readonly PlacementResult[]; readonly errors: readonly string[] };
   villagers(): readonly VillagerView[];
   landmarks(): readonly Landmark[];
   /** Subscribes to simulation events; returns an unsubscribe function. */

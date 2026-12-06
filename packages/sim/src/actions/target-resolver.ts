@@ -65,6 +65,10 @@ export class TargetResolver {
 
   /** Stand tiles for a target, recomputed when a walk has to be re-planned. */
   goalsFor(action: ActionDefinition, target: TaskTarget): Point[] {
+    if (target.featureId !== null && action.target.stand !== 'here') {
+      const f = this.sim.grid.featureById(target.featureId);
+      if (f !== undefined) return this.featureGoals(f, action.target.stand);
+    }
     if (target.villagerId !== null) {
       const other = this.sim.villagers.get(target.villagerId);
       return other === undefined ? [] : this.goals(other.position, 'adjacent');
@@ -79,7 +83,8 @@ export class TargetResolver {
       if (f === undefined) return 'the target is gone';
       const tag = action.target.featureTag;
       const kind = this.sim.kinds.features.get(f.kind);
-      if (tag !== undefined && (kind === undefined || !hasTag(kind, tag))) return `the ${f.kind.replace(/_/g, ' ')} no longer suits ${action.id}`;
+      const fallback = action.target.fallbackTag;
+      if (tag !== undefined && (kind === undefined || (!hasTag(kind, tag) && (fallback === undefined || !hasTag(kind, fallback))))) return `the ${f.kind.replace(/_/g, ' ')} no longer suits ${action.id}`;
     }
     if (target.villagerId !== null && !this.sim.villagers.has(target.villagerId)) return 'the other villager has left';
     const rule = action.target.tileRule === undefined ? undefined : this.rules.tiles.get(action.target.tileRule);
@@ -92,7 +97,9 @@ export class TargetResolver {
     if (spec.whenNone === 'self' || spec.stand === 'here') {
       return ok([{ target: { kind: 'none', focus: null, featureId: null, landmarkId: null, villagerId: null }, goals: [], label: 'the spot' }]);
     }
-    const radius = spec.searchRadius ?? 10;
+    // Fog keeps strolls short; the weather says how short.
+    const fogRadius = this.sim.weather.effects.wanderRadius;
+    const radius = spec.whenNone === 'random_nearby' && fogRadius !== null ? Math.min(fogRadius, spec.searchRadius ?? 10) : (spec.searchRadius ?? 10);
     if (spec.whenNone === 'random_nearby') {
       const picks: TargetCandidate[] = [];
       for (let i = 0; i < MAX_CANDIDATES * 2 && picks.length < MAX_CANDIDATES; i++) {
@@ -104,16 +111,9 @@ export class TargetResolver {
       }
       return picks.length > 0 ? ok(picks) : fail('target_unsuitable', `${villager.name} sees nowhere to go nearby`);
     }
-    // Nearest: scan the square around the villager, closest first.
-    const found: { d: number; c: TargetCandidate }[] = [];
-    const g = this.sim.grid;
-    for (let y = Math.max(0, villager.y - radius); y <= Math.min(g.height - 1, villager.y + radius); y++) {
-      for (let x = Math.max(0, villager.x - radius); x <= Math.min(g.width - 1, villager.x + radius); x++) {
-        const c = this.candidateAt(action, x, y);
-        if (c !== undefined) found.push({ d: octile(villager.position, { x, y }), c });
-      }
-    }
-    found.sort((a, b) => a.d - b.d);
+    // Nearest: scan the square around the villager, closest first; then the fallback tag, if any.
+    let found = this.scan(villager, action, radius, action.target.featureTag);
+    if (found.length === 0 && action.target.fallbackTag !== undefined) found = this.scan(villager, action, radius, action.target.fallbackTag);
     if (found.length === 0) return fail('target_unsuitable', `there is no ${this.wanted(action)} within ${radius} tiles of ${villager.name}`);
     return ok(found.slice(0, MAX_CANDIDATES).map((f) => f.c));
   }
@@ -137,6 +137,8 @@ export class TargetResolver {
     const found: { d: number; c: TargetCandidate }[] = [];
     for (const t of landmark.tiles) {
       const p = this.sim.grid.pointOf(t);
+      const here = this.sim.grid.featureAt(p.x, p.y);
+      if (action.target.featureTag !== undefined && here !== undefined && (here.x !== p.x || here.y !== p.y)) continue;
       const c = this.candidateAt(action, p.x, p.y);
       if (c !== undefined) found.push({ d: octile(villager.position, p), c: { ...c, target: { ...c.target, landmarkId } } });
     }
@@ -145,28 +147,65 @@ export class TargetResolver {
     return ok(found.slice(0, MAX_CANDIDATES).map((f) => f.c));
   }
 
+  private scan(villager: Villager, action: ActionDefinition, radius: number, tag: string | undefined): { d: number; c: TargetCandidate }[] {
+    const found: { d: number; c: TargetCandidate }[] = [];
+    const g = this.sim.grid;
+    for (let y = Math.max(0, villager.y - radius); y <= Math.min(g.height - 1, villager.y + radius); y++) {
+      for (let x = Math.max(0, villager.x - radius); x <= Math.min(g.width - 1, villager.x + radius); x++) {
+        const f = g.featureAt(x, y);
+        // A multi-tile feature is a candidate once, at its anchor.
+        if (tag !== undefined && f !== undefined && (f.x !== x || f.y !== y)) continue;
+        const c = this.candidateAt(action, x, y, tag);
+        if (c !== undefined) found.push({ d: octile(villager.position, { x, y }), c });
+      }
+    }
+    return found.sort((a, b) => a.d - b.d);
+  }
+
   /** A candidate at a tile if it suits the action, else undefined. Used by broad searches. */
-  private candidateAt(action: ActionDefinition, x: number, y: number): TargetCandidate | undefined {
-    if (action.target.featureTag !== undefined) {
+  private candidateAt(action: ActionDefinition, x: number, y: number, tag: string | undefined = action.target.featureTag): TargetCandidate | undefined {
+    if (tag !== undefined) {
       const f = this.sim.grid.featureAt(x, y);
       if (f === undefined) return undefined;
-      const r = this.featureCandidate(action, f, 'feature');
+      // A scan looks for exactly one tag at a time, so the fallback is only tried when nothing has the first.
+      const r = this.featureCandidate(action, f, 'feature', tag, false);
       return r.ok ? r.candidate : undefined;
     }
     const r = this.tileCandidate(action, x, y);
     return r.ok ? r.candidate : undefined;
   }
 
-  private featureCandidate(action: ActionDefinition, f: Feature, kind: 'feature' | 'tile'): { ok: true; candidate: TargetCandidate } | { ok: false; code: RejectionCode; reason: string } {
+  private featureCandidate(
+    action: ActionDefinition,
+    f: Feature,
+    kind: 'feature' | 'tile',
+    tag: string | undefined = action.target.featureTag,
+    allowFallback = true,
+  ): { ok: true; candidate: TargetCandidate } | { ok: false; code: RejectionCode; reason: string } {
     const featureKind = this.sim.kinds.features.get(f.kind);
-    const tag = action.target.featureTag;
     const label = `${featureKind?.label ?? f.kind} at ${formatPoint(f)}`;
-    if (tag !== undefined && (featureKind === undefined || !hasTag(featureKind, tag))) {
+    const fallback = action.target.fallbackTag;
+    const fits = (t: string | undefined): boolean => t !== undefined && featureKind !== undefined && hasTag(featureKind, t);
+    if (tag !== undefined && !fits(tag) && !(allowFallback && fits(fallback))) {
       return { ok: false, code: 'target_unsuitable', reason: `the ${label} is not something to ${action.title.toLowerCase()}` };
     }
     const focus = { x: f.x, y: f.y };
-    const stand: StandMode = action.target.stand === 'on' && !this.sim.walk.isWalkable(f.x, f.y) ? 'adjacent' : action.target.stand;
-    return { ok: true, candidate: { target: { kind, focus, featureId: f.id, landmarkId: null, villagerId: null }, goals: this.goals(focus, stand), label } };
+    return { ok: true, candidate: { target: { kind, focus, featureId: f.id, landmarkId: null, villagerId: null }, goals: this.featureGoals(f, action.target.stand), label } };
+  }
+
+  /** Where to stand for a feature: on it if allowed and walkable, else on any tile touching its footprint. */
+  private featureGoals(f: Feature, stand: StandMode): Point[] {
+    if (stand === 'here') return [];
+    const g = this.sim.grid;
+    if (stand === 'on' && f.w === 1 && f.h === 1 && this.sim.walk.isWalkable(f.x, f.y)) return [{ x: f.x, y: f.y }];
+    const out: Point[] = [];
+    for (let y = f.y - 1; y <= f.y + f.h; y++) {
+      for (let x = f.x - 1; x <= f.x + f.w; x++) {
+        const inside = x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h;
+        if (!inside && g.inBounds(x, y) && this.sim.walk.isWalkable(x, y)) out.push({ x, y });
+      }
+    }
+    return out;
   }
 
   private tileCandidate(action: ActionDefinition, x: number, y: number): { ok: true; candidate: TargetCandidate } | { ok: false; reason: string } {

@@ -214,11 +214,20 @@ describe('actions: fishing and dams', () => {
     expect(world.villager('mia')?.inventory['wood']).toBe(1);
   });
 
-  it('a villager walking through water that a dam drains re-plans or carries on; nobody gets stuck', () => {
+  it('a villager standing where the rerouted water flows is moved to the nearest dry tile', () => {
     const world = patched(sketchWorld(FORK), 'mia', { inventory: { wood: 2, stone: 1 } });
+    // Otto waits on the dry right-hand gully, which the dam will flood.
+    act(world, 'go_to', { type: 'tile', x: 7, y: 6 }, 'otto');
+    runUntil(world, () => world.villager('otto')?.task === null);
+    expect(world.villager('otto')).toMatchObject({ x: 7, y: 6 });
+    const events: SimEvent[] = [];
+    world.on((e) => events.push(e));
     act(world, 'build_dam', { type: 'tile', x: 4, y: 3 });
-    act(world, 'go_to', { type: 'tile', x: 7, y: 7 }, 'otto');
-    runUntil(world, () => world.villager('mia')?.task === null && world.villager('otto')?.task === null, 180_000);
-    expect(world.villager('otto')).toMatchObject({ x: 7, y: 7 });
+    finish(world);
+    const otto = world.villager('otto');
+    expect(world.map.waterAt(7, 6)).toBe(1);
+    expect(world.map.waterAt(otto?.x ?? 0, otto?.y ?? 0)).toBe(0);
+    expect(Math.max(Math.abs((otto?.x ?? 0) - 7), Math.abs((otto?.y ?? 0) - 6))).toBe(1);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'villagerDisplaced', villagerId: 'otto', from: { x: 7, y: 6 }, reason: 'the water rose' }));
   });
 });

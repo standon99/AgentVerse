@@ -3,7 +3,7 @@ import { World } from '@agent-village/sim';
 import { buildPrompt, estimateTokens, type PromptInput } from './prompt-builder.js';
 
 function input(world: World, overrides: Partial<PromptInput> = {}): PromptInput {
-  return { description: world.describeActions(), theme: '', instructions: [], lastOutcomes: [], since: [], digest: world.digest(), ...overrides };
+  return { description: world.describeActions(), placeables: world.describePlaceables(), lastPlacements: [], theme: '', instructions: [], lastOutcomes: [], since: [], digest: world.digest(), ...overrides };
 }
 
 describe('buildPrompt', () => {
@@ -15,12 +15,16 @@ describe('buildPrompt', () => {
     // Working around the user, and why refusals happen.
     expect(system).toContain('never touch what the user protected, never assign a BUSY(...) villager (it is doing real work for the user)');
     expect(system).toContain('refuses what is impossible; refusals come back to you as feedback');
-    expect(system).toContain('Never repeat a refused intent unchanged');
+    expect(system).toContain('Never repeat a refused intent or placement unchanged');
+    // Placing: what and roughly where; the world does the rest.
+    expect(system).toContain('pick WHAT (a placeable id) and roughly WHERE');
+    expect(system).toContain('never send them to build');
+    for (const p of world.describePlaceables().placeables) expect(system).toContain(`- ${p.id} ${p.size} [${p.where}]`);
     // Landmarks, "nearest", splitting work, empty plans, completion.
     expect(system).toContain('A landmark target means the nearest suitable thing there');
     expect(system).toContain('Omit the target on none=nearest actions');
     expect(system).toContain('Split work across villagers');
-    expect(system).toContain('Return {"intents":[]} when nothing needs doing');
+    expect(system).toContain('Return {"intents":[],"placements":[]} when nothing needs doing');
     expect(system).toContain('id in "completed" only when it is fully done');
     // The sim's own explanation of target forms is passed through.
     expect(system).toContain(world.describeActions().targetHelp);
@@ -63,7 +67,7 @@ describe('buildPrompt', () => {
     expect(context).toContain('Standing instructions: none.');
   });
 
-  it('stays comfortably under 2,500 tokens per call for a 30-villager world with a busy context', () => {
+  it('stays around 3,000 tokens per call for a 30-villager world, even with a busy context', () => {
     const big = World.generate({ seed: 'digest', villagerCount: 30 });
     big.step(10 * 60_000);
     const villagers = big.villagers();
@@ -101,8 +105,8 @@ describe('buildPrompt', () => {
       `prompt size, 30 villagers: system ${prompt.system.length} chars ~${system} tokens; busy context ${prompt.context.length} chars ~${context} tokens (total ~${system + context}); ` +
         `typical context ${typical.context.length} chars ~${typicalContext} tokens (total ~${system + typicalContext})`,
     );
-    expect(system + context).toBeLessThan(2500);
-    expect(system + typicalContext).toBeLessThan(2200);
+    expect(system + context).toBeLessThan(3100);
+    expect(system + typicalContext).toBeLessThan(2800);
     // Above the 512-token minimum Haiku 5.5 needs before it caches a prefix.
     expect(system).toBeGreaterThan(512);
   });

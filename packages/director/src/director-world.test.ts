@@ -103,7 +103,7 @@ describe('feedback from real rejections', () => {
       priceKey: 'local',
       plan: () => {
         calls++;
-        return Promise.resolve({ ok: true, plan: { intents: calls === 1 ? [{ villager, action: 'chop_tree', target: { landmark: 'forest_2' } }] : [], note: '', completed: [] }, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1 });
+        return Promise.resolve({ ok: true, plan: { intents: calls === 1 ? [{ villager, action: 'chop_tree', target: { landmark: 'forest_2' } }] : [], placements: [], note: '', completed: [] }, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1 });
       },
     };
     const recording = new Recording(model);

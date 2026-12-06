@@ -8,6 +8,8 @@ export interface GroundKind {
   readonly walkCost: number;
   /** Whether saplings can be planted or seed themselves here. */
   readonly fertile: boolean;
+  /** Prepared for crops: seeds can be sown here. */
+  readonly farmland?: boolean;
 }
 
 /** What harvesting a feature gives, and what it leaves behind once used up. */
@@ -18,6 +20,8 @@ export interface HarvestSpec {
   readonly uses: number;
   /** Feature kind left on the tile when used up; null clears the tile. */
   readonly leaves: string | null;
+  /** More items given alongside (a ripe crop gives food and seeds). */
+  readonly extra?: readonly { readonly item: string; readonly amount: number }[];
 }
 
 /** A timed change of kind: growth, regrowth, rot. One outcome is drawn by weight. */
@@ -26,6 +30,11 @@ export interface TransitionSpec {
   /** Uniform extra delay in [0, jitterMs), so a forest planted at once does not mature at once. */
   readonly jitterMs: number;
   readonly into: readonly { readonly kind: string | null; readonly weight: number }[];
+  /**
+   * Growth (a sapling maturing, a crop ripening) rather than decay. Growth happens to the user's
+   * own plants too; decay never touches what the user placed or protected.
+   */
+  readonly growth?: boolean;
 }
 
 /** Natural reseeding: a mature tree occasionally drops a sapling nearby. */
@@ -57,6 +66,19 @@ export interface FeatureKind {
   readonly harvest?: HarvestSpec;
   readonly transition?: TransitionSpec;
   readonly spread?: SpreadSpec;
+  /**
+   * Tiles covered, anchored at the top-left tile. Default 1 by 1. A multi-tile feature is one
+   * feature (one id) on several tiles.
+   */
+  readonly footprint?: { readonly w: number; readonly h: number };
+  /** Villagers may walk over it even on water (a bridge); unlike a dam it lets the water flow on. */
+  readonly crossesWater?: boolean;
+  /** Rising crops grow this much faster in rain (by weather `cropGrowth`); data so a theme can opt kinds in. */
+  readonly rainFed?: boolean;
+}
+
+export function footprintOf(kind: FeatureKind | undefined): { w: number; h: number } {
+  return { w: kind?.footprint?.w ?? 1, h: kind?.footprint?.h ?? 1 };
 }
 
 export interface ItemKind {
@@ -81,6 +103,9 @@ export const DEFAULT_GROUND_KINDS: readonly GroundKind[] = [
   { id: 'dirt', label: 'dirt', walkCost: 1, fertile: true },
   { id: 'sand', label: 'sand', walkCost: 1.2, fertile: false },
   { id: 'stone', label: 'stone', walkCost: 1.3, fertile: false },
+  // Roads halve the cost of a step, so the pathfinder prefers them.
+  { id: 'road', label: 'road', walkCost: 0.5, fertile: false },
+  { id: 'tilled_soil', label: 'tilled soil', walkCost: 1.1, fertile: false, farmland: true },
 ];
 
 
@@ -94,7 +119,7 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    transition: { afterMs: 6 * MINUTE, jitterMs: 4 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }] },
+    transition: { afterMs: 6 * MINUTE, jitterMs: 4 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }], growth: true },
   },
   {
     id: 'young_tree',
@@ -106,12 +131,13 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     emitsWater: false,
     placeableOnWater: false,
     harvest: { item: 'wood', amount: 1, uses: 1, leaves: 'stump' },
-    transition: { afterMs: 10 * MINUTE, jitterMs: 6 * MINUTE, into: [{ kind: 'tree', weight: 1 }] },
+    transition: { afterMs: 10 * MINUTE, jitterMs: 6 * MINUTE, into: [{ kind: 'tree', weight: 1 }], growth: true },
   },
   {
     id: 'tree',
     label: 'tree',
-    tags: ['tree', 'choppable'],
+    // Mature trees double as rough shelter in a storm when no hut is near.
+    tags: ['tree', 'choppable', 'cover'],
     stage: 'mature',
     blocksMovement: true,
     blocksWater: false,
@@ -177,7 +203,7 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    transition: { afterMs: 5 * MINUTE, jitterMs: 5 * MINUTE, into: [{ kind: 'bush', weight: 1 }] },
+    transition: { afterMs: 5 * MINUTE, jitterMs: 5 * MINUTE, into: [{ kind: 'bush', weight: 1 }], growth: true },
   },
   {
     id: 'flowers',
@@ -207,13 +233,94 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     emitsWater: true,
     placeableOnWater: true,
   },
+  {
+    id: 'bridge',
+    label: 'bridge',
+    tags: ['bridge', 'crossing', 'built'],
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: true,
+    crossesWater: true,
+  },
+  built('wall', 'wall', ['wall', 'built'], true),
+  built('gate', 'gate', ['gate', 'crossing', 'built'], false),
+  built('fence', 'fence', ['fence', 'built'], true),
+  {
+    id: 'crop_seedling',
+    label: 'seedlings',
+    tags: ['crop', 'plant'],
+    stage: 'seedling',
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    rainFed: true,
+    transition: { afterMs: 2 * MINUTE, jitterMs: MINUTE, into: [{ kind: 'crop_growing', weight: 1 }], growth: true },
+  },
+  {
+    id: 'crop_growing',
+    label: 'growing crops',
+    tags: ['crop', 'plant'],
+    stage: 'growing',
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    rainFed: true,
+    transition: { afterMs: 3 * MINUTE, jitterMs: MINUTE, into: [{ kind: 'crop_ripe', weight: 1 }], growth: true },
+  },
+  {
+    id: 'crop_ripe',
+    label: 'ripe crops',
+    tags: ['crop', 'plant', 'harvestable'],
+    stage: 'ripe',
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: false,
+    harvest: { item: 'food', amount: 3, uses: 1, leaves: null, extra: [{ item: 'seeds', amount: 2 }] },
+    // Left too long, a crop withers and the soil is free again.
+    transition: { afterMs: 20 * MINUTE, jitterMs: 5 * MINUTE, into: [{ kind: null, weight: 1 }] },
+  },
+  { ...built('hut', 'hut', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 2, h: 2 } },
+  { ...built('storehouse', 'storehouse', ['building', 'shelter', 'store', 'built'], true), footprint: { w: 3, h: 2 } },
+  built('well', 'well', ['building', 'water_point', 'built'], true),
+  { ...built('market_stall', 'market stall', ['building', 'market', 'built'], true), footprint: { w: 2, h: 1 } },
+  built('lamp_post', 'lamp post', ['light', 'built'], true),
+  {
+    // One feature covering what is being built; its footprint is set per site.
+    id: 'construction_site',
+    label: 'construction site',
+    tags: ['site'],
+    blocksMovement: false,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: true,
+  },
+  {
+    // Stands in for a custom kind whose definition is missing after a restore. Inert, removable.
+    id: 'placeholder',
+    label: 'unknown thing',
+    tags: ['placeholder'],
+    blocksMovement: true,
+    blocksWater: false,
+    emitsWater: false,
+    placeableOnWater: true,
+  },
 ];
+
+function built(id: string, label: string, tags: readonly string[], blocksMovement: boolean): FeatureKind {
+  return { id, label, tags, blocksMovement, blocksWater: false, emitsWater: false, placeableOnWater: false };
+}
 
 export const DEFAULT_ITEM_KINDS: readonly ItemKind[] = [
   { id: 'wood', label: 'wood', carryLimit: 12 },
   { id: 'stone', label: 'stone', carryLimit: 12 },
   { id: 'fish', label: 'fish', carryLimit: 6 },
   { id: 'berries', label: 'berries', carryLimit: 8 },
+  { id: 'food', label: 'food', carryLimit: 9 },
+  { id: 'seeds', label: 'seeds', carryLimit: 10 },
 ];
 
 /** Fresh registries holding the built-in kinds. Fresh each time, so a theme can extend its own copy. */

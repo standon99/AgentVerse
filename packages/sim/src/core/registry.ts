@@ -18,6 +18,17 @@ export class Registry<T extends { readonly id: string }> {
     return this;
   }
 
+  /** Swaps a registered definition for a new one with the same id (custom kinds being edited). */
+  replace(item: T): this {
+    if (!this.items.has(item.id)) throw new Error(`Unknown ${this.what} "${item.id}".`);
+    this.items.set(item.id, item);
+    return this;
+  }
+
+  unregister(id: string): boolean {
+    return this.items.delete(id);
+  }
+
   get(id: string): T | undefined {
     return this.items.get(id);
   }

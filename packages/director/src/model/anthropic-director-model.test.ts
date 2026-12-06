@@ -39,7 +39,7 @@ function reply(text: string, stop: Message['stop_reason'] = 'end_turn', extra: P
 
 const headers = new Headers();
 const { request, villager } = sampleRequest();
-const goodPlan = JSON.stringify({ intents: [{ villager, action: 'chop_tree', target: { landmark: 'forest_2' } }], note: 'Chopping in forest_2.', completed: [] });
+const goodPlan = JSON.stringify({ intents: [{ villager, action: 'chop_tree', target: { landmark: 'forest_2' } }], placements: [], note: 'Chopping in forest_2.', completed: [] });
 
 function model(client: FakeClient, key: string | undefined = 'test-key-not-real'): AnthropicDirectorModel {
   return new AnthropicDirectorModel({ getApiKey: () => key, createClient: () => client });
@@ -123,7 +123,7 @@ describe('AnthropicDirectorModel failures', () => {
   });
 
   it('retries once on a reply that breaks the schema, telling the model what was wrong, then gives up', async () => {
-    const bad = JSON.stringify({ intents: [{ villager: 'nobody', action: 'chop_tree' }], note: '', completed: [] });
+    const bad = JSON.stringify({ intents: [{ villager: 'nobody', action: 'chop_tree' }], placements: [], note: '', completed: [] });
     const client = new FakeClient([reply(bad), reply(goodPlan)]);
     const ok = await model(client).plan(request);
     expect(ok).toMatchObject({ ok: true, calls: 2 });

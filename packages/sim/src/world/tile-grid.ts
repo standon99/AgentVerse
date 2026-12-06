@@ -3,20 +3,57 @@ import type { Point } from '../core/geometry.js';
 /** Who caused something. `world` is generation and natural change; the rest are intent sources. */
 export type Placer = 'world' | 'user' | 'director' | 'autonomy';
 
-/** One thing on one tile. Mutable inside the simulation; outsiders see `FeatureView`. */
+/**
+ * What a construction site still needs. Lives on the `construction_site` feature, so it is saved,
+ * moved and removed with it.
+ */
+export interface SiteState {
+  /** The placement request it came from; one request may make several sites (a road). */
+  readonly placementId: string;
+  /** Placeable id this piece is built as ("bridge" for the water tiles of a road). */
+  readonly placeable: string;
+  /** Placeable id of the whole request ("road"). */
+  readonly partOf: string;
+  /** What it turns into when done: a feature over the site's footprint, or ground under it. */
+  readonly becomes: { readonly feature: string } | { readonly ground: string };
+  readonly needs: Readonly<Record<string, number>>;
+  delivered: Record<string, number>;
+  workLeftMs: number;
+  readonly workTotalMs: number;
+}
+
+/** One thing on one or more tiles. Mutable inside the simulation; outsiders see `FeatureView`. */
 export interface Feature {
   readonly id: string;
   kind: string;
-  readonly x: number;
-  readonly y: number;
+  /** Anchor: the top-left tile of the footprint. */
+  x: number;
+  y: number;
+  /** Footprint width and height in tiles. */
+  w: number;
+  h: number;
   /** Harvests left before the kind's `harvest.leaves` replaces it. */
   usesLeft: number;
   placedBy: Placer;
   /** Simulation time of the next natural change (growth, rot), or null for none. */
   changeAtMs: number | null;
+  site?: SiteState;
 }
 
-export type FeatureView = Readonly<Feature>;
+export type FeatureView = Readonly<Omit<Feature, 'site'>> & { readonly site?: Readonly<SiteState> };
+
+/** A deep copy safe to hand out: callers cannot reach into the live site state. */
+export function copyFeature(f: Feature | FeatureView): Feature {
+  const { site, ...rest } = f;
+  return site === undefined ? { ...rest } : { ...rest, site: { ...site, needs: { ...site.needs }, delivered: { ...site.delivered } } };
+}
+
+/** Every tile index a feature covers, row by row. */
+export function footprintTiles(f: { x: number; y: number; w: number; h: number }, width: number): number[] {
+  const out: number[] = [];
+  for (let dy = 0; dy < f.h; dy++) for (let dx = 0; dx < f.w; dx++) out.push((f.y + dy) * width + f.x + dx);
+  return out;
+}
 
 /**
  * The map: ground, elevation, water depth and features per tile. Plain storage with no rules;
@@ -33,6 +70,7 @@ export class TileGrid {
   private readonly features: (Feature | undefined)[];
   private readonly byId = new Map<string, Feature>();
   private versionCounter = 0;
+  private listCache: Feature[] | null = null;
 
   constructor(width: number, height: number, fillGround: string) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2) {
@@ -125,30 +163,61 @@ export class TileGrid {
   }
 
   /** All features in tile order (row by row), which keeps every scan deterministic. */
-  allFeatures(): Feature[] {
-    const out: Feature[] = [];
-    for (const f of this.features) if (f !== undefined) out.push(f);
-    return out;
+  allFeatures(): readonly Feature[] {
+    // Listed once, at its anchor tile, so multi-tile features are not repeated. Cached until the
+    // set of features or their places change; tile order keeps every scan deterministic.
+    if (this.listCache === null) {
+      const out: Feature[] = [];
+      this.features.forEach((f, i) => {
+        if (f !== undefined && f.y * this.width + f.x === i) out.push(f);
+      });
+      this.listCache = out;
+    }
+    return this.listCache;
   }
 
   get featureCount(): number {
     return this.byId.size;
   }
 
+  /** Whether every tile of the footprint is on the map and free (or held by `ignore`). */
+  fits(x: number, y: number, w: number, h: number, ignore?: Feature): boolean {
+    if (!this.inBounds(x, y) || !this.inBounds(x + w - 1, y + h - 1)) return false;
+    for (const i of footprintTiles({ x, y, w, h }, this.width)) {
+      const f = this.features[i];
+      if (f !== undefined && f !== ignore) return false;
+    }
+    return true;
+  }
+
   addFeature(feature: Feature): void {
-    const i = this.index(feature.x, feature.y);
-    if (this.features[i] !== undefined) throw new Error(`Tile ${feature.x},${feature.y} already has a feature.`);
+    if (!this.inBounds(feature.x, feature.y) || !this.inBounds(feature.x + feature.w - 1, feature.y + feature.h - 1)) {
+      throw new Error(`Feature ${feature.id} does not fit on the map at ${feature.x},${feature.y}.`);
+    }
     if (this.byId.has(feature.id)) throw new Error(`Duplicate feature id ${feature.id}.`);
-    this.features[i] = feature;
+    const tiles = footprintTiles(feature, this.width);
+    for (const i of tiles) if (this.features[i] !== undefined) throw new Error(`Tile ${i % this.width},${Math.floor(i / this.width)} already has a feature.`);
+    for (const i of tiles) this.features[i] = feature;
     this.byId.set(feature.id, feature);
+    this.listCache = null;
     this.versionCounter++;
   }
 
   removeFeature(feature: Feature): void {
-    const i = this.index(feature.x, feature.y);
-    if (this.features[i] !== feature) return;
-    this.features[i] = undefined;
+    if (this.byId.get(feature.id) !== feature) return;
+    for (const i of footprintTiles(feature, this.width)) if (this.features[i] === feature) this.features[i] = undefined;
     this.byId.delete(feature.id);
+    this.listCache = null;
+    this.versionCounter++;
+  }
+
+  /** Moves a feature's anchor (and with it the whole footprint). The caller checks `fits` first. */
+  moveFeature(feature: Feature, x: number, y: number): void {
+    for (const i of footprintTiles(feature, this.width)) if (this.features[i] === feature) this.features[i] = undefined;
+    feature.x = x;
+    feature.y = y;
+    this.listCache = null;
+    for (const i of footprintTiles(feature, this.width)) this.features[i] = feature;
     this.versionCounter++;
   }
 
