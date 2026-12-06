@@ -608,6 +608,10 @@ export class PlacementPlanner {
     for (let x = r.x1 - 1; x >= r.x0; x--) ring.push({ x, y: r.y1 });
     for (let y = r.y1 - 1; y > r.y0; y--) ring.push({ x: r.x0, y });
     if (ring.length > MAX_RING) return fail('too_big', `the ring around that place would be ${ring.length} tiles; the most is ${MAX_RING}. Choose a smaller place`);
+    // A ring may cross a road (it gets a gate there) but must not run along one: that would be a row of gates.
+    const onRoad = ring.map((p) => g.inBounds(p.x, p.y) && g.groundAt(p.x, p.y) === 'road');
+    const along = ring.find((_, i) => onRoad[i] === true && onRoad[(i + 1) % ring.length] === true);
+    if (along !== undefined) return fail('no_room', `a ${def.title.toLowerCase()} there would run along the road at ${formatPoint(along)}; leave a tile between them`);
     const pieces: PlannedPiece[] = [];
     let crossing = false;
     for (const p of ring) {

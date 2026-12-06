@@ -5,9 +5,17 @@ import type { MapView } from '../world/map-view.js';
 export type SitingStrength = 'constraint' | 'recommendation';
 
 export type SitingRule =
-  | { readonly type: 'beside_road'; readonly within: number }
+  /**
+   * A road within `within` tiles. `rise` counts the rows a tall building's picture covers behind it as
+   * part of it, so a building south of a street is "beside" it when its roof ends just below the road.
+   */
+  | { readonly type: 'beside_road'; readonly within: number; readonly rise?: number }
   | { readonly type: 'at_junction'; readonly within: number }
   | { readonly type: 'front_clear' }
+  /** No road in the `rows` rows straight behind (north of) the piece: a tall building there would hide it. */
+  | { readonly type: 'back_clear'; readonly rows: number }
+  /** No road closer than `atLeast` tiles: room for a fence or wall round the piece. */
+  | { readonly type: 'away_from_road'; readonly atLeast: number }
   | { readonly type: 'near_feature'; readonly kinds: readonly string[]; readonly within: number }
   | { readonly type: 'near_ground'; readonly grounds: readonly string[]; readonly within: number }
   | { readonly type: 'near_water'; readonly within: number }
@@ -19,6 +27,8 @@ export interface SitingRequirement {
   /** How much a recommendation matters when spots are compared (1 to 10). Ignored for constraints. */
   readonly weight: number;
   readonly say: string;
+  /** Left out of the orchestrator's catalogue: geometry the planner settles by itself. Still given as advice. */
+  readonly quiet?: boolean;
 }
 
 type RoadView = Pick<MapView, 'inBounds' | 'groundAt' | 'featureAt'>;
@@ -67,10 +77,16 @@ function someWithin(view: SitingView, f: Footprint, within: number, test: (x: nu
   return false;
 }
 
+/** The footprint with the rows its picture covers behind it. */
+function withRise(f: Footprint, rise: number): Footprint {
+  const rows = Math.max(0, Math.floor(rise));
+  return { x: f.x, y: f.y - rows, w: f.w, h: f.h + rows };
+}
+
 function meetsRule(view: SitingView, rule: SitingRule, f: Footprint): boolean {
   switch (rule.type) {
     case 'beside_road':
-      return someWithin(view, f, rule.within, (x, y) => isRoadOrBridge(view, x, y));
+      return someWithin(view, withRise(f, rule.rise ?? 0), rule.within, (x, y) => isRoadOrBridge(view, x, y));
     case 'at_junction':
       return someWithin(view, f, rule.within, (x, y) => isRoadNode(view, x, y));
     case 'front_clear': {
@@ -82,6 +98,13 @@ function meetsRule(view: SitingView, rule: SitingRule, f: Footprint): boolean {
       }
       return true;
     }
+    case 'back_clear':
+      for (let y = f.y - Math.floor(rule.rows); y < f.y; y++) {
+        for (let x = f.x; x < f.x + f.w; x++) if (isRoadOrBridge(view, x, y)) return false;
+      }
+      return true;
+    case 'away_from_road':
+      return !someWithin(view, f, Math.ceil(rule.atLeast) - 1, (x, y) => isRoadOrBridge(view, x, y));
     case 'near_feature':
       return someWithin(view, f, rule.within, (x, y) => {
         const feature = view.featureAt(x, y);

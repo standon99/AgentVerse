@@ -64,21 +64,29 @@ function recommend(rule: SitingRule, weight: number, say: string): SitingRequire
 
 const besideRoad = (within: number, weight: number, say: string): SitingRequirement => recommend({ type: 'beside_road', within }, weight, say);
 const houses = ['hut', 'townhouse'];
-const houseRoad = besideRoad(2, 6, 'is better beside a road');
-const streetRoad = besideRoad(2, 8, 'should stand on a road');
 const squareRoad = besideRoad(3, 4, 'suits a square by the road');
 const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
 
+/**
+ * A building is drawn taller than its footprint and covers `rise` rows behind it (from the height
+ * of its picture: a tile for a hut, five for the town hall). It must not cover a road, and it counts
+ * as beside a road when its roof ends just below one, so the south side of a street works too.
+ */
+const backClear = (rise: number): SitingRequirement => ({ ...recommend({ type: 'back_clear', rows: rise }, 8, 'should not stand where it hides the road behind it'), quiet: true });
+const building = (rise: number, weight: number, say: string): SitingRequirement[] => [frontClear, recommend({ type: 'beside_road', within: 2, rise }, weight, say), backClear(rise)];
+const home = (rise: number): SitingRequirement[] => building(rise, 6, 'is better beside a road');
+const onStreet = (rise: number): SitingRequirement[] => building(rise, 8, 'should stand on a road');
+
 const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
-  hut: [frontClear, houseRoad],
-  townhouse: [frontClear, houseRoad],
-  town_hall: [frontClear, streetRoad],
-  tavern: [frontClear, streetRoad],
-  shop: [frontClear, streetRoad],
-  workshop: [frontClear, streetRoad],
-  storehouse: [frontClear, streetRoad],
-  watchtower: [frontClear, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
-  stone_keep: [frontClear, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
+  hut: home(1),
+  townhouse: home(4),
+  town_hall: onStreet(5),
+  tavern: onStreet(4),
+  shop: onStreet(2),
+  workshop: onStreet(3),
+  storehouse: onStreet(2),
+  watchtower: [frontClear, backClear(5), recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
+  stone_keep: [frontClear, backClear(4), recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
   signpost: [recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road')],
   lamp_post: [besideRoad(1, 7, 'belongs beside a road'), recommend({ type: 'away_from_feature', kinds: ['lamp_post'], atLeast: 3 }, 3, 'should not crowd another lamp')],
@@ -89,8 +97,8 @@ const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   hay_bale: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs by a field')],
   cart: [vehicleRoad],
   wagon: [vehicleRoad],
-  market_stall: [streetRoad, recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
-  farm_plot: [recommend({ type: 'near_water', within: 8 }, 3, 'grows better near water')],
+  market_stall: [besideRoad(2, 8, 'should stand on a road'), recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
+  farm_plot: [recommend({ type: 'near_water', within: 8 }, 3, 'grows better near water'), recommend({ type: 'away_from_road', atLeast: 3 }, 5, 'needs room from the road for a fence round it')],
 };
 
 const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [

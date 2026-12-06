@@ -15,6 +15,8 @@ describe('siting rules', () => {
     [{ type: 'beside_road', within: 1 }, [1, 0], [0, 0]],
     [{ type: 'at_junction', within: 1 }, [4, 0], [0, 0]],
     [{ type: 'front_clear' }, [0, 2], [1, 2]],
+    [{ type: 'back_clear', rows: 1 }, [0, 3], [2, 2]],
+    [{ type: 'away_from_road', atLeast: 2 }, [0, 5], [3, 3]],
     [{ type: 'near_feature', kinds: ['rock'], within: 1 }, [2, 2], [3, 2]],
     [{ type: 'near_ground', grounds: ['tilled_soil'], within: 1 }, [6, 4], [5, 4]],
     [{ type: 'near_water', within: 1 }, [7, 4], [6, 4]],

@@ -73,7 +73,7 @@ export class PlaceableDescriber {
       id: p.id,
       title: p.title,
       description: p.description,
-      siting: [...p.siting.filter((r) => r.strength === 'constraint'), ...p.siting.filter((r) => r.strength === 'recommendation')].map((r) => sitingSentence(p.title, r)),
+      siting: [...p.siting.filter((r) => r.strength === 'constraint'), ...p.siting.filter((r) => r.strength === 'recommendation' && r.quiet !== true)].map((r) => sitingSentence(p.title, r)),
       category: p.category,
       where,
       size,

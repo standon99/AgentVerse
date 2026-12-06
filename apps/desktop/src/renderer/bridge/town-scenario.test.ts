@@ -30,7 +30,15 @@ describe('the town preview scenario', () => {
       assessSiting(view, [{ rule, strength: 'recommendation', weight: 1, say: '' }], feature).penalty === 0;
     const housing = world.features().filter((feature) => world.placeables.get(feature.kind)?.category === 'housing');
     expect(housing.length).toBeGreaterThan(0);
-    expect(housing.filter((feature) => meets({ type: 'beside_road', within: 2 }, feature)).length / housing.length).toBeGreaterThanOrEqual(0.75);
+    // Each building is judged by its own rule, which counts the rows its roof covers as part of it.
+    const own = (feature: FeatureView, type: SitingRule['type']): SitingRule | undefined => world.placeables.get(feature.kind)?.siting.find((r) => r.rule.type === type)?.rule;
+    const withRoadRule = housing.filter((feature) => own(feature, 'beside_road') !== undefined);
+    expect(withRoadRule.filter((feature) => meets(own(feature, 'beside_road') as SitingRule, feature)).length / withRoadRule.length).toBeGreaterThanOrEqual(0.75);
+    // No building stands where its roof hides a road.
+    for (const feature of housing) {
+      const rule = own(feature, 'back_clear');
+      if (rule) expect(meets(rule, feature), `${feature.kind} at ${feature.x},${feature.y} hides a road`).toBe(true);
+    }
     for (const feature of world.features()) {
       if (feature.kind === 'signpost') expect(meets({ type: 'at_junction', within: 1 }, feature), feature.kind).toBe(true);
       if (['lamp_post', 'cart', 'wagon'].includes(feature.kind)) {
