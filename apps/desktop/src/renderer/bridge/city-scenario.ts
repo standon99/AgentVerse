@@ -28,15 +28,11 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
     return undefined;
   };
 
-  // The square, with its fountain and statue, and the seats and signs round it.
+  // The square, with its fountain and statue, and the seats round it.
   const square = at(2, 5);
   placeNear('the fountain', 'fountain', square);
   placeNear('the statue', 'statue', { x: square.x + 3, y: square.y - 1 });
   for (const [dx, dy] of [[-2, 1], [4, 3], [-2, 4]] as const) placeNear('a bench', 'bench', { x: square.x + dx, y: square.y + dy });
-  for (const dx of [0, 16]) {
-    if (nodes.length > 0) placeNear('a signpost', 'signpost', nearestStreetTile(nodes, mainAt(dx)));
-    else log('City scenario: no road junction or end for a signpost, skipped.');
-  }
 
   // Give the inn, shop, townhouses and workshop reference points along the main street.
   placeNear('the tavern', 'tavern', mainAt(-9));
@@ -44,6 +40,12 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
   placeNear('a townhouse', 'townhouse', mainAt(4));
   placeNear('a townhouse', 'townhouse', mainAt(7));
   placeNear('the workshop', 'workshop', mainAt(10));
+
+  // Signposts go up last along the street, so a building is never set down with a sign already on its doorstep.
+  for (const dx of [0, 16]) {
+    if (nodes.length > 0) placeNear('a signpost', 'signpost', nearestStreetTile(nodes, mainAt(dx)));
+    else log('City scenario: no road junction or end for a signpost, skipped.');
+  }
 
   // By the bridge (where the main street crosses the water), a watchtower.
   const bridge = [...w.features()].find((f) => f.kind === 'bridge');

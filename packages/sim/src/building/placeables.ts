@@ -69,18 +69,29 @@ const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
 
 /**
  * A building is drawn taller than its footprint and covers `rise` rows behind it (from the height
- * of its picture: two tiles for a hut, five for the town hall). It must not cover a road or another
- * building, and it counts as beside a road when its roof ends just below one, so the south side of a
- * street works too.
+ * of its picture: two tiles for a hut, five for the town hall). It must not cover a road, another
+ * building or a monument (a fountain, a statue), and it counts as beside a road when its roof ends
+ * just below one, so the south side of a street works too.
  */
-const backClear = (rise: number): SitingRequirement => ({ ...recommend({ type: 'back_clear', rows: rise }, 8, 'should not stand where it hides a road or a building behind it'), quiet: true });
+const backClear = (rise: number): SitingRequirement => ({ ...recommend({ type: 'back_clear', rows: rise }, 8, 'should not stand where it hides a road, a building or a monument behind it'), quiet: true });
+/** Nothing stands across the steps of a building people go into: the row just south of it is left free. */
+const offDoorstep: SitingRequirement = { ...recommend({ type: 'off_doorstep' }, 9, "should not stand on a building's doorstep"), quiet: true };
+/** Adds the doorstep recommendation to a piece's own requirements (none for a piece with no other). */
+const withDoorstep = (requirements: readonly SitingRequirement[] = []): readonly SitingRequirement[] => [...requirements, offDoorstep];
+/** Every building and prop: not roads, bridges, walls, fences, gates, farm plots or animals, which belong on or round things. */
+const standingPieces: readonly string[] = [
+  'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry',
+  'signpost', 'lamp_post', 'bench', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
+];
+/** The same from the building's side: it is not put where something already stands on what would be its doorstep. */
+const doorstepFree: SitingRequirement = { ...recommend({ type: 'doorstep_free' }, 3, 'should keep its doorstep clear'), quiet: true };
 /** Most roofs cover two to four rows, so a building this close in front would hide the one behind. */
 const notHidden: SitingRequirement = { ...recommend({ type: 'not_hidden', rows: 3 }, 8, 'should not stand where a building in front hides it'), quiet: true };
-const building = (rise: number, weight: number, say: string): SitingRequirement[] => [frontClear, recommend({ type: 'beside_road', within: 2, rise }, weight, say), backClear(rise), notHidden];
+const building = (rise: number, weight: number, say: string): SitingRequirement[] => [frontClear, recommend({ type: 'beside_road', within: 2, rise }, weight, say), backClear(rise), notHidden, doorstepFree];
 const home = (rise: number): SitingRequirement[] => building(rise, 6, 'is better beside a road');
 const onStreet = (rise: number): SitingRequirement[] => building(rise, 8, 'should stand on a road');
 
-const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
+const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   hut: home(2),
   townhouse: home(4),
   town_hall: onStreet(5),
@@ -88,8 +99,8 @@ const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   shop: onStreet(2),
   workshop: onStreet(3),
   storehouse: onStreet(2),
-  watchtower: [frontClear, backClear(5), notHidden, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
-  stone_keep: [frontClear, backClear(4), notHidden, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
+  watchtower: [frontClear, backClear(5), notHidden, doorstepFree, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
+  stone_keep: [frontClear, backClear(4), notHidden, doorstepFree, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
   signpost: [recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road')],
   lamp_post: [besideRoad(1, 7, 'belongs beside a road'), recommend({ type: 'away_from_feature', kinds: ['lamp_post'], atLeast: 3 }, 3, 'should not crowd another lamp')],
@@ -102,6 +113,11 @@ const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   wagon: [vehicleRoad],
   market_stall: [besideRoad(2, 8, 'should stand on a road'), recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
   farm_plot: [recommend({ type: 'near_water', within: 8 }, 3, 'grows better near water'), recommend({ type: 'away_from_road', atLeast: 3 }, 5, 'needs room from the road for a fence round it')],
+};
+
+const stockSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
+  ...ownSiting,
+  ...Object.fromEntries(standingPieces.map((id) => [id, withDoorstep(ownSiting[id])])),
 };
 
 const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [

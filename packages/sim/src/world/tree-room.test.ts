@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sketchWorld } from '../testing/sketch-world.js';
-import { crownTiles, treeRoomView, treeSpotsCoveringTile, whatTreeWouldCover } from './tree-room.js';
+import { crownTiles, treeAdvice, treeRoomView, treeSpotsCoveringTile, whatTreeWouldCover } from './tree-room.js';
 
 describe('tree room', () => {
   it('covers fourteen tiles, nearest row first and then center, west and east', () => {
@@ -32,6 +32,15 @@ describe('tree room', () => {
     expect(whatTreeWouldCover(view, 3, 1)).toEqual({ x: 3, y: 0, label: 'the bridge' });
     expect(whatTreeWouldCover(view, 6, 2)).toEqual({ x: 6, y: 1, label: 'the construction site' });
     expect(whatTreeWouldCover(view, 8, 1)).toBeNull();
+  });
+
+  it('words what a tree would grow over as advice, and says nothing when there is room', () => {
+    const world = sketchWorld({ rows: ['.#..h.', '......', '......', '......', '......', '......'] });
+    const view = treeRoomView(world.map, world.kinds);
+    expect(treeAdvice(view, 1, 1)).toBe('A tree here will grow over the road at 1,0.');
+    expect(treeAdvice(view, 4, 3)).toBe('A tree here will grow over the hut at 4,1.');
+    expect(treeAdvice(view, 1, 0)).toBeNull();
+    expect(treeAdvice(view, 0, 5)).toBeNull();
   });
 
   it('inspects only in-bounds tiles', () => {

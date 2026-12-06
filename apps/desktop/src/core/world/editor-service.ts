@@ -11,7 +11,7 @@ import type {
   UndoReply,
   UndoState,
 } from '@agent-village/protocol';
-import { footprintOf, type FeatureKind, type FeatureView, type PlaceableDefinition, type PlacementRequest, type SimEvent, type World } from '@agent-village/sim';
+import { footprintOf, treeAdvice, treeRoomView, type FeatureKind, type FeatureView, type PlaceableDefinition, type PlacementRequest, type SimEvent, type World } from '@agent-village/sim';
 import type { WorldService } from './world-service.js';
 
 /** The kinds the palette offers under "nature", in order. Only those the world knows are listed. */
@@ -97,9 +97,18 @@ export class EditorService {
       if (!request.at) return { ok: false, reason: 'Say which tile.' };
       // The simulation's own dry run of the edit the click would make, not a copy of its rules.
       const dry = this.world.previewUserEdit({ type: 'placeFeature', x: request.at.x, y: request.at.y, kind: natural.id });
-      return dry.ok
-        ? { ok: true, tiles: [request.at], tileKinds: [natural.id], cost: {}, workSeconds: 0, summary: `${capitalise(natural.label)} at ${request.at.x},${request.at.y}` }
-        : { ok: false, reason: capitalise(dry.reason) };
+      if (!dry.ok) return { ok: false, reason: capitalise(dry.reason) };
+      // A tree may go anywhere in the editor, but its crown would hide a road or building: say so.
+      const advice = natural.tags.includes('tree') ? treeAdvice(treeRoomView(this.world.map, this.world.kinds), request.at.x, request.at.y) : null;
+      return {
+        ok: true,
+        tiles: [request.at],
+        tileKinds: [natural.id],
+        cost: {},
+        workSeconds: 0,
+        summary: `${capitalise(natural.label)} at ${request.at.x},${request.at.y}`,
+        ...(advice !== null ? { advice: [advice] } : {}),
+      };
     }
     const simRequest = this.toSimRequest(request);
     if (typeof simRequest === 'string') return { ok: false, reason: simRequest };

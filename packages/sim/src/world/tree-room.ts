@@ -55,3 +55,9 @@ export function whatTreeWouldCover(view: TreeRoomView, x: number, y: number): (P
   }
   return null;
 }
+
+/** One sentence warning that a tree at this tile will grow over something, or null when its crown has room. */
+export function treeAdvice(view: TreeRoomView, x: number, y: number): string | null {
+  const covered = whatTreeWouldCover(view, x, y);
+  return covered === null ? null : `A tree here will grow over ${covered.label} at ${covered.x},${covered.y}.`;
+}

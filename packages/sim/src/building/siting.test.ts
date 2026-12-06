@@ -41,6 +41,60 @@ describe('siting rules', () => {
     expect(assessSiting(view, [rule], { x: 3, y: 4, w: 2, h: 2 }).penalty).toBe(0);
   });
 
+  it('counts a fountain and a statue behind a piece as things its picture would hide', () => {
+    const monuments = sketchWorld({ rows: ['U..N.....', '.........', '.........', '.........'] });
+    const monumentView = sitingView(monuments.map, monuments.kinds);
+    const rule = recommendation({ type: 'back_clear', rows: 2 });
+    // The fountain covers 0,0 to 1,1; the statue stands at 3,0.
+    expect(assessSiting(monumentView, [rule], footprint([0, 2])).penalty).toBe(1);
+    expect(assessSiting(monumentView, [rule], footprint([1, 2])).penalty).toBe(1);
+    expect(assessSiting(monumentView, [rule], footprint([3, 1])).penalty).toBe(1);
+    expect(assessSiting(monumentView, [rule], footprint([5, 2])).penalty).toBe(0);
+    expect(assessSiting(monumentView, [rule], footprint([4, 2])).penalty).toBe(0);
+  });
+
+  describe('off_doorstep', () => {
+    /** The hut at 2,1 covers 2,1 to 3,2, so its doorstep is 2,3 and 3,3. A site at 5,1 has none. */
+    function penaltyAt(f: { x: number; y: number; w: number; h: number }): number {
+      const street = sketchWorld({ rows: ['.......', '..h....', '.......', '.......', '.......'] });
+      expect(street.place({ placeable: 'hut', at: { x: 5, y: 1 }, source: 'user' })).toMatchObject({ accepted: true });
+      return assessSiting(sitingView(street.map, street.kinds), [recommendation({ type: 'off_doorstep' })], f).penalty;
+    }
+
+    it('fails on either doorstep tile', () => {
+      expect(penaltyAt(footprint([2, 3]))).toBe(1);
+      expect(penaltyAt(footprint([3, 3]))).toBe(1);
+    });
+    it('passes one row further south, and beside the building', () => {
+      expect(penaltyAt(footprint([2, 4]))).toBe(0);
+      expect(penaltyAt(footprint([1, 3]))).toBe(0);
+      expect(penaltyAt(footprint([4, 3]))).toBe(0);
+      expect(penaltyAt(footprint([2, 0]))).toBe(0);
+    });
+    it('fails when only one tile of a wider piece is on the doorstep', () => {
+      expect(penaltyAt({ x: 1, y: 3, w: 2, h: 1 })).toBe(1);
+      expect(penaltyAt({ x: 3, y: 3, w: 2, h: 1 })).toBe(1);
+      expect(penaltyAt({ x: 0, y: 3, w: 2, h: 1 })).toBe(0);
+    });
+    it('passes for the building at its own footprint', () => {
+      expect(penaltyAt({ x: 2, y: 1, w: 2, h: 2 })).toBe(0);
+    });
+    it('does not count a building site', () => {
+      expect(penaltyAt({ x: 5, y: 3, w: 2, h: 1 })).toBe(0);
+    });
+  });
+
+  it('doorstep_free: a building is not put where something built already stands on its doorstep', () => {
+    // A statue at 2,3 and a rock at 4,3. A natural thing in the way is the business of front_clear, not of this rule.
+    const square = sketchWorld({ rows: ['.......', '.......', '.......', '..N.o..', '.......'] });
+    const penalty = (x: number, y: number): number =>
+      assessSiting(sitingView(square.map, square.kinds), [recommendation({ type: 'doorstep_free' })], { x, y, w: 2, h: 2 }).penalty;
+    expect(penalty(1, 1)).toBe(1);
+    expect(penalty(2, 1)).toBe(1);
+    expect(penalty(3, 1)).toBe(0);
+    expect(penalty(1, 0)).toBe(0);
+  });
+
   it('adds only unmet recommendation weights and reports broken constraints separately', () => {
     const constraint: SitingRequirement = { rule: { type: 'front_clear' }, strength: 'constraint', weight: 10, say: '' };
     const water = recommendation({ type: 'near_water', within: 1 }, 3);

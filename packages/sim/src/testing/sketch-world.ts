@@ -23,6 +23,8 @@ const FEATURES: Readonly<Record<string, string>> = {
   F: 'fence',
   // Multi-tile kinds: the letter marks the top-left tile; the rest of the footprint is taken too.
   h: 'hut',
+  U: 'fountain',
+  N: 'statue',
   Y: 'crop_ripe',
   v: 'crop_seedling',
 };

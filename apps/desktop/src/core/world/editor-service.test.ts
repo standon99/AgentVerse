@@ -248,6 +248,38 @@ describe('placing', () => {
   });
 });
 
+describe('advice about trees', () => {
+  /** A free patch with a one-tile road at its fifth row; returns the road tile. */
+  async function withRoad(): Promise<{ editor: EditorService; world: World; road: TilePoint }> {
+    const { editor, world } = await setup();
+    const patch = freeSpot(world, 3, 7);
+    const road = { x: patch.x + 1, y: patch.y + 5 };
+    expect(world.applyUserEdit({ type: 'setGround', x: road.x, y: road.y, ground: 'road' }).ok).toBe(true);
+    return { editor, world, road };
+  }
+
+  it('says a sapling south of a road will grow over it, and still allows it', async () => {
+    const { editor, road } = await withRoad();
+    const south = { x: road.x, y: road.y + 1 };
+    expect(editor.preview({ placeable: 'sapling', at: south })).toMatchObject({ ok: true, advice: [`A tree here will grow over the road at ${road.x},${road.y}.`] });
+    expect(editor.placeNatural('sapling', south)).toMatchObject({ ok: true });
+  });
+
+  it('says nothing for a sapling north of the road', async () => {
+    const { editor, road } = await withRoad();
+    const reply = editor.preview({ placeable: 'sapling', at: { x: road.x, y: road.y - 1 } });
+    expect(reply).toMatchObject({ ok: true });
+    expect(reply).not.toHaveProperty('advice');
+  });
+
+  it('says nothing for a rock south of the road', async () => {
+    const { editor, road } = await withRoad();
+    const reply = editor.preview({ placeable: 'rock', at: { x: road.x, y: road.y + 1 } });
+    expect(reply).toMatchObject({ ok: true });
+    expect(reply).not.toHaveProperty('advice');
+  });
+});
+
 describe('animals and what a placement really builds', () => {
   it('lists animals in their own category with their species', async () => {
     const { editor } = await setup();

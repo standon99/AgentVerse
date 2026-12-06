@@ -12,8 +12,12 @@ export type SitingRule =
   | { readonly type: 'beside_road'; readonly within: number; readonly rise?: number }
   | { readonly type: 'at_junction'; readonly within: number }
   | { readonly type: 'front_clear' }
-  /** No road or building in the `rows` rows straight behind (north of) the piece: its picture would hide them. */
+  /** No road, building or monument (a fountain, a statue) in the `rows` rows straight behind (north of) the piece: its picture would hide them. */
   | { readonly type: 'back_clear'; readonly rows: number }
+  /** Nothing in the row straight in front (south) of a building people go into, within its columns: that is its doorstep. */
+  | { readonly type: 'off_doorstep' }
+  /** The other side of `off_doorstep`, for a building: nothing built already stands in the row straight in front of it. */
+  | { readonly type: 'doorstep_free' }
   /** No tall building in the `rows` rows straight in front (south of) the piece: that one's roof would hide this one. */
   | { readonly type: 'not_hidden'; readonly rows: number }
   /** No road closer than `atLeast` tiles: room for a fence or wall round the piece. */
@@ -69,8 +73,8 @@ function holdsTagged(view: SitingView, x: number, y: number, wanted: readonly st
   return tags !== undefined && (tags.includes('site') || wanted.some((tag) => tags.includes(tag)));
 }
 
-/** Worth not hiding: any building, a stall and a well included. */
-const isBuilding = (view: SitingView, x: number, y: number): boolean => holdsTagged(view, x, y, ['building']);
+/** Worth not hiding: any building (a stall and a well included) and any monument (a fountain, a statue). */
+const isWorthSeeing = (view: SitingView, x: number, y: number): boolean => holdsTagged(view, x, y, ['building', 'monument']);
 /** Tall enough to hide what stands behind it: a building people go into (a stall or a well is not). */
 const isTallBuilding = (view: SitingView, x: number, y: number): boolean => holdsTagged(view, x, y, ['shelter']);
 
@@ -106,6 +110,26 @@ function withRise(f: Footprint, rise: number): Footprint {
   return { x: f.x, y: f.y - rows, w: f.w, h: f.h + rows };
 }
 
+/**
+ * Whether the tile is in the row just south of a building people go into, within its columns. The
+ * building at the piece's own footprint is the piece itself and never counts; a building site does not.
+ */
+function isOnDoorstep(view: SitingView, own: Footprint, x: number, y: number): boolean {
+  if (!view.inBounds(x, y - 1)) return false;
+  const feature = view.featureAt(x, y - 1);
+  if (feature === undefined || view.featureKind(feature.kind)?.tags.includes('shelter') !== true) return false;
+  if (feature.x === own.x && feature.y === own.y && feature.w === own.w && feature.h === own.h) return false;
+  return y === feature.y + feature.h && x >= feature.x && x < feature.x + feature.w;
+}
+
+/** Something built that would sit across a doorstep: a prop or another building, but not a bridge or gate, which are walked through. */
+function standsInTheWay(view: SitingView, x: number, y: number): boolean {
+  if (!view.inBounds(x, y)) return false;
+  const feature = view.featureAt(x, y);
+  const tags = feature === undefined ? undefined : view.featureKind(feature.kind)?.tags;
+  return tags !== undefined && (tags.includes('built') || tags.includes('site')) && !tags.includes('crossing');
+}
+
 function meetsRule(view: SitingView, rule: SitingRule, f: Footprint): boolean {
   switch (rule.type) {
     case 'beside_road':
@@ -122,7 +146,11 @@ function meetsRule(view: SitingView, rule: SitingRule, f: Footprint): boolean {
       return true;
     }
     case 'back_clear':
-      return !someInRows(f, f.y - Math.floor(rule.rows), f.y, (x, y) => isRoadOrBridge(view, x, y) || isBuilding(view, x, y));
+      return !someInRows(f, f.y - Math.floor(rule.rows), f.y, (x, y) => isRoadOrBridge(view, x, y) || isWorthSeeing(view, x, y));
+    case 'off_doorstep':
+      return !someInRows(f, f.y, f.y + f.h, (x, y) => isOnDoorstep(view, f, x, y));
+    case 'doorstep_free':
+      return !someInRows(f, f.y + f.h, f.y + f.h + 1, (x, y) => standsInTheWay(view, x, y));
     case 'not_hidden':
       return !someInRows(f, f.y + f.h, f.y + f.h + Math.floor(rule.rows), (x, y) => isTallBuilding(view, x, y));
     case 'away_from_road':

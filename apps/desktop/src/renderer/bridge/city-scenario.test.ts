@@ -50,6 +50,11 @@ describe('the city preview scenario', () => {
       const rule = own(feature, 'not_hidden');
       if (rule) expect(meets(rule, feature), `${feature.kind} at ${feature.x},${feature.y} is hidden by a building in front`).toBe(true);
     }
+    // Nothing stands on the doorstep of a building people go into.
+    for (const feature of world.features()) {
+      if (world.placeables.get(feature.kind)?.siting.some((r) => r.rule.type === 'off_doorstep') !== true) continue;
+      expect(meets({ type: 'off_doorstep' }, feature), `${feature.kind} at ${feature.x},${feature.y} stands on a doorstep`).toBe(true);
+    }
     for (const feature of world.features()) {
       if (feature.kind === 'signpost') expect(meets({ type: 'at_junction', within: 1 }, feature), feature.kind).toBe(true);
       if (['lamp_post', 'cart', 'wagon'].includes(feature.kind)) {
