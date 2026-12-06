@@ -55,6 +55,19 @@ export type AgentEvent =
   /** The provider session id became known or changed. The host persists it for resume. */
   | { readonly type: 'session'; readonly villagerId: VillagerId; readonly sessionId: string }
   | { readonly type: 'turn-finished'; readonly villagerId: VillagerId; readonly result: TurnResult }
-  | { readonly type: 'error'; readonly villagerId: VillagerId; readonly code: AgentErrorCode; readonly message: string };
+  | { readonly type: 'error'; readonly villagerId: VillagerId; readonly code: AgentErrorCode; readonly message: string }
+  /** The agent started a helper agent (Claude Code's Agent or Task tool). `subagentId` is the starting tool call's id. */
+  | {
+      readonly type: 'subagent-started';
+      readonly villagerId: VillagerId;
+      readonly subagentId: string;
+      /** The short task description the agent gave the helper. */
+      readonly title: string;
+      readonly subagentType?: string;
+    }
+  /** One line of what a helper is doing, described by the tool describer ("Reading src/app.ts"); never file contents or output. */
+  | { readonly type: 'subagent-activity'; readonly villagerId: VillagerId; readonly subagentId: string; readonly text: string }
+  /** A helper finished, or its turn ended. Providers finish every open helper before `turn-finished`. */
+  | { readonly type: 'subagent-finished'; readonly villagerId: VillagerId; readonly subagentId: string };
 
 export type AgentEventListener = (event: AgentEvent) => void;

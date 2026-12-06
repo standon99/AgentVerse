@@ -63,6 +63,8 @@ export const SCENARIOS = [
   'town',
   /** The town grown into a city: a square, inn, shop, keep, quarry, a pen of animals, ducks and a rowboat. */
   'city',
+  /** One villager mid-turn with two helper agents following it as ghosts. */
+  'subagents',
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -436,6 +438,7 @@ export class SimulatedBridge implements AppBridge {
       working: 'Summarise the project notes',
       'waiting-approval': 'Please run the tests',
       'has-result': 'Say hello',
+      subagents: 'Delegate: survey the workspace and check the tests',
     };
     const prompt = prompts[scenario];
     if (prompt) {

@@ -56,6 +56,48 @@ const SCRIPTED_ACTIONS: readonly ScriptedAction[] = [
   },
 ];
 
+/** Prompts with these words make the simulation start helper agents (ghosts in the village). */
+const DELEGATE = /\b(delegate|subagents?)\b/i;
+
+/** The pretend helpers: a title and the tool calls each one "makes", described like real ones. */
+const SIMULATED_SUBAGENTS: readonly { readonly title: string; readonly subagentType: string; readonly calls: readonly ToolCall[] }[] = [
+  {
+    title: 'Survey the workspace',
+    subagentType: 'Explore',
+    calls: [
+      { toolName: 'Glob', input: { pattern: '**/*.md' } },
+      { toolName: 'Read', input: { file_path: 'notes.md' } },
+      { toolName: 'Grep', input: { pattern: 'TODO' } },
+    ],
+  },
+  {
+    title: 'Check the tests',
+    subagentType: 'general-purpose',
+    calls: [
+      { toolName: 'Read', input: { file_path: 'package.json' } },
+      { toolName: 'Bash', input: { command: 'npm test', description: 'Run the tests' } },
+      { toolName: 'Read', input: { file_path: 'test-report.txt' } },
+    ],
+  },
+];
+
+/**
+ * When each helper step happens, in milliseconds after the one before: the second helper starts a
+ * second after the first, their calls interleave, and both finish a few seconds later.
+ */
+const SUBAGENT_TIMELINE: readonly { readonly waitMs: number; readonly helper: number; readonly step: 'start' | number | 'finish' }[] = [
+  { waitMs: 0, helper: 0, step: 'start' },
+  { waitMs: 0, helper: 0, step: 0 },
+  { waitMs: 1000, helper: 1, step: 'start' },
+  { waitMs: 0, helper: 1, step: 0 },
+  { waitMs: 800, helper: 0, step: 1 },
+  { waitMs: 700, helper: 1, step: 1 },
+  { waitMs: 800, helper: 0, step: 2 },
+  { waitMs: 700, helper: 1, step: 2 },
+  { waitMs: 900, helper: 0, step: 'finish' },
+  { waitMs: 700, helper: 1, step: 'finish' },
+];
+
 export interface SimulatedProviderOptions {
   /** Transcripts live in `<dataDir>/simulated/<sessionId>.json`. */
   readonly dataDir: string;
@@ -111,6 +153,9 @@ class SimulatedSession implements AgentSession {
   private running = false;
   /** The turn in progress, so close() can wait for it to wind down. */
   private current: Promise<void> = Promise.resolve();
+  /** Helpers of the running turn that have not finished yet. */
+  private readonly openSubagents = new Set<string>();
+  private subagentCount = 0;
 
   constructor(private readonly deps: SimulatedSessionDeps) {}
 
@@ -147,6 +192,10 @@ class SimulatedSession implements AgentSession {
           decision.behavior === 'allow'
             ? ` I ${action.done}.`
             : ` I wanted to ${judgement.summary.toLowerCase()}, but that was refused${decision.message !== undefined ? ` (${decision.message})` : ''}.`;
+      }
+      if (DELEGATE.test(prompt)) {
+        if (!(await this.runSubagents())) return this.finish('interrupted');
+        outcome += ' Two helpers surveyed the workspace and checked the tests for me.';
       }
 
       const reply = this.compose(prompt) + outcome;
@@ -190,8 +239,36 @@ class SimulatedSession implements AgentSession {
     return `(Simulated villager) You said "${snippet(prompt)}". ${memory}`;
   }
 
+  /** Plays the helper timeline. Returns false when the turn was interrupted part-way. */
+  private async runSubagents(): Promise<boolean> {
+    const { villagerId, emit, delay, permissions } = this.deps;
+    const ids = SIMULATED_SUBAGENTS.map(() => `sim-helper-${++this.subagentCount}`);
+    for (const { waitMs, helper, step } of SUBAGENT_TIMELINE) {
+      if (waitMs > 0) await delay(waitMs);
+      if (this.interrupted) return false;
+      const script = SIMULATED_SUBAGENTS[helper];
+      const subagentId = ids[helper];
+      if (script === undefined || subagentId === undefined) continue;
+      if (step === 'start') {
+        this.openSubagents.add(subagentId);
+        emit({ type: 'subagent-started', villagerId, subagentId, title: script.title, subagentType: script.subagentType });
+      } else if (step === 'finish') {
+        this.openSubagents.delete(subagentId);
+        emit({ type: 'subagent-finished', villagerId, subagentId });
+      } else {
+        const call = script.calls[step];
+        if (call !== undefined) emit({ type: 'subagent-activity', villagerId, subagentId, text: permissions.judge(call).activity });
+      }
+    }
+    return true;
+  }
+
   private finish(status: 'completed' | 'interrupted' | 'failed', prompt?: string, reply?: string, errorMessage?: string): void {
     this.running = false;
+    for (const subagentId of this.openSubagents) {
+      this.deps.emit({ type: 'subagent-finished', villagerId: this.deps.villagerId, subagentId });
+    }
+    this.openSubagents.clear();
     this.deps.emit({
       type: 'turn-finished',
       villagerId: this.deps.villagerId,

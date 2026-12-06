@@ -1,11 +1,13 @@
-import type {
-  AgentEvent,
-  JournalEntry,
-  PermissionDecision,
-  VillagerActivity,
-  VillagerPatch,
-  VillagerProfile,
-  VillagerView,
+import {
+  SUBAGENT_ACTIVITY_LINES,
+  type AgentEvent,
+  type JournalEntry,
+  type PermissionDecision,
+  type SubagentView,
+  type VillagerActivity,
+  type VillagerPatch,
+  type VillagerProfile,
+  type VillagerView,
 } from '@agent-village/protocol';
 
 /** Things the user did that change a villager, as opposed to things its agent reported. */
@@ -59,6 +61,8 @@ class ReductionBuilder {
   private profile: VillagerProfile;
   private pendingPermission: VillagerView['pendingPermission'];
   private pendingChanged = false;
+  private subagents: readonly SubagentView[];
+  private subagentsChanged = false;
   private readonly entries: JournalEntry[] = [];
   private profileChanged = false;
   private activityChanged = false;
@@ -70,6 +74,25 @@ class ReductionBuilder {
     this.activity = original.activity;
     this.profile = original.profile;
     this.pendingPermission = original.pendingPermission;
+    this.subagents = original.subagents ?? [];
+  }
+
+  /** ISO 8601 time of this input. */
+  get now(): string {
+    return this.context.now;
+  }
+
+  get currentSubagents(): readonly SubagentView[] {
+    return this.subagents;
+  }
+
+  /** Subagents are view state only: changing them never touches the journal or the profile. */
+  setSubagents(subagents: readonly SubagentView[]): void {
+    if (subagents === this.subagents || (subagents.length === 0 && this.subagents.length === 0)) {
+      return;
+    }
+    this.subagents = subagents;
+    this.subagentsChanged = true;
   }
 
   get currentActivity(): VillagerActivity {
@@ -122,7 +145,7 @@ class ReductionBuilder {
   }
 
   build(): Reduction {
-    const changed = this.activityChanged || this.pendingChanged || this.profileChanged || this.entries.length > 0;
+    const changed = this.activityChanged || this.pendingChanged || this.profileChanged || this.subagentsChanged || this.entries.length > 0;
     if (!changed) {
       return { view: this.original, appended: [], profileChanged: false };
     }
@@ -132,6 +155,7 @@ class ReductionBuilder {
       journal: this.entries.length > 0 ? [...this.original.journal, ...this.entries] : this.original.journal,
       // Omit the key entirely when there is no request, matching the optional property.
       ...(this.pendingPermission ? { pendingPermission: this.pendingPermission } : {}),
+      ...(this.subagents.length > 0 ? { subagents: this.subagents } : {}),
     };
     return { view, appended: this.entries, profileChanged: this.profileChanged };
   }
@@ -142,7 +166,32 @@ function applyAgentEvent(next: ReductionBuilder, event: AgentEvent): void {
     case 'turn-started':
       next.setActivity('working');
       next.setPending(undefined);
+      next.setSubagents([]);
       next.touch();
+      return;
+    case 'subagent-started': {
+      if (next.currentSubagents.some((s) => s.id === event.subagentId)) return;
+      const started: SubagentView = {
+        id: event.subagentId,
+        title: event.title,
+        ...(event.subagentType !== undefined ? { subagentType: event.subagentType } : {}),
+        startedAt: next.now,
+        activity: [],
+      };
+      next.setSubagents([...next.currentSubagents, started]);
+      return;
+    }
+    case 'subagent-activity':
+      if (!next.currentSubagents.some((s) => s.id === event.subagentId)) return;
+      next.setSubagents(
+        next.currentSubagents.map((s) =>
+          s.id === event.subagentId ? { ...s, activity: [...s.activity, event.text].slice(-SUBAGENT_ACTIVITY_LINES) } : s,
+        ),
+      );
+      return;
+    case 'subagent-finished':
+      if (!next.currentSubagents.some((s) => s.id === event.subagentId)) return;
+      next.setSubagents(next.currentSubagents.filter((s) => s.id !== event.subagentId));
       return;
     case 'status':
       // Status lines are transient: the view shows the latest one while the turn runs. Storing
@@ -180,6 +229,8 @@ function applyAgentEvent(next: ReductionBuilder, event: AgentEvent): void {
       return;
     case 'turn-finished':
       next.setPending(undefined);
+      // Every helper ends with its turn, even if the provider never said so.
+      next.setSubagents([]);
       next.touch();
       if (event.result.status === 'interrupted') {
         next.setActivity('idle');

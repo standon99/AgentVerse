@@ -16,6 +16,7 @@ import type { WorldState } from '../game/world-state.js';
 import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { EditorLayer } from './editor-layer.js';
 import type { Ambience } from '../game/performance.js';
+import { Ghosts } from './ghosts.js';
 import { LampLights } from './lamp-lights.js';
 import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
 import { TallTrees } from './tall-trees.js';
@@ -207,6 +208,8 @@ export class VillageScene {
   private placeholderColours: { readonly face: string; readonly light: string; readonly dark: string; readonly edge: string } | undefined;
   /** What the map editor draws over the village. */
   readonly editor: EditorLayer;
+  /** Subagents' ghosts beside their villagers, in the depth-sorted layer. */
+  readonly ghosts: Ghosts;
   private readonly terrain: TerrainLayer;
   private readonly atlas: TextureSource;
   private readonly atlasTextures = new Map<AtlasFrame, Texture>();
@@ -246,6 +249,10 @@ export class VillageScene {
     });
     const style = getComputedStyle(document.documentElement);
     this.background = style.getPropertyValue('--c-world').trim() || undefined;
+    this.ghosts = new Ghosts(this.sorted, (frame) => this.frameTexture(frame), ON_TOP_DEPTH, {
+      ink: style.getPropertyValue('--c-ink').trim(),
+      paper: style.getPropertyValue('--c-paper').trim(),
+    });
     const weatherArt = drawWeatherArt(style);
     this.sky = { width: 0, height: 0, zoom: 1, offsetX: 0, waterAt: (x, y) => this.waterAtScreen(x, y) };
     this.weather = new WeatherLayer(weatherArt.frames, style, this.sky);
@@ -404,10 +411,7 @@ export class VillageScene {
    * Updates the props, water and trees on screen and reports whether a visible tree is still fading.
    */
   animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, ambience: Ambience): boolean {
-    const left = -this.camX / this.camZoom;
-    const top = -this.camY / this.camZoom;
-    const right = left + viewport.width / this.camZoom;
-    const bottom = top + viewport.height / this.camZoom;
+    const { left, top, right, bottom } = this.viewBounds(viewport);
     this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, ambience);
     const animate = ambience.animatedProps && !ambience.reducedMotion;
     for (const props of this.animated.values()) {
@@ -427,6 +431,18 @@ export class VillageScene {
       }
     }
     return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, ambience);
+  }
+
+  /** Moves and draws the subagents' ghosts on local time; those of villagers off screen are skipped. */
+  drawGhosts(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, reducedMotion: boolean): void {
+    this.ghosts.update(this.viewBounds(viewport), nowMs, deltaMs, reducedMotion);
+  }
+
+  /** The part of the world on screen, in world pixels, as of the last `applyCamera`. */
+  private viewBounds(viewport: { width: number; height: number }): { left: number; top: number; right: number; bottom: number } {
+    const left = -this.camX / this.camZoom;
+    const top = -this.camY / this.camZoom;
+    return { left, top, right: left + viewport.width / this.camZoom, bottom: top + viewport.height / this.camZoom };
   }
 
   private villagerFeet(): Vec2[] {

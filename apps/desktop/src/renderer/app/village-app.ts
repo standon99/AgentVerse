@@ -30,6 +30,8 @@ import type { DirectorPanel } from '../ui/director-panel.js';
 import { PERFORMANCE_LEVELS, type PerformanceLevel } from '../game/performance.js';
 import type { EditorButton } from '../ui/editor-button.js';
 import type { EditorPanel } from '../ui/editor-panel.js';
+import { GhostCard, ghostCardContent } from '../ui/ghost-card.js';
+import type { GhostHit } from '../scene/ghosts.js';
 import type { InlineConfirm } from '../ui/inline-confirm.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
@@ -176,8 +178,11 @@ export class VillageApp implements HitTester {
   private lastGrab: Grab | undefined;
   /** A feature just put down settling onto its tile: the offset left from the hand's position eases to nothing. */
   private settle: { readonly featureId: string; readonly glide: SteppedGlide } | undefined;
+  /** What a hovered subagent ghost is doing. */
+  private readonly ghostCard: GhostCard;
 
   constructor(private readonly deps: VillageAppDeps) {
+    this.ghostCard = new GhostCard(deps.bubbleLayer);
     deps.state.subscribe(() => this.syncWithState());
     deps.world.subscribe({ population: () => this.syncWithState(), reset: () => this.syncWithState() });
     deps.world.subscribe({ animals: () => this.syncAnimals(), reset: () => this.syncAnimals() });
@@ -259,6 +264,8 @@ export class VillageApp implements HitTester {
     scene.applyCamera(this.camera);
     const ambience = { ...PERFORMANCE_LEVELS[this.deps.performanceLevel()], reducedMotion: this.deps.reducedMotion() };
     this.treeFading = scene.animateProps(simNow, viewport, deltaMs, world.weather, ambience);
+    scene.drawGhosts(localNow, viewport, deltaMs, ambience.reducedMotion);
+    this.updateGhostCard(pointerScreen);
     scene.drawSky(deltaMs, world.weather, world.dayPhase, ambience);
     scene.render();
   }
@@ -271,7 +278,7 @@ export class VillageApp implements HitTester {
     if (this.deps.editor.grab || this.settle || this.deps.editor.isDrawing || this.deps.scene.editor.isAnimating) {
       return true;
     }
-    if (this.camera.animating || this.treeFading) {
+    if (this.camera.animating || this.treeFading || this.deps.scene.ghosts.isAnimating) {
       return true;
     }
     // Anyone walking needs smooth steps, whatever the agent behind it is doing.
@@ -301,6 +308,37 @@ export class VillageApp implements HitTester {
       }
     }
     return best?.id;
+  }
+
+  /** The villager whose subagent ghost is under a screen point: clicking a ghost does what clicking its villager does. */
+  ghostOwnerAt(point: ScreenPoint): VillagerId | undefined {
+    return this.ghostAt(point)?.villagerId;
+  }
+
+  private ghostAt(point: ScreenPoint): GhostHit | undefined {
+    return this.deps.scene.ghosts.ghostAt(this.camera.screenToWorld(point));
+  }
+
+  /** Shows the card for the ghost under the pointer, unless a villager is in front of it or something is carried. */
+  private updateGhostCard(pointer: ScreenPoint | undefined): void {
+    const hit = pointer && !this.carry && !this.animalCarry && !this.villagerAt(pointer) ? this.ghostAt(pointer) : undefined;
+    const subagent = hit && this.deps.state.villager(hit.villagerId)?.subagents?.find((s) => s.id === hit.subagentId);
+    if (!hit || !subagent) {
+      this.ghostCard.hide();
+      return;
+    }
+    this.ghostCard.show(ghostCardContent(subagent, this.deps.now()), this.camera.worldToScreen({ x: hit.head.x, y: hit.head.y - HEAD_ROOM / this.camera.zoom }));
+  }
+
+  /** Tells the scene where a villager's ghosts should follow; costs nothing for one without subagents or ghosts. */
+  private followGhosts(slot: VillagerSlot, view: VillagerView | undefined, feet: Vec2, lift: number, onTop: boolean, pose: PoseChoice): void {
+    const ghosts = this.deps.scene.ghosts;
+    const subagents = view?.subagents;
+    if (!subagents && !ghosts.isFollowing(slot.id)) return;
+    // The ghost wears the villager's look without its shadow, walking when it walks and standing otherwise.
+    const animation = pose.animation === 'walk' ? 'walk' : 'idle';
+    const frame = slot.sheet?.splitFrame('body', animation, pose.direction, pose.animation === animation ? pose.frame : 0);
+    ghosts.follow(slot.id, subagents?.map((s) => s.id) ?? [], { feet, lift, onTop, facing: pose.direction, frame });
   }
 
   /** The animal drawn under a screen point (the one in front, if several), for picking up, erasing and menus. */
@@ -369,7 +407,7 @@ export class VillageApp implements HitTester {
 
   private pointerCursor(pointer: ScreenPoint | undefined): '' | 'grab' | 'grabbing' | 'crosshair' | 'pointer' {
     const { editor } = this.deps;
-    const villager = pointer && (this.villagerAt(pointer) || this.animalAt(pointer)) ? 'grab' : '';
+    const villager = pointer && (this.villagerAt(pointer) || this.animalAt(pointer)) ? 'grab' : pointer && this.ghostAt(pointer) ? 'pointer' : '';
     if (!editor.active || !pointer) return villager;
     if (editor.grab) return 'grabbing';
     if (editor.tool === 'place') return 'crosshair';
@@ -544,6 +582,7 @@ export class VillageApp implements HitTester {
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
     scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
+    this.followGhosts(slot, view, slot.feet, 0, false, this.pose);
   }
 
   /** Keeps a view slot and a scene sprite for every animal in the world. */
@@ -662,6 +701,7 @@ export class VillageApp implements HitTester {
     const shadow = held ? sheet?.splitFrame('shadow', 'idle', 's', 0) : undefined;
     const view = state.villager(slot.id);
     scene.drawVillager(slot.id, { feet, frame: body, shadow, lift: held ? CARRY_LIFT : 0, onTop: held, sleeping: view?.activity === 'dormant', old: false }, localNow);
+    this.followGhosts(slot, view, feet, held ? CARRY_LIFT : 0, held, { animation: 'idle', tool: null, direction: 's', frame: 0 });
     if (held) {
       const tile = tileAt(feet);
       scene.showDropMarker({ tile, valid: canDropOn(world, slot.id, tile) });

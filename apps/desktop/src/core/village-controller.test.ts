@@ -162,6 +162,36 @@ describe('VillageController', () => {
     expect((await store.loadProfiles())[0]?.sessionId).toBe('sess');
   });
 
+  it('carries running subagents in snapshots, never journals them, and clears them when the turn ends', async () => {
+    const { controller, runtime, store } = setup();
+    await controller.start(new FakePopulation());
+    await controller.sendPrompt('id1', 'delegate it');
+    runtime.emit({ type: 'turn-started', villagerId: 'id1' });
+    runtime.emit({ type: 'subagent-started', villagerId: 'id1', subagentId: 'a1', title: 'Survey', subagentType: 'Explore' });
+    runtime.emit({ type: 'subagent-started', villagerId: 'id1', subagentId: 'a2', title: 'Test' });
+    for (let i = 1; i <= 7; i++) runtime.emit({ type: 'subagent-activity', villagerId: 'id1', subagentId: 'a1', text: `Step ${i}` });
+    runtime.emit({ type: 'subagent-activity', villagerId: 'id1', subagentId: 'unknown', text: 'ignored' });
+
+    let pip = (await controller.getSnapshot()).villagers[0]!;
+    expect(pip.subagents).toEqual([
+      { id: 'a1', title: 'Survey', subagentType: 'Explore', startedAt: '2026-12-05T10:00:00.000Z', activity: ['Step 3', 'Step 4', 'Step 5', 'Step 6', 'Step 7'] },
+      { id: 'a2', title: 'Test', startedAt: '2026-12-05T10:00:00.000Z', activity: [] },
+    ]);
+
+    runtime.emit({ type: 'subagent-finished', villagerId: 'id1', subagentId: 'a1' });
+    pip = (await controller.getSnapshot()).villagers[0]!;
+    expect(pip.subagents?.map((s) => s.id)).toEqual(['a2']);
+
+    // The provider may not finish a helper before the turn ends; the turn's end clears it anyway.
+    runtime.emit({ type: 'turn-finished', villagerId: 'id1', result: { status: 'interrupted' } });
+    await controller.stop();
+    pip = (await controller.getSnapshot()).villagers[0]!;
+    expect(pip.subagents).toBeUndefined();
+    expect('subagents' in pip).toBe(false);
+    const journal = await store.loadJournal('id1');
+    expect(journal.map((e) => e.text)).toEqual(['delegate it', 'Interrupted.']);
+  });
+
   it('notes a runtime refusal in the journal instead of throwing', async () => {
     const { controller, runtime } = setup();
     await controller.start(new FakePopulation());

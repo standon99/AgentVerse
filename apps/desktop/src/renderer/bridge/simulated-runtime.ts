@@ -33,6 +33,30 @@ interface Turn {
 const RISKY = /\b(write|run|delete|remove|install|execute)\b/i;
 /** Words that get a long, multi-paragraph reply, to exercise streaming into a scrolled view. */
 const LONG = /\b(long|explain|plan|story)\b/i;
+/** Words that make the simulated agent start two helper agents (ghosts beside the villager). */
+const DELEGATE = /\b(delegate|subagents?)\b/i;
+
+/**
+ * The helpers' script, in the same words the agents package's describer uses: each step waits,
+ * then starts, reports on or finishes one of the two helpers.
+ */
+const HELPER_TITLES = [
+  { title: 'Survey the workspace', subagentType: 'Explore' },
+  { title: 'Check the tests', subagentType: 'general-purpose' },
+] as const;
+/** Paced slowly enough (about 23 seconds) that the ghosts can be watched and hovered. */
+const HELPER_STEPS: readonly { readonly waitMs: number; readonly helper: 0 | 1; readonly text: string | 'start' | 'finish' }[] = [
+  { waitMs: 0, helper: 0, text: 'start' },
+  { waitMs: 600, helper: 0, text: 'Looking for **/*.md' },
+  { waitMs: 1500, helper: 1, text: 'start' },
+  { waitMs: 600, helper: 1, text: 'Reading package.json' },
+  { waitMs: 3000, helper: 0, text: 'Reading notes.md' },
+  { waitMs: 3000, helper: 1, text: 'Running: npm test' },
+  { waitMs: 3500, helper: 0, text: 'Searching for TODO' },
+  { waitMs: 3500, helper: 1, text: 'Reading test-report.txt' },
+  { waitMs: 5000, helper: 0, text: 'finish' },
+  { waitMs: 2500, helper: 1, text: 'finish' },
+];
 
 function longReply(prompt: string): string {
   return [
@@ -117,6 +141,10 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
       if (!profile.sessionId) {
         this.emit({ type: 'session', villagerId, sessionId: `simulated-${villagerId}-${Date.now()}` });
       }
+      // Helpers start at once, so the preview's `subagents` scenario opens with its ghosts out.
+      if (DELEGATE.test(prompt)) {
+        await this.runHelpers(turn, villagerId);
+      }
       await this.wait(turn, 700);
       this.emit({ type: 'status', villagerId, kind: 'thinking', text: `Thinking about "${truncate(prompt, 40)}"` });
       await this.wait(turn, 1200);
@@ -164,6 +192,30 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
         this.emit({ type: 'error', villagerId, code: 'unknown', message });
         this.emit({ type: 'turn-finished', villagerId, result: { status: 'failed', errorMessage: message } });
       }
+    }
+  }
+
+  /** Plays the two helpers. An interrupt rejects out of here, finishing whichever are still open first. */
+  private async runHelpers(turn: Turn, villagerId: VillagerId): Promise<void> {
+    const ids = HELPER_TITLES.map(() => `sim-helper-${this.nextId++}`);
+    const open = new Set<string>();
+    this.emit({ type: 'status', villagerId, kind: 'tool', text: `Delegating: ${HELPER_TITLES[0].title}` });
+    try {
+      for (const step of HELPER_STEPS) {
+        if (step.waitMs > 0) await this.wait(turn, step.waitMs);
+        const subagentId = ids[step.helper] as string;
+        if (step.text === 'start') {
+          open.add(subagentId);
+          this.emit({ type: 'subagent-started', villagerId, subagentId, ...HELPER_TITLES[step.helper] });
+        } else if (step.text === 'finish') {
+          open.delete(subagentId);
+          this.emit({ type: 'subagent-finished', villagerId, subagentId });
+        } else {
+          this.emit({ type: 'subagent-activity', villagerId, subagentId, text: step.text });
+        }
+      }
+    } finally {
+      for (const subagentId of open) this.emit({ type: 'subagent-finished', villagerId, subagentId });
     }
   }
 

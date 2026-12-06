@@ -33,7 +33,24 @@ export interface VillagerView {
   readonly activity: VillagerActivity;
   readonly pendingPermission?: PermissionRequest;
   readonly journal: readonly JournalEntry[];
+  /** Helper agents running in the current turn, oldest first. Absent when there are none; never saved. */
+  readonly subagents?: readonly SubagentView[];
 }
+
+/** A helper agent started by a villager's agent, as the view shows it (a ghost beside the villager). */
+export interface SubagentView {
+  /** The id of the tool call that started it. */
+  readonly id: string;
+  readonly title: string;
+  readonly subagentType?: string;
+  /** ISO 8601. */
+  readonly startedAt: string;
+  /** Its latest activity lines, newest last, at most `SUBAGENT_ACTIVITY_LINES`. */
+  readonly activity: readonly string[];
+}
+
+/** How many activity lines a subagent keeps. */
+export const SUBAGENT_ACTIVITY_LINES = 5;
 
 export interface AppSnapshot {
   readonly villagers: readonly VillagerView[];

@@ -108,6 +108,64 @@ describe('AgentRuntime with the simulated provider', () => {
     await runtime.dispose();
   });
 
+  it('starts two subagents a second apart and finishes them before the reply when asked to delegate', async () => {
+    const waits: number[] = [];
+    const home = os.homedir();
+    const runtime = new AgentRuntime({
+      providers: [new SimulatedAgentProvider({ dataDir, delay: async (ms) => void waits.push(ms) })],
+      policy: new TrustPolicy(PathResolver.forCurrentPlatform(home)),
+      protectedDirs: defaultProtectedDirs(dataDir, home),
+    });
+    const rec = new Recorder(runtime);
+    await runtime.sendPrompt(profile('ask-risky'), 'Please delegate this survey');
+    const finished = await rec.next('turn-finished');
+    expect(finished.result.status).toBe('completed');
+
+    const helpers = rec.events.filter((e) => e.type.startsWith('subagent-'));
+    const [first, second] = rec.of('subagent-started');
+    expect(first).toMatchObject({ title: 'Survey the workspace', subagentType: 'Explore' });
+    expect(second).toMatchObject({ title: 'Check the tests', subagentType: 'general-purpose' });
+    const id = (e: (typeof helpers)[number]): string => ('subagentId' in e ? e.subagentId : '');
+    expect(helpers.map((e) => [e.type, id(e) === first?.subagentId ? 1 : 2, 'text' in e ? e.text : ''])).toEqual([
+      ['subagent-started', 1, ''],
+      ['subagent-activity', 1, 'Looking for **/*.md'],
+      ['subagent-started', 2, ''],
+      ['subagent-activity', 2, 'Reading package.json'],
+      ['subagent-activity', 1, 'Reading notes.md'],
+      ['subagent-activity', 2, 'Running: npm test'],
+      ['subagent-activity', 1, 'Searching for TODO'],
+      ['subagent-activity', 2, 'Reading test-report.txt'],
+      ['subagent-finished', 1, ''],
+      ['subagent-finished', 2, ''],
+    ]);
+    // A second between the two starts, as the delay saw it.
+    expect(waits.slice(1, 2)).toEqual([1000]);
+    const types = rec.types();
+    expect(types.lastIndexOf('subagent-finished')).toBeLessThan(types.indexOf('text-delta'));
+    expect(types.at(-1)).toBe('turn-finished');
+    await runtime.dispose();
+  });
+
+  it('finishes open subagents when a delegating turn is interrupted', async () => {
+    let release: (() => void) | undefined;
+    const home = os.homedir();
+    const runtime = new AgentRuntime({
+      providers: [new SimulatedAgentProvider({ dataDir, delay: (ms) => (ms === 1000 ? new Promise((resolve) => (release = resolve)) : Promise.resolve()) })],
+      policy: new TrustPolicy(PathResolver.forCurrentPlatform(home)),
+      protectedDirs: defaultProtectedDirs(dataDir, home),
+    });
+    const rec = new Recorder(runtime);
+    await runtime.sendPrompt(profile('ask-risky'), 'spin up a subagent');
+    await rec.next('subagent-activity');
+    await runtime.interrupt('v1');
+    release?.();
+    const finished = await rec.next('turn-finished');
+    expect(finished.result.status).toBe('interrupted');
+    expect(rec.of('subagent-started')).toHaveLength(1);
+    expect(rec.of('subagent-finished').map((e) => e.subagentId)).toEqual([rec.of('subagent-started')[0]?.subagentId]);
+    await runtime.dispose();
+  });
+
   it('routes a write through the trust policy: automatic under ask-risky', async () => {
     const runtime = makeRuntime();
     const rec = new Recorder(runtime);

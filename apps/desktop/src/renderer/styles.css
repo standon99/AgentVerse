@@ -172,6 +172,46 @@ p {
   margin-top: var(--u4);
 }
 
+/* ---- Ghost card: a passive bubble over a subagent's ghost, above the villagers' own bubbles ---- */
+.bubble.ghost-card {
+  /* Above every villager bubble, and steady: its running time changes each second, which must not replay the pop-in. */
+  z-index: 20;
+  min-width: 180px;
+  animation: none;
+}
+
+.ghost-card .bubble-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghost-card-meta {
+  color: var(--c-muted);
+  font-size: var(--text-small);
+}
+
+.ghost-card-lines {
+  margin: var(--u2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+}
+
+.ghost-card-lines li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghost-card-lines li:last-child {
+  color: var(--c-ink);
+}
+
+.ghost-card-lines li:not(:last-child) {
+  color: var(--c-ink-soft);
+}
+
 /* ---- Context menu: a dark slot list ---- */
 .context-menu {
   position: absolute;
