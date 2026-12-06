@@ -1,5 +1,7 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
+import type { DirectorCommand, DirectorView } from './director.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
+import type { WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -63,6 +65,33 @@ export interface VillageBridge {
   onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void;
 }
 
+/** The world simulation, as the view reads and steers it. */
+export interface WorldBridge {
+  getWorld(): Promise<WorldView>;
+  /** Batches of changes, one per simulation tick that changed something. Returns an unsubscribe function. */
+  onWorldUpdate(listener: (update: WorldUpdate) => void): () => void;
+  /** Asks a villager to do something in the world, with the user's authority. */
+  submitIntent(request: WorldIntentRequest): Promise<WorldIntentReply>;
+  /** Stops the villager's current task in the world (not its agent turn). */
+  cancelTask(villagerId: VillagerId): Promise<WorldIntentReply>;
+  /**
+   * Whether the village can be seen. While it cannot, the core slows the simulation's tick and
+   * the director makes no calls.
+   */
+  setViewVisible(visible: boolean): Promise<void>;
+}
+
+/** The orchestrator panel's door to the director in the core. */
+export interface DirectorBridge {
+  getDirector(): Promise<DirectorView>;
+  /** Returns the director's state after the command. */
+  directorCommand(command: DirectorCommand): Promise<DirectorView>;
+  onDirectorUpdate(listener: (view: DirectorView) => void): () => void;
+}
+
+/** Everything the village view talks to: villagers and their agents, the world, the director. */
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge {}
+
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
   getSnapshot: 'village:get-snapshot',
@@ -74,6 +103,17 @@ export const IPC = {
   updateVillager: 'village:update-villager',
   setApiKey: 'village:set-api-key',
   clearApiKey: 'village:clear-api-key',
+  getWorld: 'village:get-world',
+  submitIntent: 'village:submit-intent',
+  cancelTask: 'village:cancel-task',
+  setViewVisible: 'village:set-view-visible',
+  getDirector: 'village:get-director',
+  directorCommand: 'village:director-command',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
+  worldUpdate: 'village:world-update',
+  directorUpdate: 'village:director-update',
 } as const;
+
+/** Channels the main process pushes on; every other channel is an invoke from the view. */
+export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate] as const;

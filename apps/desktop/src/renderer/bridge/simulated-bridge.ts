@@ -1,19 +1,29 @@
 import type {
   AgentEventListener,
+  AppBridge,
   AppSnapshot,
   CredentialStatus,
+  DirectorCommand,
+  DirectorView,
   JournalEntry,
   PermissionDecision,
   PermissionRequestId,
-  VillageBridge,
   VillagerId,
   VillagerPatch,
   VillagerProfile,
+  WorldIntentReply,
+  WorldIntentRequest,
+  WorldUpdate,
+  WorldView,
 } from '@agent-village/protocol';
+import { PreviewBrainFactory } from '../../core/director/brains.js';
+import { DirectorService } from '../../core/director/director-service.js';
 import type { CredentialManager } from '../../core/ports.js';
-import { systemClock } from '../../core/ports.js';
+import { InMemoryDocumentStore, systemClock, timerScheduler } from '../../core/ports.js';
 import { FIRST_VILLAGER, VillageController } from '../../core/village-controller.js';
+import { VillageCore } from '../../core/village-core.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
+import { WorldService } from '../../core/world/world-service.js';
 import { longHistory, shortHistory } from './seed-conversations.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
@@ -38,6 +48,15 @@ export type Scenario = (typeof SCENARIOS)[number];
 export function parseScenario(search: string): Scenario {
   const value = new URLSearchParams(search).get('scenario');
   return (SCENARIOS as readonly string[]).includes(value ?? '') ? (value as Scenario) : 'fresh';
+}
+
+/** `?seed=<n>` picks the world; without it every load is a new world. */
+export function parseSeed(search: string): number | undefined {
+  const value = new URLSearchParams(search).get('seed');
+  if (value === null || !/^\d{1,10}$/.test(value)) {
+    return undefined;
+  }
+  return Number(value);
 }
 
 /**
@@ -69,85 +88,144 @@ class PretendCredentials implements CredentialManager {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * A complete VillageBridge that runs inside the page: the real VillageController over an
- * in-memory store and the simulated agent runtime. Used automatically when there is no
- * `window.village` (a plain browser), so the whole view works without Electron.
+ * The whole core running inside the page: the real VillageController over an in-memory store
+ * and the simulated agent runtime, a real simulated World ticking on browser timers, and a
+ * Director with the scripted planner. Used automatically when there is no `window.village` (a
+ * plain browser), so the entire village works without Electron or an API key. Nothing is saved:
+ * a reload starts afresh (the same world again with the same `?seed=`).
  */
-export class SimulatedBridge implements VillageBridge {
-  private readonly controller: VillageController;
+export class SimulatedBridge implements AppBridge {
+  readonly seed: number;
+  private readonly core: VillageCore;
   private readonly ready: Promise<void>;
   private nextId = 1;
 
-  constructor(scenario: Scenario) {
+  constructor(scenario: Scenario, seed: number | undefined) {
+    this.seed = seed ?? Math.floor(Math.random() * 1_000_000);
     const credentials = new PretendCredentials();
     const store = new InMemoryVillageStore();
-    this.controller = new VillageController({
+    const reportError = (message: string, error: unknown): void => console.error(message, error);
+    const controller = new VillageController({
       store,
       runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey),
       credentials,
       workspaces: { provision: async (id) => `/simulated/villagers/${id}/workspace` },
       clock: systemClock,
       newId: () => `sim-${this.nextId++}`,
-      reportError: (message, error) => console.error(message, error),
+      reportError,
     });
-    this.ready = this.seed(store, scenario).then(() => this.controller.start()).then(() => this.play(scenario));
+    const world = new WorldService({
+      store: new InMemoryDocumentStore(),
+      scheduler: timerScheduler,
+      now: () => Date.now(),
+      newSeed: () => this.seed,
+      reportError,
+      log: (message) => console.info(message),
+    });
+    const director = new DirectorService({
+      store: new InMemoryDocumentStore(),
+      brains: new PreviewBrainFactory(),
+      now: () => Date.now(),
+      scheduler: timerScheduler,
+      reportError,
+    });
+    this.core = new VillageCore({ controller, world, director });
+    this.ready = this.seedScenario(store, scenario).then(() => this.core.start()).then(() => this.play(scenario));
   }
 
   async getSnapshot(): Promise<AppSnapshot> {
     await this.ready;
-    return this.controller.getSnapshot();
+    return this.core.getSnapshot();
   }
 
   async sendPrompt(villagerId: VillagerId, text: string): Promise<void> {
     await this.ready;
-    return this.controller.sendPrompt(villagerId, text);
+    return this.core.sendPrompt(villagerId, text);
   }
 
   async resolvePermission(villagerId: VillagerId, requestId: PermissionRequestId, decision: PermissionDecision): Promise<void> {
     await this.ready;
-    return this.controller.resolvePermission(villagerId, requestId, decision);
+    return this.core.resolvePermission(villagerId, requestId, decision);
   }
 
   async interrupt(villagerId: VillagerId): Promise<void> {
     await this.ready;
-    return this.controller.interrupt(villagerId);
+    return this.core.interrupt(villagerId);
   }
 
   async wake(villagerId: VillagerId): Promise<void> {
     await this.ready;
-    return this.controller.wake(villagerId);
+    return this.core.wake(villagerId);
   }
 
   async markResultSeen(villagerId: VillagerId): Promise<void> {
     await this.ready;
-    return this.controller.markResultSeen(villagerId);
+    return this.core.markResultSeen(villagerId);
   }
 
   async updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
     await this.ready;
-    return this.controller.updateVillager(villagerId, patch);
+    return this.core.updateVillager(villagerId, patch);
   }
 
   async setApiKey(key: string): Promise<CredentialStatus> {
     await this.ready;
-    return this.controller.setApiKey(key);
+    return this.core.setApiKey(key);
   }
 
   async clearApiKey(): Promise<CredentialStatus> {
     await this.ready;
-    return this.controller.clearApiKey();
+    return this.core.clearApiKey();
   }
 
   onAgentEvent(listener: AgentEventListener): () => void {
-    return this.controller.onAgentEvent(listener);
+    return this.core.onAgentEvent(listener);
   }
 
   onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void {
-    return this.controller.onSnapshot(listener);
+    return this.core.onSnapshot(listener);
+  }
+
+  async getWorld(): Promise<WorldView> {
+    await this.ready;
+    return this.core.getWorld();
+  }
+
+  onWorldUpdate(listener: (update: WorldUpdate) => void): () => void {
+    return this.core.onWorldUpdate(listener);
+  }
+
+  async submitIntent(request: WorldIntentRequest): Promise<WorldIntentReply> {
+    await this.ready;
+    return this.core.submitIntent(request);
+  }
+
+  async cancelTask(villagerId: VillagerId): Promise<WorldIntentReply> {
+    await this.ready;
+    return this.core.cancelTask(villagerId);
+  }
+
+  async setViewVisible(visible: boolean): Promise<void> {
+    await this.ready;
+    return this.core.setViewVisible(visible);
+  }
+
+  async getDirector(): Promise<DirectorView> {
+    await this.ready;
+    return this.core.getDirector();
+  }
+
+  async directorCommand(command: DirectorCommand): Promise<DirectorView> {
+    await this.ready;
+    return this.core.directorCommand(command);
+  }
+
+  onDirectorUpdate(listener: (view: DirectorView) => void): () => void {
+    return this.core.onDirectorUpdate(listener);
   }
 
   /** Puts a saved villager in the store before the controller loads it. */
-  private async seed(store: InMemoryVillageStore, scenario: Scenario): Promise<void> {
+  private async seedScenario(store: InMemoryVillageStore, scenario: Scenario): Promise<void> {
     const seeded: readonly Scenario[] = ['dormant', 'dormant-old', 'dormant-long', 'claude-no-key', 'long-history'];
     if (!seeded.includes(scenario)) {
       return;
@@ -176,7 +254,7 @@ export class SimulatedBridge implements VillageBridge {
 
   /** Drives the village into the requested state after start-up. */
   private async play(scenario: Scenario): Promise<void> {
-    const first = (await this.controller.getSnapshot()).villagers[0];
+    const first = (await this.core.getSnapshot()).villagers[0];
     if (!first) {
       return;
     }
@@ -187,7 +265,7 @@ export class SimulatedBridge implements VillageBridge {
     };
     const prompt = prompts[scenario];
     if (prompt) {
-      await this.controller.sendPrompt(first.profile.id, prompt);
+      await this.core.sendPrompt(first.profile.id, prompt);
     }
   }
 }

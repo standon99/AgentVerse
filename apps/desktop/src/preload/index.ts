@@ -3,8 +3,10 @@ import {
   IPC,
   type AgentEvent,
   type AgentEventListener,
+  type AppBridge,
   type AppSnapshot,
-  type VillageBridge,
+  type DirectorView,
+  type WorldUpdate,
 } from '@agent-village/protocol';
 
 /**
@@ -19,7 +21,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
   };
 }
 
-const bridge: VillageBridge = {
+const bridge: AppBridge = {
   getSnapshot: () => ipcRenderer.invoke(IPC.getSnapshot),
   sendPrompt: (villagerId, text) => ipcRenderer.invoke(IPC.sendPrompt, villagerId, text),
   resolvePermission: (villagerId, requestId, decision) =>
@@ -32,6 +34,16 @@ const bridge: VillageBridge = {
   clearApiKey: () => ipcRenderer.invoke(IPC.clearApiKey),
   onAgentEvent: (listener: AgentEventListener) => subscribe<AgentEvent>(IPC.agentEvent, listener),
   onSnapshot: (listener: (snapshot: AppSnapshot) => void) => subscribe<AppSnapshot>(IPC.snapshot, listener),
+
+  getWorld: () => ipcRenderer.invoke(IPC.getWorld),
+  onWorldUpdate: (listener: (update: WorldUpdate) => void) => subscribe<WorldUpdate>(IPC.worldUpdate, listener),
+  submitIntent: (request) => ipcRenderer.invoke(IPC.submitIntent, request),
+  cancelTask: (villagerId) => ipcRenderer.invoke(IPC.cancelTask, villagerId),
+  setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
+
+  getDirector: () => ipcRenderer.invoke(IPC.getDirector),
+  directorCommand: (command) => ipcRenderer.invoke(IPC.directorCommand, command),
+  onDirectorUpdate: (listener: (view: DirectorView) => void) => subscribe<DirectorView>(IPC.directorUpdate, listener),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

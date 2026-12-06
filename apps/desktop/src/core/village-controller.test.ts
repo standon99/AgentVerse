@@ -9,7 +9,21 @@ import type {
 } from '@agent-village/protocol';
 import type { CredentialManager } from './ports.js';
 import { InMemoryVillageStore } from './village-store.js';
-import { FIRST_VILLAGER, VillageController } from './village-controller.js';
+import { FIRST_VILLAGER, VillageController, type Population } from './village-controller.js';
+import { LOOK_PRESETS } from './looks.js';
+
+/** A world with the given inhabitants; records who was adopted into it. */
+class FakePopulation implements Population {
+  readonly adopted: string[] = [];
+  constructor(private readonly people: { id: string; name: string }[] = [{ id: 'id1', name: 'Pip' }]) {}
+  inhabitants(): readonly { id: string; name: string }[] {
+    return this.people;
+  }
+  adopt(profile: { id: string; name: string }): void {
+    this.adopted.push(profile.id);
+    this.people.push({ id: profile.id, name: profile.name });
+  }
+}
 
 class FakeRuntime implements AgentRuntimeApi {
   readonly prompts: { profile: VillagerProfile; prompt: string }[] = [];
@@ -78,16 +92,31 @@ function setup(store = new InMemoryVillageStore()) {
 }
 
 describe('VillageController', () => {
-  it('creates Pip on first launch with a workspace', async () => {
+  it('creates a profile for every inhabitant on first launch, each with its own look', async () => {
     const { controller, store, provisioned } = setup();
-    await controller.start();
+    await controller.start(new FakePopulation([{ id: 'id1', name: 'Pip' }, { id: 'mia', name: 'Mia' }, { id: 'otto', name: 'Otto' }]));
     const snapshot = await controller.getSnapshot();
-    expect(snapshot.villagers).toHaveLength(1);
+    expect(snapshot.villagers).toHaveLength(3);
     const pip = snapshot.villagers[0]!;
     expect(pip.profile).toMatchObject({ ...FIRST_VILLAGER, workspaceDir: '/data/villagers/id1/workspace' });
     expect(pip.activity).toBe('idle');
-    expect(provisioned).toContain('id1');
-    expect(await store.loadProfiles()).toHaveLength(1);
+    const looks = snapshot.villagers.map((v) => v.profile.look?.preset);
+    expect(new Set(looks).size).toBe(3);
+    expect(looks.every((look) => (LOOK_PRESETS as readonly (string | undefined)[]).includes(look))).toBe(true);
+    expect(provisioned).toEqual(expect.arrayContaining(['id1', 'mia', 'otto']));
+    expect(await store.loadProfiles()).toHaveLength(3);
+  });
+
+  it('moves a saved villager with no place in the world into it, and gives it a look', async () => {
+    const store = new InMemoryVillageStore();
+    await store.saveProfile({ id: 'old-pip', ...FIRST_VILLAGER, workspaceDir: '/w', createdAt: '2026-01-01T00:00:00Z', lastActiveAt: '2026-01-01T00:00:00Z' });
+    const { controller } = setup(store);
+    const population = new FakePopulation([{ id: 'mia', name: 'Mia' }]);
+    await controller.start(population);
+    expect(population.adopted).toEqual(['old-pip']);
+    const ids = (await controller.getSnapshot()).villagers.map((v) => v.profile.id);
+    expect(ids).toEqual(['old-pip', 'mia']);
+    expect((await store.loadProfiles()).find((p) => p.id === 'old-pip')?.look).toBeDefined();
   });
 
   it('starts a villager with a saved session as dormant', async () => {
@@ -101,7 +130,7 @@ describe('VillageController', () => {
       lastActiveAt: '2026-01-01T00:00:00Z',
     });
     const { controller, runtime } = setup(store);
-    await controller.start();
+    await controller.start(new FakePopulation());
     expect((await controller.getSnapshot()).villagers[0]?.activity).toBe('dormant');
     await controller.wake('old');
     expect((await controller.getSnapshot()).villagers[0]?.activity).toBe('idle');
@@ -110,7 +139,7 @@ describe('VillageController', () => {
 
   it('journals the prompt, calls the runtime and persists agent events', async () => {
     const { controller, runtime, store } = setup();
-    await controller.start();
+    await controller.start(new FakePopulation());
     const snapshots: string[] = [];
     controller.onSnapshot((s) => snapshots.push(s.villagers[0]!.activity));
     const forwarded: AgentEvent[] = [];
@@ -135,7 +164,7 @@ describe('VillageController', () => {
 
   it('notes a runtime refusal in the journal instead of throwing', async () => {
     const { controller, runtime } = setup();
-    await controller.start();
+    await controller.start(new FakePopulation());
     runtime.rejectNext = new Error('no key');
     await expect(controller.sendPrompt('id1', 'go')).resolves.toBeUndefined();
     const journal = (await controller.getSnapshot()).villagers[0]!.journal;
@@ -144,7 +173,7 @@ describe('VillageController', () => {
 
   it('refuses a second prompt while working', async () => {
     const { controller, runtime } = setup();
-    await controller.start();
+    await controller.start(new FakePopulation());
     runtime.emit({ type: 'turn-started', villagerId: 'id1' });
     await controller.sendPrompt('id1', 'more');
     expect(runtime.prompts).toEqual([]);
@@ -152,7 +181,7 @@ describe('VillageController', () => {
 
   it('rejects empty names in profile patches', async () => {
     const { controller } = setup();
-    await controller.start();
+    await controller.start(new FakePopulation());
     await controller.updateVillager('id1', { name: '   ', trust: 'ask-always' });
     const profile = (await controller.getSnapshot()).villagers[0]!.profile;
     expect(profile.name).toBe('Pip');
@@ -161,7 +190,7 @@ describe('VillageController', () => {
 
   it('updates credential status in snapshots', async () => {
     const { controller } = setup();
-    await controller.start();
+    await controller.start(new FakePopulation());
     const status = await controller.setApiKey('sk-test');
     expect(status.hasApiKey).toBe(true);
     expect((await controller.getSnapshot()).credentials.hasApiKey).toBe(true);

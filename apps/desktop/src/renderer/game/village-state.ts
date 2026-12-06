@@ -1,4 +1,4 @@
-import type { AgentEvent, AppSnapshot, VillageBridge, VillagerId, VillagerView } from '@agent-village/protocol';
+import type { AgentEvent, AppSnapshot, StatusKind, VillageBridge, VillagerId, VillagerView } from '@agent-village/protocol';
 
 /**
  * What a villager is saying right now, built from raw agent events between snapshots. None of it
@@ -8,13 +8,15 @@ import type { AgentEvent, AppSnapshot, VillageBridge, VillagerId, VillagerView }
 export interface LiveSpeech {
   /** The latest status line of the running turn ("Reading files"), cleared when a reply completes or the turn ends. */
   readonly status: string | undefined;
+  /** What the latest status line describes (thinking, a tool), so the villager can act it out. */
+  readonly statusKind: StatusKind | undefined;
   /** Assistant text streamed so far in the current message. */
   readonly streaming: string;
   /** The newest short thing to show over a working villager: a status, or the last line of a finished reply. */
   readonly headline: string | undefined;
 }
 
-const SILENT: LiveSpeech = { status: undefined, streaming: '', headline: undefined };
+const SILENT: LiveSpeech = { status: undefined, statusKind: undefined, streaming: '', headline: undefined };
 
 /** Longest line shown in a working villager's bubble. */
 export const BUBBLE_LINE_LENGTH = 80;
@@ -101,7 +103,7 @@ export class VillageState {
       case 'status':
         this.settled.delete(id);
         // A new status means any previous message is complete; show the status instead.
-        this.speech.set(id, { status: event.text, streaming: '', headline: event.text });
+        this.speech.set(id, { status: event.text, statusKind: event.kind, streaming: '', headline: event.text });
         break;
       case 'text-delta': {
         // A delta after a settled reply starts the next message.
@@ -111,7 +113,7 @@ export class VillageState {
       }
       case 'message':
         this.settled.add(id);
-        this.speech.set(id, { ...previous, status: undefined, headline: lastLine(event.text) });
+        this.speech.set(id, { ...previous, status: undefined, statusKind: undefined, headline: lastLine(event.text) });
         break;
       default:
         return;

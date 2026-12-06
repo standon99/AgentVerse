@@ -1,12 +1,17 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { ipcMain } from 'electron';
 import { createAgentRuntime } from '@agent-village/agents';
-import { systemClock } from '../core/ports.js';
+import { StandardBrainFactory } from '../core/director/brains.js';
+import { DirectorService } from '../core/director/director-service.js';
+import { systemClock, timerScheduler } from '../core/ports.js';
 import { VillageController } from '../core/village-controller.js';
+import { VillageCore } from '../core/village-core.js';
+import { WorldService } from '../core/world/world-service.js';
 import { DiskWorkspaceProvisioner } from './disk-workspace-provisioner.js';
 import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
 import { IpcRouter } from './ipc-router.js';
+import { JsonFileDocumentStore } from './json-document-store.js';
 import { JsonFileVillageStore } from './json-file-village-store.js';
 import { EncryptedFileSecretStore } from './secret-store.js';
 import { VillageWindow } from './village-window.js';
@@ -22,7 +27,7 @@ export interface CompositionOptions {
 
 export interface VillageApp {
   readonly window: VillageWindow;
-  /** Stops the controller and the agent runtime. Safe to call once, at quit. */
+  /** Stops the core and the agent runtime, saving the world and the director. Safe to call once, at quit. */
   shutdown(): Promise<void>;
 }
 
@@ -31,18 +36,24 @@ export interface VillageApp {
  * the agents package. Everything else depends on interfaces.
  */
 export async function composeVillageApp(options: CompositionOptions): Promise<VillageApp> {
+  const reportError = (message: string, error: unknown): void => console.error(message, error);
+  const log = (message: string): void => console.info(`[village] ${message}`);
+  const document = (name: string): JsonFileDocumentStore => new JsonFileDocumentStore(join(options.userDataDir, name), reportError);
+
   const secrets = new EncryptedFileSecretStore(
     new ElectronSafeStorageEncryptor(options.platform),
     join(options.userDataDir, 'credentials', 'anthropic-api-key.bin'),
   );
+  // The only read path for the key. It goes to the agent runtime and the director's cloud brain,
+  // which both read it per request, and nowhere else.
+  const getApiKey = (): Promise<string | undefined> => secrets.getApiKey();
 
   const runtime = createAgentRuntime({
     dataDir: join(options.userDataDir, 'agents'),
-    // The key file, villager list and journals all live here. Workspaces do too, and the
+    // The key file, villager list, world and journals all live here. Workspaces do too, and the
     // runtime exempts each villager's own workspace.
     protectedDirs: [options.userDataDir],
-    // The only read path for the key. It goes to the runtime and nowhere else.
-    getApiKey: () => secrets.getApiKey(),
+    getApiKey,
   });
 
   const controller = new VillageController({
@@ -52,26 +63,47 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     workspaces: new DiskWorkspaceProvisioner(options.userDataDir),
     clock: systemClock,
     newId: () => randomUUID(),
-    reportError: (message, error) => console.error(message, error),
+    reportError,
   });
+
+  const world = new WorldService({
+    store: document('world.json'),
+    scheduler: timerScheduler,
+    now: () => Date.now(),
+    newSeed: () => randomInt(1, 2 ** 31 - 1),
+    reportError,
+    log,
+  });
+
+  const director = new DirectorService({
+    store: document('director.json'),
+    brains: new StandardBrainFactory(getApiKey),
+    now: () => Date.now(),
+    scheduler: timerScheduler,
+    reportError,
+  });
+
+  const core = new VillageCore({ controller, world, director });
 
   const window = new VillageWindow({
     preloadPath: join(options.mainDir, '../preload/index.cjs'),
-    indexHtmlPath: join(options.mainDir, '../renderer/index.html'),
+    rendererDir: join(options.mainDir, '../renderer'),
     devServerUrl: options.devServerUrl,
+    onVisibilityChange: (visible) => core.setHostVisible(visible),
   });
 
-  const router = new IpcRouter(ipcMain, controller, window);
+  const router = new IpcRouter(ipcMain, core, window);
   router.register();
-  await controller.start();
+  await core.start();
   window.open();
 
   return {
     window,
     async shutdown() {
       router.dispose();
-      await controller.stop();
+      await core.stop();
       await runtime.dispose();
+      log('Village stopped; world and director saved.');
     },
   };
 }

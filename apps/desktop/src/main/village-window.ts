@@ -1,12 +1,15 @@
 import { BrowserWindow, type IpcMainInvokeEvent } from 'electron';
-import type { AgentEvent, AppSnapshot } from '@agent-village/protocol';
-import type { RendererSink } from './ipc-router.js';
+import { APP_INDEX_URL, serveAppScheme } from './app-protocol.js';
+import type { PushPayload, RendererSink } from './ipc-router.js';
 
 export interface VillageWindowOptions {
   readonly preloadPath: string;
   /** Dev server URL while developing; undefined in a built app. */
   readonly devServerUrl: string | undefined;
-  readonly indexHtmlPath: string;
+  /** The built renderer (index.html, scripts and the art), served over the app scheme. */
+  readonly rendererDir: string;
+  /** Called when the window becomes visible or not (shown, hidden, minimised, restored, closed). */
+  readonly onVisibilityChange: (visible: boolean) => void;
 }
 
 /**
@@ -15,11 +18,15 @@ export interface VillageWindowOptions {
  */
 export class VillageWindow implements RendererSink {
   private window: BrowserWindow | undefined;
+  private schemeServed = false;
 
   constructor(private readonly options: VillageWindowOptions) {}
 
   open(): void {
     if (this.window && !this.window.isDestroyed()) {
+      if (this.window.isMinimized()) {
+        this.window.restore();
+      }
       this.window.focus();
       return;
     }
@@ -30,7 +37,7 @@ export class VillageWindow implements RendererSink {
       minHeight: 420,
       title: 'Agent Village',
       show: false,
-      backgroundColor: '#3f7f3a',
+      backgroundColor: '#2f5d2a',
       autoHideMenuBar: true,
       webPreferences: {
         preload: this.options.preloadPath,
@@ -47,6 +54,12 @@ export class VillageWindow implements RendererSink {
     window.once('ready-to-show', () => window.show());
     // The page title would otherwise replace the window title.
     window.on('page-title-updated', (event) => event.preventDefault());
+    // The core slows the world and pauses the director while nobody can see the village.
+    const visibility = this.options.onVisibilityChange;
+    window.on('show', () => visibility(true));
+    window.on('restore', () => visibility(true));
+    window.on('hide', () => visibility(false));
+    window.on('minimize', () => visibility(false));
 
     const contents = window.webContents;
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -54,18 +67,30 @@ export class VillageWindow implements RendererSink {
     contents.on('will-navigate', (event) => event.preventDefault());
     contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     contents.session.setPermissionCheckHandler(() => false);
+    // View warnings and errors also go to the terminal, where problems in a built app are visible.
+    contents.on('console-message', (details) => {
+      if (details.level === 'warning' || details.level === 'error') {
+        console.warn(`[view ${details.level}] ${details.message} (${details.sourceId}:${details.lineNumber})`);
+      }
+    });
+    contents.on('render-process-gone', (_event, details) => console.error(`[view] renderer stopped: ${details.reason}`));
 
     if (this.options.devServerUrl) {
       void window.loadURL(this.options.devServerUrl);
     } else {
-      void window.loadFile(this.options.indexHtmlPath);
+      if (!this.schemeServed) {
+        serveAppScheme(this.options.rendererDir);
+        this.schemeServed = true;
+      }
+      void window.loadURL(APP_INDEX_URL);
     }
     window.on('closed', () => {
       this.window = undefined;
+      visibility(false);
     });
   }
 
-  send(channel: string, payload: AgentEvent | AppSnapshot): void {
+  send(channel: string, payload: PushPayload): void {
     const window = this.window;
     if (window && !window.isDestroyed()) {
       window.webContents.send(channel, payload);

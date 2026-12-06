@@ -1,106 +1,89 @@
 // Must come before any renderer is created: the strict CSP forbids eval, which PixiJS
 // otherwise uses to generate shader upload code.
 import 'pixi.js/unsafe-eval';
-import { Application, Container, Sprite, Texture, TextureSource, TilingSprite } from 'pixi.js';
-import type { VillagerId } from '@agent-village/protocol';
+import { Application, Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
+import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
+import { castsTreeShadow, featureArt } from '../art/feature-art.js';
+import type { FrameRef } from '../art/look-composer.js';
+import type { SpriteDefinition } from '../art/manifest.js';
+import type { VillageArt } from '../art/village-art.js';
+import type { AtlasFrame } from '../art/world-sprites.js';
 import type { Camera } from '../game/camera.js';
-import type { ActorPose } from '../game/villager-actor.js';
-import {
-  OLD_MARKER,
-  SHADOW,
-  SLEEP_MARKER,
-  VILLAGER_FRAMES,
-  drawGrassTile,
-  drawPixelMap,
-  type VillagerFrameName,
-} from './placeholder-art.js';
+import type { WorldState } from '../game/world-state.js';
+import { TILE_PX, type Vec2 } from '../game/world-geometry.js';
+import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
+import { TerrainLayer } from './terrain-layer.js';
 
-type FrameTextures = Record<VillagerFrameName, Texture>;
-
-/** One villager's display objects. */
-class VillagerSprite {
-  readonly root = new Container();
-  private readonly shadow: Sprite;
-  private readonly body: Sprite;
-  private readonly sleep: Sprite;
-  private readonly old: Sprite;
-
-  constructor(
-    private readonly frames: FrameTextures,
-    textures: { shadow: Texture; sleep: Texture; old: Texture },
-  ) {
-    this.shadow = new Sprite(textures.shadow);
-    this.shadow.anchor.set(0.5, 0.5);
-    this.body = new Sprite(frames.stand);
-    // Feet at the origin, so the container's position is where the villager stands.
-    this.body.anchor.set(0.5, 1);
-    this.sleep = new Sprite(textures.sleep);
-    this.old = new Sprite(textures.old);
-    this.old.anchor.set(0.5, 1);
-    this.root.addChild(this.shadow, this.body, this.sleep, this.old);
-  }
-
-  apply(pose: ActorPose): void {
-    this.root.position.set(Math.round(pose.position.x), Math.round(pose.position.y));
-    // Sprites further down the screen are drawn in front.
-    this.root.zIndex = pose.position.y;
-    this.body.texture = this.frames[frameFor(pose)];
-    this.body.position.set(pose.wobble, -pose.lift);
-    this.body.scale.x = pose.facing === 'left' ? -1 : 1;
-    this.sleep.visible = pose.showSleep;
-    // The "z" drifts up a pixel on alternate frames.
-    this.sleep.position.set(4, -22 - pose.frame);
-    this.old.visible = pose.showOld;
-    this.old.position.set(0, -18);
-  }
-
-  destroy(): void {
-    this.root.destroy({ children: true });
-  }
+/** How a villager is drawn this frame. */
+export interface VillagerDrawing {
+  /** Feet, in world pixels. */
+  readonly feet: Vec2;
+  readonly frame: FrameRef | undefined;
+  readonly sleeping: boolean;
+  readonly old: boolean;
 }
 
-function frameFor(pose: ActorPose): VillagerFrameName {
-  switch (pose.animation) {
-    case 'walk':
-    case 'run':
-      return pose.frame === 0 ? 'walkA' : 'walkB';
-    case 'busy':
-      return pose.frame === 0 ? 'stand' : 'busy';
-    case 'sleep':
-      return 'sleep';
-    case 'hop':
-      return 'walkB';
-    case 'stand':
-      return 'stand';
-  }
+interface PlacedFeature {
+  readonly feature: WorldFeature;
+  readonly sprite: Sprite;
+  readonly frame: AtlasFrame;
+  readonly shadow: Sprite | undefined;
 }
+
+interface VillagerSprites {
+  readonly body: Sprite;
+  readonly sleep: Sprite;
+  readonly old: Sprite;
+  frame: FrameRef | undefined;
+}
+
+/** Effect frames advance this often. */
+const EFFECT_FRAME_MS = 180;
 
 /**
- * The PixiJS side of the village: a grass field filling the window and villager sprites, drawn when `render` is
- * called. It has no timing or input of its own; the render loop and the game decide those.
+ * The PixiJS side of the village. Layers, bottom to top: terrain chunks; water effects; tree
+ * shadows; one depth-sorted layer holding every feature and villager (sorted by where each
+ * touches the ground); and status markers. Static things are created once and changed only when
+ * the world changes; per frame only villagers and a few effect sprites are touched. It has no
+ * timing or input of its own: the render loop and the app decide those.
  */
 export class VillageScene {
-  private readonly world = new Container({ sortableChildren: true });
-  private readonly villagers = new Map<VillagerId, VillagerSprite>();
-  /**
-   * Placeholder grass that always fills the window: resized to the visible part of the world on
-   * every camera change, with the pattern pinned to world coordinates so it does not slide.
-   */
-  private readonly ground: TilingSprite;
+  private readonly world = new Container();
+  private readonly effects = new Container();
+  private readonly shadows = new Container();
+  private readonly sorted = new Container({ sortableChildren: true });
+  private readonly markers = new Container();
+  private readonly terrain: TerrainLayer;
+  private readonly atlas: TextureSource;
+  private readonly atlasTextures = new Map<AtlasFrame, Texture>();
+  private readonly frameTextures = new WeakMap<FrameRef, Texture>();
+  private readonly canvasSources = new WeakMap<HTMLCanvasElement, TextureSource>();
+  private readonly placed = new Map<number, PlacedFeature>();
+  private readonly springs = new Map<number, Sprite>();
+  private readonly ripples: Sprite[] = [];
+  private readonly villagers = new Map<VillagerId, VillagerSprites>();
+  private readonly unsubscribe: () => void;
 
   private constructor(
     private readonly app: Application,
     private readonly host: HTMLElement,
-    private readonly frames: FrameTextures,
-    private readonly markers: { shadow: Texture; sleep: Texture; old: Texture },
+    private readonly art: VillageArt,
+    private readonly state: WorldState,
   ) {
-    this.ground = new TilingSprite({ texture: canvasTexture(drawGrassTile()), width: 1, height: 1 });
-    this.ground.zIndex = Number.NEGATIVE_INFINITY;
-    this.world.addChild(this.ground);
+    this.terrain = new TerrainLayer(art.painter, art.terrainSheet, art.decals);
+    this.atlas = TextureSource.from(art.sprites.canvas);
+    this.atlas.scaleMode = 'nearest';
+    this.world.addChild(this.terrain.container, this.effects, this.shadows, this.sorted, this.markers);
     app.stage.addChild(this.world);
+    this.unsubscribe = state.subscribe({
+      reset: () => this.rebuild(),
+      tiles: (changed) => this.terrain.update(changed),
+      feature: (x, y, _before, after) => this.placeFeature(x, y, after),
+    });
+    this.rebuild();
   }
 
-  static async create(host: HTMLElement): Promise<VillageScene> {
+  static async create(host: HTMLElement, art: VillageArt, state: WorldState): Promise<VillageScene> {
     // Pixel art must never be smoothed.
     TextureSource.defaultOptions.scaleMode = 'nearest';
     const app = new Application();
@@ -112,67 +95,120 @@ export class VillageScene {
       roundPixels: true,
       resolution: window.devicePixelRatio || 1,
       autoDensity: true,
-      // From the theme, so a world theme recolours the canvas behind the ground as well.
-      background: getComputedStyle(document.documentElement).getPropertyValue('--c-world').trim() || '#2f5d2a',
+      background: getComputedStyle(document.documentElement).getPropertyValue('--c-world').trim() || undefined,
       // Input reaches the game through PointerSource only, so PixiJS's own event system,
       // accessibility overlay and filters are not loaded at all.
       skipExtensionImports: true,
     });
     app.canvas.classList.add('village-canvas');
     host.append(app.canvas);
-    const frames = Object.fromEntries(
-      Object.entries(VILLAGER_FRAMES).map(([name, rows]) => [name, canvasTexture(drawPixelMap(rows))]),
-    ) as FrameTextures;
-    const markers = {
-      shadow: canvasTexture(drawPixelMap(SHADOW)),
-      sleep: canvasTexture(drawPixelMap(SLEEP_MARKER)),
-      old: canvasTexture(drawPixelMap(OLD_MARKER)),
-    };
-    return new VillageScene(app, host, frames, markers);
-  }
-
-  /** The element pointer input should be read from. */
-  get surface(): HTMLElement {
-    return this.host;
+    return new VillageScene(app, host, art, state);
   }
 
   get viewportSize(): { width: number; height: number } {
     return { width: this.host.clientWidth, height: this.host.clientHeight };
   }
 
-  /** Adds and removes sprites so there is exactly one per villager id. */
+  /** The world's size in pixels, for keeping the camera over it. */
+  get worldPixels(): { width: number; height: number } {
+    return { width: this.state.width * TILE_PX, height: this.state.height * TILE_PX };
+  }
+
+  /** Adds and removes villager sprites so there is exactly one set per id. */
   syncVillagers(ids: readonly VillagerId[]): void {
-    for (const [id, sprite] of this.villagers) {
-      if (!ids.includes(id)) {
-        sprite.destroy();
+    const wanted = new Set(ids);
+    for (const [id, sprites] of this.villagers) {
+      if (!wanted.has(id)) {
+        sprites.body.destroy();
+        sprites.sleep.destroy();
+        sprites.old.destroy();
         this.villagers.delete(id);
       }
     }
     for (const id of ids) {
-      if (!this.villagers.has(id)) {
-        const sprite = new VillagerSprite(this.frames, this.markers);
-        this.villagers.set(id, sprite);
-        this.world.addChild(sprite.root);
-      }
+      if (this.villagers.has(id)) continue;
+      const body = new Sprite();
+      body.visible = false;
+      const sleep = this.atlasSprite(MARKER_SLEEP);
+      const old = this.atlasSprite(MARKER_OLD);
+      sleep.anchor.set(0.5, 1);
+      old.anchor.set(0.5, 1);
+      this.sorted.addChild(body);
+      this.markers.addChild(sleep, old);
+      this.villagers.set(id, { body, sleep, old, frame: undefined });
     }
   }
 
-  setPose(id: VillagerId, pose: ActorPose): void {
-    this.villagers.get(id)?.apply(pose);
+  drawVillager(id: VillagerId, drawing: VillagerDrawing, nowMs: number): void {
+    const sprites = this.villagers.get(id);
+    if (!sprites) return;
+    const { body } = sprites;
+    const x = Math.round(drawing.feet.x);
+    const y = Math.round(drawing.feet.y);
+    if (drawing.frame && drawing.frame !== sprites.frame) {
+      sprites.frame = drawing.frame;
+      body.texture = this.frameTexture(drawing.frame);
+      body.anchor.set(drawing.frame.footX / drawing.frame.size, drawing.frame.footY / drawing.frame.size);
+    }
+    body.visible = drawing.frame !== undefined;
+    body.position.set(x, y);
+    if (body.zIndex !== y) body.zIndex = y;
+    // The "z" drifts up a pixel now and then; the clock sits beside it.
+    sprites.sleep.visible = drawing.sleeping;
+    sprites.sleep.position.set(x + 6, y - 50 - (Math.floor(nowMs / 900) % 2));
+    sprites.old.visible = drawing.old;
+    sprites.old.position.set(x - 8, y - 48);
+  }
+
+  /** Ripples where villagers are fishing; springs ripple on their own. */
+  drawEffects(nowMs: number, fishing: readonly TilePoint[]): void {
+    const frames = this.art.sprites.effect('water_ripple');
+    if (frames.length === 0) return;
+    const index = Math.floor(nowMs / EFFECT_FRAME_MS) % frames.length;
+    const texture = this.atlasTexture(frames[index] as AtlasFrame);
+    for (const spring of this.springs.values()) spring.texture = texture;
+    while (this.ripples.length < fishing.length) {
+      const ripple = new Sprite(texture);
+      ripple.anchor.set(0.5, 0.5);
+      this.effects.addChild(ripple);
+      this.ripples.push(ripple);
+    }
+    this.ripples.forEach((ripple, i) => {
+      const at = fishing[i];
+      ripple.visible = at !== undefined;
+      if (at) {
+        ripple.texture = texture;
+        ripple.position.set((at.x + 0.5) * TILE_PX, (at.y + 0.5) * TILE_PX);
+      }
+    });
+  }
+
+  /**
+   * The feature drawn under a world pixel, front-most first, ignoring transparent pixels: a tree's
+   * canopy counts, the air beside it does not.
+   */
+  featureAt(point: Vec2): WorldFeature | undefined {
+    const tx = Math.floor(point.x / TILE_PX);
+    const ty = Math.floor(point.y / TILE_PX);
+    let best: PlacedFeature | undefined;
+    // Sprites reach up to about four tiles above their own tile and a tile and a half sideways.
+    for (let y = ty; y <= ty + 5; y++) {
+      for (let x = tx - 2; x <= tx + 2; x++) {
+        if (!this.state.inBounds(x, y)) continue;
+        const placed = this.placed.get(y * this.state.width + x);
+        if (!placed || (best && placed.sprite.zIndex <= best.sprite.zIndex)) continue;
+        const { sprite, frame } = placed;
+        const left = sprite.x - sprite.anchor.x * frame.w;
+        const top = sprite.y - sprite.anchor.y * frame.h;
+        if (this.art.sprites.opaqueAt(frame, point.x - left, point.y - top)) best = placed;
+      }
+    }
+    return best?.feature;
   }
 
   applyCamera(camera: Camera): void {
     this.world.scale.set(camera.zoom);
     this.world.position.set(camera.offset.x, camera.offset.y);
-    const { width, height } = this.viewportSize;
-    const visible = camera.visibleWorld(width, height);
-    // Whole world pixels, one pixel of overdraw on each side, so no sliver of background shows.
-    const left = Math.floor(visible.minX) - 1;
-    const top = Math.floor(visible.minY) - 1;
-    this.ground.position.set(left, top);
-    this.ground.width = Math.ceil(visible.maxX) + 1 - left;
-    this.ground.height = Math.ceil(visible.maxY) + 1 - top;
-    this.ground.tilePosition.set(-left, -top);
   }
 
   render(): void {
@@ -180,12 +216,108 @@ export class VillageScene {
   }
 
   destroy(): void {
+    this.unsubscribe();
+    this.terrain.destroy();
     this.app.destroy(true, { children: true, texture: true, textureSource: true });
+  }
+
+  private rebuild(): void {
+    const state = this.state;
+    this.terrain.build({ width: state.width, height: state.height, ground: (x, y) => state.groundAt(x, y), depth: (x, y) => state.waterAt(x, y) });
+    for (const placed of this.placed.values()) {
+      placed.sprite.destroy();
+      placed.shadow?.destroy();
+    }
+    this.placed.clear();
+    for (const spring of this.springs.values()) spring.destroy();
+    this.springs.clear();
+    for (const feature of state.features()) {
+      this.placeFeature(feature.x, feature.y, feature);
+    }
+  }
+
+  private placeFeature(x: number, y: number, feature: WorldFeature | undefined): void {
+    const key = y * this.state.width + x;
+    const old = this.placed.get(key);
+    if (old) {
+      old.sprite.destroy();
+      old.shadow?.destroy();
+      this.placed.delete(key);
+    }
+    this.springs.get(key)?.destroy();
+    this.springs.delete(key);
+    if (!feature) return;
+    const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y);
+    if (art.type === 'effect') {
+      const first = this.art.sprites.effect(art.effect)[0];
+      if (first) {
+        const ripple = new Sprite(this.atlasTexture(first));
+        ripple.anchor.set(0.5, 0.5);
+        ripple.position.set((x + 0.5) * TILE_PX, (y + 0.5) * TILE_PX);
+        this.effects.addChild(ripple);
+        this.springs.set(key, ripple);
+      }
+      return;
+    }
+    if (art.type !== 'sprite') return;
+    const frame = this.art.sprites.frame(art.id);
+    if (!frame) return;
+    const sprite = this.placeSprite(frame, art.definition, x, y);
+    sprite.zIndex = spriteDepth(art.definition, frame, y);
+    this.sorted.addChild(sprite);
+    let shadow: Sprite | undefined;
+    const shadowId = this.art.theme.treeShadow;
+    const shadowFrame = shadowId ? this.art.sprites.frame(shadowId) : undefined;
+    const shadowDef = shadowId ? this.art.manifest.features[shadowId] : undefined;
+    if (castsTreeShadow(art.definition) && shadowFrame && shadowDef) {
+      shadow = this.placeSprite(shadowFrame, shadowDef, x, y);
+      this.shadows.addChild(shadow);
+    }
+    this.placed.set(key, { feature, sprite, frame, shadow });
+  }
+
+  /** A sprite whose anchor pixel sits on the bottom centre of its tile (assets/README.md). */
+  private placeSprite(frame: AtlasFrame, definition: SpriteDefinition, x: number, y: number): Sprite {
+    const sprite = new Sprite(this.atlasTexture(frame));
+    const [ax, ay] = definition.anchor ?? [frame.w / 2, frame.h];
+    sprite.anchor.set(ax / frame.w, ay / frame.h);
+    sprite.position.set(x * TILE_PX + TILE_PX / 2, y * TILE_PX + TILE_PX);
+    return sprite;
+  }
+
+  private atlasSprite(name: string): Sprite {
+    const frame = this.art.sprites.frame(name);
+    return new Sprite(frame ? this.atlasTexture(frame) : Texture.EMPTY);
+  }
+
+  private atlasTexture(frame: AtlasFrame): Texture {
+    let texture = this.atlasTextures.get(frame);
+    if (!texture) {
+      texture = new Texture({ source: this.atlas, frame: new Rectangle(frame.x, frame.y, frame.w, frame.h) });
+      this.atlasTextures.set(frame, texture);
+    }
+    return texture;
+  }
+
+  private frameTexture(frame: FrameRef): Texture {
+    let texture = this.frameTextures.get(frame);
+    if (!texture) {
+      let source = this.canvasSources.get(frame.canvas);
+      if (!source) {
+        source = TextureSource.from(frame.canvas);
+        source.scaleMode = 'nearest';
+        this.canvasSources.set(frame.canvas, source);
+      }
+      texture = new Texture({ source, frame: new Rectangle(frame.x, frame.y, frame.size, frame.size) });
+      this.frameTextures.set(frame, texture);
+    }
+    return texture;
   }
 }
 
-function canvasTexture(canvas: HTMLCanvasElement): Texture {
-  const texture = Texture.from(canvas);
-  texture.source.scaleMode = 'nearest';
-  return texture;
+/** Depth of a sprite: where it meets the ground (`top + sortY`, per the manifest). */
+function spriteDepth(definition: SpriteDefinition, frame: AtlasFrame, tileY: number): number {
+  const ay = definition.anchor?.[1] ?? frame.h;
+  const top = tileY * TILE_PX + TILE_PX - ay;
+  return top + (definition.sortY ?? ay);
 }

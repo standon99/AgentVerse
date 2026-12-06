@@ -4,14 +4,19 @@ import { el } from './dom.js';
 export interface MenuItem {
   readonly label: string;
   readonly enabled: boolean;
+  /** Starts a new group: a groove is drawn above the item. */
+  readonly separatorBefore?: boolean;
   run(): void;
 }
+
+/** Kept clear between the menu and the window edge. */
+const EDGE_MARGIN = 8;
 
 /** A small menu at a screen point. Items run their command and close the menu. */
 export class ContextMenu {
   private readonly element: HTMLUListElement;
 
-  constructor(layer: HTMLElement) {
+  constructor(private readonly layer: HTMLElement) {
     this.element = el('ul', { className: 'context-menu', attrs: { role: 'menu' } });
     this.element.hidden = true;
     layer.append(this.element);
@@ -21,9 +26,10 @@ export class ContextMenu {
     return !this.element.hidden;
   }
 
-  open(at: ScreenPoint, items: readonly MenuItem[]): void {
+  /** @param title an optional line above the items, saying what they act on. */
+  open(at: ScreenPoint, items: readonly MenuItem[], title?: string): void {
     const entries = items.map((item) => {
-      const entry = el('li', { attrs: { role: 'menuitem' } }, el('button', { text: item.label, attrs: { type: 'button' } }));
+      const entry = el('li', { className: item.separatorBefore ? 'separated' : '', attrs: { role: 'menuitem' } }, el('button', { text: item.label, attrs: { type: 'button' } }));
       const control = entry.firstElementChild as HTMLButtonElement;
       control.disabled = !item.enabled;
       control.addEventListener('click', () => {
@@ -32,10 +38,16 @@ export class ContextMenu {
       });
       return entry;
     });
-    this.element.replaceChildren(...entries);
-    this.element.style.left = `${Math.round(at.x)}px`;
-    this.element.style.top = `${Math.round(at.y)}px`;
+    const heading = title ? [el('li', { className: 'context-menu-title', text: title, attrs: { role: 'presentation' } })] : [];
+    this.element.replaceChildren(...heading, ...entries);
     this.element.hidden = false;
+    // Long menus near an edge open towards the middle instead of running off the window.
+    const width = this.element.offsetWidth;
+    const height = this.element.offsetHeight;
+    const maxX = Math.max(EDGE_MARGIN, this.layer.clientWidth - width - EDGE_MARGIN);
+    const maxY = Math.max(EDGE_MARGIN, this.layer.clientHeight - height - EDGE_MARGIN);
+    this.element.style.left = `${Math.round(Math.min(at.x, maxX))}px`;
+    this.element.style.top = `${Math.round(Math.min(at.y, maxY))}px`;
     (this.element.querySelector('button:not(:disabled)') as HTMLButtonElement | null)?.focus();
   }
 

@@ -1,0 +1,383 @@
+import type {
+  VillagerId,
+  WorldChange,
+  WorldIntentReply,
+  WorldIntentRequest,
+  WorldTarget,
+  WorldUpdate,
+  WorldView,
+  WorldVillager,
+} from '@agent-village/protocol';
+import { World, type IntentTarget, type Point, type SimEvent, type VillagerView as SimVillager } from '@agent-village/sim';
+import type { DocumentStore, Scheduler } from '../ports.js';
+import { buildWorldView, translateEvent, worldVillagers } from './world-translation.js';
+
+export interface WorldServiceOptions {
+  /** Simulation tick while the village is on screen. */
+  readonly visibleTickMs: number;
+  /** Much slower while hidden: the world still lives, it just catches up in bigger steps. */
+  readonly hiddenTickMs: number;
+  /** How often the world is written to disk, besides at quit. */
+  readonly saveEveryMs: number;
+  /** An update is sent at least this often, even with no changes, so the view's clock stays in step. */
+  readonly heartbeatMs: number;
+  /** A single tick never advances further than this, so waking from sleep does not replay hours. */
+  readonly maxStepMs: number;
+  /** Townsfolk in a new world. */
+  readonly population: number;
+}
+
+export const DEFAULT_WORLD_OPTIONS: WorldServiceOptions = {
+  visibleTickMs: 125,
+  hiddenTickMs: 1000,
+  saveEveryMs: 30_000,
+  heartbeatMs: 1000,
+  maxStepMs: 5000,
+  population: 8,
+};
+
+export interface WorldServiceDeps {
+  readonly store: DocumentStore;
+  readonly scheduler: Scheduler;
+  /** Wall-clock milliseconds; the simulation advances by real elapsed time. */
+  readonly now: () => number;
+  /** A seed for a brand-new world. */
+  readonly newSeed: () => number | string;
+  readonly reportError: (message: string, error: unknown) => void;
+  readonly log: (message: string) => void;
+  readonly options?: Partial<WorldServiceOptions>;
+}
+
+/** Someone who lives in the world, as the rest of the core needs to know them. */
+export interface Inhabitant {
+  readonly id: VillagerId;
+  readonly name: string;
+}
+
+/** How many of the nearest free villagers are tried for an intent with no villager named. */
+const CANDIDATES_TRIED = 4;
+
+/**
+ * Owns the simulation in the core: creates or restores the world, steps it on a slow fixed tick
+ * (slower still while hidden), saves it regularly and at quit, turns simulation events into
+ * batched view updates, and accepts the user's world commands. It keeps running whether or not
+ * anything is drawing it.
+ */
+export class WorldService {
+  private worldValue: World | undefined;
+  private centre: Point = { x: 0, y: 0 };
+  private readonly options: WorldServiceOptions;
+  private readonly listeners = new Set<(update: WorldUpdate) => void>();
+  private readonly simListeners = new Set<(event: SimEvent) => void>();
+  private pending: WorldChange[] = [];
+  private cancelTick: (() => void) | undefined;
+  private lastTickAt = 0;
+  private lastSentAt = Number.NEGATIVE_INFINITY;
+  private lastSavedAt = 0;
+  private visible = true;
+  private running = false;
+  private saveQueue: Promise<void> = Promise.resolve();
+  private savedOnce = false;
+
+  constructor(private readonly deps: WorldServiceDeps) {
+    this.options = { ...DEFAULT_WORLD_OPTIONS, ...deps.options };
+  }
+
+  /** The live world. Only valid after `start`. */
+  get world(): World {
+    if (!this.worldValue) {
+      throw new Error('The world has not been started');
+    }
+    return this.worldValue;
+  }
+
+  /** Restores the saved world, or generates a new one when there is none or it cannot be read. */
+  async start(): Promise<void> {
+    const restored = await this.restore();
+    const world = restored ?? this.generate();
+    this.worldValue = world;
+    this.centre = world.snapshot().start;
+    world.on((event) => this.handleSimEvent(event));
+    this.running = true;
+    this.lastTickAt = this.deps.now();
+    this.lastSavedAt = this.lastTickAt;
+    if (!restored) {
+      // A new world is written at once, so a crash in the first minute does not lose it.
+      this.save();
+    }
+    this.armTick(0);
+  }
+
+  /** Stops ticking and writes the world one last time. */
+  async stop(): Promise<void> {
+    this.running = false;
+    this.cancelTick?.();
+    this.cancelTick = undefined;
+    if (this.worldValue) {
+      this.save();
+    }
+    await this.saveQueue;
+  }
+
+  inhabitants(): Inhabitant[] {
+    return this.world.villagers().map((v) => ({ id: v.id, name: v.name }));
+  }
+
+  /** Gives a villager who exists only as a saved profile (from before the world existed) a place in it. */
+  adopt(inhabitant: Inhabitant): void {
+    if (!this.world.villager(inhabitant.id)) {
+      this.world.addVillager(inhabitant.id, inhabitant.name);
+    }
+  }
+
+  view(): WorldView {
+    return buildWorldView(this.world, this.centre);
+  }
+
+  onUpdate(listener: (update: WorldUpdate) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Raw simulation events, for other parts of the core. Returns an unsubscribe function. */
+  onSimEvent(listener: (event: SimEvent) => void): () => void {
+    this.simListeners.add(listener);
+    return () => this.simListeners.delete(listener);
+  }
+
+  /**
+   * Submits an intent with the user's authority. With no villager named, tries the nearest free
+   * villagers in turn (someone may lack the wood a dam needs) and reports the nearest one's reason
+   * if none can do it.
+   */
+  submit(request: WorldIntentRequest): WorldIntentReply {
+    const world = this.world;
+    const target = toIntentTarget(request.target);
+    const candidates = request.villagerId ? [request.villagerId] : this.freeVillagersNear(this.targetPoint(request.target));
+    if (candidates.length === 0) {
+      return { accepted: false, reason: 'Everyone is busy right now. Try again in a moment.' };
+    }
+    let firstRefusal: string | undefined;
+    for (const villagerId of candidates) {
+      const result = world.submitIntent({ villagerId, actionId: request.actionId, target, source: 'user' });
+      if (result.accepted) {
+        this.flushSoon();
+        return { accepted: true, villagerId, summary: result.summary };
+      }
+      firstRefusal ??= capitalise(result.reason);
+    }
+    return { accepted: false, reason: firstRefusal ?? 'Nobody can do that right now.' };
+  }
+
+  cancelTask(villagerId: VillagerId): WorldIntentReply {
+    const result = this.world.cancelTask(villagerId, 'user');
+    this.flushSoon();
+    return result.ok ? { accepted: true, villagerId, summary: 'Stopped.' } : { accepted: false, reason: capitalise(result.reason) };
+  }
+
+  /** Marks a villager busy (agent work, asleep) or free for village life. Idempotent. */
+  setBusy(villagerId: VillagerId, busy: boolean, reason: string): void {
+    const current = this.world.villager(villagerId);
+    if (!current || (current.busy !== null) === busy) {
+      return;
+    }
+    this.world.setVillagerBusy(villagerId, busy, reason);
+    this.flushSoon();
+  }
+
+  /** Sends a villager somewhere with the user's authority; failures are silent (it simply stays). */
+  sendTo(villagerId: VillagerId, tile: Point): void {
+    this.world.submitIntent({ villagerId, actionId: 'go_to', target: { type: 'tile', x: tile.x, y: tile.y }, source: 'user' });
+    this.flushSoon();
+  }
+
+  /**
+   * A dry, open tile near the village centre that none of `taken` stands on: where a villager doing
+   * agent work goes to stand, so working villagers gather in one place rather than mid-forest.
+   */
+  workSpot(taken: readonly Point[]): Point {
+    const map = this.world.map;
+    const occupied = new Set(taken.map((p) => `${p.x},${p.y}`));
+    const kinds = this.world.kinds.features;
+    const open = (x: number, y: number): boolean => {
+      if (!map.inBounds(x, y) || map.waterAt(x, y) > 0 || occupied.has(`${x},${y}`)) return false;
+      const feature = map.featureAt(x, y);
+      return !feature || !kinds.get(feature.kind)?.blocksMovement;
+    };
+    const { x: cx, y: cy } = this.centre;
+    const limit = Math.max(map.width, map.height);
+    // Every other tile, so neighbours stand a step apart instead of shoulder to shoulder.
+    for (let r = 0; r < limit; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 2 !== 0) continue;
+          if (open(cx + dx, cy + dy)) return { x: cx + dx, y: cy + dy };
+        }
+      }
+    }
+    return { x: cx, y: cy };
+  }
+
+  setVisible(visible: boolean): void {
+    if (visible === this.visible) {
+      return;
+    }
+    this.visible = visible;
+    if (this.running) {
+      // Re-arm at the new rate; on becoming visible, tick at once so the view catches up quickly.
+      this.cancelTick?.();
+      this.armTick(visible ? 0 : this.options.hiddenTickMs);
+    }
+  }
+
+  private async restore(): Promise<World | undefined> {
+    let saved: unknown;
+    try {
+      saved = await this.deps.store.load();
+    } catch (error) {
+      this.deps.reportError('Could not read the saved world; starting a new one', error);
+      return undefined;
+    }
+    if (saved === undefined) {
+      return undefined;
+    }
+    try {
+      const world = World.restore(saved);
+      this.deps.log(`World restored (seed ${String(world.seed)}, ${world.villagers().length} villagers).`);
+      return world;
+    } catch (error) {
+      this.deps.reportError('The saved world could not be restored; starting a new one', error);
+      return undefined;
+    }
+  }
+
+  private generate(): World {
+    const seed = this.deps.newSeed();
+    const world = World.generate({ seed, villagerCount: this.options.population });
+    this.deps.log(`World created (seed ${String(seed)}, ${world.map.width}x${world.map.height} tiles, ${world.villagers().length} villagers).`);
+    return world;
+  }
+
+  private handleSimEvent(event: SimEvent): void {
+    this.pending.push(...translateEvent(event, (id) => this.villagerById(id)));
+    for (const listener of this.simListeners) {
+      listener(event);
+    }
+  }
+
+  private armTick(delayMs: number): void {
+    this.cancelTick = this.deps.scheduler.schedule(delayMs, () => this.tick());
+  }
+
+  private tick(): void {
+    this.cancelTick = undefined;
+    if (!this.running) {
+      return;
+    }
+    const now = this.deps.now();
+    const elapsed = Math.min(this.options.maxStepMs, Math.max(0, now - this.lastTickAt));
+    this.lastTickAt = now;
+    try {
+      if (elapsed > 0) {
+        this.world.step(elapsed);
+      }
+    } catch (error) {
+      // A simulation bug must not stop the app; report it and keep ticking.
+      this.deps.reportError('The world simulation failed a tick', error);
+    }
+    this.flush(now);
+    if (now - this.lastSavedAt >= this.options.saveEveryMs) {
+      this.lastSavedAt = now;
+      this.save();
+    }
+    this.armTick(this.visible ? this.options.visibleTickMs : this.options.hiddenTickMs);
+  }
+
+  /** Sends what changed outside a tick (a command) right away rather than at the next tick. */
+  private flushSoon(): void {
+    this.flush(this.deps.now());
+  }
+
+  private flush(now: number): void {
+    if (this.pending.length === 0 && now - this.lastSentAt < this.options.heartbeatMs) {
+      return;
+    }
+    const update: WorldUpdate = { timeMs: this.world.timeMs, changes: this.pending };
+    this.pending = [];
+    this.lastSentAt = now;
+    for (const listener of this.listeners) {
+      listener(update);
+    }
+  }
+
+  private save(): void {
+    let snapshot: unknown;
+    try {
+      snapshot = this.world.snapshot();
+    } catch (error) {
+      this.deps.reportError('Could not take a snapshot of the world', error);
+      return;
+    }
+    this.saveQueue = this.saveQueue
+      .then(() => this.deps.store.save(snapshot))
+      .then(() => {
+        if (!this.savedOnce) {
+          this.savedOnce = true;
+          this.deps.log('World snapshot saved.');
+        }
+      })
+      .catch((error: unknown) => this.deps.reportError('Could not save the world', error));
+  }
+
+  private villagerById(id: VillagerId): WorldVillager | undefined {
+    return worldVillagers(this.world).find((v) => v.id === id);
+  }
+
+  private targetPoint(target: WorldTarget | undefined): Point | undefined {
+    if (!target) return undefined;
+    switch (target.type) {
+      case 'tile':
+        return { x: target.x, y: target.y };
+      case 'feature': {
+        const feature = this.world.map.featureById(target.featureId);
+        return feature ? { x: feature.x, y: feature.y } : undefined;
+      }
+      case 'villager': {
+        const villager = this.world.villager(target.villagerId);
+        return villager ? { x: villager.x, y: villager.y } : undefined;
+      }
+      case 'none':
+        return undefined;
+    }
+  }
+
+  /** Villagers free for a new task, nearest first: not busy with agent work and not on a task the user gave. */
+  private freeVillagersNear(point: Point | undefined): VillagerId[] {
+    const free = this.world.villagers().filter((v) => v.busy === null && v.task?.source !== 'user');
+    const distance = (v: SimVillager): number => (point ? Math.max(Math.abs(v.x - point.x), Math.abs(v.y - point.y)) : 0);
+    return free
+      .sort((a, b) => distance(a) - distance(b))
+      .slice(0, CANDIDATES_TRIED)
+      .map((v) => v.id);
+  }
+}
+
+function toIntentTarget(target: WorldTarget | undefined): IntentTarget | undefined {
+  if (!target) return undefined;
+  switch (target.type) {
+    case 'none':
+      return { type: 'none' };
+    case 'tile':
+      return { type: 'tile', x: target.x, y: target.y };
+    case 'feature':
+      return { type: 'feature', featureId: target.featureId };
+    case 'villager':
+      return { type: 'villager', villagerId: target.villagerId };
+  }
+}
+
+function capitalise(text: string): string {
+  const trimmed = text.trim();
+  const sentence = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+}

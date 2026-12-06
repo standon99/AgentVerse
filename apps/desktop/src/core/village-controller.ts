@@ -13,6 +13,7 @@ import {
   type VillagerProfile,
   type VillagerView,
 } from '@agent-village/protocol';
+import { pickLook } from './looks.js';
 import type { Clock, CredentialManager, IdGenerator, WorkspaceProvisioner } from './ports.js';
 import type { VillageStore } from './village-store.js';
 import { villagerReducer, type Reduction, type VillagerInput } from './villager-reducer.js';
@@ -28,13 +29,25 @@ export interface VillageControllerDeps {
   readonly reportError: (message: string, error: unknown) => void;
 }
 
-/** The villager every new village starts with. */
-export const FIRST_VILLAGER = {
-  name: 'Pip',
+/** Settings every new villager starts with: the free simulated agent, asking before risky actions. */
+export const VILLAGER_DEFAULTS = {
   providerId: 'simulated',
   trust: 'ask-risky',
   model: DEFAULT_CLAUDE_MODEL,
-} as const satisfies Pick<VillagerProfile, 'name' | 'providerId' | 'trust' | 'model'>;
+} as const satisfies Pick<VillagerProfile, 'providerId' | 'trust' | 'model'>;
+
+/** The single villager of milestone 0. Kept for the browser preview's seeded scenarios and tests. */
+export const FIRST_VILLAGER = { name: 'Pip', ...VILLAGER_DEFAULTS } as const satisfies Pick<VillagerProfile, 'name' | 'providerId' | 'trust' | 'model'>;
+
+/**
+ * Who lives in the world, and how to give a saved villager a place in it. Every villager in the
+ * world can be talked to, so there is exactly one profile per inhabitant, sharing its id.
+ */
+export interface Population {
+  inhabitants(): readonly { readonly id: VillagerId; readonly name: string }[];
+  /** A saved profile with no inhabitant (from before the world existed) moves into the world. */
+  adopt(profile: Pick<VillagerProfile, 'id' | 'name'>): void;
+}
 
 const MAX_NAME_LENGTH = 40;
 
@@ -56,11 +69,27 @@ export class VillageController implements VillageBridge {
 
   constructor(private readonly deps: VillageControllerDeps) {}
 
-  /** Loads the village, creating the first villager on first launch. Call once. */
-  async start(): Promise<void> {
+  /**
+   * Loads the villagers: one profile per inhabitant of the world, creating profiles for townsfolk
+   * nobody has talked to yet and moving saved villagers without a place into the world. Call once.
+   */
+  async start(population: Population): Promise<void> {
     const profiles = await this.deps.store.loadProfiles();
-    if (profiles.length === 0) {
-      profiles.push(await this.createFirstVillager());
+    const known = new Set(profiles.map((p) => p.id));
+    for (const profile of profiles) {
+      if (!population.inhabitants().some((i) => i.id === profile.id)) {
+        population.adopt(profile);
+      }
+      if (!profile.look) {
+        // Saved before villagers had looks.
+        profile.look = pickLook(profiles.map((p) => p.look));
+        await this.deps.store.saveProfile(profile);
+      }
+    }
+    for (const inhabitant of population.inhabitants()) {
+      if (!known.has(inhabitant.id)) {
+        profiles.push(await this.createVillager(inhabitant, profiles));
+      }
     }
     for (const profile of profiles) {
       // Make sure the folder still exists; the user may have deleted it between launches.
@@ -153,13 +182,15 @@ export class VillageController implements VillageBridge {
     return () => this.snapshotListeners.delete(listener);
   }
 
-  private async createFirstVillager(): Promise<VillagerProfile> {
-    const id = this.deps.newId();
+  /** A profile for a townsperson nobody has talked to yet. Costs nothing until it is prompted. */
+  private async createVillager(inhabitant: { readonly id: VillagerId; readonly name: string }, existing: readonly VillagerProfile[]): Promise<VillagerProfile> {
     const now = this.deps.clock.now().toISOString();
     const profile: VillagerProfile = {
-      id,
-      ...FIRST_VILLAGER,
-      workspaceDir: await this.deps.workspaces.provision(id),
+      id: inhabitant.id,
+      name: inhabitant.name,
+      ...VILLAGER_DEFAULTS,
+      look: pickLook(existing.map((p) => p.look)),
+      workspaceDir: await this.deps.workspaces.provision(inhabitant.id),
       createdAt: now,
       lastActiveAt: now,
     };

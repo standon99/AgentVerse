@@ -1,71 +1,99 @@
-import type { VillageBridge } from '@agent-village/protocol';
+import type { AppBridge } from '@agent-village/protocol';
 import { VillageApp } from './app/village-app.js';
-import { SimulatedBridge, parseScenario } from './bridge/simulated-bridge.js';
+import { AssetLoader } from './art/asset-loader.js';
+import { VillageArt } from './art/village-art.js';
+import { DirectorState } from './game/director-state.js';
 import { VillageState } from './game/village-state.js';
+import { WorldState } from './game/world-state.js';
 import { CommandRegistry } from './input/command-registry.js';
 import type { VillageCommands } from './input/commands.js';
 import { DomPointerSource } from './input/pointer-source.js';
 import { DomKeySource, StandaloneBindings } from './input/standalone-bindings.js';
 import { InlineTextEntry } from './input/text-entry.js';
 import { BrowserFrameScheduler, DocumentVisibility, RenderLoop } from './loop/render-loop.js';
-import { villagerPortrait } from './scene/portraits.js';
+import { drawMarkers } from './scene/markers.js';
+import { portraitPainter } from './scene/portraits.js';
 import { VillageScene } from './scene/village-scene.js';
 import { ChatPanel } from './ui/chat-panel.js';
 import { ContextMenu } from './ui/context-menu.js';
 import { ConversationBubble } from './ui/conversation-bubble.js';
+import { DirectorPanel } from './ui/director-panel.js';
 import { NoticeBanner } from './ui/notice-banner.js';
 import { SettingsPanel } from './ui/settings-panel.js';
+import { Toasts } from './ui/toast.js';
+import { TownHallButton } from './ui/town-hall-button.js';
 import { WakePopup } from './ui/wake-popup.js';
 
 /**
- * Composition root of the view: picks the bridge, builds every piece, and binds standalone
- * window input to commands. A wallpaper host would differ only in the bindings, the pointer
- * source and the text entry.
+ * Composition root of the view: picks the bridge, loads the art, builds every piece, and binds
+ * standalone window input to commands. A wallpaper host would differ only in the bindings, the
+ * pointer source and the text entry.
  */
 async function main(): Promise<void> {
   const stage = requireElement('stage');
   const overlay = requireElement('overlay');
   const panels = requireElement('panels');
 
-  // In Electron the preload provides the real bridge; in a plain browser, simulate one.
-  const simulated = window.village === undefined;
-  const scenario = parseScenario(window.location.search);
-  if (simulated && scenario === 'ui-gallery') {
-    // A review page of every UI component, without the village. Loaded on demand so the
-    // village itself never carries it.
-    const { showGallery } = await import('./gallery/ui-gallery.js');
-    await showGallery(document.body);
-    return;
+  const search = window.location.search;
+  let bridge: AppBridge;
+  let previewLabel: string | undefined;
+  if (window.village) {
+    bridge = window.village;
+  } else {
+    // A plain browser: the whole core runs in the page. Loaded only here, so the desktop app's
+    // view does not carry the simulation and director.
+    const { SimulatedBridge, parseScenario, parseSeed } = await import('./bridge/simulated-bridge.js');
+    const scenario = parseScenario(search);
+    if (scenario === 'ui-gallery') {
+      // A review page of every UI component, without the village.
+      const { showGallery } = await import('./gallery/ui-gallery.js');
+      await showGallery(document.body);
+      return;
+    }
+    const simulated = new SimulatedBridge(scenario, parseSeed(search));
+    bridge = simulated;
+    previewLabel = `Browser preview: simulated agent · seed ${simulated.seed}`;
   }
-  const bridge: VillageBridge = window.village ?? new SimulatedBridge(scenario);
 
+  const rootStyle = getComputedStyle(document.documentElement);
+  const loader = new AssetLoader(document.baseURI);
   const state = new VillageState(bridge);
-  await state.connect();
+  const world = new WorldState(() => performance.now());
+  const director = new DirectorState(bridge);
+  const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect()]);
 
   const commands = new CommandRegistry<VillageCommands>((command, error) => console.error(`Command ${command} failed`, error));
-  const scene = await VillageScene.create(stage);
+  const scene = await VillageScene.create(stage, art, world);
   const pointer = new DomPointerSource(stage);
 
   const app = new VillageApp({
     bridge,
     state,
+    world,
+    director,
     scene,
+    looks: art.looks,
+    animations: art.manifest.characters.animations,
     commands,
     pointer,
     bubbleLayer: overlay,
     conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
     menu: new ContextMenu(overlay),
-    wakePopup: new WakePopup(panels, villagerPortrait),
+    wakePopup: new WakePopup(panels, portraitPainter(art.looks)),
     chat: new ChatPanel(panels, state, commands),
     settings: new SettingsPanel(panels, state, commands),
+    directorPanel: new DirectorPanel(panels, director, state, commands),
+    toasts: new Toasts(overlay),
     now: () => Date.now(),
-    random: Math.random,
+    localNow: () => performance.now(),
   });
-  new NoticeBanner(overlay, state, commands, simulated ? 'Browser preview: simulated agent' : undefined);
+  new NoticeBanner(overlay, state, commands, previewLabel);
+  new TownHallButton(overlay, commands);
 
   const bindings = new StandaloneBindings(pointer, new DomKeySource(document), app, commands, () => performance.now());
   bindings.attach();
 
+  const visibility = new DocumentVisibility(document);
   const loop = new RenderLoop(
     {
       frame: (deltaMs) => {
@@ -75,8 +103,12 @@ async function main(): Promise<void> {
       isActive: () => app.isActive(),
     },
     new BrowserFrameScheduler(),
-    new DocumentVisibility(document),
+    visibility,
   );
+  // The core slows the world and pauses the director while nobody can see the village.
+  const reportVisibility = (): void => void bridge.setViewVisible(!visibility.isHidden());
+  visibility.onChange(reportVisibility);
+  reportVisibility();
   // Respond to input on the next display frame rather than after an ambient wait.
   pointer.subscribe({ move: () => loop.nudge(), down: () => loop.nudge(), zoom: () => loop.nudge() });
   loop.start();

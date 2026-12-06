@@ -1,8 +1,10 @@
 import type { ScreenPoint } from '../input/pointer-source.js';
-import type { Vec2, WorldBounds } from './villager-actor.js';
+import type { Vec2, WorldBounds } from './world-geometry.js';
 
+/** One art pixel per screen pixel at most zoomed out: with 32-pixel tiles that shows a good part of the map. */
 export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 8;
+/** Villagers are 64-pixel sprites, so beyond this they no longer fit a window comfortably. */
+export const MAX_ZOOM = 5;
 
 /**
  * Maps world pixels to screen pixels with an integer zoom, so every art pixel is a whole

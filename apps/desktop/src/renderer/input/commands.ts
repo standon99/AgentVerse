@@ -1,4 +1,4 @@
-import type { VillagerId, VillagerPatch } from '@agent-village/protocol';
+import type { DirectorCommand, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
 import type { ScreenPoint } from './pointer-source.js';
 
 interface OnVillager {
@@ -30,6 +30,15 @@ export interface VillageCommands {
   'villager.openChat': OnVillager;
   'villager.openSettings': OnVillager;
   'villager.showMenu': OnVillager & { readonly at: ScreenPoint };
+  /** Stop the villager's current task in the world (chopping, walking), not its agent. */
+  'villager.cancelTask': OnVillager;
+  /** Ask the world for something with the user's authority; the result shows as a notice. */
+  'world.submit': { readonly request: WorldIntentRequest };
+  /** The menu of things to do on a tree, rock, water or open ground under a screen point. */
+  'world.showMenu': { readonly at: ScreenPoint };
+  /** Open or close the orchestrator panel (the town hall). */
+  'director.toggle': NoArgs;
+  'director.command': { readonly command: DirectorCommand };
   'credentials.save': { readonly key: string };
   'credentials.clear': NoArgs;
   'camera.zoomIn': { readonly at: ScreenPoint };

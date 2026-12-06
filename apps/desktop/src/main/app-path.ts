@@ -1,0 +1,30 @@
+import { isAbsolute, join, normalize, relative } from 'node:path';
+
+/** The built village page is served from `app://village/`, a proper origin of its own. */
+export const APP_SCHEME = 'app';
+export const APP_HOST = 'village';
+
+/** The file an `app://village/...` URL names inside `rootDir`, or undefined when it is outside or malformed. */
+export function resolveAppPath(rootDir: string, url: string): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== `${APP_SCHEME}:` || parsed.host !== APP_HOST) {
+    return undefined;
+  }
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(parsed.pathname);
+  } catch {
+    return undefined;
+  }
+  const file = normalize(join(rootDir, pathname));
+  const inside = relative(rootDir, file);
+  if (inside.length === 0 || inside.startsWith('..') || isAbsolute(inside)) {
+    return undefined;
+  }
+  return file;
+}

@@ -18,10 +18,28 @@ export class DomKeySource implements KeySource {
   constructor(private readonly target: Document) {}
 
   onKey(listener: (key: string) => void): () => void {
-    const handler = (event: KeyboardEvent): void => listener(event.key);
+    const handler = (event: KeyboardEvent): void => {
+      // Letters typed into a field are text, not shortcuts. Escape still closes things.
+      if (event.key !== 'Escape' && (isEditable(event.target) || event.ctrlKey || event.metaKey || event.altKey)) {
+        return;
+      }
+      // A letter shortcut may open a panel and focus a text field in the same instant; without
+      // this the browser would then type that letter into the field.
+      if (event.key.length === 1) {
+        event.preventDefault();
+      }
+      listener(event.key);
+    };
     this.target.addEventListener('keydown', handler);
     return () => this.target.removeEventListener('keydown', handler);
   }
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
 /** Movement below this many pixels between press and release still counts as a click. */
@@ -41,10 +59,10 @@ interface Press {
  *   possible second one: it runs `villager.primary` at once (opening the bubble), and the second
  *   click opens the chat window, which replaces the bubble.
  * - left-drag on empty ground: `camera.pan`
- * - right-click a villager: `villager.showMenu`
+ * - right-click a villager: `villager.showMenu`; right-click the ground: `world.showMenu`
  * - hovering onto a villager: `villager.inspect`
  * - wheel: `camera.zoomIn` / `camera.zoomOut` around the pointer
- * - Escape: `ui.dismiss`
+ * - Escape: `ui.dismiss`; T: `director.toggle` (the town hall)
  */
 export class StandaloneBindings {
   private press: Press | undefined;
@@ -78,6 +96,8 @@ export class StandaloneBindings {
       this.keys.onKey((key) => {
         if (key === 'Escape') {
           this.commands.execute('ui.dismiss', {});
+        } else if (key === 't' || key === 'T') {
+          this.commands.execute('director.toggle', {});
         }
       }),
     );
@@ -148,6 +168,8 @@ export class StandaloneBindings {
       }
     } else if (button === 'secondary' && villagerId) {
       this.commands.execute('villager.showMenu', { villagerId, at: point });
+    } else if (button === 'secondary') {
+      this.commands.execute('world.showMenu', { at: point });
     }
   }
 

@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { app } from 'electron';
+import { registerAppScheme } from './app-protocol.js';
 import { composeVillageApp, type VillageApp } from './composition.js';
 
 /**
@@ -11,6 +12,9 @@ import { composeVillageApp, type VillageApp } from './composition.js';
 // throwaway folder for testing. Must be set before `ready`.
 const dataDirOverride = process.env['AGENT_VILLAGE_DATA_DIR'];
 app.setPath('userData', dataDirOverride ? resolve(dataDirOverride) : join(app.getPath('appData'), 'Agent Village'));
+
+// The built page is served from its own scheme, which has to be declared before `ready`.
+registerAppScheme();
 
 if (!app.requestSingleInstanceLock()) {
   // A second copy would fight the first over the same journals and agent sessions.

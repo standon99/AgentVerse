@@ -1,0 +1,151 @@
+import type { VillagerId } from './villager.js';
+
+/**
+ * The village world as the view sees it. The simulation lives in the core; the view receives an
+ * initial `WorldView` and then a stream of `WorldUpdate`s, and draws from those alone. Movement is
+ * sent as timed plans that the view interpolates, never as per-frame positions, so the view can
+ * stop and resume at any moment and the world carries on without it.
+ *
+ * Coordinates are tiles: x grows east, y grows south. Times are simulation milliseconds, which
+ * advance at the same rate as real time.
+ */
+
+export interface TilePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Eight compass directions, as the simulation reports facing. */
+export type Facing = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
+
+export type DayPhaseName = 'night' | 'dawn' | 'day' | 'dusk';
+
+/** Who gave a villager its current task. */
+export type TaskSource = 'user' | 'director' | 'autonomy';
+
+/** One thing on one tile: a tree, a rock, a dam. `kind` is a simulation feature kind id. */
+export interface WorldFeature {
+  readonly id: string;
+  readonly kind: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** What the view needs to know about a feature kind to offer actions on it. */
+export interface FeatureKindInfo {
+  readonly id: string;
+  readonly label: string;
+  /** Tags such as "choppable", "quarryable", "dam" that select which actions apply. */
+  readonly tags: readonly string[];
+}
+
+/** One step of a path: the villager arrives on tile (x, y) at simulation time `atMs`. */
+export interface TimedStep {
+  readonly x: number;
+  readonly y: number;
+  readonly atMs: number;
+}
+
+/** A walk: leaves `from` at `startMs` and reaches each step at its time. */
+export interface MovementPlan {
+  readonly startMs: number;
+  readonly from: TilePoint;
+  readonly steps: readonly TimedStep[];
+}
+
+/** An action being performed on the spot, with the simulation's animation tag ("chop", "fish"). */
+export interface ActionPlay {
+  readonly actionId: string;
+  readonly animation: string;
+  readonly startMs: number;
+  readonly durationMs: number;
+  readonly facing: Facing;
+  readonly target: TilePoint | null;
+}
+
+export interface TaskInfo {
+  readonly actionId: string;
+  readonly source: TaskSource;
+}
+
+export interface WorldVillager {
+  readonly id: VillagerId;
+  readonly name: string;
+  /** The tile it stands on (or last stood on, while walking). */
+  readonly x: number;
+  readonly y: number;
+  readonly facing: Facing;
+  readonly movement: MovementPlan | null;
+  readonly action: ActionPlay | null;
+  readonly task: TaskInfo | null;
+  /** Doing real agent work for the user (or asleep), so village life leaves it alone. */
+  readonly busy: boolean;
+}
+
+export interface WorldView {
+  /** Shown in the browser preview so a world can be reproduced with `?seed=`. */
+  readonly seed: string;
+  readonly width: number;
+  readonly height: number;
+  readonly timeMs: number;
+  readonly dayPhase: DayPhaseName;
+  /** Ground kind id per tile, row by row. */
+  readonly ground: readonly string[];
+  /** Water depth per tile, row by row: 0 dry, 1 shallow, 2 or more deep. */
+  readonly water: readonly number[];
+  readonly features: readonly WorldFeature[];
+  readonly villagers: readonly WorldVillager[];
+  readonly featureKinds: readonly FeatureKindInfo[];
+  /** The middle of the village, where the camera starts. */
+  readonly centre: TilePoint;
+}
+
+/** One change to the world. A batch of these arrives after every simulation tick that changed anything. */
+export type WorldChange =
+  | { readonly type: 'ground'; readonly x: number; readonly y: number; readonly ground: string }
+  | { readonly type: 'water'; readonly tiles: readonly { readonly x: number; readonly y: number; readonly depth: number }[] }
+  /** The feature on a tile, after the change; null when the tile is now empty. */
+  | { readonly type: 'feature'; readonly x: number; readonly y: number; readonly feature: WorldFeature | null }
+  /** A new walk replaces any previous one. */
+  | { readonly type: 'movement'; readonly villagerId: VillagerId; readonly plan: MovementPlan }
+  | { readonly type: 'stopped'; readonly villagerId: VillagerId; readonly at: TilePoint; readonly atMs: number }
+  | { readonly type: 'action-started'; readonly villagerId: VillagerId; readonly action: ActionPlay }
+  | {
+      readonly type: 'action-ended';
+      readonly villagerId: VillagerId;
+      readonly actionId: string;
+      readonly outcome: 'finished' | 'failed' | 'cancelled';
+      /** What happened, in a sentence: "Mia chopped down the tree at 12,5 (+3 wood)". */
+      readonly text: string;
+    }
+  | { readonly type: 'task'; readonly villagerId: VillagerId; readonly task: TaskInfo | null }
+  | { readonly type: 'busy'; readonly villagerId: VillagerId; readonly busy: boolean }
+  | { readonly type: 'villager-added'; readonly villager: WorldVillager }
+  | { readonly type: 'villager-removed'; readonly villagerId: VillagerId }
+  | { readonly type: 'day-phase'; readonly phase: DayPhaseName; readonly day: number };
+
+export interface WorldUpdate {
+  /** Simulation time after the tick; also a heartbeat the view keeps its clock in step with. */
+  readonly timeMs: number;
+  readonly changes: readonly WorldChange[];
+}
+
+export type WorldTarget =
+  | { readonly type: 'none' }
+  | { readonly type: 'tile'; readonly x: number; readonly y: number }
+  | { readonly type: 'feature'; readonly featureId: string }
+  | { readonly type: 'villager'; readonly villagerId: VillagerId };
+
+/**
+ * Something the user asks a villager to do in the world. Always submitted with the user's
+ * authority. With no `villagerId`, the core picks the nearest villager who is free.
+ */
+export interface WorldIntentRequest {
+  readonly villagerId?: VillagerId;
+  readonly actionId: string;
+  readonly target?: WorldTarget;
+}
+
+export type WorldIntentReply =
+  | { readonly accepted: true; readonly villagerId: VillagerId; readonly summary: string }
+  | { readonly accepted: false; readonly reason: string };

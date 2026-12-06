@@ -1,22 +1,28 @@
-import type { VillageBridge, VillagerId, VillagerView } from '@agent-village/protocol';
+import type { AppBridge, TilePoint, VillagerActivity, VillagerId, VillagerView, WorldIntentRequest } from '@agent-village/protocol';
+import type { LookComposer, LookSheet } from '../art/look-composer.js';
+import type { GameAnimation } from '../art/manifest.js';
+import { freshAttention, updateAttention, type AttentionState } from '../game/attention.js';
 import { Camera } from '../game/camera.js';
-import { VillagerActor, actorBounds, isOldVillager, type ActorPose, type WorldBounds } from '../game/villager-actor.js';
+import type { DirectorState } from '../game/director-state.js';
+import { choosePose, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
+import { groundWorldActions, villagerWorldActions } from '../game/world-actions.js';
+import { feetPixel, isOldVillager, tileAt, villagerBounds, TILE_PX, VILLAGER_BODY, type Vec2 } from '../game/world-geometry.js';
+import type { WorldState } from '../game/world-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { PointerSource, ScreenPoint } from '../input/pointer-source.js';
 import type { HitTester } from '../input/standalone-bindings.js';
 import type { VillageScene } from '../scene/village-scene.js';
 import type { ChatPanel } from '../ui/chat-panel.js';
-import type { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenu, MenuItem } from '../ui/context-menu.js';
 import type { ConversationBubble } from '../ui/conversation-bubble.js';
 import { latestResult } from '../ui/conversation-model.js';
+import type { DirectorPanel } from '../ui/director-panel.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
+import type { Toasts } from '../ui/toast.js';
 import type { WakePopup } from '../ui/wake-popup.js';
-
-/** Where villagers roam. The camera always keeps it in view; the ground extends past it to fill the window. */
-export const WORLD_BOUNDS: WorldBounds = { minX: 0, minY: 0, maxX: 384, maxY: 256 };
 
 /** A hover bubble stays this long after the pointer leaves both villager and bubble. */
 const INSPECT_LINGER_MS = 1500;
@@ -24,10 +30,12 @@ const INSPECT_LINGER_MS = 1500;
 const ACTIVE_AFTER_INPUT_MS = 1500;
 /** Space between the sprite and a bubble above its head or below its feet, in screen pixels. */
 const HEAD_ROOM = 6;
-/** The drop shadow under a villager's feet reaches this far below them, in world pixels. */
-const SHADOW_DEPTH = 2;
+/** The shadow under a villager's feet reaches this far below them, in world pixels. */
+const SHADOW_DEPTH = 4;
 /** How far inside the uncovered area the focused villager is kept, in screen pixels. */
 const FOCUS_MARGIN = 48;
+/** The camera starts at this zoom: 32-pixel tiles at twice their size read well on most screens. */
+const START_ZOOM = 2;
 
 interface Inspection {
   readonly kind: 'approval' | 'result';
@@ -38,16 +46,27 @@ interface Inspection {
 
 /** Per-villager view objects. */
 interface VillagerSlot {
-  readonly actor: VillagerActor;
+  readonly id: VillagerId;
   readonly bubble: SpeechBubble;
-  pose: ActorPose;
+  readonly seed: number;
+  /** Feet in world pixels this frame; written in place so the frame allocates nothing. */
+  feet: { x: number; y: number };
+  /** False until the villager has a place in the world. */
+  placed: boolean;
+  preset: string | undefined;
+  sheet: LookSheet | undefined;
   inspection: Inspection | undefined;
+  attention: AttentionState | undefined;
 }
 
 export interface VillageAppDeps {
-  readonly bridge: VillageBridge;
+  readonly bridge: AppBridge;
   readonly state: VillageState;
+  readonly world: WorldState;
+  readonly director: DirectorState;
   readonly scene: VillageScene;
+  readonly looks: LookComposer;
+  readonly animations: Readonly<Record<string, GameAnimation>>;
   readonly commands: CommandRegistry<VillageCommands>;
   readonly pointer: PointerSource;
   /** Layer for the passive per-villager speech bubbles. */
@@ -57,82 +76,75 @@ export interface VillageAppDeps {
   readonly wakePopup: WakePopup;
   readonly chat: ChatPanel;
   readonly settings: SettingsPanel;
+  readonly directorPanel: DirectorPanel;
+  readonly toasts: Toasts;
+  /** Wall-clock time, for "last active" ages. */
   readonly now: () => number;
-  readonly random: () => number;
+  /** Monotonic local time, for throttles and timers. */
+  readonly localNow: () => number;
 }
 
 /**
- * The village view's game logic: keeps an actor per villager in step with app state, defines
- * what every command does, and draws each frame. It reads input only as commands and through
- * PointerSource, so a different host can drive it with different bindings.
+ * The village view's game logic: keeps a figure per villager in step with app state and the
+ * world, defines what every command does, and draws each frame. It reads input only as commands
+ * and through PointerSource, so a different host can drive it with different bindings.
+ *
+ * Villagers are drawn where the world's movement plans put them, animated from the world's
+ * actions, with the conversation's state on top: agent work and needing the user outrank
+ * village life.
  */
 export class VillageApp implements HitTester {
-  readonly camera = new Camera(3);
+  readonly camera = new Camera(START_ZOOM);
   private readonly slots = new Map<VillagerId, VillagerSlot>();
   /** Villagers whose result was seen and already reported, so it is reported once. */
   private readonly seenReported = new Set<VillagerId>();
+  private readonly pose: PoseChoice = { animation: 'idle', tool: null, direction: 's', frame: 0 };
+  private readonly fishing: TilePoint[] = [];
   private lastInputAt = Number.NEGATIVE_INFINITY;
   private centred = false;
 
   constructor(private readonly deps: VillageAppDeps) {
     deps.state.subscribe(() => this.syncWithState());
-    deps.pointer.subscribe({ move: () => (this.lastInputAt = deps.now()), down: () => (this.lastInputAt = deps.now()) });
+    deps.world.subscribe({ population: () => this.syncWithState(), reset: () => this.syncWithState() });
+    deps.pointer.subscribe({ move: () => (this.lastInputAt = deps.localNow()), down: () => (this.lastInputAt = deps.localNow()) });
     this.registerCommands();
     this.syncWithState();
   }
 
   /** Advances and draws one frame. Called by the render loop. */
   frame(deltaMs: number): void {
-    const { scene, pointer, conversation } = this.deps;
+    const { scene, pointer, conversation, world } = this.deps;
     const viewport = scene.viewportSize;
     // The part of the window not hidden by an open side panel: the villager being talked to and
     // its bubble are kept inside it.
     const open = { width: Math.max(0, viewport.width - this.coveredRight(viewport.width)), height: viewport.height };
     const pointerScreen = pointer.position();
     const cursor = pointerScreen ? this.camera.screenToWorld(pointerScreen) : undefined;
-    for (const [id, slot] of this.slots) {
-      slot.actor.update(deltaMs, cursor);
-      slot.pose = slot.actor.pose();
-      scene.setPose(id, slot.pose);
+    const cursorTile = cursor && world.inBounds(Math.floor(cursor.x / TILE_PX), Math.floor(cursor.y / TILE_PX)) ? tileAt(cursor) : undefined;
+    const simNow = world.simNow();
+    const localNow = this.deps.localNow();
+    const wallNow = new Date(this.deps.now());
+    this.fishing.length = 0;
+    for (const slot of this.slots.values()) {
+      this.drawVillager(slot, simNow, localNow, wallNow, cursorTile, cursor);
     }
+    scene.drawEffects(localNow, this.fishing);
     this.updateCamera(viewport, open);
-    for (const [id, slot] of this.slots) {
-      this.updateBubble(id, slot, deltaMs, pointerScreen);
+    for (const slot of this.slots.values()) {
+      this.updateBubble(slot, deltaMs, pointerScreen);
     }
     const talking = conversation.openFor;
     const talkingSlot = talking ? this.slots.get(talking) : undefined;
-    if (talkingSlot) {
-      conversation.place(this.headAnchor(talkingSlot.pose), this.feetAnchor(talkingSlot.pose), open);
+    if (talkingSlot?.placed) {
+      conversation.place(this.headAnchor(talkingSlot.feet), this.feetAnchor(talkingSlot.feet), open);
     }
     scene.applyCamera(this.camera);
     scene.render();
   }
 
-  private updateCamera(viewport: { width: number; height: number }, open: { width: number; height: number }): void {
-    if (viewport.width <= 0 || viewport.height <= 0) {
-      return;
-    }
-    if (!this.centred) {
-      this.camera.centerOn({ x: (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2, y: (WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2 }, viewport.width, viewport.height);
-      this.centred = true;
-    }
-    // Keep the villager the user is talking to on screen and out from under a side panel.
-    const focus = this.deps.conversation.openFor ?? this.deps.chat.openFor;
-    const focusSlot = focus ? this.slots.get(focus) : undefined;
-    if (focusSlot && open.width > 0) {
-      this.camera.panToShow(focusSlot.pose.position, open.width, open.height, FOCUS_MARGIN);
-    }
-    // Every frame rather than per command, so window resizes and panels opening are covered too.
-    this.camera.keepInView(WORLD_BOUNDS, open.width > 0 ? open.width : viewport.width, viewport.height);
-  }
-
-  private coveredRight(viewportWidth: number): number {
-    return Math.max(this.deps.chat.coveredWidth(viewportWidth), this.deps.settings.coveredWidth(viewportWidth));
-  }
-
   /** True when the loop should run at full rate. */
   isActive(): boolean {
-    if (this.deps.now() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
+    if (this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
       return true;
     }
     return this.deps.state.current.villagers.some((v) => v.activity !== 'idle' && v.activity !== 'dormant');
@@ -140,52 +152,177 @@ export class VillageApp implements HitTester {
 
   villagerAt(point: ScreenPoint): VillagerId | undefined {
     let best: { id: VillagerId; y: number } | undefined;
-    for (const [id, slot] of this.slots) {
-      const bounds = actorBounds(slot.pose);
+    for (const slot of this.slots.values()) {
+      if (!slot.placed) continue;
+      const bounds = villagerBounds(slot.feet);
       const topLeft = this.camera.worldToScreen({ x: bounds.minX, y: bounds.minY });
       const bottomRight = this.camera.worldToScreen({ x: bounds.maxX, y: bounds.maxY });
-      // A little slack makes a tiny sprite easier to hit at low zoom.
+      // A little slack makes a small sprite easier to hit when zoomed out.
       const slack = 3;
-      const inside =
-        point.x >= topLeft.x - slack && point.x <= bottomRight.x + slack && point.y >= topLeft.y - slack && point.y <= bottomRight.y + slack;
+      const inside = point.x >= topLeft.x - slack && point.x <= bottomRight.x + slack && point.y >= topLeft.y - slack && point.y <= bottomRight.y + slack;
       // Of overlapping villagers, the one drawn in front wins.
-      if (inside && (!best || slot.pose.position.y > best.y)) {
-        best = { id, y: slot.pose.position.y };
+      if (inside && (!best || slot.feet.y > best.y)) {
+        best = { id: slot.id, y: slot.feet.y };
       }
     }
     return best?.id;
   }
 
+  private drawVillager(slot: VillagerSlot, simNow: number, localNow: number, wallNow: Date, cursorTile: TilePoint | undefined, cursor: Vec2 | undefined): void {
+    const { world, state, scene } = this.deps;
+    const track = world.villager(slot.id);
+    const view = state.villager(slot.id);
+    if (!track || !view) {
+      slot.placed = false;
+      scene.drawVillager(slot.id, { feet: slot.feet, frame: undefined, sleeping: false, old: false }, localNow);
+      return;
+    }
+    const sample = track.motion.sample(simNow);
+    const feet = feetPixel(sample.x, sample.y);
+    slot.feet.x = feet.x;
+    slot.feet.y = feet.y;
+    slot.placed = true;
+    const activity = view.activity;
+
+    let facing = sample.facing;
+    if (activity === 'waiting-approval' || activity === 'has-result') {
+      slot.attention ??= freshAttention();
+      const order = updateAttention(slot.attention, {
+        villager: track.motion.restingTile,
+        moving: sample.moving,
+        cursor: cursorTile,
+        mapWidth: world.width,
+        mapHeight: world.height,
+        now: localNow,
+        simNow,
+      });
+      if (order) {
+        // Silently: if the spot cannot be reached it simply waits where it is.
+        void this.deps.bridge.submitIntent({ villagerId: slot.id, actionId: 'go_to', target: { type: 'tile', x: order.x, y: order.y } });
+      }
+      if (!sample.moving && cursor) {
+        facing = cursor.x < feet.x ? 'w' : 'e';
+      }
+    } else {
+      slot.attention = undefined;
+    }
+
+    const action = track.action;
+    if (action && action.animation === 'fish' && action.target && !sample.moving) {
+      this.fishing.push(action.target);
+    }
+    choosePose(
+      {
+        nowMs: simNow,
+        moving: sample.moving,
+        facing,
+        action,
+        agent: this.agentPose(slot.id, activity),
+        hopStartMs: slot.attention?.hopStartMs ?? null,
+        seed: slot.seed,
+      },
+      this.deps.animations,
+      this.pose,
+    );
+    const sheet = slot.sheet;
+    const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame) ?? sheet?.frame('idle', null, this.pose.direction, 0);
+    const dormant = activity === 'dormant';
+    scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
+  }
+
+  private agentPose(id: VillagerId, activity: VillagerActivity): AgentPose {
+    switch (activity) {
+      case 'dormant':
+        return 'asleep';
+      case 'waiting-approval':
+      case 'has-result':
+        return 'attention';
+      case 'working': {
+        const speech = this.deps.state.speechOf(id);
+        if (speech.streaming.length > 0) return 'talking';
+        if (speech.statusKind === 'thinking') return 'thinking';
+        if (speech.statusKind === 'tool') return 'tool-work';
+        return 'working';
+      }
+      case 'idle':
+        return 'none';
+    }
+  }
+
+  private updateCamera(viewport: { width: number; height: number }, open: { width: number; height: number }): void {
+    if (viewport.width <= 0 || viewport.height <= 0) {
+      return;
+    }
+    const { width, height } = this.deps.scene.worldPixels;
+    if (!this.centred && width > 0) {
+      const centre = this.deps.world.centre;
+      this.camera.centerOn(feetPixel(centre.x, centre.y), viewport.width, viewport.height);
+      this.centred = true;
+    }
+    // Keep the villager the user is talking to on screen and out from under a side panel.
+    const focus = this.deps.conversation.openFor ?? this.deps.chat.openFor;
+    const focusSlot = focus ? this.slots.get(focus) : undefined;
+    if (focusSlot?.placed && open.width > 0) {
+      this.camera.panToShow(focusSlot.feet, open.width, open.height, FOCUS_MARGIN);
+    }
+    // Every frame rather than per command, so window resizes and panels opening are covered too.
+    this.camera.keepInView({ minX: 0, minY: 0, maxX: width, maxY: height }, open.width > 0 ? open.width : viewport.width, viewport.height);
+  }
+
+  private coveredRight(viewportWidth: number): number {
+    return Math.max(
+      this.deps.chat.coveredWidth(viewportWidth),
+      this.deps.settings.coveredWidth(viewportWidth),
+      this.deps.directorPanel.coveredWidth(viewportWidth),
+    );
+  }
+
   private syncWithState(): void {
     const { villagers } = this.deps.state.current;
-    const now = new Date(this.deps.now());
-    villagers.forEach((view, index) => {
-      let slot = this.slots.get(view.profile.id);
+    for (const view of villagers) {
+      const id = view.profile.id;
+      let slot = this.slots.get(id);
       if (!slot) {
-        const actor = new VillagerActor({
-          home: { x: (WORLD_BOUNDS.maxX / 2) + index * 32, y: WORLD_BOUNDS.maxY / 2 },
-          bounds: { minX: 8, minY: 20, maxX: WORLD_BOUNDS.maxX - 8, maxY: WORLD_BOUNDS.maxY - 4 },
-          random: this.deps.random,
-        });
-        slot = { actor, bubble: new SpeechBubble(this.deps.bubbleLayer), pose: actor.pose(), inspection: undefined };
-        this.slots.set(view.profile.id, slot);
+        slot = {
+          id,
+          bubble: new SpeechBubble(this.deps.bubbleLayer),
+          seed: hashId(id),
+          feet: { x: 0, y: 0 },
+          placed: false,
+          preset: undefined,
+          sheet: undefined,
+          inspection: undefined,
+          attention: undefined,
+        };
+        this.slots.set(id, slot);
       }
-      slot.actor.setActivity(view.activity, isOldVillager(view.profile.lastActiveAt, now));
+      this.loadLook(slot, view.profile.look?.preset ?? 'villager');
       this.acknowledgeIfSeen(view);
-    });
-    const ids = villagers.map((v) => v.profile.id);
+    }
+    const ids = new Set(villagers.map((v) => v.profile.id));
     for (const [id, slot] of this.slots) {
-      if (!ids.includes(id)) {
+      if (!ids.has(id)) {
         slot.bubble.element.remove();
         this.slots.delete(id);
       }
     }
-    this.deps.scene.syncVillagers(ids);
+    this.deps.scene.syncVillagers([...ids]);
+  }
+
+  private loadLook(slot: VillagerSlot, preset: string): void {
+    if (slot.preset === preset) return;
+    slot.preset = preset;
+    this.deps.looks
+      .sheet(preset)
+      .then((sheet) => {
+        if (slot.preset === preset) slot.sheet = sheet;
+      })
+      .catch((error: unknown) => console.error(`Could not compose the look ${preset}`, error));
   }
 
   /**
    * A result that finishes while its conversation is on screen has been seen: the villager need
-   * not run over and ask for attention.
+   * not walk over and ask for attention.
    */
   private acknowledgeIfSeen(view: VillagerView): void {
     const id = view.profile.id;
@@ -200,23 +337,22 @@ export class VillageApp implements HitTester {
     }
   }
 
-  private headAnchor(pose: ActorPose): ScreenPoint {
-    const bounds = actorBounds(pose);
-    return this.camera.worldToScreen({ x: pose.position.x, y: bounds.minY - HEAD_ROOM / this.camera.zoom });
+  private headAnchor(feet: Vec2): ScreenPoint {
+    return this.camera.worldToScreen({ x: feet.x, y: feet.y - VILLAGER_BODY.height - HEAD_ROOM / this.camera.zoom });
   }
 
-  private feetAnchor(pose: ActorPose): ScreenPoint {
-    // Measured from the ground, not the (possibly hopping) feet, and below the shadow, so a bubble
-    // placed under the villager never overlaps any of it.
-    return this.camera.worldToScreen({ x: pose.position.x, y: pose.position.y + SHADOW_DEPTH + HEAD_ROOM / this.camera.zoom });
+  private feetAnchor(feet: Vec2): ScreenPoint {
+    // Below the shadow, so a bubble placed under the villager never overlaps any of it.
+    return this.camera.worldToScreen({ x: feet.x, y: feet.y + SHADOW_DEPTH + HEAD_ROOM / this.camera.zoom });
   }
 
-  private updateBubble(id: VillagerId, slot: VillagerSlot, deltaMs: number, pointer: ScreenPoint | undefined): void {
+  private updateBubble(slot: VillagerSlot, deltaMs: number, pointer: ScreenPoint | undefined): void {
+    const id = slot.id;
     const view = this.deps.state.villager(id);
     const { bubble } = slot;
-    bubble.moveTo(this.headAnchor(slot.pose));
+    bubble.moveTo(this.headAnchor(slot.feet));
 
-    if (!view || this.deps.conversation.openFor === id) {
+    if (!view || !slot.placed || this.deps.conversation.openFor === id) {
       // The conversation bubble already shows everything the passive bubble would.
       slot.inspection = undefined;
       bubble.hide();
@@ -317,8 +453,8 @@ export class VillageApp implements HitTester {
         }
         conversation.open(villagerId);
         const slot = this.slots.get(villagerId);
-        if (slot) {
-          conversation.place(this.headAnchor(slot.pose), this.feetAnchor(slot.pose), this.deps.scene.viewportSize);
+        if (slot?.placed) {
+          conversation.place(this.headAnchor(slot.feet), this.feetAnchor(slot.feet), this.deps.scene.viewportSize);
         }
         acknowledge(villagerId);
       },
@@ -379,7 +515,7 @@ export class VillageApp implements HitTester {
       run: ({ villagerId }) => {
         // Replaces the bubble (the second click of a double-click lands here after the first opened it).
         this.closeTransientUi();
-        this.deps.settings.close();
+        this.closeSidePanels();
         chat.open(villagerId);
         acknowledge(villagerId);
       },
@@ -388,7 +524,7 @@ export class VillageApp implements HitTester {
     commands.register('villager.openSettings', {
       run: ({ villagerId }) => {
         this.closeTransientUi();
-        chat.close();
+        this.closeSidePanels();
         this.deps.settings.open(villagerId);
       },
     });
@@ -397,20 +533,78 @@ export class VillageApp implements HitTester {
     commands.register('credentials.save', { run: async ({ key }) => void (await bridge.setApiKey(key)) });
     commands.register('credentials.clear', { run: async () => void (await bridge.clearApiKey()) });
 
+    // Village life only for a villager with nothing on its mind: agent work takes priority.
+    const free = ({ villagerId }: { villagerId: VillagerId }): boolean => activityOf(villagerId) === 'idle';
+    commands.register('villager.cancelTask', {
+      isEnabled: (args) => free(args) && this.deps.world.villager(args.villagerId)?.task !== null,
+      run: async ({ villagerId }) => this.report(await bridge.cancelTask(villagerId)),
+    });
+
     commands.register('villager.showMenu', {
       run: ({ villagerId, at }) => {
         this.closeTransientUi();
         const args = { villagerId };
-        this.deps.menu.open(at, [
-          { label: 'Chat', enabled: true, run: () => commands.execute('villager.openChat', args) },
-          { label: 'Settings', enabled: true, run: () => commands.execute('villager.openSettings', args) },
-          {
-            label: 'Stop',
-            enabled: commands.isEnabled('villager.interrupt', args),
-            run: () => commands.execute('villager.interrupt', args),
-          },
-        ]);
+        const name = view(villagerId)?.profile.name ?? 'Villager';
+        const enabled = free(args);
+        const worldItems: MenuItem[] = villagerWorldActions(villagerId).map((entry, i) => ({
+          label: entry.label,
+          enabled,
+          separatorBefore: i === 0,
+          run: () => commands.execute('world.submit', { request: entry.request }),
+        }));
+        this.deps.menu.open(
+          at,
+          [
+            { label: 'Chat', enabled: true, run: () => commands.execute('villager.openChat', args) },
+            { label: 'Settings', enabled: true, run: () => commands.execute('villager.openSettings', args) },
+            {
+              label: 'Stop',
+              enabled: commands.isEnabled('villager.interrupt', args),
+              run: () => commands.execute('villager.interrupt', args),
+            },
+            ...worldItems,
+            {
+              label: 'Stop what it is doing',
+              enabled: commands.isEnabled('villager.cancelTask', args),
+              run: () => commands.execute('villager.cancelTask', args),
+            },
+          ],
+          enabled ? name : `${name} (busy with your work)`,
+        );
       },
+    });
+
+    commands.register('world.submit', {
+      run: async ({ request }) => this.report(await bridge.submitIntent(request)),
+    });
+
+    commands.register('world.showMenu', {
+      run: ({ at }) => {
+        this.closeTransientUi();
+        const entries = this.groundMenu(at);
+        if (entries.length === 0) return;
+        this.deps.menu.open(
+          at,
+          entries.map((entry) => ({ label: entry.label, enabled: true, run: () => commands.execute('world.submit', { request: entry.request }) })),
+          'Nearest free villager',
+        );
+      },
+    });
+
+    commands.register('director.toggle', {
+      run: () => {
+        if (this.deps.directorPanel.isOpen) {
+          this.deps.directorPanel.close();
+          return;
+        }
+        this.closeTransientUi();
+        this.closeSidePanels();
+        this.deps.directorPanel.open();
+      },
+    });
+
+    commands.register('director.command', {
+      run: async ({ command }) => this.deps.director.set(await bridge.directorCommand(command)),
     });
 
     commands.register('camera.zoomIn', { run: ({ at }) => this.camera.zoomAt(at, 'in') });
@@ -418,6 +612,37 @@ export class VillageApp implements HitTester {
     commands.register('camera.pan', { run: ({ dx, dy }) => this.camera.panBy(dx, dy) });
 
     commands.register('ui.dismiss', { run: () => this.closeTransientUi() });
+  }
+
+  /** What can be done on whatever is under a screen point: a tree, a rock, water, open ground. */
+  private groundMenu(at: ScreenPoint): { label: string; request: WorldIntentRequest }[] {
+    const { world, scene } = this.deps;
+    const point = this.camera.screenToWorld(at);
+    const feature = scene.featureAt(point);
+    const tile = feature ? { x: feature.x, y: feature.y } : tileAt(point);
+    if (!world.inBounds(tile.x, tile.y)) return [];
+    const onTile = feature ?? world.featureAt(tile.x, tile.y);
+    return groundWorldActions({
+      x: tile.x,
+      y: tile.y,
+      water: world.waterAt(tile.x, tile.y),
+      feature: onTile,
+      kind: onTile ? world.kind(onTile.kind) : undefined,
+    });
+  }
+
+  private report(reply: { accepted: true; summary: string } | { accepted: false; reason: string }): void {
+    if (reply.accepted) {
+      this.deps.toasts.show(/[.!?]$/.test(reply.summary) ? reply.summary : `${reply.summary}.`, 'info');
+    } else {
+      this.deps.toasts.show(reply.reason, 'refusal');
+    }
+  }
+
+  private closeSidePanels(): void {
+    this.deps.chat.close();
+    this.deps.settings.close();
+    this.deps.directorPanel.close();
   }
 
   /** Closes menus, pop-ups, the conversation bubble and hover bubbles. Panels stay open. */
@@ -429,4 +654,11 @@ export class VillageApp implements HitTester {
       slot.inspection = undefined;
     }
   }
+}
+
+/** A small stable number per villager id, for choosing its poses. */
+function hashId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
 }

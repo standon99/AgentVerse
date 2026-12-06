@@ -1,0 +1,169 @@
+import type { Facing } from '@agent-village/protocol';
+import type { GameAnimation, SheetDirection } from '../art/manifest.js';
+
+/** What the villager's conversation makes it do, which outranks village life when standing still. */
+export type AgentPose =
+  /** Village life: whatever the simulation has it doing. */
+  | 'none'
+  /** Dormant conversation: dozing where it stands. */
+  | 'asleep'
+  /** Agent working: thinking, using a tool, or writing its reply. */
+  | 'thinking'
+  | 'tool-work'
+  | 'talking'
+  | 'working'
+  /** Needs the user: has walked to the cursor; hops once on arrival. */
+  | 'attention';
+
+export interface AnimatorInput {
+  readonly nowMs: number;
+  readonly moving: boolean;
+  readonly facing: Facing;
+  /** The simulation action being performed, with its animation tag ("chop", "fish"). */
+  readonly action: { readonly actionId: string; readonly animation: string; readonly startMs: number } | null;
+  readonly agent: AgentPose;
+  /** When the "look at me" hop started; it plays once. */
+  readonly hopStartMs: number | null;
+  /** Per-villager number that picks a sitting or emote pose, so not everyone sits alike. */
+  readonly seed: number;
+}
+
+export interface PoseChoice {
+  animation: string;
+  /** The tool part drawn with the animation, if any. */
+  tool: string | null;
+  direction: SheetDirection;
+  /** Index into the animation's frames. */
+  frame: number;
+}
+
+interface Clip {
+  readonly animation: string;
+  readonly tool: string | null;
+  /** Rest after each play of a non-looping clip, holding the last frame. */
+  readonly restMs?: number;
+}
+
+const IDLE: Clip = { animation: 'idle', tool: null };
+const WALK: Clip = { animation: 'walk', tool: null };
+const SIT: Clip = { animation: 'sit', tool: null };
+const EMOTE: Clip = { animation: 'emote', tool: null };
+const AXE: Clip = { animation: 'tool_axe', tool: 'tool.axe' };
+const HAMMER: Clip = { animation: 'tool_hammer', tool: 'tool.hammer' };
+const HOP_ONCE: Clip = { animation: 'hop', tool: null };
+
+/**
+ * The simulation's animation tags mapped to the manifest's animations. Actions whose tag is shared
+ * by different jobs are refined by action id below (digging a stump is axe work; planting waters).
+ */
+const BY_TAG: Readonly<Record<string, Clip>> = {
+  idle: IDLE,
+  look_around: IDLE,
+  sit: SIT,
+  sleep: SIT,
+  eat: SIT,
+  campfire: SIT,
+  talk: EMOTE,
+  chop: AXE,
+  mine: { animation: 'tool_axe', tool: 'tool.pickaxe' },
+  dig: { animation: 'watering', tool: 'tool.watering_can', restMs: 300 },
+  // Reaching into a bush: the thrusting body of the watering animation, without the can.
+  gather: { animation: 'watering', tool: null, restMs: 300 },
+  fish: { animation: 'tool_rod', tool: 'tool.fishing_rod', restMs: 2500 },
+  build: HAMMER,
+  cheer: { animation: 'hop', tool: null, restMs: 350 },
+};
+
+const BY_ACTION: Readonly<Record<string, Clip>> = {
+  clear_stump: AXE,
+  plant_sapling: { animation: 'watering', tool: 'tool.watering_can', restMs: 300 },
+};
+
+const AGENT: Readonly<Record<Exclude<AgentPose, 'none' | 'attention'>, Clip>> = {
+  asleep: SIT,
+  thinking: SIT,
+  'tool-work': HAMMER,
+  talking: EMOTE,
+  working: IDLE,
+};
+
+/** Every tool a clip may use, so their sheets can be prepared ahead. */
+export const CLIP_TOOLS: readonly (readonly [animation: string, tool: string | null])[] = [
+  ...new Map(
+    [...Object.values(BY_TAG), ...Object.values(BY_ACTION), ...Object.values(AGENT)]
+      .filter((c) => c.tool !== null || c.animation === 'watering')
+      .map((c) => [`${c.animation}|${c.tool ?? ''}`, [c.animation, c.tool] as const]),
+  ).values(),
+];
+
+export function directionOf(facing: Facing): SheetDirection {
+  switch (facing) {
+    case 'n':
+      return 'n';
+    case 's':
+      return 's';
+    case 'e':
+    case 'ne':
+    case 'se':
+      return 'e';
+    case 'w':
+    case 'nw':
+    case 'sw':
+      return 'w';
+  }
+}
+
+/**
+ * Picks the animation, tool and frame for a villager at one moment. Pure: the same input always
+ * gives the same picture, so the renderer can be stopped and resumed and nothing drifts.
+ *
+ * Walking always shows walking. Standing still, the conversation's state comes first (agent work
+ * takes priority over village life), then the simulation's current action, then idling.
+ */
+export function choosePose(input: AnimatorInput, animations: Readonly<Record<string, GameAnimation>>, out: PoseChoice): PoseChoice {
+  out.direction = directionOf(input.facing);
+  let clip: Clip;
+  let startMs = 0;
+  if (input.moving) {
+    clip = WALK;
+  } else if (input.agent === 'attention') {
+    const hop = animations[HOP_ONCE.animation];
+    const hopEnd = input.hopStartMs === null || !hop ? Number.NEGATIVE_INFINITY : input.hopStartMs + hop.frames.length * hop.frameMs;
+    if (input.hopStartMs !== null && input.nowMs < hopEnd) {
+      clip = HOP_ONCE;
+      startMs = input.hopStartMs;
+    } else {
+      clip = IDLE;
+    }
+  } else if (input.agent !== 'none') {
+    clip = AGENT[input.agent];
+  } else if (input.action) {
+    clip = BY_ACTION[input.action.actionId] ?? BY_TAG[input.action.animation] ?? IDLE;
+    startMs = input.action.startMs;
+  } else {
+    clip = IDLE;
+  }
+  const anim = animations[clip.animation] ?? animations[IDLE.animation];
+  out.animation = animations[clip.animation] ? clip.animation : IDLE.animation;
+  out.tool = animations[clip.animation] ? clip.tool : null;
+  out.frame = anim ? frameAt(anim, clip, Math.max(0, input.nowMs - startMs), input.seed) : 0;
+  return out;
+}
+
+function frameAt(anim: GameAnimation, clip: Clip, elapsedMs: number, seed: number): number {
+  const count = anim.frames.length;
+  if (count === 0) return 0;
+  if (anim.poses) {
+    // Alternative poses, not a sequence: hold one, chosen per villager.
+    return Math.abs(seed) % count;
+  }
+  const playMs = count * anim.frameMs;
+  if (anim.loop && clip.restMs === undefined) {
+    return Math.floor(elapsedMs / anim.frameMs) % count;
+  }
+  if (clip === HOP_ONCE) {
+    return Math.min(count - 1, Math.floor(elapsedMs / anim.frameMs));
+  }
+  const cycle = playMs + (clip.restMs ?? 0);
+  return Math.min(count - 1, Math.floor((elapsedMs % cycle) / anim.frameMs));
+}

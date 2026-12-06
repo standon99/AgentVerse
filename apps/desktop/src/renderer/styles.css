@@ -975,3 +975,147 @@ p {
   position: absolute;
   image-rendering: pixelated;
 }
+
+/* ---- Context menu: a title line and group grooves ---- */
+.context-menu-title {
+  padding: var(--u2) var(--u4) var(--u3);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  color: var(--c-gold-hi);
+  text-transform: uppercase;
+}
+
+.context-menu li.separated {
+  margin-top: var(--u3);
+  padding-top: var(--u3);
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-slot-lo), inset 0 var(--u2) 0 0 var(--c-slot-hi);
+}
+
+/* ---- Notices after world commands, stacked at the bottom centre ---- */
+.toasts {
+  position: absolute;
+  left: 50%;
+  bottom: var(--u6);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--u3);
+  pointer-events: none;
+}
+
+#overlay > .toasts {
+  pointer-events: none;
+}
+
+.toast {
+  max-width: min(560px, 90vw);
+  padding: var(--u3) var(--u5);
+  background: var(--c-paper);
+  color: var(--c-ink);
+  box-shadow: var(--frame-paper);
+  animation: px-pop-in var(--step-pop);
+}
+
+.toast.refusal {
+  background: var(--c-danger-wash);
+  color: var(--c-danger-lo);
+  box-shadow: inset var(--u2) 0 0 0 var(--c-danger), var(--frame-paper);
+  padding-left: var(--u6);
+}
+
+/* ---- Town hall button, top left ---- */
+.town-hall-button {
+  position: absolute;
+  top: var(--u6);
+  left: var(--u6);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+}
+
+.town-hall-button canvas {
+  image-rendering: pixelated;
+}
+
+.town-hall-button kbd {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  padding: var(--u1) var(--u2);
+  background: var(--c-paper-deep);
+  box-shadow: var(--bevel-sunken-paper);
+}
+
+/* ---- Town hall panel ---- */
+.director-controls {
+  display: flex;
+  gap: var(--u4);
+  align-items: center;
+  margin-bottom: var(--u3);
+}
+
+.director-controls select {
+  flex: 1;
+}
+
+.director-prompt,
+.director-panel .settings-section input[type='text'],
+.director-panel .settings-section input[type='url'] {
+  width: calc(100% - var(--u2));
+}
+
+.director-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.director-list li + li {
+  margin-top: var(--u3);
+}
+
+.director-item,
+.director-outcome {
+  display: flex;
+  gap: var(--u3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.director-outcome {
+  justify-content: flex-start;
+}
+
+.director-mark {
+  font-family: var(--font-display);
+  min-width: var(--u6);
+}
+
+.director-outcome.accepted .director-mark {
+  color: var(--c-accent-lo);
+}
+
+.director-outcome.rejected .director-mark,
+.director-outcome.repeat .director-mark {
+  color: var(--c-danger);
+}
+
+.director-usage {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--u1) var(--u4);
+  margin: 0 0 var(--u3);
+}
+
+.director-usage dt {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+  align-self: center;
+}
+
+.director-usage dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+}

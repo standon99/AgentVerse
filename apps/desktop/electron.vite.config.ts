@@ -7,9 +7,15 @@ import { cspPlugin } from './tooling/csp-plugin.js';
  * than left for Node to load at run time. electron-vite externalises every entry in this
  * package's `dependencies` by default, hence the explicit exclusions.
  */
-const workspacePackages = ['@agent-village/protocol', '@agent-village/agents'];
+const workspacePackages = ['@agent-village/protocol', '@agent-village/agents', '@agent-village/sim', '@agent-village/director'];
 
 const rendererRoot = resolve(import.meta.dirname, 'src/renderer');
+/**
+ * The approved art and its manifest. Served as the page's public folder: at the site root while
+ * developing, and copied next to the built page, so the view loads it with the same relative
+ * URLs everywhere (`manifest.json`, `characters/...`, `world/...`). CREDITS.md travels with it.
+ */
+const assetsDir = resolve(import.meta.dirname, '../../assets');
 
 // electron-vite only reads a default export from its config file.
 export default defineConfig({
@@ -39,8 +45,11 @@ export default defineConfig({
   },
   renderer: {
     root: rendererRoot,
+    publicDir: assetsDir,
     plugins: [cspPlugin()],
     build: {
+      // Never inline small files as data: URLs; the strict CSP only allows the app's own files.
+      assetsInlineLimit: 0,
       rolldownOptions: { input: resolve(rendererRoot, 'index.html') },
     },
   },

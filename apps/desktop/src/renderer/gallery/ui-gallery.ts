@@ -14,8 +14,9 @@ import { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { ScreenPoint } from '../input/pointer-source.js';
 import { InlineTextEntry } from '../input/text-entry.js';
-import { drawVillagerPortrait } from '../scene/placeholder-art.js';
-import { villagerPortrait } from '../scene/portraits.js';
+import { AssetLoader } from '../art/asset-loader.js';
+import { LookComposer } from '../art/look-composer.js';
+import { portraitPainter } from '../scene/portraits.js';
 import { ChatPanel } from '../ui/chat-panel.js';
 import { ContextMenu } from '../ui/context-menu.js';
 import { ConversationBubble } from '../ui/conversation-bubble.js';
@@ -38,7 +39,10 @@ export async function showGallery(host: HTMLElement): Promise<void> {
   bridge.emit({ type: 'status', villagerId: 'moss', kind: 'tool', text: 'Reading RELEASE.md' });
   bridge.emit({ type: 'text-delta', villagerId: 'moss', text: 'I have read the release notes. Two sections still mention the old installer, so I will' });
 
-  const gallery = new UiGallery(state);
+  // Portraits use the real composed looks, so the gallery loads the art too.
+  const loader = new AssetLoader(document.baseURI);
+  const portrait = portraitPainter(new LookComposer(await loader.manifest(), loader));
+  const gallery = new UiGallery(state, portrait);
   host.append(gallery.element);
   gallery.build();
   // Bubbles measure themselves, so they are placed once the page has been laid out.
@@ -48,6 +52,8 @@ export async function showGallery(host: HTMLElement): Promise<void> {
 const AT = new Date().toISOString();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const GALLERY_LOOKS: Readonly<Record<string, string>> = { pip: 'farmer', bramble: 'blacksmith', moss: 'wizard', fern: 'explorer' };
+
 function profile(id: string, name: string, overrides: Partial<VillagerProfile> = {}): VillagerProfile {
   return {
     id,
@@ -55,6 +61,7 @@ function profile(id: string, name: string, overrides: Partial<VillagerProfile> =
     providerId: 'simulated',
     model: 'claude-sonnet',
     trust: 'ask-risky',
+    look: { preset: GALLERY_LOOKS[id] ?? 'villager' },
     workspaceDir: `/gallery/${id}`,
     createdAt: AT,
     lastActiveAt: AT,
@@ -131,15 +138,17 @@ interface PendingBubble {
 }
 
 /** Height of the little portrait that stands in for a villager next to each bubble. */
-const STAND_IN_SCALE = 3;
-const STAND_IN_HEIGHT = 16 * STAND_IN_SCALE;
+const STAND_IN_HEIGHT = 116;
 
 class UiGallery {
   readonly element: HTMLElement;
   private readonly commands = new CommandRegistry<VillageCommands>((command, error) => console.error(command, error));
   private readonly bubbles: PendingBubble[] = [];
 
-  constructor(private readonly state: VillageState) {
+  constructor(
+    private readonly state: VillageState,
+    private readonly portrait: (view: VillagerView) => HTMLCanvasElement,
+  ) {
     this.element = el('main', { className: 'ui-gallery pixel-ui' });
   }
 
@@ -244,7 +253,7 @@ class UiGallery {
       this.stageCell('Wake pop-up (dormant villager)', 600, (stage) => {
         const view = this.state.villager('fern');
         if (view) {
-          new WakePopup(stage, villagerPortrait).open(view, true, { wake: noop, openChat: noop, cancel: noop });
+          new WakePopup(stage, this.portrait).open(view, true, { wake: noop, openChat: noop, cancel: noop });
         }
       }),
       this.stageCell('Chat window: every kind of message', 680, (stage) => new ChatPanel(stage, this.state, this.commands).open('pip')),
@@ -255,10 +264,21 @@ class UiGallery {
     ];
   }
 
+  /** The villager's portrait standing where a bubble's villager would be. */
+  private standIn(stage: HTMLElement, feet: ScreenPoint, villagerId: string): void {
+    const view = this.state.villager(villagerId);
+    if (!view) return;
+    const sprite = this.portrait(view);
+    sprite.className = 'gallery-stand-in';
+    sprite.style.left = `${feet.x - sprite.width / 2}px`;
+    sprite.style.top = `${feet.y - sprite.height}px`;
+    stage.append(sprite);
+  }
+
   private bubbleCell(caption: string, villagerId: string, villagerAt: 'top' | 'bottom'): HTMLElement {
     return this.stageCell(caption, 380, (stage) => {
       const feet = { x: 200, y: villagerAt === 'bottom' ? 360 : 80 };
-      standIn(stage, feet);
+      this.standIn(stage, feet, villagerId);
       const bubble = new ConversationBubble(stage, this.state, this.commands, new InlineTextEntry());
       bubble.open(villagerId);
       this.bubbles.push({ bubble, stage, feet });
@@ -306,15 +326,6 @@ class UiGallery {
 
 function cell(caption: string, ...content: HTMLElement[]): HTMLElement {
   return el('section', { className: 'gallery-cell' }, el('h2', { className: 'gallery-caption', text: caption }), ...content);
-}
-
-/** A small villager sprite standing where a bubble's villager would be. */
-function standIn(stage: HTMLElement, feet: ScreenPoint): void {
-  const sprite = drawVillagerPortrait('stand', STAND_IN_SCALE);
-  sprite.className = 'gallery-stand-in';
-  sprite.style.left = `${feet.x - sprite.width / 2}px`;
-  sprite.style.top = `${feet.y - sprite.height}px`;
-  stage.append(sprite);
 }
 
 function noop(): void {}

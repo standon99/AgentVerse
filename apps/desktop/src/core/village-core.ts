@@ -1,0 +1,156 @@
+import type {
+  AgentEventListener,
+  AppBridge,
+  AppSnapshot,
+  CredentialStatus,
+  DirectorCommand,
+  DirectorView,
+  PermissionDecision,
+  PermissionRequestId,
+  VillagerId,
+  VillagerPatch,
+  WorldIntentReply,
+  WorldIntentRequest,
+  WorldUpdate,
+  WorldView,
+} from '@agent-village/protocol';
+import type { DirectorService } from './director/director-service.js';
+import type { VillageController } from './village-controller.js';
+import { AgentWorldLink } from './world/agent-world-link.js';
+import type { WorldService } from './world/world-service.js';
+
+export interface VillageCoreDeps {
+  readonly controller: VillageController;
+  readonly world: WorldService;
+  readonly director: DirectorService;
+}
+
+/**
+ * The core as one object: villagers and their agents, the world, and the director, wired
+ * together and exposed as the single bridge the view talks to. The IPC router is a thin adapter
+ * over it, and the browser preview runs this same class in the page.
+ *
+ * Start order matters: the world first (it decides who lives in the village), then the villagers'
+ * profiles (one per inhabitant), then the link from conversation state to the world, then the
+ * director, which plans over the finished world.
+ */
+export class VillageCore implements AppBridge {
+  private viewVisible = true;
+  private hostVisible = true;
+  private unsubscribeLink: (() => void) | undefined;
+
+  constructor(private readonly deps: VillageCoreDeps) {}
+
+  async start(): Promise<void> {
+    const { world, controller, director } = this.deps;
+    await world.start();
+    await controller.start({ inhabitants: () => world.inhabitants(), adopt: (profile) => world.adopt(profile) });
+    const link = new AgentWorldLink(world);
+    this.unsubscribeLink = controller.onSnapshot((snapshot) => link.update(snapshot));
+    link.update(await controller.getSnapshot());
+    await director.start(world.world);
+  }
+
+  /** Stops everything and writes the last state. The agent runtime is disposed by its owner. */
+  async stop(): Promise<void> {
+    this.unsubscribeLink?.();
+    await this.deps.director.stop();
+    await this.deps.controller.stop();
+    await this.deps.world.stop();
+  }
+
+  /** Whether the host shows the window at all (minimised, hidden or closed windows do not). */
+  setHostVisible(visible: boolean): void {
+    this.hostVisible = visible;
+    this.applyVisibility();
+  }
+
+  // ---- Villagers and agents --------------------------------------------------------------
+
+  getSnapshot(): Promise<AppSnapshot> {
+    return this.deps.controller.getSnapshot();
+  }
+
+  sendPrompt(villagerId: VillagerId, text: string): Promise<void> {
+    return this.deps.controller.sendPrompt(villagerId, text);
+  }
+
+  resolvePermission(villagerId: VillagerId, requestId: PermissionRequestId, decision: PermissionDecision): Promise<void> {
+    return this.deps.controller.resolvePermission(villagerId, requestId, decision);
+  }
+
+  interrupt(villagerId: VillagerId): Promise<void> {
+    return this.deps.controller.interrupt(villagerId);
+  }
+
+  wake(villagerId: VillagerId): Promise<void> {
+    return this.deps.controller.wake(villagerId);
+  }
+
+  markResultSeen(villagerId: VillagerId): Promise<void> {
+    return this.deps.controller.markResultSeen(villagerId);
+  }
+
+  updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
+    return this.deps.controller.updateVillager(villagerId, patch);
+  }
+
+  setApiKey(key: string): Promise<CredentialStatus> {
+    return this.deps.controller.setApiKey(key);
+  }
+
+  clearApiKey(): Promise<CredentialStatus> {
+    return this.deps.controller.clearApiKey();
+  }
+
+  onAgentEvent(listener: AgentEventListener): () => void {
+    return this.deps.controller.onAgentEvent(listener);
+  }
+
+  onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void {
+    return this.deps.controller.onSnapshot(listener);
+  }
+
+  // ---- World -------------------------------------------------------------------------------
+
+  async getWorld(): Promise<WorldView> {
+    return this.deps.world.view();
+  }
+
+  onWorldUpdate(listener: (update: WorldUpdate) => void): () => void {
+    return this.deps.world.onUpdate(listener);
+  }
+
+  async submitIntent(request: WorldIntentRequest): Promise<WorldIntentReply> {
+    return this.deps.world.submit(request);
+  }
+
+  async cancelTask(villagerId: VillagerId): Promise<WorldIntentReply> {
+    return this.deps.world.cancelTask(villagerId);
+  }
+
+  async setViewVisible(visible: boolean): Promise<void> {
+    this.viewVisible = visible;
+    this.applyVisibility();
+  }
+
+  // ---- Director ----------------------------------------------------------------------------
+
+  async getDirector(): Promise<DirectorView> {
+    return this.deps.director.view();
+  }
+
+  async directorCommand(command: DirectorCommand): Promise<DirectorView> {
+    return this.deps.director.command(command);
+  }
+
+  onDirectorUpdate(listener: (view: DirectorView) => void): () => void {
+    return this.deps.director.onUpdate(listener);
+  }
+
+  private applyVisibility(): void {
+    const visible = this.viewVisible && this.hostVisible;
+    this.deps.world.setVisible(visible);
+    this.deps.director.setVisible(visible);
+  }
+}

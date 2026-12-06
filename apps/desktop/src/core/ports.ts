@@ -24,3 +24,46 @@ export const systemClock: Clock = { now: () => new Date() };
 
 /** Produces unique ids for villagers and journal entries. */
 export type IdGenerator = () => string;
+
+/** Runs a callback later; returns a function that cancels it. Injected so tests control time. */
+export interface Scheduler {
+  schedule(delayMs: number, callback: () => void): () => void;
+}
+
+export const timerScheduler: Scheduler = {
+  schedule(delayMs, callback) {
+    const handle = setTimeout(callback, Math.max(0, delayMs));
+    return () => clearTimeout(handle);
+  },
+};
+
+/**
+ * Keeps one JSON document between launches (the world, the director). Load returns undefined
+ * when nothing was saved; a document that cannot be read is reported and set aside by the
+ * implementation, so a damaged file never stops the village from starting.
+ */
+export interface DocumentStore {
+  load(): Promise<unknown>;
+  save(document: unknown): Promise<void>;
+}
+
+export class InMemoryDocumentStore implements DocumentStore {
+  private document: unknown;
+
+  constructor(initial?: unknown) {
+    this.document = initial;
+  }
+
+  async load(): Promise<unknown> {
+    // A deep copy, as a file round trip would give, so callers never share objects with the store.
+    return this.document === undefined ? undefined : JSON.parse(JSON.stringify(this.document));
+  }
+
+  async save(document: unknown): Promise<void> {
+    this.document = JSON.parse(JSON.stringify(document));
+  }
+
+  get saved(): unknown {
+    return this.document;
+  }
+}
