@@ -78,7 +78,8 @@ describe('stone that does not run out', () => {
     expect(pebbles(world)).toBe(0);
   });
 
-  it('in a generated world the rock count never passes the generated count, however much is quarried', () => {
+  // Two seconds alone, but far longer when every test file runs at once on a busy machine.
+  it('in a generated world the rock count never passes the generated count, however much is quarried', { timeout: 30_000 }, () => {
     const world = World.generate({ seed: 'quarry', villagerCount: 10 });
     const start = rocks(world);
     expect(start).toBeGreaterThan(3);

@@ -86,7 +86,8 @@ describe('snapshots', () => {
 });
 
 describe('scripted life', () => {
-  it('keeps 30 villagers busy for two simulated hours without errors, deadlocks or losing the forest', () => {
+  // Two seconds alone, but far longer when every test file runs at once on a busy machine.
+  it('keeps 30 villagers busy for two simulated hours without errors, deadlocks or losing the forest', { timeout: 30_000 }, () => {
     const world = World.generate({ seed: 'long-life', villagerCount: 30 });
     const { target } = world.forest();
     const started = new Map<string, number>();
