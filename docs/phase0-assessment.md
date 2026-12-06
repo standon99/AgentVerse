@@ -15,9 +15,25 @@ This section records what was decided after the first read. Where it conflicts w
 5. **Art direction is a gate.** Two or three candidate style renders are shown for approval before the asset pipeline is built.
 6. **Stack: Electron, TypeScript and PixiJS.** Chosen after the comparison below.
 
-### Still open
+7. **Credentials: API key**, entered by the user in the app's settings. Development otherwise runs on the simulated agent.
 
-- **Credentials.** See the credentials note below. Until decided, development uses the simulated agent.
+### Added after trying milestone 0
+
+8. **Conversation stays visible.** The bubble that opens on click shows the recent conversation and can be scrolled; it does not empty after sending. Double-clicking a villager slides a proper chat window in from the right.
+9. **A living, changeable environment.** The world has trees, rocks and streams. Villagers walk through it and change it: chop trees, gather stone, build dams that reroute rivers.
+10. **The orchestrator takes instructions.** The user can prompt it ("clear the forest by the pond", "dam the stream"), and it turns that into villager tasks. It is given the full list of things that can be done in the world, and it acts at a frequency the user sets.
+11. **It works around the user.** It never undoes what the user placed, and never reassigns a villager that is busy with real agent work.
+12. **Wacky villagers.** Looks go well beyond farmers: a knight, a businessman, a caped night hero and so on. Shipped art is original or open-licensed, so no trademarked characters such as Batman are bundled; users can add their own looks locally.
+13. **Persona follows the conversation.** A villager's look can be suggested from what its chat is about (a maths chat gets a professor). It is a suggestion the user can override, and it is cosmetic by default: speaking in character is a per-villager switch, because persona prompts can make working agents worse.
+
+14. **A theme guides the world.** The user can give one overarching prompt, such as "medieval village" or "city", that steers world generation, what the orchestrator builds, and which looks villagers get. Kinds of terrain, features and buildings are therefore data the theme selects from, not code. A theme is only as good as the art available for it: medieval suits the open LPC art well, while a modern city needs art we do not have yet.
+15. **The orchestrator can make assets.** This is a new, bounded capability and the one exception to "cosmetic plus routing": what it produces is image data that the app validates (size, palette, template) before use; it still gets no file, tool or permission access. Feasible in three levels:
+    - composing new looks and props from existing layered parts and palettes (cheap and always consistent);
+    - a language model writing small sprites directly as palette-indexed pixel grids on a fixed template (plausible for hats, props and simple tiles; quality will vary and needs a fallback);
+    - an optional image-generation service behind an interface, on the user's own key.
+    The first two come first. Generated assets are saved locally, marked as AI-made, and never mixed into the repository's credited art.
+
+Items 9 to 11 move the world simulation and the orchestrator ahead of the remaining villager features in the milestone order below.
 
 ### Does standalone-first change the development path?
 
@@ -38,11 +54,11 @@ Reaching you while the window is hidden still matters in standalone mode. For v1
 |---|---|---|---|
 | 0 | One real villager | A window with one placeholder sprite backed by an agent: prompt it, watch status stream, approve a request, quit, relaunch, resume | M |
 | 1 | Art style gate (parallel with 0) | Two or three mock village scenes to choose between | S |
-| 2 | Walking skeleton | A small fixed village with the module boundaries of section 6, tests, CI, README | L |
-| 3 | Villager lifecycle | Spawn, remove, name, customise; dormant villagers in huts; old-villager marker and wake pop-up; town register and whistle search | L |
-| 4 | Working with several | Trust levels, approval queue, notifications, box-select and fan-out, context sharing, worksites, spend caps | L |
-| 5 | Base building | Terrain, streams, paths, buildings, save and load; huts built over time | L |
-| 6 | Life, director, performance levels | Scripted daily life; director on cloud or local; play and pause; adaptive performance | M |
+| 2 | Living world | A generated world of trees, rocks and a stream, simulated without a screen: villagers path through it, chop, gather and build dams that reroute water. Then the same world drawn in the app in the approved art style | L |
+| 3 | Orchestrator | Prompt the orchestrator and watch villagers carry it out; scripted daily life when it is paused; cloud or local model; play, pause and a frequency setting | M |
+| 4 | Villager lifecycle and personas | Spawn, remove, name, customise from wacky looks; persona suggested from the conversation; dormant villagers in huts; old-villager marker and wake pop-up; town register and whistle search | L |
+| 5 | Working with several | Trust levels, approval queue, notifications, box-select and fan-out, context sharing, worksites, spend caps | L |
+| 6 | Base building and performance levels | The user paints terrain and places paths and buildings; save and load; huts built over time; adaptive performance | L |
 | 7 | v1 standalone release | Installer, credits screen, budget met on both target machines | M |
 | 8 | Desktop presence | Desktop-layer window and true wallpaper hosts, messenger overlay | M to L |
 
