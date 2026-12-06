@@ -9,6 +9,14 @@ export class ElectronSafeStorageEncryptor implements Encryptor {
   constructor(private readonly platform: NodeJS.Platform) {}
 
   async isAvailable(): Promise<boolean> {
+    // A Mac always has a Keychain, and asking safeStorage about it makes macOS show its permission
+    // prompt: at every launch, and again after every rebuild. While that prompt is unanswered the
+    // app cannot exit (its main thread waits on the Keychain during Electron's own shutdown). So
+    // the Keychain is left alone until a key is really saved or used, when the prompt makes sense
+    // to the person seeing it. A refusal there is handled by the store.
+    if (this.platform === 'darwin') {
+      return true;
+    }
     if (!(await safeStorage.isAsyncEncryptionAvailable())) {
       return false;
     }
