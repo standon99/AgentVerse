@@ -12,7 +12,9 @@
     "apps/*"
   ],
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "dev": "npm run dev -w @agent-village/desktop",
+    "dev:web": "npm run dev:web -w @agent-village/desktop",
     "build": "npm run build -w @agent-village/desktop",
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present"
