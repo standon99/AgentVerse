@@ -1,0 +1,20 @@
+{
+  "name": "@agent-village/agents",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent runtime: providers, sessions, permissions. Knows nothing about the village or the screen.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@agent-village/protocol": "*",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}
