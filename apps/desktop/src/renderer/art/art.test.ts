@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { cellHash, maskOf } from './autotile.js';
+import { C_NE, C_SW, cellHash, cornerMask, dualOps, maskOf } from './autotile.js';
 import { featureArt } from './feature-art.js';
 import { colorMapFor, drawCalls, stripLayout, withTool } from './look-layout.js';
 import { readManifest, type AssetManifest } from './manifest.js';
 import { shelfPack } from './shelf-pack.js';
-import { dirtyRegions, TerrainPainter, type TerrainGrid } from './terrain-painter.js';
+import { dirtyRegions, TerrainPainter, type CellRect, type TerrainGrid } from './terrain-painter.js';
 
 const repo = resolve(import.meta.dirname, '../../../../..');
 const raw: unknown = JSON.parse(readFileSync(resolve(repo, 'assets/manifest.json'), 'utf8'));
@@ -18,16 +18,41 @@ async function reference<T>(file: string): Promise<T> {
   return (await import(/* @vite-ignore */ pathToFileURL(resolve(repo, 'tools/asset-pipeline/runtime', file)).href)) as T;
 }
 
-/** A small map with grass, meadow, sand, stone and a winding stream with a deep pond. */
+/**
+ * A small map with every awkward shape: one-cell streams straight and diagonal, a lone pond, a
+ * pond with a deep middle, lone cells and one-wide strips of sand, dirt, stone and meadow inside
+ * each other, and a stream running from grass into sand.
+ */
 function sampleGrid(): TerrainGrid {
-  const width = 14;
-  const height = 10;
-  const ground = (x: number, y: number): string => (x < 3 ? 'sand' : y > 7 ? 'stone' : (x + y) % 5 === 0 ? 'meadow' : 'grass');
-  const depth = (x: number, y: number): number => {
-    if (x >= 6 && x <= 9 && y >= 3 && y <= 6) return x >= 7 && x <= 8 && y >= 4 && y <= 5 ? 2 : 1;
-    return x === 4 + Math.floor(y / 3) ? 1 : 0;
-  };
-  return { width, height, ground, depth };
+  const width = 20;
+  const height = 14;
+  const ground: string[][] = Array.from({ length: height }, () => Array.from({ length: width }, () => 'grass'));
+  const depth: number[][] = Array.from({ length: height }, () => Array.from({ length: width }, () => 0));
+  for (let y = 0; y < height; y++) depth[y]![1] = 1;
+  for (let x = 3; x < 10; x++) depth[2]![x] = 1;
+  for (let i = 0; i < 5; i++) depth[4 + i]![3 + i] = 1;
+  depth[1]![15] = 1;
+  for (let y = 4; y <= 6; y++) for (let x = 14; x <= 16; x++) depth[y]![x] = 1;
+  depth[5]![15] = 2;
+  for (let y = 9; y < 14; y++) for (let x = 12; x < 20; x++) ground[y]![x] = 'sand';
+  for (let x = 8; x < 20; x++) depth[12]![x] = 1;
+  ground[10]![14] = 'grass';
+  ground[10]![16] = 'dirt';
+  for (let x = 3; x < 9; x++) ground[10]![x] = 'dirt';
+  ground[9]![4] = 'sand';
+  ground[11]![5] = 'stone';
+  for (let x = 3; x < 9; x++) ground[12]![x] = x % 2 === 0 ? 'meadow' : 'stone';
+  for (let x = 17; x < 20; x++) ground[3]![x] = 'stone';
+  depth[2]![18] = 1;
+  return { width, height, ground: (x, y) => ground[y]?.[x] ?? 'grass', depth: (x, y) => depth[y]?.[x] ?? 0 };
+}
+
+type ReferenceOp = Record<string, unknown>;
+
+function asReference(ops: readonly ReturnType<TerrainPainter['ops']>[number][]): ReferenceOp[] {
+  return ops.map((op) =>
+    op.kind === 'sheet' ? { file: manifest.terrain.sheet, sx: op.sx, sy: op.sy, w: op.w, h: op.h, x: op.x, y: op.y } : { file: op.file, decal: true, x: op.x, y: op.y },
+  );
 }
 
 describe('manifest', () => {
@@ -38,25 +63,33 @@ describe('manifest', () => {
 });
 
 describe('TerrainPainter', () => {
-  it('produces exactly the reference operations for a whole map with water', async () => {
-    const { terrainOps } = await reference<{ terrainOps: (m: unknown, g: TerrainGrid) => Record<string, unknown>[] }>('terrain.mjs');
+  type Reference = { terrainOps: (m: unknown, g: TerrainGrid, theme?: string, rect?: CellRect) => ReferenceOp[] };
+
+  it('produces exactly the reference operations for a whole map of awkward shapes', async () => {
+    const { terrainOps } = await reference<Reference>('terrain.mjs');
     const grid = sampleGrid();
-    const expected = terrainOps(raw, grid);
     const ours = new TerrainPainter(manifest, 'medieval').ops(grid, { x0: 0, y0: 0, x1: grid.width, y1: grid.height });
-    const asReference = ours.map((op) =>
-      op.kind === 'sheet' ? { file: manifest.terrain.sheet, sx: op.sx, sy: op.sy, w: op.w, h: op.h, x: op.x, y: op.y } : { file: op.file, decal: true, x: op.x, y: op.y },
-    );
-    expect(asReference).toEqual(expected);
+    expect(asReference(ours)).toEqual(terrainOps(raw, grid));
   });
 
-  it('keeps every cell operation inside its cell, decals aside', () => {
+  it('matches the reference for part of a map too, which is how changes are repainted', async () => {
+    const { terrainOps } = await reference<Reference>('terrain.mjs');
     const grid = sampleGrid();
-    const ops = new TerrainPainter(manifest, 'medieval').ops(grid, { x0: 2, y0: 2, x1: 5, y1: 5 });
-    for (const op of ops) {
-      if (op.kind !== 'sheet') continue;
-      expect(op.x).toBeGreaterThanOrEqual(64);
-      expect(op.x + op.w).toBeLessThanOrEqual(160);
-    }
+    const rect = { x0: 2, y0: 3, x1: 9, y1: 13 };
+    expect(asReference(new TerrainPainter(manifest, 'medieval').ops(grid, rect))).toEqual(terrainOps(raw, grid, 'medieval', rect));
+  });
+
+  it('splits a one-cell stream between two corner tiles, so the water straddles the cell centre', () => {
+    const grid = sampleGrid();
+    const ops = new TerrainPainter(manifest, 'medieval').ops(grid, { x0: 0, y0: 0, x1: grid.width, y1: grid.height });
+    const bank = manifest.terrain.sets['water_grass_bank'];
+    if (!bank) throw new Error('missing');
+    const piece = (i: number, j: number): { sx: number } | undefined =>
+      ops.find((op): op is Extract<typeof op, { kind: 'sheet' }> => op.kind === 'sheet' && op.x === i * 32 - 16 && op.y === j * 32 - 16 && op.sy === (bank.blob[1] + 1) * 32 && op.sx >= bank.blob[0] * 32 && op.sx < (bank.blob[0] + 3) * 32);
+    // The stream runs down x = 1. Corner tile i = 1 has it on its right (the left-edge piece),
+    // i = 2 on its left (the right-edge piece): water on both sides of the cell's centre line.
+    expect(piece(1, 7)?.sx).toBe((bank.blob[0] + 0) * 32);
+    expect(piece(2, 7)?.sx).toBe((bank.blob[0] + 2) * 32);
   });
 
   it('marks only the chunks around changed tiles for repainting', () => {
@@ -65,6 +98,21 @@ describe('TerrainPainter', () => {
       { x0: 13, y0: 1, x1: 16, y1: 6 },
       { x0: 16, y0: 1, x1: 18, y1: 6 },
     ]);
+  });
+});
+
+describe('corner tiling', () => {
+  it('matches the reference for every corner mask and both saddle styles', async () => {
+    const ref = await reference<{ dualOps: typeof dualOps; cornerMask: typeof cornerMask }>('autotile.mjs');
+    const set = manifest.terrain.sets['water_grass_bank'];
+    if (!set) throw new Error('missing');
+    for (let mask = 0; mask < 16; mask++) {
+      expect(dualOps(set, mask, 3, 5, 32, 2)).toEqual(ref.dualOps(set, mask, 3, 5, 32, 2));
+      expect(dualOps(set, mask, 3, 5, 32, 2, 'separate')).toEqual(ref.dualOps(set, mask, 3, 5, 32, 2, 'separate'));
+    }
+    const inRegion = (x: number, y: number): boolean => (x * 5 + y * 3) % 4 === 0;
+    expect(cornerMask(inRegion, 4, 4)).toBe(ref.cornerMask(inRegion, 4, 4));
+    expect(dualOps(set, C_NE | C_SW, 0, 0, 32, 0)).toHaveLength(4);
   });
 });
 

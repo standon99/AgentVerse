@@ -1,5 +1,5 @@
-import { cellHash, cellOps, maskOf, type CellOp } from './autotile.js';
-import type { AssetManifest, AutotileQuad, TerrainGround, TerrainSet } from './manifest.js';
+import { cellHash, cornerMask, dualOps, quarterCell, type CellOp, type Quarter } from './autotile.js';
+import type { AssetManifest, TerrainGround, TerrainSet } from './manifest.js';
 
 /** The ground and water of a map, as the painter reads them. */
 export interface TerrainGrid {
@@ -22,16 +22,29 @@ export type TerrainOp =
   | { readonly kind: 'sheet'; readonly sx: number; readonly sy: number; readonly w: number; readonly h: number; readonly x: number; readonly y: number }
   | { readonly kind: 'decal'; readonly file: string; readonly x: number; readonly y: number };
 
+/** Which bank style wins when a water tile touches several grounds. */
+const BANK_PRIORITY = ['water_sand_bank', 'water_dirt_bank', 'water_grass_bank'];
+const CORNERS: readonly Quarter[] = ['nw', 'ne', 'sw', 'se'];
+
 /**
- * Turns ground and water into ordered draw operations, following the manifest's layer rules:
- * dirt underlay, sand, wet sand by water, grass, decals, water with per-quadrant banks, deep water.
- * Ported from tools/asset-pipeline/runtime/terrain.mjs; for the whole map it produces exactly the
- * reference's operations in the same order (a test checks this).
+ * Turns ground and water into ordered draw operations, following the manifest's terrain sets.
+ * Ported from tools/asset-pipeline/runtime/terrain.mjs; a test checks that both produce exactly
+ * the same operations in the same order.
  *
- * Any water shape works, because banks are chosen from the live depth grid: a dam that reroutes
- * a stream is simply a different grid. Ops can be produced for any rectangle, so the renderer
- * redraws only around changed tiles. Each cell's ops stay inside the cell except decals, which may
- * spill a little to the right and down; callers clip to the area they redraw.
+ * The layers use corner-based ("dual grid") tiles: display tile (i, j) sits on the corners of
+ * cells (i-1..i, j-1..j), half a tile up and left of cell (i, j). Region boundaries therefore fall
+ * between cell centres, so any shape the simulation makes reads correctly: a one-cell stream is
+ * a narrow ribbon of water, a lone sand cell a small rounded patch, a diagonal step stays joined.
+ * The underlay and decals stay per cell.
+ *
+ * Layers: 1 dirt underlay, 2 sand, 3 wet sand by water, 4 water with banks (one bank style per
+ * tile, since the banks have the land beside them baked in), 5 deep water, 6 grass (the one set
+ * with a transparent outside, drawn last so its blades overhang the bank and a diagonal grass
+ * step stays apart, leaving the water joined), 7 decals.
+ *
+ * Ops can be produced for any rectangle of cells (the cells inside it and the corner tiles
+ * touching it), so the renderer repaints only around changed tiles. Corner tiles and decals reach
+ * past the rectangle; callers clip to the area they repaint.
  */
 export class TerrainPainter {
   private readonly tile: number;
@@ -49,12 +62,12 @@ export class TerrainPainter {
 
   ops(grid: TerrainGrid, rect: CellRect): TerrainOp[] {
     const T = this.manifest.terrain;
-    const table = this.manifest.autotile.table;
     const theme = this.manifest.themes[this.themeId];
     if (!theme) {
       throw new Error(`No art theme ${this.themeId}`);
     }
     const tile = this.tile;
+    const half = tile / 2;
     const clampX = (x: number): number => Math.max(0, Math.min(grid.width - 1, x));
     const clampY = (y: number): number => Math.max(0, Math.min(grid.height - 1, y));
     const groundId = (x: number, y: number): string => {
@@ -70,91 +83,106 @@ export class TerrainPainter {
       if (!found) throw new Error(`No terrain set ${id}`);
       return found;
     };
+    const near = (x: number, y: number, test: (x: number, y: number) => boolean): boolean => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if ((dx || dy) && test(x + dx, y + dy)) return true;
+        }
+      }
+      return false;
+    };
 
     const out: TerrainOp[] = [];
-    const put = (o: CellOp, x: number, y: number): void => {
+    const putCell = (o: CellOp, x: number, y: number): void => {
       out.push({ kind: 'sheet', sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: x * tile + o.dx, y: y * tile + o.dy });
     };
-    const each = (visit: (x: number, y: number) => void): void => {
+    const putCorner = (o: CellOp, i: number, j: number): void => {
+      out.push({ kind: 'sheet', sx: o.sx, sy: o.sy, w: o.w, h: o.h, x: i * tile - half + o.dx, y: j * tile - half + o.dy });
+    };
+    const cells = (visit: (x: number, y: number) => void): void => {
       for (let y = rect.y0; y < rect.y1; y++) {
         for (let x = rect.x0; x < rect.x1; x++) visit(x, y);
       }
     };
-
-    const nextToSand = (x: number, y: number): boolean => {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if ((dx || dy) && !wet(x + dx, y + dy) && G(x + dx, y + dy).set === 'sand') return true;
-        }
+    const corners = (visit: (i: number, j: number) => void): void => {
+      for (let j = rect.y0; j <= rect.y1; j++) {
+        for (let i = rect.x0; i <= rect.x1; i++) visit(i, j);
       }
-      return false;
     };
+    const allWet = (i: number, j: number): boolean => cornerMask(wet, i, j) === 15;
+
+    const isSand = (x: number, y: number): boolean => !wet(x, y) && G(x, y).set === 'sand';
+    // Bare ground (dirt, stone) on a shore that is sandy nearby is part of the beach: the sand
+    // bank beside it has sand baked in, so the beach continues there rather than stopping dead.
+    const beach = (x: number, y: number): boolean => isSand(x, y) || (!wet(x, y) && G(x, y).set === undefined && near(x, y, wet) && near(x, y, isSand));
     const isGrassy = (x: number, y: number): boolean => G(x, y).set === 'grass';
-    // Water cells count as inside every land region, so land never draws an edge toward water:
-    // the water tile's own bank does that.
-    const inSand = (x: number, y: number): boolean => wet(x, y) || G(x, y).set === 'sand' || (isGrassy(x, y) && nextToSand(x, y));
-    const inGrass = (x: number, y: number): boolean => wet(x, y) || isGrassy(x, y);
-    const nearWater = (x: number, y: number): boolean => {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if ((dx || dy) && wet(x + dx, y + dy)) return true;
-        }
-      }
-      return false;
-    };
-    const inWetSand = (x: number, y: number): boolean => wet(x, y) || (G(x, y).set === 'sand' && nearWater(x, y));
+    // Water counts as inside the sand regions, so they never draw an edge toward water (the bank
+    // does). Grass next to sand has sand under it, so their edge is sand, not dirt.
+    const inSand = (x: number, y: number): boolean => wet(x, y) || beach(x, y) || (isGrassy(x, y) && near(x, y, isSand));
+    const isGrassyDry = (x: number, y: number): boolean => !wet(x, y) && isGrassy(x, y);
+    const inWetSand = (x: number, y: number): boolean => wet(x, y) || (beach(x, y) && near(x, y, wet));
 
-    // 1. Underlay fills.
-    each((x, y) => {
+    // 1. Underlay fills, per cell.
+    cells((x, y) => {
       const fills = T.fills[G(x, y).underlay] ?? T.fills['dirt'] ?? [];
       const f = fills[Math.floor(cellHash(x, y, 3) * fills.length)];
-      if (f) put({ sx: f[0] * tile, sy: f[1] * tile, w: tile, h: tile, dx: 0, dy: 0 }, x, y);
+      if (f) putCell({ sx: f[0] * tile, sy: f[1] * tile, w: tile, h: tile, dx: 0, dy: 0 }, x, y);
     });
-    // 2. Sand, 2b. wet sand along water, 3. grass.
-    const regions: readonly (readonly [(x: number, y: number) => boolean, string])[] = [
-      [inSand, 'sand'],
-      [inWetSand, 'wet_sand'],
-      [inGrass, 'grass'],
-    ];
-    for (const [region, setId] of regions) {
-      const regionSet = set(setId);
-      each((x, y) => {
-        if (wet(x, y) || !region(x, y)) return;
-        for (const o of cellOps(table, () => regionSet, maskOf(region, x, y), x, y, tile, 1)) put(o, x, y);
-      });
-    }
-    // 4. Decals: meadow flowers and stone pebbles, at most one per cell, chosen by hash.
-    each((x, y) => {
-      if (wet(x, y)) return;
+    // 2. Sand, 3. wet sand: corner tiles, skipping those wholly under water. Wet sand has dry sand
+    // baked around it, so it goes only on tiles that are all sand underneath.
+    const sandSet = set('sand');
+    const wetSandSet = set('wet_sand');
+    corners((i, j) => {
+      const mask = cornerMask(inSand, i, j);
+      if (mask === 0 || allWet(i, j)) return;
+      for (const o of dualOps(sandSet, mask, i, j, tile, 1)) putCorner(o, i, j);
+    });
+    corners((i, j) => {
+      const mask = cornerMask(inWetSand, i, j);
+      if (mask === 0 || allWet(i, j) || cornerMask(inSand, i, j) !== 15) return;
+      for (const o of dualOps(wetSandSet, mask, i, j, tile, 1)) putCorner(o, i, j);
+    });
+    // 4. Water. One bank style per tile, matching what the land shows around it: sand where any
+    // dry corner is beach, else dirt for dirt or stone, else grass (drawn over the bank later).
+    const bankFor = (i: number, j: number): TerrainSet => {
+      let best: string | undefined;
+      for (const q of CORNERS) {
+        const [x, y] = quarterCell(q, i, j);
+        if (wet(x, y)) continue;
+        const style = T.waterBanks[beach(x, y) ? 'sand' : groundId(x, y)] ?? T.waterBanks['grass'] ?? 'water_grass_bank';
+        if (best === undefined || BANK_PRIORITY.indexOf(style) < BANK_PRIORITY.indexOf(best)) best = style;
+      }
+      return set(best ?? T.waterBanks['grass'] ?? 'water_grass_bank');
+    };
+    corners((i, j) => {
+      const mask = cornerMask(wet, i, j);
+      if (mask === 0) return;
+      for (const o of dualOps(bankFor(i, j), mask, i, j, tile, 2)) putCorner(o, i, j);
+    });
+    // 5. Deep water, around cells of depth 2+ whose neighbours all hold water.
+    const deepSet = set('deep_water');
+    const deepCell = (x: number, y: number): boolean => deep(x, y) && !near(x, y, (a, b) => !wet(a, b));
+    corners((i, j) => {
+      const mask = cornerMask(deepCell, i, j);
+      if (mask === 0) return;
+      for (const o of dualOps(deepSet, mask, i, j, tile, 4)) putCorner(o, i, j);
+    });
+    // 6. Grass, over the banks; diagonal steps kept apart so the water under them stays joined.
+    const grassSet = set('grass');
+    corners((i, j) => {
+      const mask = cornerMask(isGrassyDry, i, j);
+      if (mask === 0) return;
+      for (const o of dualOps(grassSet, mask, i, j, tile, 1, 'separate')) putCorner(o, i, j);
+    });
+    // 7. Decals: meadow flowers and stone pebbles, at most one per cell, never on or by water.
+    cells((x, y) => {
+      if (wet(x, y) || near(x, y, wet)) return;
       const decals = G(x, y).decals;
       if (!decals || cellHash(x, y, 7) >= decals.perTile) return;
       const file = decals.files[Math.floor(cellHash(x, y, 8) * decals.files.length)];
       if (file) {
         out.push({ kind: 'decal', file, x: x * tile + Math.floor(cellHash(x, y, 9) * 16), y: y * tile + Math.floor(cellHash(x, y, 10) * 16) });
       }
-    });
-    // 5. Water, each quadrant's bank in the style of the ground just outside it.
-    const bankFor = (x: number, y: number, q: AutotileQuad | null): TerrainSet => {
-      if (!q) return set(T.waterBanks['grass'] ?? 'water_grass_bank');
-      const dx = q.q.endsWith('w') ? -1 : 1;
-      const dy = q.q.startsWith('n') ? -1 : 1;
-      const [ox, oy] = q.type === 'v' ? [x + dx, y] : q.type === 'h' ? [x, y + dy] : q.type === 'inner' ? [x + dx, y + dy] : [x, y + dy];
-      const g = wet(ox, oy) ? 'grass' : groundId(ox, oy);
-      return set(T.waterBanks[g] ?? 'water_grass_bank');
-    };
-    const waterFill = set('water_grass_bank').fills[0];
-    each((x, y) => {
-      if (!wet(x, y)) return;
-      // Water fill first: some bank blobs have transparent centres.
-      if (waterFill) put({ sx: waterFill[0] * tile, sy: waterFill[1] * tile, w: tile, h: tile, dx: 0, dy: 0 }, x, y);
-      for (const o of cellOps(table, (q) => bankFor(x, y, q), maskOf(wet, x, y), x, y, tile, 2)) put(o, x, y);
-    });
-    // 6. Deep water, where every neighbour holds water too.
-    const deepSet = set('deep_water');
-    const deepRegion = (x: number, y: number): boolean => deep(x, y) && maskOf(wet, x, y) === 255;
-    each((x, y) => {
-      if (!deepRegion(x, y)) return;
-      for (const o of cellOps(table, () => deepSet, maskOf(deepRegion, x, y), x, y, tile, 4)) put(o, x, y);
     });
     return out;
   }

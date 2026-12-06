@@ -191,4 +191,40 @@ const INK = [40, 32, 38, 255];
   img.save(path.join(OUT, 'pipeline-terrain.png'));
   img.scale(2).crop(0, 0, 2048, 1200).save(path.join(OUT, 'pipeline-terrain-detail.png'));
 }
+// ---------- 4. narrow shapes ----------
+// Everything the simulation can make that a wide review map would not show: one-cell streams in
+// every direction and on the diagonal, a one-cell pond, a pond with a deep middle, lone cells and
+// one-wide strips of each ground inside the others, sand on a stony shore, and a stream running
+// from grass into sand. Narrow water must read as water and nothing may be a hard square.
+{
+  const W = 26, H = 19, T = 32;
+  const ground = Array.from({ length: H }, () => Array(W).fill('grass'));
+  const depth = Array.from({ length: H }, () => Array(W).fill(0));
+  const wet = (x, y, d = 1) => { depth[y][x] = d; };
+  for (let y = 1; y <= 16; y++) wet(1, y);
+  for (let x = 4; x <= 13; x++) wet(x, 3);
+  for (let i = 0; i <= 6; i++) wet(4 + i, 5 + i);
+  for (let i = 0; i <= 4; i++) { wet(13 + i, 5 + i); wet(14 + i, 5 + i); }
+  wet(21, 2);
+  for (let y = 4; y <= 6; y++) for (let x = 20; x <= 22; x++) wet(x, y);
+  wet(21, 5, 2);
+  ground[12][4] = 'sand'; for (let x = 6; x <= 10; x++) ground[12][x] = 'sand';
+  ground[14][4] = 'dirt'; for (let x = 6; x <= 10; x++) ground[14][x] = 'dirt';
+  ground[16][4] = 'stone'; for (let x = 6; x <= 10; x++) ground[16][x] = 'meadow';
+  for (let y = 10; y <= 17; y++) for (let x = 18; x <= 25; x++) ground[y][x] = 'sand';
+  ground[13][21] = 'grass'; for (let y = 11; y <= 14; y++) ground[y][19] = 'grass';
+  ground[12][23] = 'dirt';
+  for (let y = 10; y <= 13; y++) for (let x = 3; x <= 8; x++) if (y !== 12) ground[y][x] = 'dirt';
+  ground[11][5] = 'sand';
+  for (let x = 12; x <= 25; x++) wet(x, 17);
+  const grid = { width: W, height: H, ground: (x, y) => ground[y][x], depth: (x, y) => depth[y][x] };
+  const img = new Img(W * T, H * T).fill(0, 0, 0);
+  for (const o of terrainOps(manifest, grid)) {
+    const src = loadImg(o.file).img;
+    if (o.decal) img.drawAll(src, o.x, o.y);
+    else img.draw(src, o.sx, o.sy, o.w, o.h, o.x, o.y);
+  }
+  img.scale(2).save(path.join(OUT, 'pipeline-terrain-narrow.png'));
+}
+
 console.log(`review images written to ${OUT}`);

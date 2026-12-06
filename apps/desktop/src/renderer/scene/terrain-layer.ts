@@ -80,8 +80,9 @@ export class TerrainLayer {
   }
 
   /**
-   * Repaints `rect` (cells) of a chunk. The operations of the cells one to the left and above are
-   * included, clipped to the rectangle, because their decals can spill into it.
+   * Repaints `rect` (cells) of a chunk, clipped to it. Corner tiles straddle cell edges and decals
+   * spill right and down, so the operations of one more cell to the left and above are included;
+   * the clip keeps everything inside the rectangle.
    */
   private paint(chunk: Chunk, rect: CellRect): void {
     const grid = this.grid;
