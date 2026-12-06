@@ -45,6 +45,10 @@ This section records what was decided after the first read. Where it conflicts w
 22. **Weather.** Rain, storms and fog as world events with visible effects and small consequences (rain helps crops, storms send villagers to shelter).
 23. **Missing art may be generated.** Where the open art has no piece for something (a bridge that fits a one-tile stream, wall segments, crops), it is drawn for the project and marked as project-made in the credits.
 
+24. **Anyone can shape the experience.** The app is meant to be open-ended: a user can add their own things to the world, and can ask the orchestrator or an agent to make new, unique assets (a castle, a flag) that then become placeable like the stock ones. Custom assets live in a local library in the app's data folder, never in the repository, and are marked by how they were made.
+25. **A map editor.** A pane the user can pull up to place, move and remove things on the map: stock pieces from the catalogue and anything from the custom library.
+26. **Quality bar.** Delightful, creative and open-ended, and also polished: smooth movement and transitions, no visual glitches, a clean and consistent code base.
+
 Items 9 to 11 move the world simulation and the orchestrator ahead of the remaining villager features in the milestone order below.
 
 ### Does standalone-first change the development path?
