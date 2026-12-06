@@ -22,6 +22,7 @@ node --test tools/asset-pipeline/runtime/
 node tools/asset-pipeline/review.mjs
 node tools/asset-pipeline/review-town.mjs
 node tools/asset-pipeline/review-city.mjs
+node tools/asset-pipeline/review-bridge.mjs
 ```
 
 Sources: the Universal LPC Spritesheet Character Generator repository

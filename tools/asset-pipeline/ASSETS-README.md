@@ -302,11 +302,19 @@ bridge stands on water tiles):
   cell follows its bridge neighbours.
 - East-west: `ew_mid` on every bridge cell; `ew_end_w` / `ew_end_e` on the bank
   tile west / east of the run. Each has a `back` layer (deck and far rail: draw
-  with the ground, before villagers) and a `front` layer (near rail: depth-sort
-  with villagers by its sortY). Over a one-tile stream this is end, middle,
-  end; wider water repeats the middle.
+  with the ground, before villagers) and a `front` layer (near rail and the
+  deck's side face: depth-sort with villagers by its sortY). Over a one-tile
+  stream this is end, middle, end; wider water repeats the middle. Pieces are
+  32 x 49, anchor [16, 43]: the walking deck is exactly 32px high and lands on
+  the road tile's own row, with the far rail up to 11px above it and the side
+  face 6px below. A landing covers the half of its bank tile beside the water.
 - North-south: `ns_mid` on every bridge cell, `ns_end_n` on the bank tile north
-  of the run, `ns_end_s` south. Side rails only, all `deck` layer.
+  of the run, `ns_end_s` south. Side rails only, all `deck` layer. Pieces are
+  42 x 32, anchor [21, 32]: the deck is exactly 32px wide on the road tile's own
+  column, with a 5px rail outside it on each side. Landings cover the half of
+  the bank tile beside the water.
+- `runtime/bridge.test.mjs` renders a one-tile road over 1, 2 and 3 tiles of
+  water and checks every deck band against the road band.
 
 Pieces come back as `{ id, dx, dy, layer }`, anchored on tile `(x+dx, y+dy)`.
 

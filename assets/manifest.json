@@ -22581,14 +22581,14 @@
    "file": "world/town/bridge.ew_end_w.back.png",
    "size": [
     32,
-    60
+    49
    ],
    "origin": "derived",
    "anchor": [
     16,
-    34
+    43
    ],
-   "sortY": 34,
+   "sortY": 43,
    "footprint": [],
    "kind": "bridge",
    "layer": "deck"
@@ -22597,14 +22597,14 @@
    "file": "world/town/bridge.ew_end_w.front.png",
    "size": [
     32,
-    60
+    49
    ],
    "origin": "derived",
    "anchor": [
     16,
-    34
+    43
    ],
-   "sortY": 34,
+   "sortY": 43,
    "footprint": [],
    "kind": "bridge",
    "layer": "front"
@@ -22613,14 +22613,14 @@
    "file": "world/town/bridge.ew_mid.back.png",
    "size": [
     32,
-    60
+    49
    ],
    "origin": "derived",
    "anchor": [
     16,
-    34
+    43
    ],
-   "sortY": 34,
+   "sortY": 43,
    "footprint": [],
    "kind": "bridge",
    "layer": "deck"
@@ -22629,14 +22629,14 @@
    "file": "world/town/bridge.ew_mid.front.png",
    "size": [
     32,
-    60
+    49
    ],
    "origin": "derived",
    "anchor": [
     16,
-    34
+    43
    ],
-   "sortY": 34,
+   "sortY": 43,
    "footprint": [],
    "kind": "bridge",
    "layer": "front"
@@ -22645,14 +22645,14 @@
    "file": "world/town/bridge.ew_end_e.back.png",
    "size": [
     32,
-    60
+    49
    ],
    "origin": "derived",
    "anchor": [
     16,
-    34
+    43
    ],
-   "sortY": 34,
+   "sortY": 43,
    "footprint": [],
    "kind": "bridge",
    "layer": "deck"
@@ -22661,14 +22661,14 @@
    "file": "world/town/bridge.ew_end_e.front.png",
    "size": [
     32,
-    60
+    49
    ],
    "origin": "derived",
    "anchor": [
     16,
-    34
+    43
    ],
-   "sortY": 34,
+   "sortY": 43,
    "footprint": [],
    "kind": "bridge",
    "layer": "front"
@@ -22676,12 +22676,12 @@
   "bridge.ns_end_n": {
    "file": "world/town/bridge.ns_end_n.png",
    "size": [
-    32,
+    42,
     32
    ],
    "origin": "derived",
    "anchor": [
-    16,
+    21,
     32
    ],
    "sortY": 32,
@@ -22692,12 +22692,12 @@
   "bridge.ns_mid": {
    "file": "world/town/bridge.ns_mid.png",
    "size": [
-    32,
+    42,
     32
    ],
    "origin": "derived",
    "anchor": [
-    16,
+    21,
     32
    ],
    "sortY": 32,
@@ -22708,12 +22708,12 @@
   "bridge.ns_end_s": {
    "file": "world/town/bridge.ns_end_s.png",
    "size": [
-    32,
-    16
+    42,
+    32
    ],
    "origin": "derived",
    "anchor": [
-    16,
+    21,
     32
    ],
    "sortY": 32,
@@ -38380,25 +38380,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: arched bridge split into back and front layers and cut into 32px columns"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
     },
     {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
      "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
+      "Agent Village project (made with AI assistance)"
      ],
      "licensesOffered": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
      "usedUnder": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck behind the near rail filled from the no-rails version"
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38422,25 +38421,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: arched bridge split into back and front layers and cut into 32px columns"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
     },
     {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
      "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
+      "Agent Village project (made with AI assistance)"
      ],
      "licensesOffered": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
      "usedUnder": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck behind the near rail filled from the no-rails version"
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38464,25 +38462,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: arched bridge split into back and front layers and cut into 32px columns"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
     },
     {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
      "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
+      "Agent Village project (made with AI assistance)"
      ],
      "licensesOffered": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
      "usedUnder": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck behind the near rail filled from the no-rails version"
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38506,25 +38503,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: arched bridge split into back and front layers and cut into 32px columns"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
     },
     {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
      "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
+      "Agent Village project (made with AI assistance)"
      ],
      "licensesOffered": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
      "usedUnder": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck behind the near rail filled from the no-rails version"
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38548,25 +38544,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: arched bridge split into back and front layers and cut into 32px columns"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
     },
     {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
      "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
+      "Agent Village project (made with AI assistance)"
      ],
      "licensesOffered": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
      "usedUnder": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck behind the near rail filled from the no-rails version"
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38590,25 +38585,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: arched bridge split into back and front layers and cut into 32px columns"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
     },
     {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
      "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
+      "Agent Village project (made with AI assistance)"
      ],
      "licensesOffered": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
      "usedUnder": [
-      "OGA-BY 3.0"
+      "CC0"
      ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck behind the near rail filled from the no-rails version"
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38632,7 +38626,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: narrow straight bridge cut into north landing, repeating middle and south landing"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38656,7 +38667,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: narrow straight bridge cut into north landing, repeating middle and south landing"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },
@@ -38680,7 +38708,24 @@
       "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: narrow straight bridge cut into north landing, repeating middle and south landing"
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for Agent Village: deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (flat deck outline, landing ends and the deck side face)"
+     ]
     }
    ]
   },

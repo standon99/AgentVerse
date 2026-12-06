@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
-import { makeRevisedCredit, splitBridge } from './build-world.mjs';
+import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { trim, cropTrim, hcat, vcat, texFill, outlineInside, outlineOutside, downsampleMode, recolourByLuminance, hexRgb, lum, colourCounts } from './pixel.mjs';
 import { N, E, S, W } from '../runtime/town.mjs';
@@ -176,30 +176,82 @@ export function buildTown(revRoot, outDir, files, palette) {
   }
 
   // ---------- 5. bridges ----------
-  // East-west: the arched wooden bridge split into back (deck + far rail) and front (near rail)
-  // layers, cut into 32px columns: an end column on each bank and the flat middle column
-  // repeated once per water tile. North-south: the narrow railed straight bridge, cut into a
-  // north landing, a middle that repeats per water tile, and a south landing.
+  // A bridge is the road carried over the water, so its walking deck is exactly the road's band:
+  // 32px, on the road tile's own row (east-west) or column (north-south). Everything else is
+  // railing: at most 11px above and 6px below the deck (east-west), 5px outside each edge
+  // (north-south). The plank and rail pixels are cut from the LPC "Wood Bridge A" sprite; the
+  // flat deck is the wide straight bridge's plank texture (laid across the direction of travel),
+  // the rails are its cap and baluster pieces re-assembled, and the outlines, landing ends and
+  // the deck's side face are drawn here (project-made, dark 1px outline, light from the upper left).
+  //
+  // East-west pieces are 32 x 49: 11 rows of far rail, the 32-row deck, 6 rows of side face.
+  //   anchor [16, 43] puts the deck exactly on the tile's rows; sortY = 43 sorts the front layer
+  //   at the tile's bottom edge, in front of a villager standing on the deck.
+  // North-south pieces are 42 x 32: a 5px rail, the 32px deck, a 5px rail. anchor [21, 32].
+  // A landing covers the half of its bank tile beside the water (16px), so the road shows on
+  // the other half and the planks end flush against it.
   const BR_RAILS = 'Structure/Bridges/Wood Bridge A - Rails.png';
-  const BR_NORAILS = 'Structure/Bridges/Wood Bridge A - No Rails.png';
-  const split = splitBridge(root);
-  const brCredit = [derived(BR_RAILS, 'Wood Bridge A (rails, no rails)', 'arched bridge split into back and front layers and cut into 32px columns'), derived(BR_NORAILS, 'Wood Bridge A (rails, no rails)', 'deck behind the near rail filled from the no-rails version')];
-  let frontTop = 0;
-  for (let y = 0; y < split.front.h && !frontTop; y++) for (let x = 32; x < 64; x++) if (split.front.get(x, y)[3]) { frontTop = y; break; }
-  const ay = frontTop + 10; // the walking line (just behind the near rail) lands 4px above the tile's bottom
-  const bridge = { ew: {}, ns: {} };
-  for (const [name, x0] of [['end_w', 0], ['mid', 32], ['end_e', 64]]) {
-    const back = split.back.crop(x0, 0, 32, split.back.h), front = split.front.crop(x0, 0, 32, split.front.h);
-    bridge.ew[name] = {
-      back: sprite(`bridge.ew_${name}.back`, back, brCredit, 'derived', { kind: 'bridge', layer: 'deck', anchor: [16, ay], sortY: ay, footprint: [] }),
-      front: sprite(`bridge.ew_${name}.front`, front, brCredit, 'derived', { kind: 'bridge', layer: 'front', anchor: [16, ay], sortY: ay, footprint: [] }),
-    };
-  }
   const rails = src(BR_RAILS);
-  const nsCredit = [derived(BR_RAILS, 'Wood Bridge A (rails, no rails)', 'narrow straight bridge cut into north landing, repeating middle and south landing')];
-  bridge.ns.end_n = { deck: sprite('bridge.ns_end_n', rails.crop(96, 0, 32, 32), nsCredit, 'derived', { kind: 'bridge', layer: 'deck', anchor: [16, 32], footprint: [] }) };
-  bridge.ns.mid = { deck: sprite('bridge.ns_mid', rails.crop(96, 32, 32, 32), nsCredit, 'derived', { kind: 'bridge', layer: 'deck', anchor: [16, 32], footprint: [] }) };
-  bridge.ns.end_s = { deck: sprite('bridge.ns_end_s', rails.crop(96, 64, 32, 16), nsCredit, 'derived', { kind: 'bridge', layer: 'deck', anchor: [16, 32], footprint: [] }) };
+  const brDerived = derived(BR_RAILS, 'Wood Bridge A (rails, no rails)', 'deck planks, rail caps and balusters re-cut from the wide straight bridge and the arched bridge rail, laid flat to the road tile band');
+  const brCredit = [brDerived, project('flat deck outline, landing ends and the deck side face')];
+  const px = (x, y) => rails.get(x, y).slice(0, 3);
+  const OUT = px(0, 16), GAP = px(5, 20), LIGHT = px(1, 16), MID = px(1, 40), DARK = px(5, 31);
+  const plank = Array.from({ length: 8 }, (_, i) => px(40, 24 + i)); // one plank period: seam, light, 5 x mid, shade
+  const put = (img, x, y, c) => img.set(x, y, c[0], c[1], c[2], 255);
+
+  // --- east-west ---
+  const EA = 11, EB = 6, EW_H = EA + 32 + EB; // rows above the deck, rows below it, piece height
+  const BAL = [2, 10, 18, 26]; // baluster x positions: 4 per tile, 8px apart
+  // cap rows from the arched bridge's rail (its flat middle), balusters from its first full baluster
+  const capRow = Array.from({ length: 5 }, (_, i) => px(224 + 30, 17 + i));
+  const balCol = (n) => Array.from({ length: n }, (_, i) => [px(224 + 27, 22 + i), px(224 + 28, 22 + i), px(224 + 29, 22 + i)]);
+  // one stretch of rail: cap from x0..x1 (inclusive), balusters standing on the tile x positions
+  const rail = (img, x0, x1, capTop, balTop, balN, ends) => {
+    for (let i = 0; i < 5; i++) for (let x = x0; x <= x1; x++) put(img, x, capTop + i, capRow[i]);
+    for (const xe of ends) { // an outline end to the cap, with its corners rounded off
+      for (let i = 1; i < 4; i++) put(img, xe, capTop + i, OUT);
+      img.set(xe, capTop, 0, 0, 0, 0); img.set(xe, capTop + 4, 0, 0, 0, 0);
+    }
+    for (const bx of BAL) if (bx >= x0 + 1 && bx + 2 <= x1) balCol(balN).forEach((row, i) => row.forEach((c, k) => put(img, bx + k, balTop + i, c)));
+  };
+  // deck columns d0..d1 and rail columns r0..r1 (inclusive); ends: x of a rail's outline end
+  const ewPart = (name, d0, d1, r0, r1, ends) => {
+    const back = new Img(32, EW_H), front = new Img(32, EW_H);
+    for (let x = d0; x <= d1; x++) for (let y = 0; y < 32; y++) put(back, x, EA + y, y === 0 || y === 31 ? OUT : plank[x % 8]);
+    rail(back, r0, r1, 0, 5, 6, ends); // far rail, above the deck, standing on its top edge
+    rail(front, r0, r1, EA + 22, EA + 27, 5, ends); // near rail, over the deck's lower part
+    for (let x = d0; x <= d1; x++) { // the deck's side face, below the deck
+      const face = [x % 8 === 0 ? GAP : MID, x % 8 === 0 ? GAP : MID, x % 8 === 0 ? GAP : DARK, DARK, GAP, OUT];
+      for (let i = 0; i < EB; i++) put(front, x, EA + 32 + i, face[i]);
+    }
+    const meta = { kind: 'bridge', anchor: [16, EA + 32], sortY: EA + 32, footprint: [] };
+    return {
+      back: sprite(`bridge.ew_${name}.back`, back, brCredit, 'derived', { ...meta, layer: 'deck' }),
+      front: sprite(`bridge.ew_${name}.front`, front, brCredit, 'derived', { ...meta, layer: 'front' }),
+    };
+  };
+  const bridge = { ew: {}, ns: {} };
+  bridge.ew.end_w = ewPart('end_w', 16, 31, 17, 31, [17]);
+  bridge.ew.mid = ewPart('mid', 0, 31, 0, 31, []);
+  bridge.ew.end_e = ewPart('end_e', 0, 15, 0, 13, [13]);
+
+  // --- north-south ---
+  // rails 5px wide on each side (outline, light/mid body, outline); caps rounded like the sprite's
+  const RL = [OUT, LIGHT, LIGHT, MID, OUT], RR = [OUT, MID, MID, DARK, OUT];
+  const nsPart = (name, r0, r1, capTop) => { // deck rows r0..r1; capTop: true = rail ends at r0, false = at r1, null = none
+    const img = new Img(42, 32);
+    for (let y = r0; y <= r1; y++) for (let x = 0; x < 32; x++) put(img, 5 + x, y, (capTop === true && y === r0) || (capTop === false && y === r1) ? OUT : plank[y % 8]);
+    for (let y = r0; y <= r1; y++) for (let k = 0; k < 5; k++) {
+      let l = RL[k], r = RR[k];
+      const e = capTop === true ? y - r0 : capTop === false ? r1 - y : 9; // rows from the rail's end
+      if (e === 0) { if (k === 0 || k === 4) continue; l = r = OUT; }
+      put(img, k, y, l); put(img, 37 + k, y, r);
+    }
+    return sprite(`bridge.ns_${name}`, img, brCredit, 'derived', { kind: 'bridge', layer: 'deck', anchor: [21, 32], footprint: [] });
+  };
+  bridge.ns.end_n = { deck: nsPart('end_n', 16, 31, true) };
+  bridge.ns.mid = { deck: nsPart('mid', 0, 31, null) };
+  bridge.ns.end_s = { deck: nsPart('end_s', 0, 15, false) };
 
   // ---------- 6. crops: wheat in three stages ----------
   const PLANTS_S = 'Terrain/plants_summer.png', PLANTS_A = 'Terrain/plants_autumn.png';
