@@ -15,6 +15,8 @@ export interface FrameRef {
 
 /** Animations every villager needs at once; tool animations are composed the first time they are used. */
 const EAGER = ['idle', 'walk', 'sit', 'hop', 'emote'] as const;
+/** The part that draws a villager's ground shadow. */
+const SHADOW_PART = 'body.shadow';
 /** Feet sit at about this row of a 64-pixel frame, centred (assets/README.md). */
 const FOOT_Y_IN_64 = 61;
 
@@ -65,6 +67,34 @@ export class LookSheet {
       this.pending.set(key, pending);
     }
     return pending;
+  }
+
+  /**
+   * A frame of the look split in two: the body without its ground shadow, or the shadow alone.
+   * Used while the villager is carried, so the body can be lifted off its shadow. Undefined
+   * while it is being composed, the first time.
+   */
+  splitFrame(part: 'body' | 'shadow', animation: string, direction: SheetDirection, frameIndex: number): FrameRef | undefined {
+    const key = `${part}:${animation}`;
+    const strip = this.strips.get(key);
+    if (!strip) {
+      if (!this.pending.has(key)) {
+        const look = { ...this.look, parts: this.look.parts.filter((p) => (p.part === SHADOW_PART) === (part === 'shadow')) };
+        this.pending.set(
+          key,
+          this.composer
+            .composeStrips(look, [animation])
+            .then((strips) => {
+              const composed = strips.get(animation);
+              if (composed) this.strips.set(key, composed);
+            })
+            .catch((error: unknown) => console.error(`Could not compose the ${part} of ${this.preset}`, error)),
+        );
+      }
+      return undefined;
+    }
+    const cell = strip.frameToCell[frameIndex] ?? 0;
+    return strip.frames[SHEET_DIRECTIONS.indexOf(direction)]?.[cell];
   }
 
   /** @internal Used by the composer to install the eagerly composed strips. */

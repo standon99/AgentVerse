@@ -39,6 +39,8 @@ const bridge: AppBridge = {
   onWorldUpdate: (listener: (update: WorldUpdate) => void) => subscribe<WorldUpdate>(IPC.worldUpdate, listener),
   submitIntent: (request) => ipcRenderer.invoke(IPC.submitIntent, request),
   cancelTask: (villagerId) => ipcRenderer.invoke(IPC.cancelTask, villagerId),
+  pickUpVillager: (villagerId) => ipcRenderer.invoke(IPC.pickUpVillager, villagerId),
+  dropVillager: (villagerId, tile) => ipcRenderer.invoke(IPC.dropVillager, villagerId, tile),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),

@@ -41,7 +41,7 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     water,
     features: world.features().map(toFeature),
     villagers: worldVillagers(world),
-    featureKinds: world.kinds.features.all().map((kind) => ({ id: kind.id, label: kind.label, tags: [...kind.tags] })),
+    featureKinds: world.kinds.features.all().map((kind) => ({ id: kind.id, label: kind.label, tags: [...kind.tags], blocksMovement: kind.blocksMovement })),
     centre: { x: centre.x, y: centre.y },
   };
 }
@@ -91,7 +91,9 @@ export function worldVillagers(world: World): WorldVillager[] {
       movement,
       action,
       task: view.task ? { actionId: view.task.actionId, source: view.task.source } : null,
-      busy: view.busy !== null,
+      // A held villager's view reports the hand as its lock; the flag says which it is.
+      held: view.activity === HELD_ACTIVITY,
+      busy: view.busy !== null && view.activity !== HELD_ACTIVITY,
     };
   });
 }
@@ -155,11 +157,20 @@ export function translateEvent(event: SimEvent, lookup: (villagerId: string) => 
       return [{ type: 'busy', villagerId: event.villagerId, busy: event.busy }];
     case 'dayPhaseChanged':
       return [{ type: 'day-phase', phase: event.phase, day: event.day }];
+    case 'villagerHeld':
+      return [{ type: 'held', villagerId: event.villagerId, held: event.held }];
+    case 'villagerPlaced':
+      return [{ type: 'placed', villagerId: event.villagerId, at: { x: event.at.x, y: event.at.y }, nearby: [...event.nearby] }];
+    case 'villagerRenamed':
+      return [{ type: 'renamed', villagerId: event.villagerId, name: event.name }];
     case 'intentRejected':
     case 'zoneChanged':
       return [];
   }
 }
+
+/** What the simulation reports as a held villager's activity. */
+const HELD_ACTIVITY = 'held by the user';
 
 function taskInfo(actionId: string, source: TaskInfo['source']): TaskInfo {
   return { actionId, source };

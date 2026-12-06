@@ -85,6 +85,19 @@ export type SimEvent =
   | { readonly type: 'villagerAdded'; readonly timeMs: number; readonly villagerId: string; readonly name: string; readonly at: Point }
   | { readonly type: 'villagerRemoved'; readonly timeMs: number; readonly villagerId: string }
   | { readonly type: 'villagerBusyChanged'; readonly timeMs: number; readonly villagerId: string; readonly busy: boolean; readonly reason: string | null }
+  /** The user picked a villager up (held) or let go of it. While held it does nothing and nobody can assign it. */
+  | { readonly type: 'villagerHeld'; readonly timeMs: number; readonly villagerId: string; readonly held: boolean; readonly at: Point }
+  | {
+      /** The user put a held villager down on a tile. */
+      readonly type: 'villagerPlaced';
+      readonly timeMs: number;
+      readonly villagerId: string;
+      readonly from: Point;
+      readonly at: Point;
+      /** Other villagers within two tiles of where it was put down, nearest first. */
+      readonly nearby: readonly string[];
+    }
+  | { readonly type: 'villagerRenamed'; readonly timeMs: number; readonly villagerId: string; readonly name: string }
   | { readonly type: 'dayPhaseChanged'; readonly timeMs: number; readonly day: number; readonly phase: DayPhase }
   | { readonly type: 'zoneChanged'; readonly timeMs: number; readonly zoneId: string; readonly protectedNow: boolean };
 

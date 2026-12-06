@@ -4,6 +4,9 @@ import type {
   AppSnapshot,
   CredentialStatus,
   DirectorCommand,
+  DropReply,
+  PickUpReply,
+  TilePoint,
   DirectorView,
   PermissionDecision,
   PermissionRequestId,
@@ -38,6 +41,7 @@ export class VillageCore implements AppBridge {
   private viewVisible = true;
   private hostVisible = true;
   private unsubscribeLink: (() => void) | undefined;
+  private link: AgentWorldLink | undefined;
 
   constructor(private readonly deps: VillageCoreDeps) {}
 
@@ -45,7 +49,12 @@ export class VillageCore implements AppBridge {
     const { world, controller, director } = this.deps;
     await world.start();
     await controller.start({ inhabitants: () => world.inhabitants(), adopt: (profile) => world.adopt(profile) });
+    // Names changed in settings before the world could be renamed are brought across once.
+    for (const view of (await controller.getSnapshot()).villagers) {
+      world.rename(view.profile.id, view.profile.name);
+    }
     const link = new AgentWorldLink(world);
+    this.link = link;
     this.unsubscribeLink = controller.onSnapshot((snapshot) => link.update(snapshot));
     link.update(await controller.getSnapshot());
     await director.start(world.world);
@@ -91,8 +100,13 @@ export class VillageCore implements AppBridge {
     return this.deps.controller.markResultSeen(villagerId);
   }
 
-  updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
-    return this.deps.controller.updateVillager(villagerId, patch);
+  async updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
+    await this.deps.controller.updateVillager(villagerId, patch);
+    if (patch.name !== undefined) {
+      // The controller cleans the name; the world takes whatever it settled on.
+      const view = (await this.deps.controller.getSnapshot()).villagers.find((v) => v.profile.id === villagerId);
+      if (view) this.deps.world.rename(villagerId, view.profile.name);
+    }
   }
 
   setApiKey(key: string): Promise<CredentialStatus> {
@@ -123,6 +137,16 @@ export class VillageCore implements AppBridge {
 
   async submitIntent(request: WorldIntentRequest): Promise<WorldIntentReply> {
     return this.deps.world.submit(request);
+  }
+
+  async pickUpVillager(villagerId: VillagerId): Promise<PickUpReply> {
+    return this.deps.world.pickUp(villagerId);
+  }
+
+  async dropVillager(villagerId: VillagerId, tile: TilePoint | null): Promise<DropReply> {
+    const reply = this.deps.world.drop(villagerId, tile);
+    this.link?.placed(villagerId, reply.at);
+    return reply;
   }
 
   async cancelTask(villagerId: VillagerId): Promise<WorldIntentReply> {

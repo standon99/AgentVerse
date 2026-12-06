@@ -1,4 +1,6 @@
 import type {
+  DropReply,
+  PickUpReply,
   VillagerId,
   WorldChange,
   WorldIntentReply,
@@ -54,6 +56,9 @@ export interface Inhabitant {
   readonly name: string;
 }
 
+/** How far from a refused drop tile a free tile is looked for. */
+const DROP_SEARCH_TILES = 3;
+
 /** How many of the nearest free villagers are tried for an intent with no villager named. */
 const CANDIDATES_TRIED = 4;
 
@@ -78,6 +83,7 @@ export class WorldService {
   private running = false;
   private saveQueue: Promise<void> = Promise.resolve();
   private savedOnce = false;
+  private readonly pickedFrom = new Map<VillagerId, Point>();
 
   constructor(private readonly deps: WorldServiceDeps) {
     this.options = { ...DEFAULT_WORLD_OPTIONS, ...deps.options };
@@ -167,6 +173,64 @@ export class WorldService {
       firstRefusal ??= capitalise(result.reason);
     }
     return { accepted: false, reason: firstRefusal ?? 'Nobody can do that right now.' };
+  }
+
+  /** Picks a villager up with the user's hand, remembering where from so a cancelled drop can return it. */
+  pickUp(villagerId: VillagerId): PickUpReply {
+    const villager = this.world.villager(villagerId);
+    if (!villager) return { ok: false, reason: 'There is no such villager.' };
+    const result = this.world.holdVillager(villagerId);
+    this.flushSoon();
+    if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
+    const from = { x: villager.x, y: villager.y };
+    this.pickedFrom.set(villagerId, from);
+    return { ok: true, from };
+  }
+
+  /**
+   * Puts a carried villager down: exactly on `tile` if it can stand there, else on the nearest tile
+   * within reach that it can, else back where it was picked up. `tile` null cancels the carry.
+   * The villager is always let go afterwards.
+   */
+  drop(villagerId: VillagerId, tile: Point | null): DropReply {
+    const world = this.world;
+    const from = this.pickedFrom.get(villagerId) ?? (world.villager(villagerId) ?? { x: 0, y: 0 });
+    this.pickedFrom.delete(villagerId);
+    let reply: DropReply;
+    if (tile === null) {
+      reply = this.putBack(villagerId, from, 'Put back where it was.');
+    } else {
+      const exact = world.placeVillager(villagerId, tile.x, tile.y);
+      if (exact.ok) {
+        reply = { outcome: 'placed', at: exact.at, nearby: exact.nearby };
+      } else {
+        const near = world.placeableNear(villagerId, tile.x, tile.y, DROP_SEARCH_TILES);
+        const placed = near ? world.placeVillager(villagerId, near.x, near.y) : undefined;
+        reply = placed?.ok
+          ? { outcome: 'nearby', at: placed.at, nearby: placed.nearby, reason: `${capitalise(exact.reason)} Put down on the nearest free tile instead.` }
+          : this.putBack(villagerId, from, `${capitalise(exact.reason)} There is no free tile near it, so it went back where it was.`);
+      }
+    }
+    world.releaseVillager(villagerId);
+    this.flushSoon();
+    return reply;
+  }
+
+  /** Renames the villager in the world, so event summaries and the director use the new name. */
+  rename(villagerId: VillagerId, name: string): void {
+    if (this.world.villager(villagerId)) {
+      this.world.renameVillager(villagerId, name);
+      this.flushSoon();
+    }
+  }
+
+  private putBack(villagerId: VillagerId, from: Point, reason: string): DropReply {
+    const spot = this.world.placeableNear(villagerId, from.x, from.y, DROP_SEARCH_TILES);
+    const placed = spot ? this.world.placeVillager(villagerId, spot.x, spot.y) : undefined;
+    // It was never moved while held, so with nowhere better it simply stays where it stood.
+    const villager = this.world.villager(villagerId);
+    const at = placed?.ok ? placed.at : { x: villager?.x ?? from.x, y: villager?.y ?? from.y };
+    return { outcome: 'returned', at, nearby: placed?.ok ? placed.nearby : [], reason };
   }
 
   cancelTask(villagerId: VillagerId): WorldIntentReply {

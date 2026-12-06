@@ -1,6 +1,6 @@
 // The village world simulation. Pure logic: no screen, no I/O, no wall clock, no Math.random.
 
-export { World, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult } from './world.js';
+export { World, NEARBY_TILES, MAX_NAME_LENGTH, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult } from './world.js';
 export type { SimEvent, SimEventType, IntentSource, PlannedStep, RejectionCode } from './events.js';
 
 export type { Intent, IntentResult, IntentTarget, ActionDefinition, ActionTargetSpec, ConditionSpec, EffectSpec, RuleParams, StandMode, TargetKind } from './actions/action-types.js';

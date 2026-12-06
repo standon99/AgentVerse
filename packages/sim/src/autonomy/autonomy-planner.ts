@@ -123,7 +123,7 @@ export class AutonomyPlanner {
     if (!this.enabledFlag) return;
     const ctx = this.context();
     for (const villager of this.sim.villagers.values()) {
-      if (villager.task !== null || villager.busy !== null) continue;
+      if (villager.task !== null || villager.lock !== null) continue;
       // Not everyone at once: staggered starts look alive rather than drilled.
       if (!this.sim.rng.chance(0.6)) continue;
       this.choose(villager, ctx);
@@ -154,7 +154,7 @@ export class AutonomyPlanner {
         let best: Villager | undefined;
         let bestD = Infinity;
         for (const other of sim.villagers.values()) {
-          if (other === villager || other.task !== null || other.busy !== null) continue;
+          if (other === villager || other.task !== null || other.lock !== null) continue;
           const d = chebyshev(villager.position, other.position);
           if (d <= CHAT_RADIUS && d < bestD) {
             best = other;

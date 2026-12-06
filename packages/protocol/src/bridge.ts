@@ -1,7 +1,7 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -72,6 +72,10 @@ export interface WorldBridge {
   onWorldUpdate(listener: (update: WorldUpdate) => void): () => void;
   /** Asks a villager to do something in the world, with the user's authority. */
   submitIntent(request: WorldIntentRequest): Promise<WorldIntentReply>;
+  /** The user picks a villager up: it stops what it was doing in the world and nobody can assign it until dropped. */
+  pickUpVillager(villagerId: VillagerId): Promise<PickUpReply>;
+  /** Puts a carried villager down on a tile, or back where it was picked up when `tile` is null. */
+  dropVillager(villagerId: VillagerId, tile: TilePoint | null): Promise<DropReply>;
   /** Stops the villager's current task in the world (not its agent turn). */
   cancelTask(villagerId: VillagerId): Promise<WorldIntentReply>;
   /**
@@ -106,6 +110,8 @@ export const IPC = {
   getWorld: 'village:get-world',
   submitIntent: 'village:submit-intent',
   cancelTask: 'village:cancel-task',
+  pickUpVillager: 'village:pick-up-villager',
+  dropVillager: 'village:drop-villager',
   setViewVisible: 'village:set-view-visible',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',

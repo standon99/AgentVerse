@@ -37,6 +37,8 @@ export interface FeatureKindInfo {
   readonly label: string;
   /** Tags such as "choppable", "quarryable", "dam" that select which actions apply. */
   readonly tags: readonly string[];
+  /** Nobody can stand on it (a tree, a rock). */
+  readonly blocksMovement: boolean;
 }
 
 /** One step of a path: the villager arrives on tile (x, y) at simulation time `atMs`. */
@@ -80,6 +82,8 @@ export interface WorldVillager {
   readonly task: TaskInfo | null;
   /** Doing real agent work for the user (or asleep), so village life leaves it alone. */
   readonly busy: boolean;
+  /** Being carried by the user right now. */
+  readonly held: boolean;
 }
 
 export interface WorldView {
@@ -122,7 +126,11 @@ export type WorldChange =
   | { readonly type: 'busy'; readonly villagerId: VillagerId; readonly busy: boolean }
   | { readonly type: 'villager-added'; readonly villager: WorldVillager }
   | { readonly type: 'villager-removed'; readonly villagerId: VillagerId }
-  | { readonly type: 'day-phase'; readonly phase: DayPhaseName; readonly day: number };
+  | { readonly type: 'day-phase'; readonly phase: DayPhaseName; readonly day: number }
+  | { readonly type: 'held'; readonly villagerId: VillagerId; readonly held: boolean }
+  /** Put down by the user on a tile: it stands there now, with no walk under way. */
+  | { readonly type: 'placed'; readonly villagerId: VillagerId; readonly at: TilePoint; readonly nearby: readonly VillagerId[] }
+  | { readonly type: 'renamed'; readonly villagerId: VillagerId; readonly name: string };
 
 export interface WorldUpdate {
   /** Simulation time after the tick; also a heartbeat the view keeps its clock in step with. */
@@ -144,6 +152,24 @@ export interface WorldIntentRequest {
   readonly villagerId?: VillagerId;
   readonly actionId: string;
   readonly target?: WorldTarget;
+}
+
+export type PickUpReply = { readonly ok: true; readonly from: TilePoint } | { readonly ok: false; readonly reason: string };
+
+/**
+ * Where a carried villager ended up. `placed`: exactly where it was dropped; `nearby`: the drop
+ * tile could not take it, so the nearest one that could; `returned`: back where it was picked up
+ * (no free tile near the drop, or the drop was cancelled). `reason` says why when not `placed`.
+ */
+export interface DropReply {
+  readonly outcome: 'placed' | 'nearby' | 'returned';
+  readonly at: TilePoint;
+  readonly reason?: string;
+  /**
+   * Other villagers within two tiles of where it landed. Unused for now; a later milestone will
+   * let the user drag two villagers together to share context.
+   */
+  readonly nearby: readonly VillagerId[];
 }
 
 export type WorldIntentReply =

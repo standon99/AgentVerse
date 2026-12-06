@@ -30,6 +30,12 @@ export interface VillageCommands {
   'villager.openChat': OnVillager;
   'villager.openSettings': OnVillager;
   'villager.showMenu': OnVillager & { readonly at: ScreenPoint };
+  /** Pick a villager up to move it; it follows `villager.carry` until `villager.drop` or `villager.cancelCarry`. */
+  'villager.pickUp': OnVillager & { readonly at: ScreenPoint };
+  'villager.carry': { readonly at: ScreenPoint };
+  'villager.drop': { readonly at: ScreenPoint };
+  /** Put the carried villager back where it was picked up. */
+  'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
   'villager.cancelTask': OnVillager;
   /** Ask the world for something with the user's authority; the result shows as a notice. */

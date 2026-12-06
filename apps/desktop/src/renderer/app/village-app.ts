@@ -1,7 +1,8 @@
 import type { AppBridge, TilePoint, VillagerActivity, VillagerId, VillagerView, WorldIntentRequest } from '@agent-village/protocol';
 import type { LookComposer, LookSheet } from '../art/look-composer.js';
 import type { GameAnimation } from '../art/manifest.js';
-import { freshAttention, updateAttention, type AttentionState } from '../game/attention.js';
+import { anchorAttention, freshAttention, updateAttention, type AttentionState } from '../game/attention.js';
+import { CARRY_HANG, CARRY_LIFT, canDropOn, edgeScroll } from '../game/carry.js';
 import { Camera } from '../game/camera.js';
 import type { DirectorState } from '../game/director-state.js';
 import { choosePose, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
@@ -36,6 +37,19 @@ const SHADOW_DEPTH = 4;
 const FOCUS_MARGIN = 48;
 /** The camera starts at this zoom: 32-pixel tiles at twice their size read well on most screens. */
 const START_ZOOM = 2;
+
+/** A villager in the user's hand, or just let go and waiting for the core to say where it landed. */
+interface Carry {
+  readonly villagerId: VillagerId;
+  /** The pointer, in screen pixels. */
+  screen: ScreenPoint;
+  phase: 'held' | 'dropping';
+  /** Where it is being put down; null when the carry was cancelled. */
+  dropTile: TilePoint | null;
+}
+
+/** The mid-air picture of the hop, used while carried. */
+const CARRIED_FRAME = 2;
 
 interface Inspection {
   readonly kind: 'approval' | 'result';
@@ -102,6 +116,7 @@ export class VillageApp implements HitTester {
   private readonly fishing: TilePoint[] = [];
   private lastInputAt = Number.NEGATIVE_INFINITY;
   private centred = false;
+  private carry: Carry | undefined;
 
   constructor(private readonly deps: VillageAppDeps) {
     deps.state.subscribe(() => this.syncWithState());
@@ -125,8 +140,21 @@ export class VillageApp implements HitTester {
     const localNow = this.deps.localNow();
     const wallNow = new Date(this.deps.now());
     this.fishing.length = 0;
+    if (this.carry?.phase === 'held') {
+      // Held near a window edge, the view scrolls so the villager can go anywhere on the map.
+      const scroll = edgeScroll(this.carry.screen, viewport, deltaMs);
+      if (scroll.dx !== 0 || scroll.dy !== 0) this.camera.panBy(-scroll.dx, -scroll.dy);
+    }
     for (const slot of this.slots.values()) {
-      this.drawVillager(slot, simNow, localNow, wallNow, cursorTile, cursor);
+      if (this.carry?.villagerId === slot.id) {
+        this.drawCarried(slot, this.carry, localNow);
+      } else {
+        this.drawVillager(slot, simNow, localNow, wallNow, cursorTile, cursor);
+      }
+    }
+    if (!this.carry) {
+      scene.showDropMarker(undefined);
+      scene.setCursor(pointerScreen && this.villagerAt(pointerScreen) ? 'grab' : '');
     }
     scene.drawEffects(localNow, this.fishing);
     this.updateCamera(viewport, open);
@@ -144,7 +172,7 @@ export class VillageApp implements HitTester {
 
   /** True when the loop should run at full rate. */
   isActive(): boolean {
-    if (this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
+    if (this.carry || this.deps.localNow() - this.lastInputAt < ACTIVE_AFTER_INPUT_MS) {
       return true;
     }
     return this.deps.state.current.villagers.some((v) => v.activity !== 'idle' && v.activity !== 'dormant');
@@ -228,6 +256,69 @@ export class VillageApp implements HitTester {
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
     scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
+  }
+
+  /** A villager in the hand: lifted, following the pointer, over an outline of where it would land. */
+  private drawCarried(slot: VillagerSlot, carry: Carry, localNow: number): void {
+    const { scene, world, state } = this.deps;
+    let feet: Vec2;
+    let held = false;
+    if (carry.phase === 'held') {
+      const pointer = this.camera.screenToWorld(carry.screen);
+      feet = { x: pointer.x, y: pointer.y + CARRY_HANG };
+      held = true;
+    } else if (carry.dropTile) {
+      feet = feetPixel(carry.dropTile.x, carry.dropTile.y);
+    } else {
+      const track = world.villager(slot.id);
+      const at = track ? track.motion.sample(world.simNow()) : { x: 0, y: 0 };
+      feet = feetPixel(at.x, at.y);
+    }
+    slot.feet.x = feet.x;
+    slot.feet.y = feet.y;
+    slot.placed = true;
+    const sheet = slot.sheet;
+    const body = held ? (sheet?.splitFrame('body', 'hop', 's', CARRIED_FRAME) ?? sheet?.frame('hop', null, 's', CARRIED_FRAME)) : sheet?.frame('idle', null, 's', 0);
+    const shadow = held ? sheet?.splitFrame('shadow', 'idle', 's', 0) : undefined;
+    const view = state.villager(slot.id);
+    scene.drawVillager(slot.id, { feet, frame: body, shadow, lift: held ? CARRY_LIFT : 0, onTop: held, sleeping: view?.activity === 'dormant', old: false }, localNow);
+    if (held) {
+      const tile = tileAt(feet);
+      scene.showDropMarker({ tile, valid: canDropOn(world, slot.id, tile) });
+    } else {
+      scene.showDropMarker(undefined);
+    }
+  }
+
+  /** Lets go of the carried villager: on `tile`, or back where it came from when null. */
+  private letGo(tile: TilePoint | null): void {
+    const carry = this.carry;
+    if (!carry || carry.phase !== 'held') return;
+    carry.phase = 'dropping';
+    carry.dropTile = tile;
+    this.deps.scene.showDropMarker(undefined);
+    const villagerId = carry.villagerId;
+    this.deps.bridge
+      .dropVillager(villagerId, tile)
+      .then((reply) => {
+        if (reply.outcome !== 'placed' && tile !== null && reply.reason) {
+          this.deps.toasts.show(reply.reason, 'refusal');
+        }
+        // One that needs the user stays where it was put, rather than walking back to the cursor.
+        const activity = this.deps.state.villager(villagerId)?.activity;
+        const slot = this.slots.get(villagerId);
+        if (slot && (activity === 'waiting-approval' || activity === 'has-result')) {
+          slot.attention ??= freshAttention();
+          anchorAttention(slot.attention, reply.at);
+        }
+      })
+      .catch((error: unknown) => console.error('Could not put the villager down', error))
+      .finally(() => {
+        if (this.carry === carry) {
+          this.carry = undefined;
+          this.deps.scene.setCursor('');
+        }
+      });
   }
 
   private agentPose(id: VillagerId, activity: VillagerActivity): AgentPose {
@@ -352,7 +443,7 @@ export class VillageApp implements HitTester {
     const { bubble } = slot;
     bubble.moveTo(this.headAnchor(slot.feet));
 
-    if (!view || !slot.placed || this.deps.conversation.openFor === id) {
+    if (!view || !slot.placed || this.deps.conversation.openFor === id || this.carry?.villagerId === id) {
       // The conversation bubble already shows everything the passive bubble would.
       slot.inspection = undefined;
       bubble.hide();
@@ -606,6 +697,38 @@ export class VillageApp implements HitTester {
     commands.register('director.command', {
       run: async ({ command }) => this.deps.director.set(await bridge.directorCommand(command)),
     });
+
+    commands.register('villager.pickUp', {
+      // Any villager can be picked up, asleep or working included; one at a time.
+      isEnabled: ({ villagerId }) => this.carry === undefined && this.deps.world.villager(villagerId) !== undefined,
+      run: async ({ villagerId, at }) => {
+        this.closeTransientUi();
+        const carry: Carry = { villagerId, screen: at, phase: 'held', dropTile: null };
+        this.carry = carry;
+        this.deps.scene.setCursor('grabbing');
+        const reply = await bridge.pickUpVillager(villagerId);
+        if (!reply.ok && this.carry === carry) {
+          this.carry = undefined;
+          this.deps.scene.setCursor('');
+          this.deps.toasts.show(reply.reason, 'refusal');
+        }
+      },
+    });
+    commands.register('villager.carry', {
+      run: ({ at }) => {
+        if (this.carry?.phase === 'held') this.carry.screen = at;
+      },
+    });
+    commands.register('villager.drop', {
+      run: ({ at }) => {
+        const carry = this.carry;
+        if (!carry || carry.phase !== 'held') return;
+        carry.screen = at;
+        const pointer = this.camera.screenToWorld(at);
+        this.letGo(tileAt({ x: pointer.x, y: pointer.y + CARRY_HANG }));
+      },
+    });
+    commands.register('villager.cancelCarry', { run: () => this.letGo(null) });
 
     commands.register('camera.zoomIn', { run: ({ at }) => this.camera.zoomAt(at, 'in') });
     commands.register('camera.zoomOut', { run: ({ at }) => this.camera.zoomAt(at, 'out') });

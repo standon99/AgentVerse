@@ -73,7 +73,7 @@ export class DigestBuilder {
 
   private villagerLine(v: Villager): string {
     const place = this.placeOf(v);
-    const doing = v.busy !== null ? `BUSY(${v.busy.reason})` : v.task === null ? 'idle' : `${v.task.actionId}${v.task.source === 'autonomy' ? '' : `[${v.task.source}]`}`;
+    const doing = v.lock !== null ? `BUSY(${v.lock.reason})` : v.task === null ? 'idle' : `${v.task.actionId}${v.task.source === 'autonomy' ? '' : `[${v.task.source}]`}`;
     const n = v.needs;
     const carry = this.input.kinds.items
       .all()

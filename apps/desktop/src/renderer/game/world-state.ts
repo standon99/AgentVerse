@@ -22,6 +22,7 @@ export interface VillagerTrack {
   action: ActionPlay | null;
   task: TaskInfo | null;
   busy: boolean;
+  held: boolean;
 }
 
 /** What changed in one update, for whoever draws it. */
@@ -237,6 +238,24 @@ export class WorldState {
         case 'day-phase':
           this.phase = change.phase;
           break;
+        case 'held': {
+          const track = this.tracks.get(change.villagerId);
+          if (track) track.held = change.held;
+          break;
+        }
+        case 'placed': {
+          const track = this.tracks.get(change.villagerId);
+          if (track) {
+            track.motion.place(change.at.x, change.at.y, 's', null);
+            track.action = null;
+          }
+          break;
+        }
+        case 'renamed': {
+          const track = this.tracks.get(change.villagerId);
+          if (track) track.name = change.name;
+          break;
+        }
       }
     }
     if (tiles.length > 0) {
@@ -255,6 +274,7 @@ export class WorldState {
       action: villager.action,
       task: villager.task,
       busy: villager.busy,
+      held: villager.held,
     };
   }
 

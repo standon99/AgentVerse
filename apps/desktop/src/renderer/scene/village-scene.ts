@@ -1,7 +1,7 @@
 // Must come before any renderer is created: the strict CSP forbids eval, which PixiJS
 // otherwise uses to generate shader upload code.
 import 'pixi.js/unsafe-eval';
-import { Application, Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
+import { Application, Container, Graphics, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
 import { castsTreeShadow, featureArt } from '../art/feature-art.js';
 import type { FrameRef } from '../art/look-composer.js';
@@ -21,7 +21,22 @@ export interface VillagerDrawing {
   readonly frame: FrameRef | undefined;
   readonly sleeping: boolean;
   readonly old: boolean;
+  /** Pixels the body is raised off the ground (while carried). */
+  readonly lift?: number;
+  /** A separate ground shadow, drawn unlifted at the feet; set while carried. */
+  readonly shadow?: FrameRef | undefined;
+  /** Drawn in front of everything (while carried). */
+  readonly onTop?: boolean;
 }
+
+/** Where a carried villager would land, outlined on the ground. */
+export interface DropMarker {
+  readonly tile: TilePoint;
+  readonly valid: boolean;
+}
+
+/** Above any depth a world sprite can have, so a carried villager is drawn in front. */
+const ON_TOP_DEPTH = 1_000_000;
 
 interface PlacedFeature {
   readonly feature: WorldFeature;
@@ -32,6 +47,8 @@ interface PlacedFeature {
 
 interface VillagerSprites {
   readonly body: Sprite;
+  readonly shadow: Sprite;
+  shadowFrame: FrameRef | undefined;
   readonly sleep: Sprite;
   readonly old: Sprite;
   frame: FrameRef | undefined;
@@ -53,6 +70,10 @@ export class VillageScene {
   private readonly shadows = new Container();
   private readonly sorted = new Container({ sortableChildren: true });
   private readonly markers = new Container();
+  /** The drop outline, on the ground under everything that stands. */
+  private readonly dropOutline = new Graphics();
+  private dropShown: string | undefined;
+  private cursor = '';
   private readonly terrain: TerrainLayer;
   private readonly atlas: TextureSource;
   private readonly atlasTextures = new Map<AtlasFrame, Texture>();
@@ -73,7 +94,7 @@ export class VillageScene {
     this.terrain = new TerrainLayer(art.painter, art.terrainSheet, art.decals);
     this.atlas = TextureSource.from(art.sprites.canvas);
     this.atlas.scaleMode = 'nearest';
-    this.world.addChild(this.terrain.container, this.effects, this.shadows, this.sorted, this.markers);
+    this.world.addChild(this.terrain.container, this.effects, this.dropOutline, this.shadows, this.sorted, this.markers);
     app.stage.addChild(this.world);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
@@ -120,6 +141,7 @@ export class VillageScene {
     for (const [id, sprites] of this.villagers) {
       if (!wanted.has(id)) {
         sprites.body.destroy();
+        sprites.shadow.destroy();
         sprites.sleep.destroy();
         sprites.old.destroy();
         this.villagers.delete(id);
@@ -129,13 +151,16 @@ export class VillageScene {
       if (this.villagers.has(id)) continue;
       const body = new Sprite();
       body.visible = false;
+      const shadow = new Sprite();
+      shadow.visible = false;
+      this.shadows.addChild(shadow);
       const sleep = this.atlasSprite(MARKER_SLEEP);
       const old = this.atlasSprite(MARKER_OLD);
       sleep.anchor.set(0.5, 1);
       old.anchor.set(0.5, 1);
       this.sorted.addChild(body);
       this.markers.addChild(sleep, old);
-      this.villagers.set(id, { body, sleep, old, frame: undefined });
+      this.villagers.set(id, { body, shadow, shadowFrame: undefined, sleep, old, frame: undefined });
     }
   }
 
@@ -151,13 +176,55 @@ export class VillageScene {
       body.anchor.set(drawing.frame.footX / drawing.frame.size, drawing.frame.footY / drawing.frame.size);
     }
     body.visible = drawing.frame !== undefined;
-    body.position.set(x, y);
-    if (body.zIndex !== y) body.zIndex = y;
+    const lift = drawing.lift ?? 0;
+    body.position.set(x, y - lift);
+    const depth = drawing.onTop ? ON_TOP_DEPTH : y;
+    if (body.zIndex !== depth) body.zIndex = depth;
+    const shadow = sprites.shadow;
+    if (drawing.shadow && drawing.shadow !== sprites.shadowFrame) {
+      sprites.shadowFrame = drawing.shadow;
+      shadow.texture = this.frameTexture(drawing.shadow);
+      shadow.anchor.set(drawing.shadow.footX / drawing.shadow.size, drawing.shadow.footY / drawing.shadow.size);
+    }
+    shadow.visible = drawing.shadow !== undefined;
+    shadow.position.set(x, y);
     // The "z" drifts up a pixel now and then; the clock sits beside it.
     sprites.sleep.visible = drawing.sleeping;
-    sprites.sleep.position.set(x + 6, y - 50 - (Math.floor(nowMs / 900) % 2));
+    sprites.sleep.position.set(x + 6, y - lift - 50 - (Math.floor(nowMs / 900) % 2));
     sprites.old.visible = drawing.old;
-    sprites.old.position.set(x - 8, y - 48);
+    sprites.old.position.set(x - 8, y - lift - 48);
+  }
+
+  /** Outlines the tile a carried villager would land on, in the theme's go or stop colour; undefined hides it. */
+  showDropMarker(marker: DropMarker | undefined): void {
+    const key = marker ? `${marker.tile.x},${marker.tile.y},${marker.valid}` : undefined;
+    if (key === this.dropShown) return;
+    this.dropShown = key;
+    this.dropOutline.clear();
+    if (!marker) return;
+    const style = getComputedStyle(document.documentElement);
+    const colour = style.getPropertyValue(marker.valid ? '--c-accent-hi' : '--c-danger-hi').trim();
+    const edge = style.getPropertyValue('--c-ink').trim();
+    const x = marker.tile.x * TILE_PX;
+    const y = marker.tile.y * TILE_PX;
+    // A dark outer line and a coloured inner band, like the UI's pixel frames. Filled rectangles
+    // rather than strokes, so every edge lands on whole art pixels.
+    const frame = (inset: number, width: number, color: string): void => {
+      const size = TILE_PX - inset * 2;
+      this.dropOutline.rect(x + inset, y + inset, size, width).rect(x + inset, y + inset + size - width, size, width);
+      this.dropOutline.rect(x + inset, y + inset, width, size).rect(x + inset + size - width, y + inset, width, size);
+      this.dropOutline.fill({ color });
+    };
+    frame(0, 1, edge);
+    frame(1, 2, colour);
+    this.dropOutline.rect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6).fill({ color: colour, alpha: 0.2 });
+  }
+
+  /** The mouse cursor over the village: grab over a villager, grabbing while carrying one. */
+  setCursor(cursor: '' | 'grab' | 'grabbing'): void {
+    if (cursor === this.cursor) return;
+    this.cursor = cursor;
+    this.host.style.cursor = cursor;
   }
 
   /** Ripples where villagers are fishing; springs ripple on their own. */

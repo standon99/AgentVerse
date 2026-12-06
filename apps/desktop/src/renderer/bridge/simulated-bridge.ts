@@ -4,6 +4,9 @@ import type {
   AppSnapshot,
   CredentialStatus,
   DirectorCommand,
+  DropReply,
+  PickUpReply,
+  TilePoint,
   DirectorView,
   JournalEntry,
   PermissionDecision,
@@ -198,6 +201,16 @@ export class SimulatedBridge implements AppBridge {
   async submitIntent(request: WorldIntentRequest): Promise<WorldIntentReply> {
     await this.ready;
     return this.core.submitIntent(request);
+  }
+
+  async pickUpVillager(villagerId: VillagerId): Promise<PickUpReply> {
+    await this.ready;
+    return this.core.pickUpVillager(villagerId);
+  }
+
+  async dropVillager(villagerId: VillagerId, tile: TilePoint | null): Promise<DropReply> {
+    await this.ready;
+    return this.core.dropVillager(villagerId, tile);
   }
 
   async cancelTask(villagerId: VillagerId): Promise<WorldIntentReply> {

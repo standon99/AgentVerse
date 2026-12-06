@@ -261,7 +261,8 @@ export class VillageController implements VillageBridge {
 /** Drops fields that would leave a villager unusable, such as an empty name. */
 function sanitizePatch(patch: VillagerPatch): VillagerPatch {
   const result: { -readonly [K in keyof VillagerPatch]: VillagerPatch[K] } = {};
-  const name = patch.name?.trim().slice(0, MAX_NAME_LENGTH);
+  // Runs of spaces collapse, as the world does, so the profile and the world agree on the name.
+  const name = patch.name?.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME_LENGTH);
   if (name) {
     result.name = name;
   }

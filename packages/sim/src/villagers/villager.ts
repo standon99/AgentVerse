@@ -49,6 +49,9 @@ export interface BusyLock {
   readonly reason: string;
 }
 
+/** What a held villager reports as its lock, so everyone sees it as unavailable. */
+export const HELD_LOCK: BusyLock = { reason: 'being carried by the user' };
+
 /** Plain data for snapshots. */
 export interface VillagerState {
   readonly id: string;
@@ -95,6 +98,11 @@ export class Villager {
   movement: Movement | null;
   /** Set while the villager does real agent work for the user. Only the user may give it tasks then. */
   busy: BusyLock | null;
+  /**
+   * Picked up by the user and not yet put down. Transient on purpose: it is not part of the
+   * saved state, so a restored world has nobody held.
+   */
+  held = false;
 
   constructor(state: VillagerState) {
     this.id = state.id;
@@ -126,6 +134,11 @@ export class Villager {
 
   get position(): Point {
     return { x: this.x, y: this.y };
+  }
+
+  /** Why nobody but the user may assign it, if anything: being held, or real agent work. */
+  get lock(): BusyLock | null {
+    return this.held ? HELD_LOCK : this.busy;
   }
 
   get isIdle(): boolean {
@@ -169,7 +182,7 @@ export class Villager {
       needs: { ...this.needs },
       activity,
       task: this.task === null ? null : { actionId: this.task.actionId, source: this.task.source, phase: this.task.phase },
-      busy: this.busy,
+      busy: this.lock,
     };
   }
 

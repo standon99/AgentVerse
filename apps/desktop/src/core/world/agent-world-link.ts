@@ -50,6 +50,19 @@ export class AgentWorldLink {
 
   constructor(private readonly world: WorldLinkPort) {}
 
+  /**
+   * The user put a villager down. If its agent is working (or paused on an approval), that tile
+   * becomes its work spot until the turn ends, replacing the automatic one. Other states need
+   * nothing here: an idle villager resumes village life where it stands, a dormant one sleeps
+   * on, and the view keeps one that needs the user where it was put.
+   */
+  placed(villagerId: VillagerId, at: TilePoint): void {
+    const activity = this.activities.get(villagerId);
+    if (activity === 'working' || activity === 'waiting-approval') {
+      this.spots.set(villagerId, { x: at.x, y: at.y });
+    }
+  }
+
   /** Applies a new app snapshot; only villagers whose state changed are touched. */
   update(snapshot: AppSnapshot): void {
     for (const view of snapshot.villagers) {

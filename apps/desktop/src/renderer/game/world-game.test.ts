@@ -129,7 +129,7 @@ describe('world actions', () => {
   });
 
   it('offers the right jobs for a tree, water and open ground', () => {
-    const tree = groundWorldActions({ x: 3, y: 4, water: 0, feature: { id: 'f1', kind: 'tree', x: 3, y: 4 }, kind: { id: 'tree', label: 'tree', tags: ['tree', 'choppable'] } });
+    const tree = groundWorldActions({ x: 3, y: 4, water: 0, feature: { id: 'f1', kind: 'tree', x: 3, y: 4 }, kind: { id: 'tree', label: 'tree', tags: ['tree', 'choppable'], blocksMovement: true } });
     expect(tree.map((e) => e.label)).toEqual(['Chop this tree']);
     expect(tree[0]?.request.target).toEqual({ type: 'feature', featureId: 'f1' });
     const water = groundWorldActions({ x: 1, y: 1, water: 1, feature: undefined, kind: undefined });
@@ -149,8 +149,8 @@ describe('WorldState', () => {
     ground: Array.from({ length: 12 }, () => 'grass'),
     water: Array.from({ length: 12 }, () => 0),
     features: [{ id: 'f1', kind: 'tree', x: 1, y: 1 }],
-    villagers: [{ id: 'mia', name: 'Mia', x: 0, y: 0, facing: 's', movement: null, action: null, task: null, busy: false }],
-    featureKinds: [{ id: 'tree', label: 'tree', tags: ['choppable'] }],
+    villagers: [{ id: 'mia', name: 'Mia', x: 0, y: 0, facing: 's', movement: null, action: null, task: null, busy: false, held: false }],
+    featureKinds: [{ id: 'tree', label: 'tree', tags: ['choppable'], blocksMovement: true }],
     centre: { x: 2, y: 1 },
   };
 

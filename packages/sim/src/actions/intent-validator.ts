@@ -95,6 +95,9 @@ export class IntentValidator {
   }
 
   private lockReason(villager: Villager, source: IntentSource): Verdict | null {
+    if (villager.held) {
+      return reject('villager_busy', `${villager.name} is being carried by the user; nobody can give them a task until they are put down`);
+    }
     if (villager.busy !== null && source !== 'user') {
       return reject('villager_busy', `${villager.name} is busy working for the user (${villager.busy.reason}); only the user can give them a task now`);
     }

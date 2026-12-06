@@ -63,6 +63,8 @@ export class IpcRouter {
     this.handle(IPC.getWorld, () => this.service.getWorld());
     this.handle(IPC.submitIntent, (request) => this.service.submitIntent(toIntentRequest(request)));
     this.handle(IPC.cancelTask, (id) => this.service.cancelTask(str(id)));
+    this.handle(IPC.pickUpVillager, (villagerId) => this.service.pickUpVillager(id(villagerId)));
+    this.handle(IPC.dropVillager, (villagerId, at) => this.service.dropVillager(id(villagerId), toTileOrNull(at)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
@@ -134,6 +136,15 @@ function record(value: unknown, what: string): Record<string, unknown> {
     throw new TypeError(`Expected ${what}`);
   }
   return value as Record<string, unknown>;
+}
+
+/** A tile to drop on, or null to put the villager back. */
+export function toTileOrNull(value: unknown): { x: number; y: number } | null {
+  if (value === null) {
+    return null;
+  }
+  const r = record(value, 'a tile or null');
+  return { x: tile(r['x']), y: tile(r['y']) };
 }
 
 /** Rebuilds the request from checked fields only; the simulation validates the rest. */

@@ -8,6 +8,8 @@ export const ATTENTION_TUNING = {
   throttleMs: 1500,
   /** Within this many tiles of its spot it counts as arrived, and hops. */
   arrivedTiles: 1,
+  /** After the user put it down somewhere, the cursor must move this far before it follows again. */
+  anchoredTiles: 6,
 } as const;
 
 export interface AttentionState {
@@ -17,10 +19,22 @@ export interface AttentionState {
   hopped: boolean;
   /** Simulation time the hop started, for the animation. */
   hopStartMs: number | null;
+  /** The user put it down here: it stays until the cursor moves far away. */
+  anchored: boolean;
 }
 
 export function freshAttention(): AttentionState {
-  return { target: null, lastSentAt: Number.NEGATIVE_INFINITY, hopped: false, hopStartMs: null };
+  return { target: null, lastSentAt: Number.NEGATIVE_INFINITY, hopped: false, hopStartMs: null, anchored: false };
+}
+
+/**
+ * The user dropped a villager that needs them: it stays where it was put (no walking back to
+ * the cursor, no second hop) until the cursor moves well away from there.
+ */
+export function anchorAttention(state: AttentionState, at: TilePoint): void {
+  state.target = { x: at.x, y: at.y };
+  state.anchored = true;
+  state.hopped = true;
 }
 
 export interface AttentionInput {
@@ -51,11 +65,13 @@ export function updateAttention(state: AttentionState, input: AttentionInput): T
       y: clamp(input.cursor.y, 0, input.mapHeight - 1),
     };
     const due = input.now - state.lastSentAt >= ATTENTION_TUNING.throttleMs;
-    const strayed = state.target === null || chebyshev(desired, state.target) > ATTENTION_TUNING.followTiles;
+    const reach = state.anchored ? ATTENTION_TUNING.anchoredTiles : ATTENTION_TUNING.followTiles;
+    const strayed = state.target === null || chebyshev(desired, state.target) > reach;
     if (strayed && (due || state.target === null)) {
       order = desired;
       state.target = desired;
       state.lastSentAt = input.now;
+      state.anchored = false;
     }
   }
   if (!state.hopped && !input.moving && order === undefined && state.target && chebyshev(input.villager, state.target) <= ATTENTION_TUNING.arrivedTiles) {

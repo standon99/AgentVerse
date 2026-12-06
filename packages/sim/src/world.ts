@@ -70,6 +70,16 @@ export type UserEdit =
 
 export type EditResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
+/** Where a placed villager now stands and who is close by (for a later "share context" gesture). */
+export type PlaceResult =
+  | { readonly ok: true; readonly at: Point; readonly nearby: readonly string[] }
+  | { readonly ok: false; readonly reason: string };
+
+/** Villagers this close (in tiles, any direction) to a drop count as nearby. */
+export const NEARBY_TILES = 2;
+/** Longest villager name accepted by `renameVillager`. */
+export const MAX_NAME_LENGTH = 40;
+
 /** Ticks longer than this are split, so a large `step` behaves like many small ones. */
 const MAX_TICK_MS = 250;
 const NATURE = { growthEveryMs: 1000, spreadEveryMs: 10_000 };
@@ -361,6 +371,108 @@ export class World {
     this.bus.emit({ type: 'villagerBusyChanged', timeMs: this.clock.timeMs, villagerId, busy, reason: busy ? reason : null });
   }
 
+  // ---- The user's hand: pick up, put down, let go ------------------------------------------
+
+  /**
+   * The user picks a villager up. Its task is cancelled and it stops where it is; until it is
+   * released, nobody (the user's own intents included) can give it a task. Holding is not saved.
+   */
+  holdVillager(villagerId: string): EditResult {
+    const v = this.villagerMap.get(villagerId);
+    if (v === undefined) return { ok: false, reason: `there is no villager "${villagerId}"` };
+    if (v.held) return { ok: true };
+    if (v.task !== null) this.runner.end(v, 'cancelled', `${v.name} was picked up by the user`);
+    v.held = true;
+    this.bus.emit({ type: 'villagerHeld', timeMs: this.clock.timeMs, villagerId, held: true, at: v.position });
+    return { ok: true };
+  }
+
+  /**
+   * Puts a held villager down on a tile. The tile must be on the map, walkable, dry and not
+   * already stood on. Its walk is cleared, so it starts afresh from the new tile.
+   */
+  placeVillager(villagerId: string, x: number, y: number): PlaceResult {
+    const v = this.villagerMap.get(villagerId);
+    if (v === undefined) return { ok: false, reason: `there is no villager "${villagerId}"` };
+    if (!v.held) return { ok: false, reason: `${v.name} has to be picked up first` };
+    const why = this.whyNotPlaceable(v, x, y);
+    if (why !== null) return { ok: false, reason: why };
+    const from = v.position;
+    v.movement = null;
+    v.x = x;
+    v.y = y;
+    const nearby = this.villagersNear({ x, y }, v.id);
+    this.bus.emit({ type: 'villagerPlaced', timeMs: this.clock.timeMs, villagerId, from, at: { x, y }, nearby });
+    return { ok: true, at: { x, y }, nearby };
+  }
+
+  /** The user lets go. Village life (or the director) may give it tasks again. */
+  releaseVillager(villagerId: string): EditResult {
+    const v = this.villagerMap.get(villagerId);
+    if (v === undefined) return { ok: false, reason: `there is no villager "${villagerId}"` };
+    if (!v.held) return { ok: true };
+    v.held = false;
+    this.bus.emit({ type: 'villagerHeld', timeMs: this.clock.timeMs, villagerId, held: false, at: v.position });
+    return { ok: true };
+  }
+
+  /**
+   * The nearest tile within `radius` where the villager could be put down, searching outwards
+   * ring by ring in a fixed order; null when there is none.
+   */
+  placeableNear(villagerId: string, x: number, y: number, radius: number): Point | null {
+    const v = this.villagerMap.get(villagerId);
+    if (v === undefined) return null;
+    for (let r = 0; r <= radius; r++) {
+      let best: Point | null = null;
+      let bestD = Infinity;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const d = dx * dx + dy * dy;
+          if (d < bestD && this.whyNotPlaceable(v, x + dx, y + dy) === null) {
+            best = { x: x + dx, y: y + dy };
+            bestD = d;
+          }
+        }
+      }
+      if (best !== null) return best;
+    }
+    return null;
+  }
+
+  /** Renames a villager; the digest and the director see the new name from now on. */
+  renameVillager(villagerId: string, name: string): EditResult {
+    const v = this.villagerMap.get(villagerId);
+    if (v === undefined) return { ok: false, reason: `there is no villager "${villagerId}"` };
+    const clean = name.trim().replace(/\s+/g, ' ');
+    if (clean === '') return { ok: false, reason: 'a name needs some text' };
+    if (clean.length > MAX_NAME_LENGTH) return { ok: false, reason: `a name may be at most ${MAX_NAME_LENGTH} characters` };
+    if (clean === v.name) return { ok: true };
+    v.name = clean;
+    this.bus.emit({ type: 'villagerRenamed', timeMs: this.clock.timeMs, villagerId, name: clean });
+    return { ok: true };
+  }
+
+  private whyNotPlaceable(v: Villager, x: number, y: number): string | null {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !this.grid.inBounds(x, y)) return `tile ${x},${y} is off the map`;
+    if (!this.sim.walk.isWalkable(x, y)) return `${v.name} cannot stand on ${x},${y}`;
+    if (this.grid.waterAt(x, y) > 0) return `${x},${y} is under water`;
+    for (const other of this.villagerMap.values()) {
+      if (other !== v && other.x === x && other.y === y) return `${other.name} is already standing on ${x},${y}`;
+    }
+    return null;
+  }
+
+  /** Other villagers within `NEARBY_TILES` of a point, nearest first (ties by id, so it is deterministic). */
+  private villagersNear(p: Point, except: string): string[] {
+    return [...this.villagerMap.values()]
+      .filter((o) => o.id !== except && Math.max(Math.abs(o.x - p.x), Math.abs(o.y - p.y)) <= NEARBY_TILES)
+      .map((o) => ({ id: o.id, d: (o.x - p.x) ** 2 + (o.y - p.y) ** 2 }))
+      .sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((o) => o.id);
+  }
+
   addVillager(id: string, name: string, at?: Point): VillagerView {
     if (this.villagerMap.has(id)) throw new Error(`Villager ${id} already exists.`);
     const spot = at ?? this.freeSpotNear(this.start);
@@ -567,6 +679,7 @@ export class World {
   }
 
   private activityOf(v: Villager): string {
+    if (v.held) return 'held by the user';
     if (v.task === null) return v.busy !== null ? `working for the user (${v.busy.reason})` : 'idle';
     return v.task.phase === 'walking' ? `going to ${v.task.actionId}` : v.task.actionId;
   }

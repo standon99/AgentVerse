@@ -2,6 +2,7 @@ import type { VillagerId } from '@agent-village/protocol';
 import type { CommandRegistry } from './command-registry.js';
 import type { VillageCommands } from './commands.js';
 import { ClickSequence } from './click-sequence.js';
+import { PointerGesture, type Gesture } from './pointer-gesture.js';
 import type { PointerButton, PointerSource, ScreenPoint } from './pointer-source.js';
 
 /** Finds the villager drawn under a screen point. Implemented by the scene. */
@@ -42,16 +43,6 @@ function isEditable(target: EventTarget | null): boolean {
   return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
-/** Movement below this many pixels between press and release still counts as a click. */
-const CLICK_SLOP = 4;
-
-interface Press {
-  readonly button: PointerButton;
-  readonly start: ScreenPoint;
-  last: ScreenPoint;
-  dragging: boolean;
-}
-
 /**
  * Standalone-window input bindings:
  * - left-click a villager: `villager.primary`; left-click empty ground: `ui.dismiss`
@@ -59,13 +50,15 @@ interface Press {
  *   possible second one: it runs `villager.primary` at once (opening the bubble), and the second
  *   click opens the chat window, which replaces the bubble.
  * - left-drag on empty ground: `camera.pan`
+ * - left-drag a villager: `villager.pickUp`, then `villager.carry` while moving and
+ *   `villager.drop` on release; Escape while carrying: `villager.cancelCarry`
  * - right-click a villager: `villager.showMenu`; right-click the ground: `world.showMenu`
  * - hovering onto a villager: `villager.inspect`
  * - wheel: `camera.zoomIn` / `camera.zoomOut` around the pointer
  * - Escape: `ui.dismiss`; T: `director.toggle` (the town hall)
  */
 export class StandaloneBindings {
-  private press: Press | undefined;
+  private readonly gesture = new PointerGesture();
   private hovered: VillagerId | undefined;
   private readonly unsubscribers: (() => void)[] = [];
   private lastInputAt = Number.NEGATIVE_INFINITY;
@@ -95,7 +88,11 @@ export class StandaloneBindings {
       }),
       this.keys.onKey((key) => {
         if (key === 'Escape') {
-          this.commands.execute('ui.dismiss', {});
+          if (this.gesture.carrying) {
+            this.run(this.gesture.cancel());
+          } else {
+            this.commands.execute('ui.dismiss', {});
+          }
         } else if (key === 't' || key === 'T') {
           this.commands.execute('director.toggle', {});
         }
@@ -113,12 +110,12 @@ export class StandaloneBindings {
   }
 
   /**
-   * Re-checks what is under a still pointer. Villagers move on their own (one may run up to
+   * Re-checks what is under a still pointer. Villagers move on their own (one may walk up to
    * the cursor), so hover can begin without the pointer moving. Call once per frame.
    */
   refreshHover(): void {
     const point = this.pointer.position();
-    if (point && !this.press) {
+    if (point && !this.gesture.pressed) {
       this.updateHover(point);
     }
   }
@@ -129,33 +126,51 @@ export class StandaloneBindings {
 
   private onMove(point: ScreenPoint): void {
     this.touch();
-    const press = this.press;
-    if (!press) {
+    if (!this.gesture.pressed) {
       this.updateHover(point);
       return;
     }
-    if (!press.dragging && distance(point, press.start) > CLICK_SLOP && press.button === 'primary') {
-      // Only empty ground can be dragged; pressing on a villager is always a click.
-      press.dragging = this.hits.villagerAt(press.start) === undefined;
-    }
-    if (press.dragging) {
-      this.commands.execute('camera.pan', { dx: point.x - press.last.x, dy: point.y - press.last.y });
-    }
-    press.last = point;
+    this.run(this.gesture.move(point));
   }
 
   private onDown(point: ScreenPoint, button: PointerButton): void {
     this.touch();
-    this.press = { button, start: point, last: point, dragging: false };
+    this.run(this.gesture.down(point, button, button === 'primary' ? this.hits.villagerAt(point) : undefined));
   }
 
   private onUp(point: ScreenPoint, button: PointerButton): void {
     this.touch();
-    const press = this.press;
-    this.press = undefined;
-    if (!press || press.button !== button || press.dragging || distance(point, press.start) > CLICK_SLOP) {
-      return;
+    this.run(this.gesture.up(point, button));
+  }
+
+  private run(gestures: readonly Gesture[]): void {
+    for (const gesture of gestures) {
+      switch (gesture.kind) {
+        case 'click':
+          this.click(gesture.at, gesture.button);
+          break;
+        case 'pan':
+          this.commands.execute('camera.pan', { dx: gesture.dx, dy: gesture.dy });
+          break;
+        case 'pick':
+          // A drag is not a click: it must not pair with a click before it into a double-click.
+          this.clicks.reset();
+          this.commands.execute('villager.pickUp', { villagerId: gesture.villagerId, at: gesture.at });
+          break;
+        case 'carry':
+          this.commands.execute('villager.carry', { at: gesture.at });
+          break;
+        case 'drop':
+          this.commands.execute('villager.drop', { at: gesture.at });
+          break;
+        case 'cancel-carry':
+          this.commands.execute('villager.cancelCarry', {});
+          break;
+      }
     }
+  }
+
+  private click(point: ScreenPoint, button: PointerButton): void {
     const villagerId = this.hits.villagerAt(point);
     if (button === 'primary') {
       const count = this.clicks.register(villagerId, point, this.now());
@@ -182,8 +197,4 @@ export class StandaloneBindings {
       }
     }
   }
-}
-
-function distance(a: ScreenPoint, b: ScreenPoint): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
 }
