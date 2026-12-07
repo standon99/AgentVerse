@@ -9,6 +9,10 @@ import type {
   CredentialStatus,
   DirectorCommand,
   DropReply,
+  LibraryCommand,
+  LibraryCommandReply,
+  LibraryUpdate,
+  LibraryView,
   EditReply,
   EditorPlacement,
   ExportListing,
@@ -41,6 +45,8 @@ import type {
 import type { CustomKindDefinition, World } from '@agentverse/sim';
 import { PreviewBrainFactory } from '../../core/director/brains.js';
 import { DirectorService } from '../../core/director/director-service.js';
+import { LibraryService } from '../../core/library/library-service.js';
+import { VillageLibrary } from '../../core/library/village-library.js';
 import type { CredentialManager } from '../../core/ports.js';
 import { InMemoryDocumentStore, systemClock, timerScheduler } from '../../core/ports.js';
 import { FIRST_VILLAGER, VillageController } from '../../core/village-controller.js';
@@ -208,14 +214,17 @@ export class SimulatedBridge implements AppBridge {
     const credentials = new PretendCredentials();
     const store = new InMemoryVillageStore();
     const reportError = (message: string, error: unknown): void => console.error(message, error);
+    // The village library in memory: nothing is saved in the preview.
+    const library = new VillageLibrary(new LibraryService({ store: new InMemoryDocumentStore(), clock: systemClock, newId: () => `sim-fact-${this.nextId++}`, reportError }));
     const controller = new VillageController({
       store,
-      runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey),
+      runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey, library.access),
       credentials,
       workspaces: { provision: async (id) => `/simulated/villagers/${id}/workspace` },
       clock: systemClock,
       newId: () => `sim-${this.nextId++}`,
       reportError,
+      library,
     });
     const world = new WorldService({
       store: new InMemoryDocumentStore(),
@@ -250,6 +259,7 @@ export class SimulatedBridge implements AppBridge {
       director,
       // Made-up sessions and conversations, so the import view can be looked at; imports run on the simulated agent.
       imports: { claudeCode: new SampleClaudeCodeSessions(now), exports: new SampleExportFiles(now), provider: 'simulated' },
+      library,
     });
     this.ready = this.seedScenario(store, scenario).then(() => this.core.start()).then(() => this.play(scenario));
   }
@@ -393,6 +403,20 @@ export class SimulatedBridge implements AppBridge {
 
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void {
     return this.core.onDirectorUpdate(listener);
+  }
+
+  async getLibrary(): Promise<LibraryView> {
+    await this.ready;
+    return this.core.getLibrary();
+  }
+
+  async libraryCommand(command: LibraryCommand): Promise<LibraryCommandReply> {
+    await this.ready;
+    return this.core.libraryCommand(command);
+  }
+
+  onLibraryUpdate(listener: (update: LibraryUpdate) => void): () => void {
+    return this.core.onLibraryUpdate(listener);
   }
 
   async getPlaceables(): Promise<PlaceableCatalogue> {

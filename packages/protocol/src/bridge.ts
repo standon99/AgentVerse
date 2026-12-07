@@ -1,4 +1,5 @@
 import type { ImportBridge } from './chat-import.js';
+import type { LibraryBridge } from './library.js';
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
@@ -61,7 +62,7 @@ export interface AppSnapshot {
   readonly credentials: CredentialStatus;
 }
 
-export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look'>> & {
+export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look' | 'sharesLibrary'>> & {
   /** The user's own chat title. Empty text returns the villager to its automatic title. */
   readonly chatTitle?: string;
 };
@@ -190,7 +191,7 @@ export interface RegisterBridge {
 }
 
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge, LibraryBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
@@ -248,7 +249,11 @@ export const IPC = {
   worldUpdate: 'village:world-update',
   directorUpdate: 'village:director-update',
   placeablesChanged: 'village:placeables-changed',
+  // The village library.
+  getLibrary: 'village:get-library',
+  libraryCommand: 'village:library-command',
+  libraryUpdate: 'village:library-update',
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.usageSample, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;
+export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.usageSample, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged, IPC.libraryUpdate] as const;

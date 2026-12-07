@@ -11,6 +11,7 @@ import { SteppedGlide } from '../editor/stepped.js';
 import { Camera, steppedLevel } from '../game/camera.js';
 import type { WeatherAmbience } from '../scene/weather-layer.js';
 import type { DirectorState } from '../game/director-state.js';
+import type { LibraryState } from '../game/library-state.js';
 import { choosePose, directionOf, PoseSwitcher, type ActionClips, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
 import { animalWorldActions, groundWorldActions, LEISURE_ACTIONS, villagerMenuEntries } from '../game/world-actions.js';
@@ -37,6 +38,7 @@ import type { EditorPanel } from '../ui/editor-panel.js';
 import { GhostCard, ghostCardContent } from '../ui/ghost-card.js';
 import type { GhostHit } from '../scene/ghosts.js';
 import type { InlineConfirm } from '../ui/inline-confirm.js';
+import type { LibraryPanel } from '../ui/library-panel.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import type { ShareBubble } from '../ui/share-bubble.js';
 import { shareChoices } from '../ui/share-choices.js';
@@ -139,6 +141,9 @@ export interface VillageAppDeps {
   readonly chat: ChatPanel;
   readonly settings: SettingsPanel;
   readonly directorPanel: DirectorPanel;
+  /** The village library and its panel, opened by clicking the library building. */
+  readonly library?: LibraryState;
+  readonly libraryPanel?: LibraryPanel;
   /** The map editor: its behaviour, its pane, the button that opens it and its small confirm. */
   readonly editor: EditorController;
   readonly editorPanel: EditorPanel;
@@ -429,6 +434,11 @@ export class VillageApp implements HitTester {
     return editor.tool === 'erase' && !this.villagerAt(point) && (this.animalAt(point) !== undefined || this.featureUnder(point) !== undefined);
   }
 
+  /** Whether the library building is drawn under a screen point, so a click there opens the library. */
+  libraryAt(point: ScreenPoint): boolean {
+    return this.deps.libraryPanel !== undefined && this.featureUnder(point)?.kind === 'library';
+  }
+
   /** The feature drawn under a screen point: its pixels first (a tree's canopy), then the tiles of its footprint. */
   private featureUnder(point: ScreenPoint): WorldFeature | undefined {
     const { scene, world } = this.deps;
@@ -448,7 +458,7 @@ export class VillageApp implements HitTester {
    * As the editor or Town hall slides, shift toward the centre of the uncovered map.
    */
   private keepCentreClear(viewportWidth: number): void {
-    const covered = Math.max(this.deps.editorPanel.coveredWidth(viewportWidth), this.deps.directorPanel.coveredWidth(viewportWidth));
+    const covered = Math.max(this.deps.editorPanel.coveredWidth(viewportWidth), this.deps.directorPanel.coveredWidth(viewportWidth), this.deps.libraryPanel?.coveredWidth(viewportWidth) ?? 0);
     const shift = -Math.round(covered / 2);
     if (shift === this.panelShift) return;
     // The pane is sliding: keep drawing at full rate until it has settled.
@@ -944,6 +954,7 @@ export class VillageApp implements HitTester {
       this.deps.settings.coveredWidth(viewportWidth),
       this.deps.directorPanel.coveredWidth(viewportWidth),
       this.deps.editorPanel.coveredWidth(viewportWidth),
+      this.deps.libraryPanel?.coveredWidth(viewportWidth) ?? 0,
     );
   }
 
@@ -1300,6 +1311,31 @@ export class VillageApp implements HitTester {
       run: async ({ command }) => this.deps.director.set(await bridge.directorCommand(command)),
     });
 
+    // The village library: its panel, the owner's own facts, and a notice when a villager adds one.
+    commands.register('library.toggle', {
+      run: () => {
+        const panel = this.deps.libraryPanel;
+        if (!panel) return;
+        if (panel.isOpen) {
+          panel.close();
+          return;
+        }
+        this.closeTransientUi();
+        this.closeSidePanels();
+        panel.open();
+      },
+    });
+    commands.register('library.command', {
+      run: async ({ command }) => {
+        const reply = await bridge.libraryCommand(command);
+        this.deps.library?.set(reply.view);
+        this.deps.libraryPanel?.showRefusal(reply.refusal);
+      },
+    });
+    this.deps.library?.subscribe((update) => {
+      if (update.addedBy !== undefined) this.deps.toasts.show(`${update.addedBy} added a fact to the library`, 'info');
+    });
+
     // The town register: who lives in the village. Refusals come back as plain notices.
     const announce = (reply: VillagerChangeReply): void => this.deps.toasts.show(reply.ok ? reply.summary : reply.reason, reply.ok ? 'info' : 'refusal');
     commands.register('villager.add', { run: async () => announce(await bridge.addVillager()) });
@@ -1536,6 +1572,7 @@ export class VillageApp implements HitTester {
     this.deps.settings.close();
     this.deps.directorPanel.close();
     this.deps.editorPanel.close();
+    this.deps.libraryPanel?.close();
   }
 
   /** Closes menus, pop-ups, the conversation bubble and hover bubbles. Panels stay open. */

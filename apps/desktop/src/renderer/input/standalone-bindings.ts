@@ -19,6 +19,8 @@ export interface HitTester {
   editorPress?(point: ScreenPoint): EditorPress | undefined;
   /** Whether a click there belongs to the editor (placing, erasing, putting a chosen thing away) rather than to villagers and menus. */
   editorClick?(point: ScreenPoint, button: PointerButton): boolean;
+  /** Whether a library building is drawn under a screen point: a click there opens the library. */
+  libraryAt?(point: ScreenPoint): boolean;
 }
 
 /** Keyboard keys the game cares about, independent of where they come from. */
@@ -63,6 +65,7 @@ export function isEditable(target: EventTarget | null): boolean {
 /**
  * Standalone-window input bindings:
  * - left-click a villager: `villager.primary`; left-click empty ground: `ui.dismiss`
+ * - left-click the library building: `library.toggle`
  * - double-click a villager: `villager.openChat`. The first click is not delayed to wait for a
  *   possible second one: it runs `villager.primary` at once (opening the bubble), and the second
  *   click opens the chat window, which replaces the bubble.
@@ -270,6 +273,8 @@ export class StandaloneBindings {
         this.commands.execute('villager.openChat', { villagerId });
       } else if (villagerId) {
         this.commands.execute('villager.primary', { villagerId });
+      } else if (this.hits.libraryAt?.(point) === true) {
+        this.commands.execute('library.toggle', {});
       } else {
         this.commands.execute('ui.dismiss', {});
       }

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type {
   AgentEvent,
   AgentEventListener,
+  AgentLibraryAccess,
   AgentRuntimeApi,
   AgentRuntimeOptions,
   PermissionDecision,
@@ -27,6 +28,8 @@ export interface AgentRuntimeDeps {
   /** The host app's data folders: protected, except for a villager's own workspace inside them. */
   readonly appDataDirs?: readonly string[];
   readonly newId?: () => string;
+  /** The village library, handed to every session; each provider checks `enabledFor` per turn. */
+  readonly library?: AgentLibraryAccess;
 }
 
 interface LiveVillager {
@@ -161,6 +164,7 @@ export class AgentRuntime implements AgentRuntimeApi {
       ...(resumeSessionId !== undefined ? { resumeSessionId } : {}),
       emit: (event) => this.fromProvider(profile.id, profile.providerId, event),
       permissions,
+      ...(this.deps.library !== undefined ? { library: this.deps.library } : {}),
     });
     const villager: LiveVillager = {
       session,
@@ -212,6 +216,7 @@ export const createAgentRuntime = (options: AgentRuntimeOptions, additionalProvi
     policy: new TrustPolicy(PathResolver.forCurrentPlatform(homeDir)),
     protectedDirs: defaultProtectedDirs(options.dataDir, homeDir),
     appDataDirs: (options.protectedDirs ?? []).map((dir) => path.resolve(dir)),
+    ...(options.library !== undefined ? { library: options.library } : {}),
   });
 };
 

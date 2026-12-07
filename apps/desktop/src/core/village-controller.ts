@@ -37,6 +37,8 @@ export interface VillageControllerDeps {
   readonly newId: IdGenerator;
   /** Where storage failures are reported. They never stop the village. */
   readonly reportError: (message: string, error: unknown) => void;
+  /** The village library's block for a villager's next turn; undefined when it does not share the library. */
+  readonly library?: { contextFor(profile: VillagerProfile): string | undefined };
 }
 
 /** Settings every new villager starts with: the free simulated agent, asking before risky actions. */
@@ -170,7 +172,7 @@ export class VillageController implements VillageBridge {
     this.sending.add(villagerId);
     try {
       // A copy, so the runtime can never mutate the controller's state.
-      await this.deps.runtime.sendPrompt({ ...profile }, composePrompt(notes, prompt));
+      await this.deps.runtime.sendPrompt({ ...profile }, composePrompt(notes, prompt, this.deps.library?.contextFor(profile)));
       if (notes.length > 0) {
         // Only once the agent has it: a prompt that could not start leaves the notes for the next try.
         this.apply(villagerId, { source: 'user', action: { type: 'context-used', line: `Used the context ${namesPhrase(senderNames(notes))} shared` } });
@@ -266,6 +268,15 @@ export class VillageController implements VillageBridge {
   onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void {
     this.snapshotListeners.add(listener);
     return () => this.snapshotListeners.delete(listener);
+  }
+
+  /** A villager's profile as it is now, for the library's checks. Read-only for callers. */
+  profile(villagerId: VillagerId): VillagerProfile | undefined {
+    return this.views.get(villagerId)?.profile;
+  }
+
+  profiles(): readonly VillagerProfile[] {
+    return [...this.views.values()].map((view) => view.profile);
   }
 
   // ---- The town register: who moves in and who leaves -------------------------------------
@@ -502,6 +513,9 @@ function sanitizePatch(patch: VillagerPatch): VillagerPatch {
   }
   if (patch.chatTitle !== undefined) {
     result.chatTitle = cleanManualChatTitle(patch.chatTitle);
+  }
+  if (typeof patch.sharesLibrary === 'boolean') {
+    result.sharesLibrary = patch.sharesLibrary;
   }
   return result;
 }

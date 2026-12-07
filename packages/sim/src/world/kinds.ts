@@ -308,6 +308,7 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   { ...built('house', 'house', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('courtyard_house', 'courtyard house', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 4, h: 3 } },
   { ...built('workshop', 'workshop', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('library', 'library', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('watchtower', 'watchtower', ['building', 'shelter', 'built'], true), footprint: { w: 2, h: 2 } },
   { ...built('stone_keep', 'stone keep', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 4 } },
   { ...built('fountain', 'fountain', ['built', 'monument'], true), footprint: { w: 2, h: 2 } },

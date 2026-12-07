@@ -1,6 +1,8 @@
 import {
+  simulatedLibraryReply,
   userMessageOf,
   type AgentEvent,
+  type AgentLibraryAccess,
   type AgentEventListener,
   type AgentRuntimeApi,
   type PermissionDecision,
@@ -82,6 +84,8 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
   constructor(
     private readonly timer: Timer,
     private readonly hasApiKey: () => boolean,
+    /** The village library, for villagers who share library facts. */
+    private readonly library?: AgentLibraryAccess,
   ) {}
 
   async sendPrompt(profile: VillagerProfile, prompt: string): Promise<void> {
@@ -146,7 +150,8 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
       }
       if (profile.providerId === 'local') {
         const reply = `You asked: "${truncate(prompt, 120)}". The browser preview cannot reach a local model server, so this reply is simulated.`;
-        await this.finishReply(turn, villagerId, prompt, reply);
+        // A local model can read the library but not add to it.
+        await this.finishReply(turn, villagerId, prompt, reply + simulatedLibraryReply(received, prompt, villagerId, this.library, false));
         return;
       }
       // Helpers start at once, so the preview's `subagents` scenario opens with its ghosts out.
@@ -185,7 +190,7 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
         }
       }
 
-      await this.finishReply(turn, villagerId, received, reply);
+      await this.finishReply(turn, villagerId, received, reply + simulatedLibraryReply(received, prompt, villagerId, this.library));
     } catch (error) {
       if (error instanceof Interrupted) {
         this.emit({ type: 'turn-finished', villagerId, result: { status: 'interrupted' } });

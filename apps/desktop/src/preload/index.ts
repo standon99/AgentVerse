@@ -7,6 +7,7 @@ import {
   type AppSnapshot,
   type DirectorView,
   type HostUsageSample,
+  type LibraryUpdate,
   type PlaceableCatalogue,
   type WorldUpdate,
 } from '@agentverse/protocol';
@@ -85,6 +86,10 @@ const bridge: AppBridge = {
   listClaudeCodeSessions: () => ipcRenderer.invoke(IPC.listClaudeCodeSessions),
   pickClaudeExport: () => ipcRenderer.invoke(IPC.pickClaudeExport),
   importChat: (request) => ipcRenderer.invoke(IPC.importChat, request),
+
+  getLibrary: () => ipcRenderer.invoke(IPC.getLibrary),
+  libraryCommand: (command) => ipcRenderer.invoke(IPC.libraryCommand, command),
+  onLibraryUpdate: (listener: (update: LibraryUpdate) => void) => subscribe<LibraryUpdate>(IPC.libraryUpdate, listener),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

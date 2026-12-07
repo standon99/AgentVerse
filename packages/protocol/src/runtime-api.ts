@@ -1,4 +1,5 @@
 import type { AgentEventListener, PermissionDecision, PermissionRequestId } from './agent-events.js';
+import type { AgentLibraryAccess } from './library.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
 
 export interface AgentRuntimeOptions {
@@ -21,6 +22,8 @@ export interface AgentRuntimeOptions {
    * must set it, because that copy sits outside the app archive, where the SDK does not look.
    */
   readonly claudeExecutablePath?: string;
+  /** The village library, for villagers who share library facts. Without it no agent gets library tools. */
+  readonly library?: AgentLibraryAccess;
 }
 
 /**

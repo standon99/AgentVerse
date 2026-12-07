@@ -7,3 +7,4 @@ export * from './director.js';
 export * from './editor.js';
 export * from './shared-context.js';
 export * from './chat-import.js';
+export * from './library.js';

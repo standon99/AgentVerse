@@ -20,6 +20,7 @@ import { InlineTextEntry } from '../input/text-entry.js';
 import { VillageArt } from '../art/village-art.js';
 import { drawMarkers } from '../scene/markers.js';
 import { EditorGallery } from './editor-gallery.js';
+import { libraryCells } from './library-gallery.js';
 import { AssetLoader } from '../art/asset-loader.js';
 import { LookComposer } from '../art/look-composer.js';
 import { portraitPainter } from '../scene/portraits.js';
@@ -83,7 +84,7 @@ function gallerySnapshot(): AppSnapshot {
   const short = shortHistory(AT);
   const prompt: JournalEntry = { id: 'g-prompt', at: AT, role: 'user', text: 'Please update notes.md with the new plan.' };
   const villagers: VillagerView[] = [
-    { profile: profile('pip', 'Pip'), activity: 'idle', journal: longHistory(now) },
+    { profile: profile('pip', 'Pip', { sharesLibrary: true }), activity: 'idle', journal: longHistory(now) },
     {
       profile: profile('bramble', 'Bramble'),
       activity: 'waiting-approval',
@@ -286,6 +287,7 @@ class UiGallery {
       }),
       this.stageCell('Corner buttons (second row: editor open) and the confirm before removing a building', 260, this.editors.controlsCell(this.commands)),
       ...this.editors.cells(this.commands).map((c) => this.stageCell(c.caption, c.height, c.fill)),
+      ...libraryCells(this.state, this.commands).map((c) => this.stageCell(c.caption, c.height, c.fill)),
     ];
   }
 

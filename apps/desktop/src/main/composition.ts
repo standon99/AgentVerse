@@ -7,6 +7,8 @@ import { ipcMain } from 'electron';
 import { createAgentRuntime, LocalAgentProvider } from '@agentverse/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
 import { DirectorService } from '../core/director/director-service.js';
+import { LibraryService } from '../core/library/library-service.js';
+import { VillageLibrary } from '../core/library/village-library.js';
 import { systemClock, timerScheduler } from '../core/ports.js';
 import { VillageController } from '../core/village-controller.js';
 import { VillageCore } from '../core/village-core.js';
@@ -65,6 +67,9 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     log(`Claude Code: ${claudeExecutablePath}`);
   }
 
+  // The village library's facts, shared by the villagers who share library facts.
+  const library = new VillageLibrary(new LibraryService({ store: document('library.json'), clock: systemClock, newId: () => randomUUID(), reportError }));
+
   const agentsDir = join(options.userDataDir, 'agents');
   const runtime = createAgentRuntime({
     dataDir: agentsDir,
@@ -73,6 +78,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     protectedDirs: [options.userDataDir],
     getApiKey,
     ...(claudeExecutablePath !== undefined ? { claudeExecutablePath } : {}),
+    library: library.access,
   }, [new LocalAgentProvider({
     fetch: globalThis.fetch,
     storeFor: (id) => document(join('villagers', safeSegment(id), 'local-conversation.json')),
@@ -86,6 +92,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     clock: systemClock,
     newId: () => randomUUID(),
     reportError,
+    library,
   });
 
   const world = new WorldService({
@@ -124,7 +131,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     refuseInside: [userClaudeConfig],
   });
 
-  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' } });
+  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library });
 
   const usage = createElectronUsageSampler(options.platform);
   const window = new VillageWindow({

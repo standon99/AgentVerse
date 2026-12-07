@@ -16,6 +16,10 @@ import type {
   EditReply,
   EditorPlacement,
   GameMode,
+  LibraryCommand,
+  LibraryCommandReply,
+  LibraryUpdate,
+  LibraryView,
   PickUpReply,
   PlaceableCatalogue,
   PlaceReply,
@@ -39,6 +43,9 @@ import type {
 } from '@agentverse/protocol';
 import { ChatImportService, type ClaudeCodeSessions, type ExportFiles } from './chat-import/chat-import-service.js';
 import type { DirectorService } from './director/director-service.js';
+import { LibraryService } from './library/library-service.js';
+import { hasLibrary, VillageLibrary } from './library/village-library.js';
+import { InMemoryDocumentStore, systemClock } from './ports.js';
 import type { VillageController } from './village-controller.js';
 import { AgentWorldLink } from './world/agent-world-link.js';
 import { EditorService } from './world/editor-service.js';
@@ -55,6 +62,8 @@ export interface VillageCoreDeps {
     /** The agent imported villagers run on. Defaults to Claude. */
     readonly provider?: ProviderId;
   };
+  /** The village library. The same one must be given to the controller, so villagers can read it. Defaults to an unsaved one. */
+  readonly library?: VillageLibrary;
 }
 
 /**
@@ -73,9 +82,17 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
   private link: AgentWorldLink | undefined;
   private readonly editor: EditorService;
   private readonly imports: ChatImportService;
+  private readonly library: VillageLibrary;
+  private readonly unsubscribeLibrary: (() => void)[] = [];
 
   constructor(private readonly deps: VillageCoreDeps) {
     this.editor = new EditorService(deps.world);
+    this.library = deps.library ?? new VillageLibrary(new LibraryService({
+      store: new InMemoryDocumentStore(),
+      clock: systemClock,
+      newId: () => globalThis.crypto.randomUUID(),
+      reportError: () => undefined,
+    }));
     this.imports = new ChatImportService({
       controller: deps.controller,
       addVillager: () => this.addVillager(),
@@ -97,15 +114,36 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
     this.link = link;
     this.unsubscribeLink = controller.onSnapshot((snapshot) => link.update(snapshot));
     link.update(await controller.getSnapshot());
+    await this.startLibrary();
     await director.start(world.world);
+  }
+
+  /** Loads the library, opens it while a library building stands, and keeps its list of sharers current. */
+  private async startLibrary(): Promise<void> {
+    const { world, controller } = this.deps;
+    const library = this.library;
+    library.attach({ profile: (id) => controller.profile(id), profiles: () => controller.profiles() });
+    await library.service.load();
+    library.setStanding(hasLibrary(world.world.features()));
+    this.unsubscribeLibrary.push(
+      world.onUpdate((update) => {
+        if (update.changes.some((change) => change.type === 'feature' || change.type === 'feature-moved')) {
+          library.setStanding(hasLibrary(world.world.features()));
+        }
+      }),
+      controller.onSnapshot(() => library.villagersChanged()),
+    );
+    library.villagersChanged();
   }
 
   /** Stops everything and writes the last state. The agent runtime is disposed by its owner. */
   async stop(): Promise<void> {
     this.unsubscribeLink?.();
+    for (const unsubscribe of this.unsubscribeLibrary.splice(0)) unsubscribe();
     await this.deps.director.stop();
     await this.deps.controller.stop();
     await this.deps.world.stop();
+    await this.library.service.stop();
   }
 
   /** Whether the host shows the window at all (minimised, hidden or closed windows do not). */
@@ -340,6 +378,20 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
 
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void {
     return this.deps.director.onUpdate(listener);
+  }
+
+  // ---- Library -----------------------------------------------------------------------------
+
+  async getLibrary(): Promise<LibraryView> {
+    return this.library.view();
+  }
+
+  async libraryCommand(command: LibraryCommand): Promise<LibraryCommandReply> {
+    return this.library.command(command);
+  }
+
+  onLibraryUpdate(listener: (update: LibraryUpdate) => void): () => void {
+    return this.library.onUpdate(listener);
   }
 
   private applyVisibility(): void {

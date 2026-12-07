@@ -1925,3 +1925,96 @@ p {
 .gallery-second-row {
   top: calc(var(--u6) + 56px);
 }
+
+/* ---- The village library: its panel and the chat's "Share library facts" switch ---- */
+
+.library-add {
+  display: flex;
+  gap: var(--u2);
+}
+
+.library-add input,
+.library-panel .settings-section input[type='search'] {
+  flex: 1;
+  width: calc(100% - var(--u2));
+}
+
+.library-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.library-list {
+  margin: var(--u3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-list li + li {
+  margin-top: var(--u3);
+}
+
+.library-item {
+  display: flex;
+  gap: var(--u3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.library-text {
+  overflow-wrap: anywhere;
+}
+
+.library-switch-label {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  cursor: pointer;
+}
+
+.library-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.library-switch-track {
+  position: relative;
+  width: 28px;
+  height: 14px;
+  background: var(--c-slot);
+  box-shadow: 0 0 0 var(--u1) var(--c-ink);
+}
+
+.library-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  background: var(--c-paper);
+}
+
+.library-switch input:checked + .library-switch-track {
+  background: var(--c-gold);
+}
+
+.library-switch input:checked + .library-switch-track::after {
+  left: 16px;
+}
+
+.library-switch input:focus-visible + .library-switch-track {
+  outline: var(--u1) solid var(--c-gold-hi);
+  outline-offset: var(--u1);
+}
+
+.library-switch.disabled .library-switch-label {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.library-switch-note {
+  margin: var(--u1) 0 0;
+}

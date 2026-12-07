@@ -1,10 +1,12 @@
 import type { VillagerActivity, VillagerId } from '@agentverse/protocol';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
+import type { LibraryState } from '../game/library-state.js';
 import type { VillageState } from '../game/village-state.js';
 import { contextChipText } from './conversation-bubble.js';
 import { ConversationView, conversationContent } from './conversation-view.js';
 import { button, el } from './dom.js';
+import { LibrarySwitch } from './library-switch.js';
 import type { MatchRange } from './search-model.js';
 import { SidePanel } from './side-panel.js';
 
@@ -29,11 +31,14 @@ export class ChatPanel {
   private readonly context: HTMLDivElement;
   private readonly contextText: HTMLSpanElement;
   private villagerId: VillagerId | undefined;
+  /** The "Share library facts" switch, when the view has a library to share. */
+  private readonly librarySwitch: LibrarySwitch | undefined;
 
   constructor(
     layer: HTMLElement,
     private readonly state: VillageState,
     private readonly commands: CommandRegistry<VillageCommands>,
+    private readonly library?: LibraryState,
   ) {
     this.panel = new SidePanel(layer, 'chat-panel');
     this.conversation = new ConversationView({
@@ -61,6 +66,13 @@ export class ChatPanel {
       el('div', { className: 'chat-actions' }, el('span', { className: 'muted small', text: 'Enter to send · Shift+Enter for a new line' }), this.stop, this.send),
     );
     this.panel.body.append(this.conversation.element, composer);
+    if (library) {
+      this.librarySwitch = new LibrarySwitch((sharesLibrary) => {
+        if (this.villagerId) this.commands.execute('villager.update', { villagerId: this.villagerId, patch: { sharesLibrary } });
+      });
+      composer.prepend(this.librarySwitch.element);
+      library.subscribe(() => this.update());
+    }
 
     this.prompt.addEventListener('keydown', (event) => {
       // Not while an input method is composing: there Enter confirms the composition.
@@ -135,6 +147,7 @@ export class ChatPanel {
     this.send.disabled = busy;
     this.send.title = busy ? `${view.profile.name} is busy. Stop it or wait for it to finish.` : '';
     this.stop.hidden = !busy;
+    this.librarySwitch?.update(view.profile, this.library?.isOpen === true);
   }
 
   private submit(): void {

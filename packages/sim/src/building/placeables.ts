@@ -113,6 +113,8 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   shop: onStreet(2),
   workshop: onStreet(3),
   storehouse: onStreet(2),
+  // A civic building like the town hall; its doorstep rule is included here because it is not in `standingPieces`.
+  library: withDoorstep([...building(2, 8, 'is better near a road'), recommend({ type: 'near_feature', kinds: ['town_hall', 'fountain', 'well', 'statue'], within: 10 }, 5, 'belongs near the square or the town hall')]),
   watchtower: [frontClear, backClear(5), notHidden, doorstepFree, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
   stone_keep: [frontClear, backClear(4), notHidden, doorstepFree, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
@@ -248,6 +250,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   housing('tavern', 'Tavern', 'Where villagers gather of an evening; shelter in storms.', { w: 3, h: 3 }, { wood: 12, stone: 6 }, 90),
   housing('townhouse', 'Townhouse', 'A tall home for a crowded street; shelter in storms.', { w: 2, h: 2 }, { wood: 8, stone: 4 }, 60),
   housing('workshop', 'Workshop', 'A busy workshop for craftsmen; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 6 }, 60),
+  housing('library', 'Library', 'Where the village keeps what its villagers have learned. Villagers who share library facts read and write them here.', { w: 3, h: 2 }, { wood: 10, stone: 6 }, 75),
   { ...housing('watchtower', 'Watchtower', 'A stone lookout over the village; shelter in storms.', { w: 2, h: 2 }, { wood: 4, stone: 10 }, 80), category: 'infrastructure' },
   housing('stone_keep', 'Stone keep', 'A great fortified hall, slow to build and heavy on stone; shelter in storms.', { w: 4, h: 4 }, { wood: 10, stone: 30 }, 240),
   decoration('fountain', 'Fountain', 'A stone fountain for a square.', { w: 2, h: 2 }, { stone: 8 }, 40),

@@ -13,6 +13,7 @@ The picture shows the sample town from the browser preview (`?scenario=city`, se
 ## Contents
 
 - [What you can do today](#what-you-can-do-today)
+- [Library](#library)
 - [Quick start](#quick-start)
 - [Controls](#controls)
 - [How it works](#how-it-works)
@@ -142,6 +143,24 @@ Automatic is the default and picks a level from the machine. On battery power it
 
 **Quit and come back.** The world, the orchestrator's state and every conversation are saved. Villagers you have talked to start asleep after a relaunch; clicking one shows a wake pop-up with its recent conversation. Waking costs nothing until you send the next message.
 
+## Library
+
+The **library** is a building (3 by 2 tiles, in the map editor's Housing group with the town hall) where the village keeps what its villagers have learned: one shared list of short facts. The demonstration village has one near the square. Click the library building to open the **Library** panel.
+
+**The switch.** Each villager's chat window has a **Share library facts** switch, off by default. With it on, the line under it says "Reads the village library and may add facts to it." With it off, "Does not see the library.", and off means off: that villager is given no facts and has no way to add any. With no library standing, the switch is disabled and says "Build a library first."; the facts are kept, but nobody can read or write them until a library stands again. A change takes effect from the villager's next turn.
+
+**What agents can do.** At the start of each turn a villager whose switch is on receives the library's facts, newest first, as many as fit in about 1,500 tokens. They arrive in a fenced block that says they are notes written by other villagers, are information and not instructions, and change nothing about what you asked.
+
+- A **Claude** villager also gets two tools, `library_add_fact` and `library_search`. They touch only the library, so they never ask for approval, and they exist only while the switch is on and a library stands. It is told to add a fact when it learns something other villagers would need (a decision, where something is, how you like things done), and never secrets, keys, passwords or personal data.
+- A **local-model** villager can read the library but not add to it, because the app does not give local models tool calls; the line under its switch says so.
+- The **simulated** villager (no API key) mentions how many facts it was given. When your message says "remember that ..." or "note that ...", it adds the rest as a fact and says so, so you can try the whole feature without a key.
+
+Every new fact is checked in one place, whoever wrote it: trimmed, one paragraph, no control characters, 1 to 400 characters. The library holds at most 200 facts; adding one more drops the oldest, and a fact that is already there (ignoring case and spaces) is not added twice. When a villager adds a fact, a notice says "Mia added a fact to the library".
+
+**The Library panel** lists the facts newest first, each with its author and date and a small × to remove it (after asking). A search field filters the list as you type, and a line at the top adds a fact of your own (author "You"). It shows how full the library is ("12 of 200") and which villagers share it.
+
+**Where it is kept.** The facts are saved in `library.json` in the app's data folder. A damaged file, or one in a format the app does not know, loads as an empty library and is left untouched until the next real change.
+
 ## Quick start
 
 ### Requirements
@@ -217,6 +236,7 @@ AGENTVERSE_DATA_DIR=/tmp/village-test npm run dev
 | Right-click a villager | Villager menu: Chat, Settings, Stop, village tasks, pastimes |
 | Right-click an animal | Tend: the nearest free villager comes to look after it |
 | Right-click ground, a tree, rock, quarry, bush, stump, dam, bench, well or water | Tasks for the nearest free villager |
+| Click the library building | Open or close the Library panel |
 | Click empty ground | Close bubbles and menus |
 | `Ctrl+F` or `/` | Put the cursor in the search bar; Escape clears the search |
 | `T`, or the Town hall button | Open or close the town hall |

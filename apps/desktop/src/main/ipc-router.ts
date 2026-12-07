@@ -11,6 +11,7 @@ import {
   type EditorPlacement,
   type GameMode,
   type ImportRequest,
+  type LibraryUpdate,
   type PlaceableCatalogue,
   type HostUsageSample,
   type PerformanceBridge,
@@ -28,6 +29,7 @@ import {
   type WorldUpdate,
 } from '@agentverse/protocol';
 import type { UsageSampler } from './usage/usage-sampler.js';
+import { toLibraryCommand } from './library-ipc.js';
 
 /** The slice of Electron's `ipcMain` the router uses. */
 export interface IpcRegistrar {
@@ -36,7 +38,7 @@ export interface IpcRegistrar {
 }
 
 /** Anything the main process pushes to the view. */
-export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine | HostUsageSample;
+export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine | HostUsageSample | LibraryUpdate;
 
 /** Where pushed messages go: the village window, if it is open. */
 export interface RendererSink {
@@ -136,6 +138,14 @@ export class IpcRouter {
       if (args.length !== 1) throw new Error('Expected one import request');
       return this.service.importChat(toImportRequest(args[0]));
     });
+    this.handle(IPC.getLibrary, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.getLibrary();
+    });
+    this.handle(IPC.libraryCommand, (...args) => {
+      if (args.length !== 1) throw new Error('Expected one library command');
+      return this.service.libraryCommand(toLibraryCommand(args[0]));
+    });
 
     this.unsubscribers.push(
       this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
@@ -144,6 +154,7 @@ export class IpcRouter {
       this.service.onWorldUpdate((update) => this.sink.send(IPC.worldUpdate, update)),
       this.service.onDirectorUpdate((view) => this.sink.send(IPC.directorUpdate, view)),
       this.service.onPlaceablesChanged((catalogue) => this.sink.send(IPC.placeablesChanged, catalogue)),
+      this.service.onLibraryUpdate((update) => this.sink.send(IPC.libraryUpdate, update)),
     );
   }
 
@@ -424,6 +435,9 @@ export function toPatch(value: unknown): VillagerPatch {
   const chatTitle = record['chatTitle'];
   if (typeof chatTitle === 'string') {
     patch.chatTitle = chatTitle.slice(0, MAX_CHAT_TITLE);
+  }
+  if (typeof record['sharesLibrary'] === 'boolean') {
+    patch.sharesLibrary = record['sharesLibrary'];
   }
   return patch;
 }

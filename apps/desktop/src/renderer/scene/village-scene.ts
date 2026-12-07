@@ -825,7 +825,8 @@ export class VillageScene {
         base: { x: sprite.x, y: sprite.y, z: sprite.zIndex },
       });
     }
-    const extras = parts.length === 0 && feature.kind.startsWith('custom:') && feature.site === undefined ? [this.placeholder(feature)] : [];
+    // A custom kind has no art; the library may not have its picture yet either. Both show a placeholder block.
+    const extras = parts.length === 0 && (feature.kind.startsWith('custom:') || feature.kind === 'library') && feature.site === undefined ? [this.placeholder(feature)] : [];
     const placed: PlacedFeature = { feature, parts, shadows, extras };
     this.placed.set(feature.id, placed);
     // A feature rebuilt while the hand holds it (a neighbour changed) stays in the hand; one that moved has been put down.

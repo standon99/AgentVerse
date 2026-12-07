@@ -40,6 +40,8 @@ import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
 import { TownRegister } from './ui/town-register.js';
 import { WakePopup } from './ui/wake-popup.js';
+import { LibraryState } from './game/library-state.js';
+import { LibraryPanel } from './ui/library-panel.js';
 
 /**
  * Composition root of the view: picks the bridge, loads the art, builds every piece, and binds
@@ -81,7 +83,8 @@ async function main(): Promise<void> {
   const state = new VillageState(bridge);
   const world = new WorldState(() => performance.now());
   const director = new DirectorState(bridge);
-  const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect()]);
+  const library = new LibraryState(bridge);
+  const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect(), library.connect()]);
 
   // Toasts sit on the root so an open side panel cannot cover them.
   const toasts = new Toasts(root);
@@ -190,9 +193,11 @@ async function main(): Promise<void> {
     conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
     menu,
     wakePopup: new WakePopup(panels, portraitPainter(art.looks)),
-    chat: new ChatPanel(panels, state, commands),
+    chat: new ChatPanel(panels, state, commands, library),
     settings: new SettingsPanel(panels, state, commands),
     directorPanel: new DirectorPanel(panels, director, state, commands, register),
+    library,
+    libraryPanel: new LibraryPanel(panels, library, commands, confirm),
     editor,
     editorPanel: new EditorPanel(panels, editor, new PaletteArt(art), commands),
     editorButton,

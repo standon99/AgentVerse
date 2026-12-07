@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import { userMessageOf, type AgentEvent, type PermissionDecision, type PermissionRequestId, type VillagerId } from '@agentverse/protocol';
+import { simulatedLibraryReply, userMessageOf, type AgentEvent, type AgentLibraryAccess, type PermissionDecision, type PermissionRequestId, type VillagerId } from '@agentverse/protocol';
 import type { PermissionBroker } from '../permission-broker.js';
 import type { AgentProvider, AgentSession, Delay, OpenSessionParams } from '../provider.js';
 import type { ToolCall } from '../trust/trust-policy.js';
@@ -133,6 +133,7 @@ export class SimulatedAgentProvider implements AgentProvider {
       permissions: params.permissions,
       delay: this.options.delay,
       wordDelayMs: this.options.wordDelayMs ?? 40,
+      library: params.library,
     });
   }
 }
@@ -145,6 +146,7 @@ interface SimulatedSessionDeps {
   readonly permissions: PermissionBroker;
   readonly delay: Delay;
   readonly wordDelayMs: number;
+  readonly library: AgentLibraryAccess | undefined;
 }
 
 class SimulatedSession implements AgentSession {
@@ -200,7 +202,7 @@ class SimulatedSession implements AgentSession {
         outcome += ' Two helpers surveyed the workspace and checked the tests for me.';
       }
 
-      const reply = this.compose(prompt) + outcome;
+      const reply = this.compose(prompt) + outcome + simulatedLibraryReply(received, prompt, villagerId, this.deps.library);
       for (const chunk of reply.match(/\S+\s*/g) ?? []) {
         if (this.interrupted) return this.finish('interrupted');
         emit({ type: 'text-delta', villagerId, text: chunk });

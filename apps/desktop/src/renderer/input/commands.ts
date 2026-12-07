@@ -1,4 +1,4 @@
-import type { DirectorCommand, PlacementMode, TimeOfDayChoice, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
+import type { DirectorCommand, LibraryCommand, PlacementMode, TimeOfDayChoice, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
@@ -60,6 +60,10 @@ export interface VillageCommands {
   /** Open or close the orchestrator panel (the town hall). */
   'director.toggle': NoArgs;
   'director.command': { readonly command: DirectorCommand };
+  /** Open or close the library panel (a click on the library building). */
+  'library.toggle': NoArgs;
+  /** Add, remove or clear facts from the library panel; a refused add shows in the panel. */
+  'library.command': { readonly command: LibraryCommand };
   'credentials.save': { readonly key: string };
   'credentials.clear': NoArgs;
   /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
