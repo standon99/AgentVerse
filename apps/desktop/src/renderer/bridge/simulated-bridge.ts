@@ -5,11 +5,15 @@ import type {
   PerformanceMachine,
   AppSnapshot,
   BuildMode,
+  ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
   DropReply,
   EditReply,
   EditorPlacement,
+  ExportListing,
+  ImportReply,
+  ImportRequest,
   PickUpReply,
   PlaceableCatalogue,
   PlaceReply,
@@ -41,6 +45,7 @@ import { FIRST_VILLAGER, VillageController } from '../../core/village-controller
 import { VillageCore } from '../../core/village-core.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
 import { WorldService } from '../../core/world/world-service.js';
+import { SampleClaudeCodeSessions, SampleExportFiles } from './import-samples.js';
 import { longHistory, shortHistory } from './seed-conversations.js';
 import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
 import { buildCity } from './city-scenario.js';
@@ -219,7 +224,14 @@ export class SimulatedBridge implements AppBridge {
       scheduler: timerScheduler,
       reportError,
     });
-    this.core = new VillageCore({ controller, world, director });
+    const now = Date.now();
+    this.core = new VillageCore({
+      controller,
+      world,
+      director,
+      // Made-up sessions and conversations, so the import view can be looked at; imports run on the simulated agent.
+      imports: { claudeCode: new SampleClaudeCodeSessions(now), exports: new SampleExportFiles(now), provider: 'simulated' },
+    });
     this.ready = this.seedScenario(store, scenario).then(() => this.core.start()).then(() => this.play(scenario));
   }
 
@@ -436,6 +448,21 @@ export class SimulatedBridge implements AppBridge {
   async removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply> {
     await this.ready;
     return this.core.removeVillager(villagerId);
+  }
+
+  async listClaudeCodeSessions(): Promise<ClaudeCodeListing> {
+    await this.ready;
+    return this.core.listClaudeCodeSessions();
+  }
+
+  async pickClaudeExport(): Promise<ExportListing> {
+    await this.ready;
+    return this.core.pickClaudeExport();
+  }
+
+  async importChat(request: ImportRequest): Promise<ImportReply> {
+    await this.ready;
+    return this.core.importChat(request);
   }
 
   /** Puts a saved villager in the store before the controller loads it. */

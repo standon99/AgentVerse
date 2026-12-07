@@ -5,7 +5,10 @@ import {
   type AgentRuntimeApi,
   type AppSnapshot,
   type CredentialStatus,
+  type ImportOrigin,
+  type JournalEntry,
   type PermissionDecision,
+  type ProviderId,
   type PermissionRequestId,
   namesPhrase,
   type ShareContextReply,
@@ -17,6 +20,7 @@ import {
   type VillagerView,
 } from '@agent-village/protocol';
 import { briefingNote, conversationTitle, hasConversation } from './briefing-note.js';
+import { importedJournal, importedNote, originKey, type ImportedMessage, type KnownImports } from './chat-import/imported-conversation.js';
 import { automaticChatTitle, cleanManualChatTitle } from './chat-title.js';
 import { LOOK_PRESETS, pickLook } from './looks.js';
 import { composePrompt, contextFromField, senderNames } from './pending-context.js';
@@ -56,6 +60,21 @@ export interface Population {
 }
 
 const MAX_NAME_LENGTH = 40;
+
+/** A conversation from elsewhere, as a newly moved-in villager receives it. */
+export interface ImportedVillager {
+  readonly title: string;
+  /** Oldest first; only the most recent are kept. */
+  readonly messages: readonly ImportedMessage[];
+  readonly origin: ImportOrigin;
+  /** Where it came from, as the pending note names it ("Claude Code"). */
+  readonly sourceName: string;
+  readonly provider: ProviderId;
+  /** Continue this session in this folder, rather than starting afresh in the village workspace. */
+  readonly resume?: { readonly sessionId: string; readonly workspaceDir: string };
+  /** The journal line that says where the villager came from. */
+  readonly line: string;
+}
 
 /**
  * Owns the villagers' state. Applies agent events and user actions through the pure reducer,
@@ -299,6 +318,62 @@ export class VillageController implements VillageBridge {
       this.deps.reportError(`Could not archive villager ${villagerId}`, error),
     );
     return profile;
+  }
+
+  /**
+   * Every conversation already in the village, so it is not imported twice: the saved session ids
+   * and import origins of every villager, living or archived.
+   */
+  async knownImports(): Promise<KnownImports> {
+    const archived = await this.deps.store.loadArchivedVillagers().catch((error: unknown) => {
+      this.deps.reportError('Could not read the archived villagers', error);
+      return [];
+    });
+    const profiles = [...[...this.views.values()].map((view) => view.profile), ...archived.map((entry) => entry.profile)];
+    const sessionIds = new Set<string>();
+    const origins = new Set<string>();
+    for (const profile of profiles) {
+      if (typeof profile.sessionId === 'string') sessionIds.add(profile.sessionId);
+      if (profile.importedFrom) origins.add(originKey(profile.importedFrom));
+    }
+    return { sessionIds, origins };
+  }
+
+  /**
+   * Gives a villager who has just moved in the history of a conversation from elsewhere: its
+   * recent messages as the journal, its title, where it came from, and the claude agent. With
+   * `resume`, the villager continues that session in its folder and starts out asking before
+   * everything; otherwise the recent exchanges wait as pending context for its first prompt.
+   */
+  async moveInImported(villagerId: VillagerId, imported: ImportedVillager): Promise<VillagerView> {
+    const view = this.requireView(villagerId);
+    const now = this.deps.clock.now().toISOString();
+    const history = importedJournal(imported.messages, this.deps.newId);
+    const journal: JournalEntry[] = [...view.journal, ...history, { id: this.deps.newId(), at: now, role: 'system', text: imported.line }];
+    const profile: VillagerProfile = {
+      ...view.profile,
+      providerId: imported.provider,
+      chatTitle: { text: imported.title, source: 'automatic' },
+      importedFrom: { source: imported.origin.source, id: imported.origin.id },
+      lastActiveAt: now,
+    };
+    if (imported.resume) {
+      profile.workspaceDir = imported.resume.workspaceDir;
+      profile.sessionId = imported.resume.sessionId;
+      profile.trust = 'ask-always';
+    } else {
+      const note = importedNote({ fromId: `import:${originKey(imported.origin)}`, fromName: imported.sourceName }, imported.title, history, now);
+      if (note) profile.pendingContext = [note];
+    }
+    const next: VillagerView = { profile, activity: imported.resume ? 'dormant' : 'idle', journal, ...contextFromField(profile) };
+    this.views.set(villagerId, next);
+    const appended = journal.slice(view.journal.length);
+    this.queued(async () => {
+      await this.deps.store.saveProfile(profile);
+      await this.deps.store.appendJournal(villagerId, appended);
+    }).catch((error: unknown) => this.deps.reportError(`Could not save villager ${villagerId}`, error));
+    this.emitSnapshot();
+    return next;
   }
 
   /** Runs a storage step after every write before it, so writes to one file never interleave. */

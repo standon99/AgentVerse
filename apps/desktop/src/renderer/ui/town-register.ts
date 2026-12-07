@@ -1,10 +1,11 @@
-import type { VillagerId, VillagerView } from '@agent-village/protocol';
+import type { ImportBridge, VillagerId, VillagerView } from '@agent-village/protocol';
 import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { ScreenPoint } from '../input/pointer-source.js';
 import type { ContextMenu } from './context-menu.js';
 import { button, el } from './dom.js';
+import { ImportView } from './import-view.js';
 import type { InlineConfirm } from './inline-confirm.js';
 import { lookMenuEntries, registerRows, removeQuestion, type LookChoice, type RegisterRow } from './register-model.js';
 
@@ -18,6 +19,9 @@ export interface TownRegisterDeps {
   readonly looks: readonly LookChoice[];
   /** Paints a small portrait in the villager's look. */
   readonly portrait: (view: VillagerView) => HTMLCanvasElement;
+  /** Lists chats from elsewhere and moves one in. */
+  readonly importer: ImportBridge;
+  readonly notify: (text: string, tone: 'info' | 'refusal') => void;
 }
 
 /** The elements of one row, kept so a row is updated in place rather than rebuilt. */
@@ -46,19 +50,30 @@ export class TownRegister {
   private readonly rows = new Map<VillagerId, RowParts>();
   /** The villager whose title is being typed; its row is not moved meanwhile, so the field keeps focus. */
   private editing: VillagerId | undefined;
+  private readonly registerParts: HTMLDivElement;
+  private readonly importView: ImportView;
 
   constructor(private readonly deps: TownRegisterDeps) {
     this.list = el('ul', { className: 'register-list', attrs: { 'aria-label': 'Villagers' } });
     this.count = el('span', { className: 'muted small' });
     const add = button('New villager', () => deps.commands.execute('villager.add', {}), 'button');
     add.title = 'Someone new moves in, on the free simulated agent';
-    this.element = el(
-      'section',
-      { className: 'settings-section register' },
-      el('h3', { text: 'Register' }),
-      this.list,
-      el('div', { className: 'settings-actions' }, this.count, add),
-    );
+    const importChats = button('Import chats', () => this.showImport(true), 'button');
+    importChats.title = 'Move in a Claude Code session or a claude.ai conversation as a villager';
+    this.importView = new ImportView({ importer: deps.importer, notify: deps.notify, onBack: () => this.showImport(false), now: () => Date.now() });
+    this.importView.element.hidden = true;
+    this.registerParts = el('div', {}, el('h3', { text: 'Register' }), this.list, el('div', { className: 'settings-actions' }, this.count, importChats, add));
+    this.element = el('section', { className: 'settings-section register' }, this.registerParts, this.importView.element);
+  }
+
+  /** Swaps the register's list for the import view, or back. */
+  private showImport(show: boolean): void {
+    this.deps.menu.close();
+    this.deps.confirm.close();
+    if (show) this.importView.open();
+    this.importView.element.hidden = !show;
+    this.registerParts.hidden = show;
+    if (!show) this.render();
   }
 
   /** Brings every row up to date with the latest snapshot. */
@@ -86,10 +101,11 @@ export class TownRegister {
     this.count.textContent = rows.length === 1 ? '1 villager lives here' : `${rows.length} villagers live here`;
   }
 
-  /** Puts away the register's menu and question. */
+  /** Puts away the register's menu and question, and the import view, so the town hall reopens on the register. */
   close(): void {
     this.deps.menu.close();
     this.deps.confirm.close();
+    if (!this.importView.element.hidden) this.showImport(false);
   }
 
   private createRow(row: RegisterRow): RowParts {

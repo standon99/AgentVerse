@@ -5,8 +5,13 @@ import type {
   PerformanceBridge,
   AppSnapshot,
   BuildMode,
+  ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
+  ExportListing,
+  ImportReply,
+  ImportRequest,
+  ProviderId,
   DropReply,
   EditReply,
   EditorPlacement,
@@ -30,6 +35,7 @@ import type {
   WorldUpdate,
   WorldView,
 } from '@agent-village/protocol';
+import { ChatImportService, type ClaudeCodeSessions, type ExportFiles } from './chat-import/chat-import-service.js';
 import type { DirectorService } from './director/director-service.js';
 import type { VillageController } from './village-controller.js';
 import { AgentWorldLink } from './world/agent-world-link.js';
@@ -40,6 +46,13 @@ export interface VillageCoreDeps {
   readonly controller: VillageController;
   readonly world: WorldService;
   readonly director: DirectorService;
+  /** Where conversations can be imported from. Without it the import view says there is nothing to import here. */
+  readonly imports?: {
+    readonly claudeCode?: ClaudeCodeSessions;
+    readonly exports?: ExportFiles;
+    /** The agent imported villagers run on. Defaults to Claude. */
+    readonly provider?: ProviderId;
+  };
 }
 
 /**
@@ -57,9 +70,17 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
   private unsubscribeLink: (() => void) | undefined;
   private link: AgentWorldLink | undefined;
   private readonly editor: EditorService;
+  private readonly imports: ChatImportService;
 
   constructor(private readonly deps: VillageCoreDeps) {
     this.editor = new EditorService(deps.world);
+    this.imports = new ChatImportService({
+      controller: deps.controller,
+      addVillager: () => this.addVillager(),
+      claudeCode: deps.imports?.claudeCode,
+      exports: deps.imports?.exports,
+      provider: deps.imports?.provider ?? 'claude',
+    });
   }
 
   async start(): Promise<void> {
@@ -169,6 +190,21 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
     world.removeInhabitant(villagerId);
     const profile = await controller.archive(villagerId);
     return { ok: true, villagerId, summary: `${profile.name} left the village. The conversation is archived.` };
+  }
+
+  // ---- Importing chats from elsewhere ------------------------------------------------------
+
+  listClaudeCodeSessions(): Promise<ClaudeCodeListing> {
+    return this.imports.listClaudeCodeSessions();
+  }
+
+  pickClaudeExport(): Promise<ExportListing> {
+    return this.imports.pickClaudeExport();
+  }
+
+  /** Moves a listed conversation in as a new villager, through the same path as "New villager". */
+  importChat(request: ImportRequest): Promise<ImportReply> {
+    return this.imports.importChat(request);
   }
 
   // ---- World -------------------------------------------------------------------------------

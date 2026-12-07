@@ -122,6 +122,8 @@ async function main(): Promise<void> {
     confirm,
     looks: art.theme.presets.map((id) => ({ id, name: art.manifest.presets[id]?.name ?? id })),
     portrait: portraitPainter(art.looks, HEAD_PORTRAIT),
+    importer: bridge,
+    notify: (text, tone) => toasts.show(text, tone),
   });
 
   const app = new VillageApp({

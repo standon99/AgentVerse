@@ -1333,6 +1333,105 @@ p {
   content: '! ';
 }
 
+/* ---- Import chats: shown in the register's place ---- */
+.import-header {
+  display: flex;
+  gap: var(--u4);
+  align-items: center;
+}
+
+.import-tabs {
+  display: flex;
+  gap: var(--u2);
+  margin: var(--u2) 0 var(--u3);
+}
+
+.import-tab {
+  flex: 1;
+  padding: var(--u2) var(--u3);
+  border: none;
+  background: var(--c-paper-deep);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+  box-shadow: var(--outline-1);
+}
+
+.import-tab.selected {
+  background: var(--c-paper);
+  font-weight: 600;
+}
+
+.import-toolbar {
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--u3);
+}
+
+.import-search {
+  width: calc(100% - var(--u2));
+  margin-bottom: var(--u3);
+}
+
+.import-list {
+  max-height: calc(var(--register-row) * 9);
+}
+
+.import-row {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  min-height: var(--register-row);
+  padding: var(--u2) var(--u3);
+}
+
+.import-row .register-text {
+  cursor: pointer;
+}
+
+.import-row.here {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.import-row.here .register-text {
+  cursor: default;
+}
+
+.import-title,
+.import-details {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-confirm {
+  margin-top: var(--u3);
+  cursor: default;
+}
+
+.import-choices {
+  margin: 0 0 var(--u3);
+  padding: 0;
+  border: none;
+}
+
+.import-choice {
+  display: flex;
+  gap: var(--u3);
+  align-items: flex-start;
+  margin-top: var(--u2);
+}
+
+.import-choice.unavailable {
+  color: var(--c-ink-soft);
+}
+
 /* Menus and questions opened from a side panel show over it. */
 #overlay > .context-menu,
 #overlay > .inline-confirm {

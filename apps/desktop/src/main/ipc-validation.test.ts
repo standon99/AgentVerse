@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
+import { IpcRouter, toBuildMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -230,6 +230,77 @@ describe('IPC argument checks', () => {
     expect(() => call(IPC.removeVillager, 'x'.repeat(201))).toThrow();
     expect(calls).toHaveLength(2);
     router.dispose();
+  });
+
+  it('checks the arguments of the import calls before they reach the service, and never passes a path', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: false, reason: '' });
+              },
+      },
+    ) as unknown as AppBridge;
+    let trusted = true;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => trusted },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+    const session = '6f1c2a10-3b7e-4c55-9d2e-1a8f0b9c4d21';
+
+    await call(IPC.listClaudeCodeSessions);
+    await call(IPC.pickClaudeExport);
+    await call(IPC.importChat, { source: 'claude-code', sessionId: session, workspace: 'session-folder', path: '/etc/passwd' });
+    await call(IPC.importChat, { source: 'claude-ai', conversationId: 'conv-1', file: 'C:\\secret.json' });
+    expect(calls).toEqual([
+      { name: 'listClaudeCodeSessions', args: [] },
+      { name: 'pickClaudeExport', args: [] },
+      { name: 'importChat', args: [{ source: 'claude-code', sessionId: session, workspace: 'session-folder' }] },
+      { name: 'importChat', args: [{ source: 'claude-ai', conversationId: 'conv-1' }] },
+    ]);
+
+    expect(() => call(IPC.listClaudeCodeSessions, '/home/you/.claude')).toThrow('Expected no arguments');
+    expect(() => call(IPC.pickClaudeExport, '/downloads/conversations.json')).toThrow('Expected no arguments');
+    expect(() => call(IPC.importChat)).toThrow();
+    expect(() => call(IPC.importChat, { source: 'claude-ai', conversationId: 'c' }, 'extra')).toThrow();
+    for (const bad of [
+      null,
+      'claude-code',
+      [],
+      { source: 'files', path: '/etc/passwd' },
+      { source: 'claude-code', sessionId: '../../.credentials', workspace: 'village' },
+      { source: 'claude-code', sessionId: `${session}.jsonl`, workspace: 'village' },
+      { source: 'claude-code', sessionId: session },
+      { source: 'claude-code', sessionId: session, workspace: '/home/you' },
+      { source: 'claude-ai', conversationId: '' },
+      { source: 'claude-ai', conversationId: 7 },
+      { source: 'claude-ai', conversationId: 'x'.repeat(201) },
+    ]) {
+      expect(() => call(IPC.importChat, bad), JSON.stringify(bad)).toThrow();
+    }
+    trusted = false;
+    expect(() => call(IPC.listClaudeCodeSessions)).toThrow('untrusted frame');
+    expect(() => call(IPC.pickClaudeExport)).toThrow('untrusted frame');
+    expect(() => call(IPC.importChat, { source: 'claude-ai', conversationId: 'conv-1' })).toThrow('untrusted frame');
+    expect(calls).toHaveLength(4);
+    router.dispose();
+  });
+
+  it('rebuilds an import request from checked fields only', () => {
+    const session = '6F1C2A10-3B7E-4C55-9D2E-1A8F0B9C4D21';
+    expect(toImportRequest({ source: 'claude-code', sessionId: session, workspace: 'village', extra: 1 })).toEqual({ source: 'claude-code', sessionId: session, workspace: 'village' });
+    expect(toImportRequest({ source: 'claude-ai', conversationId: 'abc', sessionId: session })).toEqual({ source: 'claude-ai', conversationId: 'abc' });
+    expect(() => toImportRequest(undefined)).toThrow();
   });
 
   it('rebuilds a villager patch with a look and a chat title from checked fields only', () => {

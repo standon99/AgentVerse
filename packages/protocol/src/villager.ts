@@ -1,3 +1,4 @@
+import type { ImportOrigin } from './chat-import.js';
 import type { SharedContextNote } from './shared-context.js';
 
 export type VillagerId = string;
@@ -55,6 +56,8 @@ export interface VillagerProfile {
   chatTitle?: ChatTitle;
   /** Briefing notes other villagers shared that the next prompt will carry, oldest first, at most three. Absent when there are none. */
   pendingContext?: readonly SharedContextNote[];
+  /** The conversation this villager was imported from, so it is never imported twice. Absent for everyone else. */
+  importedFrom?: ImportOrigin;
   /** ISO 8601 timestamps. */
   createdAt: string;
   lastActiveAt: string;

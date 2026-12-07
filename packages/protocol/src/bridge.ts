@@ -1,3 +1,4 @@
+import type { ImportBridge } from './chat-import.js';
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
@@ -165,7 +166,7 @@ export interface RegisterBridge {
 }
 
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, RegisterBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, RegisterBridge, ImportBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
@@ -210,6 +211,9 @@ export const IPC = {
   paintGround: 'village:paint-ground',
   addVillager: 'village:add-villager',
   removeVillager: 'village:remove-villager',
+  listClaudeCodeSessions: 'village:list-claude-code-sessions',
+  pickClaudeExport: 'village:pick-claude-export',
+  importChat: 'village:import-chat',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',

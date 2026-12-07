@@ -1,4 +1,4 @@
-import { BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, dialog, type FileFilter, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
 import { APP_INDEX_URL, serveAppScheme } from './app-protocol.js';
 import type { PushPayload, RendererSink } from './ipc-router.js';
 
@@ -88,6 +88,14 @@ export class VillageWindow implements RendererSink {
       this.window = undefined;
       visibility(false);
     });
+  }
+
+  /** Asks the user for one existing file with the system's dialog, over the village window. Undefined when cancelled. */
+  async chooseFile(title: string, filters: FileFilter[]): Promise<string | undefined> {
+    const window = this.window;
+    const options: OpenDialogOptions = { title, properties: ['openFile'], filters };
+    const result = window && !window.isDestroyed() ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? undefined : result.filePaths[0];
   }
 
   send(channel: string, payload: PushPayload): void {

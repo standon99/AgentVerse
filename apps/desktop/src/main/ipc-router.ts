@@ -2,6 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import {
   IPC,
   PUSH_CHANNELS,
+  SESSION_ID_PATTERN,
   type AgentEvent,
   type AppBridge,
   type AppSnapshot,
@@ -9,6 +10,7 @@ import {
   type DirectorCommand,
   type DirectorView,
   type EditorPlacement,
+  type ImportRequest,
   type PlaceableCatalogue,
   type PerformanceBridge,
   type PerformanceMachine,
@@ -107,6 +109,18 @@ export class IpcRouter {
       return this.service.addVillager();
     });
     this.handle(IPC.removeVillager, (villagerId) => this.service.removeVillager(id(villagerId)));
+    this.handle(IPC.listClaudeCodeSessions, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.listClaudeCodeSessions();
+    });
+    this.handle(IPC.pickClaudeExport, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.pickClaudeExport();
+    });
+    this.handle(IPC.importChat, (...args) => {
+      if (args.length !== 1) throw new Error('Expected one import request');
+      return this.service.importChat(toImportRequest(args[0]));
+    });
 
     this.unsubscribers.push(
       this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
@@ -327,6 +341,23 @@ function toDecision(value: unknown): PermissionDecision {
     }
   }
   throw new TypeError('Expected a permission decision');
+}
+
+/**
+ * Rebuilds an import request from checked fields only. It names a listed item by its id and
+ * never carries a path: the main process finds the item in its own latest listing.
+ */
+export function toImportRequest(value: unknown): ImportRequest {
+  const r = record(value, 'an import request');
+  if (r['source'] === 'claude-code') {
+    const sessionId = r['sessionId'];
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) throw new TypeError('Expected a Claude Code session id');
+    const workspace = r['workspace'];
+    if (workspace !== 'session-folder' && workspace !== 'village') throw new TypeError('Expected where the villager works');
+    return { source: 'claude-code', sessionId, workspace };
+  }
+  if (r['source'] === 'claude-ai') return { source: 'claude-ai', conversationId: id(r['conversationId']) };
+  throw new TypeError('Expected an import source');
 }
 
 /** Look presets are short lowercase ids; the core checks the preset is one it knows. */

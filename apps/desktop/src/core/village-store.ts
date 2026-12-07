@@ -23,6 +23,8 @@ export interface VillageStore {
    * deleted: an archived villager no longer loads, but everything it had can be read back.
    */
   archiveVillager(villagerId: VillagerId, archivedAt: string): Promise<void>;
+  /** Everyone who left the village, with when they left. */
+  loadArchivedVillagers(): Promise<ArchivedVillager[]>;
 }
 
 /** Keeps everything in memory. Used by the simulated bridge and by tests. */

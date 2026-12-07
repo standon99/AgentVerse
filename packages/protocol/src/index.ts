@@ -6,3 +6,4 @@ export * from './world.js';
 export * from './director.js';
 export * from './editor.js';
 export * from './shared-context.js';
+export * from './chat-import.js';

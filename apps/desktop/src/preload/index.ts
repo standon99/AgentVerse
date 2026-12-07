@@ -75,6 +75,10 @@ const bridge: AppBridge = {
 
   addVillager: () => ipcRenderer.invoke(IPC.addVillager),
   removeVillager: (villagerId) => ipcRenderer.invoke(IPC.removeVillager, villagerId),
+
+  listClaudeCodeSessions: () => ipcRenderer.invoke(IPC.listClaudeCodeSessions),
+  pickClaudeExport: () => ipcRenderer.invoke(IPC.pickClaudeExport),
+  importChat: (request) => ipcRenderer.invoke(IPC.importChat, request),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);
