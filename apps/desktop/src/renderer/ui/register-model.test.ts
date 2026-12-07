@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { VillagerActivity, VillagerProfile, VillagerView } from '@agent-village/protocol';
+import type { VillagerActivity, VillagerProfile, VillagerView } from '@agentverse/protocol';
 import { lookMenuEntries, NO_CONVERSATION, registerRows, removeQuestion } from './register-model.js';
 
 function villager(id: string, name: string, lastActiveAt: string, activity: VillagerActivity = 'idle', extra: Partial<VillagerProfile> = {}): VillagerView {

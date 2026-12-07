@@ -1,4 +1,4 @@
-import type { ClaudeCodeListing, ClaudeCodeSessionItem, ExportConversationItem, ExportListing, ImportBridge, ImportReply, ImportRequest, ImportWorkspace } from '@agent-village/protocol';
+import type { ClaudeCodeListing, ClaudeCodeSessionItem, ExportConversationItem, ExportListing, ImportBridge, ImportReply, ImportRequest, ImportWorkspace } from '@agentverse/protocol';
 import { button, el } from './dom.js';
 import { conversationConfirmation, conversationRows, sessionConfirmation, sessionRows, type ImportRow, type ImportRows } from './import-model.js';
 

@@ -1,5 +1,5 @@
-import { createDefaultKinds, CUSTOM_PREFIX, validateCustomKind, type CustomKindDefinition, type PlaceableCategory, type Registry } from '@agent-village/sim';
-import type { Clock } from '@agent-village/director';
+import { createDefaultKinds, CUSTOM_PREFIX, validateCustomKind, type CustomKindDefinition, type PlaceableCategory, type Registry } from '@agentverse/sim';
+import type { Clock } from '@agentverse/director';
 import { anchorFor, canvasFor, CANVAS_SIZES, footprintLabel, isFootprint, MAX_FOOTPRINT, type CanvasSize, type Footprint } from '../kit/conventions.js';
 import { MASTER_PALETTE } from '../kit/palette.js';
 import { decodeRows, encodeRows } from '../grid/encoding.js';

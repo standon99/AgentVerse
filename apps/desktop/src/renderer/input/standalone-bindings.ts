@@ -1,4 +1,4 @@
-import type { VillagerId } from '@agent-village/protocol';
+import type { VillagerId } from '@agentverse/protocol';
 import type { CommandRegistry } from './command-registry.js';
 import type { VillageCommands } from './commands.js';
 import { ClickSequence } from './click-sequence.js';

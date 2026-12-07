@@ -1,4 +1,4 @@
-import { World, type SimEvent } from '@agent-village/sim';
+import { World, type SimEvent } from '@agentverse/sim';
 import { describe, expect, it } from 'vitest';
 import { buildWorldView, siteProgress, toFeature, translateEvent } from './world-translation.js';
 

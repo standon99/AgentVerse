@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
+import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agentverse/protocol';
 import { resolveAppPath } from './app-path.js';
 import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
 

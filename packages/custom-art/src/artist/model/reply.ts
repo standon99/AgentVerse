@@ -1,5 +1,5 @@
-import { checkJsonSchema } from '@agent-village/director';
-import type { JsonSchema } from '@agent-village/sim';
+import { checkJsonSchema } from '@agentverse/director';
+import type { JsonSchema } from '@agentverse/sim';
 import { PaletteMatcher } from '../../kit/colour-match.js';
 import { hexToRgb, TRANSPARENT } from '../../kit/palette.js';
 import { indexOfChar } from '../../grid/encoding.js';

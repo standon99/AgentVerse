@@ -6,7 +6,7 @@ import type {
   CredentialStatus,
   PermissionDecision,
   VillagerProfile,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import type { CredentialManager } from './ports.js';
 import { InMemoryVillageStore } from './village-store.js';
 import { FIRST_VILLAGER, VILLAGER_DEFAULTS, VillageController, type Population } from './village-controller.js';

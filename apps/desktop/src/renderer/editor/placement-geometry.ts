@@ -1,4 +1,4 @@
-import type { EditorPlacement, PlaceableInfo, PlacementMode, TilePoint } from '@agent-village/protocol';
+import type { EditorPlacement, PlaceableInfo, PlacementMode, TilePoint } from '@agentverse/protocol';
 
 /** The simulation's limits on a rectangle (a farm plot), in tiles each way. */
 export const MIN_RECT = 2;

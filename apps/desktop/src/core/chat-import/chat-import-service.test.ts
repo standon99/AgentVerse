@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEventListener, AgentRuntimeApi, CredentialStatus, VillagerProfile } from '@agent-village/protocol';
+import type { AgentEventListener, AgentRuntimeApi, CredentialStatus, VillagerProfile } from '@agentverse/protocol';
 import { DirectorService } from '../director/director-service.js';
 import { PreviewBrainFactory } from '../director/brains.js';
 import { composePrompt } from '../pending-context.js';

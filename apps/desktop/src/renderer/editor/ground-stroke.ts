@@ -1,4 +1,4 @@
-import type { TilePoint } from '@agent-village/protocol';
+import type { TilePoint } from '@agentverse/protocol';
 
 /**
  * The tiles on the straight line from one tile to another, both ends included, in order. A fast

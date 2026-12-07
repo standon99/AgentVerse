@@ -1,4 +1,4 @@
-import type { TilePoint, WorldFeature } from '@agent-village/protocol';
+import type { TilePoint, WorldFeature } from '@agentverse/protocol';
 
 export type GhostState = 'allowed' | 'caution' | 'refused';
 

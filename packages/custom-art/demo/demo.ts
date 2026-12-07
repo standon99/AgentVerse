@@ -1,9 +1,9 @@
 // Terminal demo of the custom art kit: draws a piece from a short request and prints it in colour
 // (24-bit ANSI, two characters per pixel so pixels come out roughly square), with its title,
 // footprint and convention check. Run from the repo root:
-//   npm run demo -w @agent-village/custom-art -- "a red flag on a stone tower"
-//   npm run demo -w @agent-village/custom-art -- --help
-import { LOCAL_PRESETS, type ThinkingOff } from '@agent-village/director';
+//   npm run demo -w @agentverse/custom-art -- "a red flag on a stone tower"
+//   npm run demo -w @agentverse/custom-art -- --help
+import { LOCAL_PRESETS, type ThinkingOff } from '@agentverse/director';
 import {
   AnthropicTextModel,
   ARCHETYPES,
@@ -26,7 +26,7 @@ import {
 
 const HELP = `Custom art demo: draws a piece for the village from a short request and prints it in colour.
 
-Usage: npm run demo -w @agent-village/custom-art -- ["request"] [flags]
+Usage: npm run demo -w @agentverse/custom-art -- ["request"] [flags]
 
   "request"             What to draw (default: "a red flag on a stone tower"). The built-in artist
                         knows: ${ARCHETYPES.map((a) => a.keywords[0] ?? a.id).join(', ')}

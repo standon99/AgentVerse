@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JournalEntry } from '@agent-village/protocol';
+import type { JournalEntry } from '@agentverse/protocol';
 import { automaticChatTitle, CHAT_TITLE_LENGTH, chatTitleFromPrompt, cleanManualChatTitle } from './chat-title.js';
 
 describe('chatTitleFromPrompt', () => {

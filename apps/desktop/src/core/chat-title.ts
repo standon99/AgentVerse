@@ -1,4 +1,4 @@
-import type { ChatTitle, JournalEntry } from '@agent-village/protocol';
+import type { ChatTitle, JournalEntry } from '@agentverse/protocol';
 
 /** Longest automatic chat title, ellipsis included. */
 export const CHAT_TITLE_LENGTH = 48;

@@ -1,4 +1,4 @@
-import type { FeatureKindInfo, VillagerId, WorldFeature, WorldIntentRequest } from '@agent-village/protocol';
+import type { FeatureKindInfo, VillagerId, WorldFeature, WorldIntentRequest } from '@agentverse/protocol';
 
 /** One line of a right-click menu that asks the world for something. */
 export interface WorldMenuEntry {

@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { VillagerId } from '@agent-village/protocol';
+import type { VillagerId } from '@agentverse/protocol';
 import type { WorkspaceProvisioner } from '../core/ports.js';
 import { safeSegment } from './json-file-village-store.js';
 

@@ -1,4 +1,4 @@
-import type { CredentialStatus, VillagerId } from '@agent-village/protocol';
+import type { CredentialStatus, VillagerId } from '@agentverse/protocol';
 
 /**
  * The part of credential storage the controller needs. Deliberately has no way to read the key

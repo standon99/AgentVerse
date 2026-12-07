@@ -1,4 +1,4 @@
-import { NO_USAGE, portableSchema, type FetchLike, type ThinkingOff, type TokenUsage } from '@agent-village/director';
+import { NO_USAGE, portableSchema, type FetchLike, type ThinkingOff, type TokenUsage } from '@agentverse/director';
 import type { ArtFailureKind, TextModel, TextReply, TextRequest } from './text-model.js';
 
 export interface OpenAiCompatibleTextOptions {

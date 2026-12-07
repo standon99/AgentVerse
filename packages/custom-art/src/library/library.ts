@@ -1,4 +1,4 @@
-import type { Clock } from '@agent-village/director';
+import type { Clock } from '@agentverse/director';
 import { MAX_TITLE_LENGTH, pieceIdFor, validatePiece, withDetails, type CustomPiece } from '../piece/piece.js';
 
 export type LibraryResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };

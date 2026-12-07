@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { toFeature } from '../../core/world/world-translation.js';
 import { C_NE, C_SW, cellHash, cornerMask, dualOps, maskOf } from './autotile.js';
 import { featureArt, treeShadowId } from './feature-art.js';

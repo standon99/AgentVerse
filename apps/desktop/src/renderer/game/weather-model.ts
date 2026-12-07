@@ -1,4 +1,4 @@
-import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
+import type { DayPhaseName, WeatherName } from '@agentverse/protocol';
 
 /** Pure logic of the sky: how much of each effect is showing, how it eases, and how it mixes into one veil. */
 

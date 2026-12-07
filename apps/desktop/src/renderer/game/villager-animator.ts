@@ -1,4 +1,4 @@
-import type { Facing } from '@agent-village/protocol';
+import type { Facing } from '@agentverse/protocol';
 import type { ActionAnimation, GameAnimation, SheetDirection } from '../art/manifest.js';
 
 /** What the villager's conversation makes it do, which outranks village life when standing still. */

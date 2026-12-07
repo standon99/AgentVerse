@@ -1,4 +1,4 @@
-import type { Point, World } from '@agent-village/sim';
+import type { Point, World } from '@agentverse/sim';
 import { buildTownLayout, nearestStreetTile } from './town-scenario.js';
 
 /**

@@ -10,8 +10,8 @@ import type {
   WorldSite,
   WorldView,
   WorldVillager,
-} from '@agent-village/protocol';
-import type { AnimalView, FeatureView, Movement, SimEvent, World } from '@agent-village/sim';
+} from '@agentverse/protocol';
+import type { AnimalView, FeatureView, Movement, SimEvent, World } from '@agentverse/sim';
 
 /**
  * Translates between the simulation's own types and the protocol the view reads. Pure: nothing

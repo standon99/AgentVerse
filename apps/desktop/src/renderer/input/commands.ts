@@ -1,4 +1,4 @@
-import type { DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';

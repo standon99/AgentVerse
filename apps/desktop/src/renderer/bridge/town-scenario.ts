@@ -1,4 +1,4 @@
-import { isRoadNode, World, type PlacementRequest, type Point } from '@agent-village/sim';
+import { isRoadNode, World, type PlacementRequest, type Point } from '@agentverse/sim';
 
 type Placement = Omit<PlacementRequest, 'source'>;
 

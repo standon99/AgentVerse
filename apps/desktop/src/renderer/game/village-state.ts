@@ -1,4 +1,4 @@
-import type { AgentEvent, AppSnapshot, StatusKind, VillageBridge, VillagerId, VillagerView } from '@agent-village/protocol';
+import type { AgentEvent, AppSnapshot, StatusKind, VillageBridge, VillagerId, VillagerView } from '@agentverse/protocol';
 
 /**
  * What a villager is saying right now, built from raw agent events between snapshots. None of it

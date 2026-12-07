@@ -1,4 +1,4 @@
-import type { JournalEntry, VillagerView } from '@agent-village/protocol';
+import type { JournalEntry, VillagerView } from '@agentverse/protocol';
 
 /**
  * Pure view-model for showing a villager's journal as a conversation. No DOM here, so it is unit

@@ -1,5 +1,5 @@
 {
-  "name": "@agent-village/director",
+  "name": "@agentverse/director",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "demo": "node demo/run-demo.mjs"
   },
   "dependencies": {
-    "@agent-village/sim": "*",
+    "@agentverse/sim": "*",
     "@anthropic-ai/sdk": "^1.17.0"
   },
   "devDependencies": {

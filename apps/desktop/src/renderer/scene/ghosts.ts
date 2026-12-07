@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { FrameRef } from '../art/look-composer.js';
-import type { VillagerId } from '@agent-village/protocol';
+import type { VillagerId } from '@agentverse/protocol';
 import {
   APPEAR_MS,
   GHOST_ALPHA,

@@ -1,4 +1,4 @@
-import type { ActionDescription, IntentResult, Landmark, PlaceableDescription, PlacementResult, SimEvent, VillagerView } from '@agent-village/sim';
+import type { ActionDescription, IntentResult, Landmark, PlaceableDescription, PlacementResult, SimEvent, VillagerView } from '@agentverse/sim';
 
 /**
  * Exactly what the director needs from the world. The sim's `World` satisfies it as it is

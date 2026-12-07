@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EditorBridge, EditReply, PlaceableCatalogue, PlaceableInfo, TilePoint, WorldView } from '@agent-village/protocol';
+import type { EditorBridge, EditReply, PlaceableCatalogue, PlaceableInfo, TilePoint, WorldView } from '@agentverse/protocol';
 import { WorldState } from '../game/world-state.js';
 import { EditorController } from './editor-controller.js';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { buildPlanSchema, describeIntent, MAX_NOTE_LENGTH, readPlanReply } from './plan.js';
 
 const world = World.generate({ seed: 3, villagerCount: 3 });

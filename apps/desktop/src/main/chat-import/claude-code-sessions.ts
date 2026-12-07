@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { MAX_LISTED_SESSIONS, SESSION_ID_PATTERN } from '@agent-village/protocol';
+import { MAX_LISTED_SESSIONS, SESSION_ID_PATTERN } from '@agentverse/protocol';
 import type { ClaudeCodeSessions, FoundSession, FoundSessions } from '../../core/chat-import/chat-import-service.js';
 import { TranscriptReader, type TranscriptContents } from '../../core/chat-import/claude-transcript.js';
 import type { ImportedMessage } from '../../core/chat-import/imported-conversation.js';

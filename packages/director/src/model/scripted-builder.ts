@@ -1,4 +1,4 @@
-import { VILLAGE_CENTRE_REF, type Point } from '@agent-village/sim';
+import { VILLAGE_CENTRE_REF, type Point } from '@agentverse/sim';
 import { describePlacement, type PlanPlacement } from '../plan.js';
 import type { InstructionView, PlanSituation } from './director-model.js';
 

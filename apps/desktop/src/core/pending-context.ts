@@ -1,4 +1,4 @@
-import { SHARED_CONTEXT_PREFIX, USER_MESSAGE_LABEL, type SharedContextNote, type VillagerProfile, type VillagerView } from '@agent-village/protocol';
+import { SHARED_CONTEXT_PREFIX, USER_MESSAGE_LABEL, type SharedContextNote, type VillagerProfile, type VillagerView } from '@agentverse/protocol';
 
 /** The most notes a villager holds at once; a new one beyond this pushes the oldest out. */
 export const MAX_PENDING_NOTES = 3;

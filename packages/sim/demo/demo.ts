@@ -1,6 +1,6 @@
 // Terminal demo of the village simulation: generate, build a town by placing things (scripted life
 // does the work), watch the weather change, dam the stream and show the reroute.
-// Run from the repo root: npm run demo -w @agent-village/sim -- [seed]
+// Run from the repo root: npm run demo -w @agentverse/sim -- [seed]
 import { AsciiMap, World, type IntentTarget, type SimEvent, type VillagerView } from '../src/index.js';
 
 // The package has no Node types on purpose (it must run in a browser); declare the two bits used here.

@@ -26,14 +26,14 @@ export function normaliseLicence(l) {
 
 // Art made for this project (drawn in code, with AI assistance). It carries
 // exactly this credit and nothing looser: this author, CC0, no source URL.
-export const PROJECT_AUTHOR = 'Agent Village project (made with AI assistance)';
+export const PROJECT_AUTHOR = 'AgentVerse project (made with AI assistance)';
 export const PROJECT_CREDIT = Object.freeze({
   authors: [PROJECT_AUTHOR],
   licensesOffered: ['CC0'],
   usedUnder: ['CC0'],
   urls: [],
   projectMade: true,
-  notes: 'Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.',
+  notes: 'Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.',
 });
 export function isProjectCredit(c) {
   return c?.projectMade === true

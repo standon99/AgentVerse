@@ -1,4 +1,4 @@
-import type { JsonSchema, Point, VillagerView } from '@agent-village/sim';
+import type { JsonSchema, Point, VillagerView } from '@agentverse/sim';
 import type { DirectorPlan, PlanIntent, PlanPlacement, TokenUsage } from '../plan.js';
 
 /** A standing instruction as models see it. */

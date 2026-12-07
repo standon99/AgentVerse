@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MovementPlan, WorldView } from '@agent-village/protocol';
+import type { MovementPlan, WorldView } from '@agentverse/protocol';
 import type { GameAnimation } from '../art/manifest.js';
 import { choosePose, type AnimatorInput, type PoseChoice } from './villager-animator.js';
 import { VillagerMotion } from './villager-motion.js';

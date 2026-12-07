@@ -1,4 +1,4 @@
-import type { WorldFeature } from '@agent-village/protocol';
+import type { WorldFeature } from '@agentverse/protocol';
 import { featureArt } from './feature-art.js';
 import type { ArtTheme, AssetManifest, BridgeConnector, ConstructionConnector, DamConnector, GateConnector, MaskConnector, SpriteDefinition } from './manifest.js';
 import { spriteDefinition } from './manifest.js';

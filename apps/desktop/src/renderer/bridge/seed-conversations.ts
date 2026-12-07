@@ -1,4 +1,4 @@
-import type { JournalEntry } from '@agent-village/protocol';
+import type { JournalEntry } from '@agentverse/protocol';
 
 /** Content for the browser preview's seeded villagers. None of it is real. */
 

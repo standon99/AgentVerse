@@ -1,4 +1,4 @@
-import type { PlaceableInfo, WorldFeature } from '@agent-village/protocol';
+import type { PlaceableInfo, WorldFeature } from '@agentverse/protocol';
 import { animalFrame } from '../art/animals.js';
 import { featureParts, type Surroundings } from '../art/feature-parts.js';
 import type { TerrainGrid } from '../art/terrain-painter.js';

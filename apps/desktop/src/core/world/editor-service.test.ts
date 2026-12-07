@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GameMode, PlaceableCatalogue, TilePoint, WorldUpdate } from '@agent-village/protocol';
-import { TileGrid, World } from '@agent-village/sim';
+import type { GameMode, PlaceableCatalogue, TilePoint, WorldUpdate } from '@agentverse/protocol';
+import { TileGrid, World } from '@agentverse/sim';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
 import { EditorService, NATURE_KINDS, UNDO_LIMIT } from './editor-service.js';
 import { WorldService } from './world-service.js';

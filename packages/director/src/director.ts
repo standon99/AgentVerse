@@ -1,4 +1,4 @@
-import type { SimEvent } from '@agent-village/sim';
+import type { SimEvent } from '@agentverse/sim';
 import { freeVillagers, type DirectorWorld } from './director-world.js';
 import type { DirectorEvent, DirectorState, DirectorStatus, Instruction, LimitKind, PlanTrigger, SkipReason } from './events.js';
 import type { DirectorModel, IntentOutcome, PlacementOutcome, PlanFailureKind, PlanRequest, PlanResult } from './model/director-model.js';

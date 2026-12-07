@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import { userMessageOf, type AgentEvent, type PermissionDecision, type PermissionRequestId, type VillagerId } from '@agent-village/protocol';
+import { userMessageOf, type AgentEvent, type PermissionDecision, type PermissionRequestId, type VillagerId } from '@agentverse/protocol';
 import type { PermissionBroker } from '../permission-broker.js';
 import type { AgentProvider, AgentSession, Delay, OpenSessionParams } from '../provider.js';
 import type { ToolCall } from '../trust/trust-policy.js';

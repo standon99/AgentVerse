@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ipcMain } from 'electron';
-import { createAgentRuntime, LocalAgentProvider } from '@agent-village/agents';
+import { createAgentRuntime, LocalAgentProvider } from '@agentverse/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
 import { DirectorService } from '../core/director/director-service.js';
 import { systemClock, timerScheduler } from '../core/ports.js';

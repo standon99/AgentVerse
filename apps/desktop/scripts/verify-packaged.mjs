@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks a built Agent Village app end to end, without anyone looking at the screen.
+// Checks a built AgentVerse app end to end, without anyone looking at the screen.
 //
 // Starts the app with a fresh, throwaway data folder and Chromium's remote-debugging port, then
 // drives the page through the DevTools protocol (Node's built-in fetch and WebSocket, so it
@@ -11,12 +11,12 @@
 // app (one harmless rejected request), and that it does not fall back to another login. The key
 // is removed again afterwards. It never reads any real key or credential file.
 //
-// Usage (from apps/desktop, or via `npm run verify:packaged -w @agent-village/desktop -- ...`):
+// Usage (from apps/desktop, or via `npm run verify:packaged -w @agentverse/desktop -- ...`):
 //   node scripts/verify-packaged.mjs [--app <path> | --unpackaged] [--claude] [--port 9333] [--keep-data]
 //
 // --app      The packaged app. Defaults to this platform's build in apps/desktop/release:
-//            Windows: release/win-unpacked/Agent Village.exe
-//            macOS:   release/mac-arm64/Agent Village.app (or release/mac/ for Intel builds);
+//            Windows: release/win-unpacked/AgentVerse.exe
+//            macOS:   release/mac-arm64/AgentVerse.app (or release/mac/ for Intel builds);
 //                     a .app path is accepted and resolved to the binary inside it
 //            Linux:   the executable in release/linux-unpacked
 // --unpackaged  Instead of a packaged app, run the built app in apps/desktop/out with the
@@ -61,18 +61,18 @@ const note = (text) => console.log(`      ${text}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function defaultAppPath() {
-  if (process.platform === 'win32') return join(releaseDir, 'win-unpacked', 'Agent Village.exe');
+  if (process.platform === 'win32') return join(releaseDir, 'win-unpacked', 'AgentVerse.exe');
   if (process.platform === 'darwin') {
     const dirs = process.arch === 'arm64' ? ['mac-arm64', 'mac', 'mac-universal'] : ['mac', 'mac-arm64', 'mac-universal'];
     for (const d of dirs) {
-      const app = join(releaseDir, d, 'Agent Village.app');
+      const app = join(releaseDir, d, 'AgentVerse.app');
       if (existsSync(app)) return app;
     }
-    return join(releaseDir, dirs[0], 'Agent Village.app');
+    return join(releaseDir, dirs[0], 'AgentVerse.app');
   }
   const dir = join(releaseDir, 'linux-unpacked');
   const exe = existsSync(dir) ? readdirSync(dir).find((f) => /agent.?village/i.test(f) && !f.includes('.')) : undefined;
-  return join(dir, exe ?? 'agent-village');
+  return join(dir, exe ?? 'agentverse');
 }
 
 /** A .app bundle resolves to the executable inside it (named after CFBundleExecutable, which electron-builder sets to the product name). */
@@ -163,7 +163,7 @@ async function waitFor(what, fn, timeoutMs, intervalMs = 300) {
 
 // ---------- the app process ----------
 function startApp(exe, extraArgs, dataDir) {
-  const env = { ...process.env, AGENT_VILLAGE_DATA_DIR: dataDir };
+  const env = { ...process.env, AGENTVERSE_DATA_DIR: dataDir };
   // Never hand the app a key from this shell; the check stores its own dummy key through the UI API.
   for (const name of Object.keys(env)) {
     if (/^(ANTHROPIC_|CLAUDE)/i.test(name) || name === 'ELECTRON_RUN_AS_NODE' || name === 'ELECTRON_RENDERER_URL') delete env[name];
@@ -221,7 +221,7 @@ async function main() {
       process.exit(1);
     }
   }
-  const dataDir = mkdtempSync(join(tmpdir(), 'agent-village-verify-'));
+  const dataDir = mkdtempSync(join(tmpdir(), 'agentverse-verify-'));
   console.log(`App:        ${exe}${extraArgs.length > 0 ? ` ${extraArgs.join(' ')}` : ''}`);
   console.log(`Data:       ${dataDir}`);
   console.log(`Debug port: 127.0.0.1:${port}`);

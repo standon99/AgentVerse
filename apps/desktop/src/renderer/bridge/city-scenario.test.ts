@@ -1,4 +1,4 @@
-import { assessSiting, sitingView, treeRoomView, whatTreeWouldCover, World, type FeatureView, type SitingRule } from '@agent-village/sim';
+import { assessSiting, sitingView, treeRoomView, whatTreeWouldCover, World, type FeatureView, type SitingRule } from '@agentverse/sim';
 import { describe, expect, it } from 'vitest';
 import { buildCity } from './city-scenario.js';
 

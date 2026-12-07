@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { USER_MESSAGE_LABEL, type AgentEvent, type TrustLevel, type VillagerProfile } from '@agent-village/protocol';
+import { USER_MESSAGE_LABEL, type AgentEvent, type TrustLevel, type VillagerProfile } from '@agentverse/protocol';
 import { AgentRuntime, defaultProtectedDirs } from './runtime.js';
 import type { AgentProvider, AgentSession, OpenSessionParams } from './provider.js';
 import { SimulatedAgentProvider } from './simulated/simulated-provider.js';

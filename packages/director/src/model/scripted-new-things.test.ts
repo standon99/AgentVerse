@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VILLAGE_CENTRE_REF, World } from '@agent-village/sim';
+import { VILLAGE_CENTRE_REF, World } from '@agentverse/sim';
 import { Director } from '../director.js';
 import type { DirectorPlan } from '../plan.js';
 import { buildPrompt } from '../prompt/prompt-builder.js';

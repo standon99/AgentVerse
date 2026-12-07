@@ -1,5 +1,5 @@
-import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
-import type { World } from '@agent-village/sim';
+import type { DayPhaseName, WeatherName } from '@agentverse/protocol';
+import type { World } from '@agentverse/sim';
 
 /** `?weather=` and `?time=` in the browser preview: set the simulated world's weather and clock at start. */
 export interface PreviewSky {

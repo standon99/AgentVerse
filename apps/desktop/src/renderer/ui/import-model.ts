@@ -1,4 +1,4 @@
-import type { ClaudeCodeSessionItem, ExportConversationItem, ImportWorkspace } from '@agent-village/protocol';
+import type { ClaudeCodeSessionItem, ExportConversationItem, ImportWorkspace } from '@agentverse/protocol';
 
 /** The most rows the import list shows at once; searching finds the rest. */
 export const MAX_IMPORT_ROWS = 200;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ManualTime } from '@agent-village/director';
-import { TileGrid, World } from '@agent-village/sim';
+import { ManualTime } from '@agentverse/director';
+import { TileGrid, World } from '@agentverse/sim';
 import { canvasFor } from '../kit/conventions.js';
 import { PixelGrid } from '../grid/pixel-grid.js';
 import { autoOutline, drawRect } from '../grid/toolkit.js';

@@ -1,4 +1,4 @@
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { describe, expect, it } from 'vitest';
 import { parseScenario } from './simulated-bridge.js';
 import { buildStarter } from './starter-scenario.js';

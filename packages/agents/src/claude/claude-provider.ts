@@ -18,7 +18,7 @@ import type {
   TurnResult,
   VillagerId,
   VillagerProfile,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import type { PermissionBroker } from '../permission-broker.js';
 import type { AgentProvider, AgentSession, OpenSessionParams } from '../provider.js';
 import { AsyncQueue } from './async-queue.js';

@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { CredentialStatus } from '@agent-village/protocol';
+import type { CredentialStatus } from '@agentverse/protocol';
 import type { CredentialManager } from '../core/ports.js';
 
 /**

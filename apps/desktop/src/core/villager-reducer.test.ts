@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent, PermissionRequest, VillagerView } from '@agent-village/protocol';
+import type { AgentEvent, PermissionRequest, VillagerView } from '@agentverse/protocol';
 import { villagerReducer, type ReducerContext, type VillagerUserAction } from './villager-reducer.js';
 
 const ID = 'v1';

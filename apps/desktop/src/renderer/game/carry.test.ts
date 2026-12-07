@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { WorldView } from '@agent-village/protocol';
+import type { WorldView } from '@agentverse/protocol';
 import { anchorAttention, ATTENTION_TUNING, freshAttention, updateAttention } from './attention.js';
 import { canDropOn, dropTargetAt, EDGE_MARGIN, edgeScroll, freeTileBeside } from './carry.js';
 import { WorldState } from './world-state.js';

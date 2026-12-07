@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { TurnResult, VillagerId } from '@agent-village/protocol';
+import type { TurnResult, VillagerId } from '@agentverse/protocol';
 import type { AgentProvider, AgentSession, OpenSessionParams } from '../provider.js';
 import { chat, LocalAuthError, type ChatMessage } from './chat-client.js';
 import { asRecord } from './chat-stream.js';

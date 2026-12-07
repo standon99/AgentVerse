@@ -1,8 +1,8 @@
-import { addUsage, NO_USAGE, type Clock, type ModelPrice, type TokenUsage } from '@agent-village/director';
+import { addUsage, NO_USAGE, type Clock, type ModelPrice, type TokenUsage } from '@agentverse/director';
 import { canvasFor, footprintLabel, isFootprint, type CanvasSize, type Footprint } from '../../kit/conventions.js';
 import type { ConventionIssue } from '../../grid/check.js';
 import { createPiece, MAX_REQUEST_LENGTH, MAX_TITLE_LENGTH, pieceIdFor, type BuildSpec, type CustomPiece } from '../../piece/piece.js';
-import type { PlaceableCategory } from '@agent-village/sim';
+import type { PlaceableCategory } from '@agentverse/sim';
 import { ARCHETYPES, titleFromText } from '../procedural/procedural-artist.js';
 import { parseRequest } from '../procedural/request.js';
 import { artReplySchema, buildArtSystem, buildArtUserText, estimateTokens } from './prompt.js';

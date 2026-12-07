@@ -2,7 +2,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentEvent, TrustLevel, VillagerProfile } from '@agent-village/protocol';
+import type { AgentEvent, TrustLevel, VillagerProfile } from '@agentverse/protocol';
 import { AgentRuntime, defaultProtectedDirs } from '../runtime.js';
 import { PathResolver } from '../trust/path-resolver.js';
 import { TrustPolicy } from '../trust/trust-policy.js';

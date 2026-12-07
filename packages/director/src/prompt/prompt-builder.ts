@@ -1,4 +1,4 @@
-import type { ActionDescription, ActionSummary, PlaceableDescription, PlaceableSummary } from '@agent-village/sim';
+import type { ActionDescription, ActionSummary, PlaceableDescription, PlaceableSummary } from '@agentverse/sim';
 import { describeIntent, describePlacement, MAX_PLACEMENTS } from '../plan.js';
 import type { InstructionView, IntentOutcome, PlacementOutcome } from '../model/director-model.js';
 

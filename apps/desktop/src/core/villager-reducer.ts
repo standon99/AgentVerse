@@ -10,7 +10,7 @@ import {
   type VillagerPatch,
   type VillagerProfile,
   type VillagerView,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import { automaticChatTitle } from './chat-title.js';
 import { contextFromField, withNote } from './pending-context.js';
 

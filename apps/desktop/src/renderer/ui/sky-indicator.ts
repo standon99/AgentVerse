@@ -1,4 +1,4 @@
-import type { DayPhaseName, WeatherChoice, WeatherName } from '@agent-village/protocol';
+import type { DayPhaseName, WeatherChoice, WeatherName } from '@agentverse/protocol';
 import type { ContextMenu } from './context-menu.js';
 import { el } from './dom.js';
 import { skyDescription, skyIcon, skyMenuEntries, type SkyIcon } from './sky-format.js';

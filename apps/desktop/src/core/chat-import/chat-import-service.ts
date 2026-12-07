@@ -8,7 +8,7 @@ import type {
   ImportRequest,
   ProviderId,
   VillagerChangeReply,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import type { VillageController } from '../village-controller.js';
 import type { ExportConversation } from './claude-export.js';
 import { isKnown, type ImportedMessage } from './imported-conversation.js';

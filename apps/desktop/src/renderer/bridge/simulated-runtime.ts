@@ -8,7 +8,7 @@ import {
   type PermissionRequestId,
   type VillagerId,
   type VillagerProfile,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 
 /** A cancellable delay. Injected so the script could run on a fake clock. */
 export interface Timer {

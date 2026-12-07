@@ -35,7 +35,7 @@ export class VillageWindow implements RendererSink {
       height: 720,
       minWidth: 640,
       minHeight: 420,
-      title: 'Agent Village',
+      title: 'AgentVerse',
       show: false,
       backgroundColor: '#2f5d2a',
       autoHideMenuBar: true,

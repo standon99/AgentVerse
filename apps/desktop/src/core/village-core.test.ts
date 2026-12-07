@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent, AgentEventListener, AgentRuntimeApi, CredentialStatus } from '@agent-village/protocol';
-import type { SimEvent } from '@agent-village/sim';
+import type { AgentEvent, AgentEventListener, AgentRuntimeApi, CredentialStatus } from '@agentverse/protocol';
+import type { SimEvent } from '@agentverse/sim';
 import { DirectorService } from './director/director-service.js';
 import { PreviewBrainFactory } from './director/brains.js';
 import { InMemoryDocumentStore, type Scheduler } from './ports.js';

@@ -1,5 +1,5 @@
-import type { JsonSchema } from '@agent-village/sim';
-import type { TokenUsage } from '@agent-village/director';
+import type { JsonSchema } from '@agentverse/sim';
+import type { TokenUsage } from '@agentverse/director';
 
 /** Why a drawing request failed; each comes with a sentence for the user. */
 export type ArtFailureKind =

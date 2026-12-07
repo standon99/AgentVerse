@@ -1,4 +1,4 @@
-import type { DirectorBrain, DirectorView } from '@agent-village/protocol';
+import type { DirectorBrain, DirectorView } from '@agentverse/protocol';
 
 /** How often the director may look at the world, as offered in the panel. Within the director's 10 s to 1 h bounds. */
 export const CADENCE_CHOICES: readonly { readonly ms: number; readonly label: string }[] = [

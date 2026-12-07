@@ -1,4 +1,4 @@
-import type { JsonSchema, JsonValue } from '@agent-village/sim';
+import type { JsonSchema, JsonValue } from '@agentverse/sim';
 import { checkJsonSchema } from './schema/json-schema-check.js';
 
 /**

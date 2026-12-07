@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FeatureKindInfo } from '@agent-village/protocol';
+import type { FeatureKindInfo } from '@agentverse/protocol';
 import { animalWorldActions, groundWorldActions, LEISURE_ACTIONS, MENU_LIMIT, villagerMenuEntries } from './world-actions.js';
 
 const kind = (id: string, tags: string[]): FeatureKindInfo => ({ id, label: id, tags, blocksMovement: false });

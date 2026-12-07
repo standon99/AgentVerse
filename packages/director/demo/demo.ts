@@ -2,9 +2,9 @@
 // default it asks for a farming village and a wall around the town: the director only places
 // things; scripted life fetches materials, builds, sows and harvests; the weather changes midway.
 // Run from the repo root:
-//   npm run demo -w @agent-village/director -- "dam the stream and replant the forest"
-//   npm run demo -w @agent-village/director -- --help
-import { AsciiMap, World, type MapView } from '@agent-village/sim';
+//   npm run demo -w @agentverse/director -- "dam the stream and replant the forest"
+//   npm run demo -w @agentverse/director -- --help
+import { AsciiMap, World, type MapView } from '@agentverse/sim';
 import {
   AnthropicDirectorModel,
   Director,
@@ -22,7 +22,7 @@ import {
 const HELP = `Director demo: generates a village, gives the director your instruction, steps the world and
 prints the map before and after, every plan and its outcomes, and the usage meter.
 
-Usage: npm run demo -w @agent-village/director -- ["instruction"] [flags]
+Usage: npm run demo -w @agentverse/director -- ["instruction"] [flags]
 
   "instruction"         What to ask (default: "build a farming village by the stream", then
                         "build a wall around the town"). Try also "dam the stream and replant the forest".

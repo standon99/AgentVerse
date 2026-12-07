@@ -20,7 +20,7 @@ Project props: `barrel`, `crate`, `sacks`, `woodpile`, `flower_planter`, `scarec
 
 ## By author
 
-### Agent Village project (made with AI assistance)
+### AgentVerse project (made with AI assistance)
 
 - Licence(s) used: CC0
 - Sources: 

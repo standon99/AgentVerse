@@ -1,4 +1,4 @@
-import type { VillagerView } from '@agent-village/protocol';
+import type { VillagerView } from '@agentverse/protocol';
 import { ConversationView } from './conversation-view.js';
 import { button, el, formatTime } from './dom.js';
 

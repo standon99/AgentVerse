@@ -1,4 +1,4 @@
-import type { EditorBridge, TilePoint, WorldFeature } from '@agent-village/protocol';
+import type { EditorBridge, TilePoint, WorldFeature } from '@agentverse/protocol';
 import { InMemoryDocumentStore, type Scheduler } from '../../core/ports.js';
 import { EditorService } from '../../core/world/editor-service.js';
 import { WorldService } from '../../core/world/world-service.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JournalEntry, VillagerView } from '@agent-village/protocol';
+import type { JournalEntry, VillagerView } from '@agentverse/protocol';
 import { chatMessages, isAtEnd, latestResult } from './conversation-model.js';
 
 const AT = '2026-12-05T10:00:00.000Z';

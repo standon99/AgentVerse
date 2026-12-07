@@ -2,8 +2,8 @@
 // otherwise uses to generate shader upload code.
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
-import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
-import type { TilePoint, VillagerId, WorldFeature } from '@agent-village/protocol';
+import type { DayPhaseName, WeatherName } from '@agentverse/protocol';
+import type { TilePoint, VillagerId, WorldFeature } from '@agentverse/protocol';
 import { animationFrame, animationPhase } from '../art/building-animations.js';
 import { featureArt, treeShadowId } from '../art/feature-art.js';
 import { CONTEXTUAL_KINDS, featureParts, type Surroundings } from '../art/feature-parts.js';

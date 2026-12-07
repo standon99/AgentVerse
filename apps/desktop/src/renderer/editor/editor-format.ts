@@ -1,4 +1,4 @@
-import type { GameMode, PlaceableInfo, PlacementPreviewReply, ResourceCounts } from '@agent-village/protocol';
+import type { GameMode, PlaceableInfo, PlacementPreviewReply, ResourceCounts } from '@agentverse/protocol';
 
 /** The first recommendation, with a count of any others. */
 export function formatAdvice(advice: readonly string[] | undefined): string {

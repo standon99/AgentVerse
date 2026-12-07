@@ -1,4 +1,4 @@
-import type { TilePoint, VillagerId } from '@agent-village/protocol';
+import type { TilePoint, VillagerId } from '@agentverse/protocol';
 import { villagerBounds, type Vec2 } from './world-geometry.js';
 import type { WorldState } from './world-state.js';
 

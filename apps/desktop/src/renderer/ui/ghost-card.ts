@@ -1,4 +1,4 @@
-import type { SubagentView } from '@agent-village/protocol';
+import type { SubagentView } from '@agentverse/protocol';
 import type { ScreenPoint } from '../input/pointer-source.js';
 import { el, truncate } from './dom.js';
 

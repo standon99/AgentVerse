@@ -1,5 +1,5 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
-import type { DayPhaseName, WeatherName } from '@agent-village/protocol';
+import type { DayPhaseName, WeatherName } from '@agentverse/protocol';
 import { particleCount, PERFORMANCE_LEVELS, type Ambience } from '../game/performance.js';
 import { DROP_GROUND_1, DROP_STREAK, DROP_WATER_1, RAIN_CAP, RainField, rainCount, type RainView } from '../game/rain-field.js';
 import {

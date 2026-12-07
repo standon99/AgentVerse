@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { WorldAnimal, WorldView } from '@agent-village/protocol';
+import type { WorldAnimal, WorldView } from '@agentverse/protocol';
 import { WorldState } from './world-state.js';
 
 const hen: WorldAnimal = { id: 'a1', species: 'chicken', x: 2, y: 2, facing: 's', movement: null, state: 'idle', sinceMs: 0, held: false };

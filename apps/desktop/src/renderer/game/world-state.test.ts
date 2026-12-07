@@ -1,4 +1,4 @@
-import type { WorldFeature, WorldView } from '@agent-village/protocol';
+import type { WorldFeature, WorldView } from '@agentverse/protocol';
 import { describe, expect, it } from 'vitest';
 import { WorldState } from './world-state.js';
 

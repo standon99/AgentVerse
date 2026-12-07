@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionDecision, PermissionRequestId, ProviderId, VillagerProfile } from '@agent-village/protocol';
+import type { AgentEvent, PermissionDecision, PermissionRequestId, ProviderId, VillagerProfile } from '@agentverse/protocol';
 import type { PermissionBroker } from './permission-broker.js';
 
 /** Everything a provider needs to open a session. Internal to this package. */

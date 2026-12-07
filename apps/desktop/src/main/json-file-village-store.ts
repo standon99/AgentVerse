@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { JournalEntry, VillagerId, VillagerProfile } from '@agent-village/protocol';
+import type { JournalEntry, VillagerId, VillagerProfile } from '@agentverse/protocol';
 import type { ArchivedVillager, VillageStore } from '../core/village-store.js';
 
 /**

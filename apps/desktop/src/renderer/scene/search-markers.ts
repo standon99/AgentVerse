@@ -1,5 +1,5 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import type { VillagerId } from '@agent-village/protocol';
+import type { VillagerId } from '@agentverse/protocol';
 import type { Vec2 } from '../game/world-geometry.js';
 
 const ARROW = [
