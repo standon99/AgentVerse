@@ -8,6 +8,7 @@ const FEATURES: Readonly<Record<string, string>> = {
   workshop: 'X', quarry: 'Q', mine: 'M', stone_keep: 'K', watchtower: 'V',
   well: 'w', fountain: 'U', market_stall: 'm', signpost: '+', lamp_post: 'l',
   bench: 'n', statue: 's', hay_bale: 'a', cart: 'c', wagon: 'g', rowboat: 'R',
+  barrel: 'B', crate: 'r', sacks: 'E', woodpile: 'p', flower_planter: 'f', scarecrow: 'x',
   wall: 'W', fence: 'F', gate: 'G', crop_seedling: '1', crop_growing: '2',
   crop_ripe: '3', construction_site: 'C',
 };

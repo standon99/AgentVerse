@@ -425,6 +425,13 @@ Props (`props`): `fountain` (2x2, a strip of 3 frames: `frames`, `frameSize`, `f
 image for west and keep the same left edge: the footprint does not move), `rowboat` (2x1,
 `placeOn: water`, its foam ring is the waterline, bow east; mirror for west).
 
+The six 1x1 yard and field props are `barrel`, `crate`, `sacks`, `woodpile`,
+`flower_planter` and `scarecrow`. They are Agent Village project art drawn in
+`lib/build-props.mjs` on the master palette. Each is anchored at the centre of
+its tile's front edge. The scarecrow rises above its tile. Run
+`node tools/asset-pipeline/review-props.mjs` for the comparison and village scene
+in `art-renders/props.png`.
+
 ## Animals (`animals`)
 
 `animals[id]` for `chicken`, `duck`, `cat`, `dog`, `sheep`, `cow`:

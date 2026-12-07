@@ -1,6 +1,6 @@
 # Credits
 
-Every image in this folder is third-party art used under an attribution-only licence (CC0, OGA-BY or CC-BY).
+Third-party images in this folder are used under CC0, OGA-BY or CC-BY. The manifest identifies original project art.
 The art is not covered by the project's code licence. Per-file details (every source file, all licence options offered,
 the option used, URLs, notes) are in `manifest.json` under `files`.
 
@@ -15,6 +15,8 @@ CC-BY 4.0 https://creativecommons.org/licenses/by/4.0/, CC0 https://creativecomm
 Modifications: character sheets were re-packed (animations cut and rearranged into one sheet per layer);
 world sprites were cropped from their sheets; the east-west bridge was split into back and front layers. Colours are unchanged in the files;
 the game recolours at run time with the palettes in the manifest.
+
+Project props: `barrel`, `crate`, `sacks`, `woodpile`, `flower_planter`, `scarecrow`. See their per-file credits in the manifest.
 
 ## By author
 

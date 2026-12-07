@@ -53,6 +53,13 @@ describe('siting rules', () => {
     expect(assessSiting(monumentView, [rule], footprint([4, 2])).penalty).toBe(0);
   });
 
+  it('accepts a road or a building side for a flower planter', () => {
+    const planter = world.placeables.get('flower_planter')!;
+    expect(assessSiting(view, planter.siting, footprint([1, 1])).penalty).toBe(0);
+    expect(assessSiting(view, planter.siting, footprint([2, 5])).penalty).toBe(0);
+    expect(assessSiting(view, planter.siting, footprint([0, 6])).unmet).toEqual([planter.siting[0]]);
+  });
+
   describe('off_doorstep', () => {
     /** The hut at 2,1 covers 2,1 to 3,2, so its doorstep is 2,3 and 3,3. A site at 5,1 has none. */
     function penaltyAt(f: { x: number; y: number; w: number; h: number }): number {

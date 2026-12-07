@@ -29,6 +29,8 @@ export type SitingRule =
 
 export interface SitingRequirement {
   readonly rule: SitingRule;
+  /** Another way to satisfy the same requirement. */
+  readonly alternative?: SitingRule;
   readonly strength: SitingStrength;
   /** How much a recommendation matters when spots are compared (1 to 10). Ignored for constraints. */
   readonly weight: number;
@@ -179,7 +181,8 @@ export function assessSiting(view: SitingView, siting: readonly SitingRequiremen
   const unmet: SitingRequirement[] = [];
   let penalty = 0;
   for (const requirement of siting) {
-    if (meetsRule(view, requirement.rule, footprint)) continue;
+    if (meetsRule(view, requirement.rule, footprint) ||
+      (requirement.alternative !== undefined && meetsRule(view, requirement.alternative, footprint))) continue;
     if (requirement.strength === 'constraint') broken.push(requirement);
     else {
       unmet.push(requirement);

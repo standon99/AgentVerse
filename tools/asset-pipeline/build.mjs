@@ -10,6 +10,7 @@ import { buildDam } from './lib/build-dam.mjs';
 import { buildNature } from './lib/build-nature.mjs';
 import { buildTown } from './lib/build-town.mjs';
 import { buildCity } from './lib/build-city.mjs';
+import { buildProps } from './lib/build-props.mjs';
 import { buildAnimals } from './lib/build-animals.mjs';
 import { drawBookSheet, BOOK_PLACES } from './lib/book.mjs';
 import { composeFrame } from './runtime/compose.mjs';
@@ -82,6 +83,7 @@ const charManifest = { parts: chars.parts, presets: PRESETS, characters: { direc
 const outCache = new Map();
 const loadOut = (rel) => { if (!outCache.has(rel)) outCache.set(rel, Img.load(path.join(OUT, rel))); const i = outCache.get(rel); return { width: i.w, height: i.h, data: i.data }; };
 const city = buildCity(REV, OUT, files, palette, { manifest: charManifest, loadImg: loadOut, compose: composeFrame });
+const props = buildProps(OUT, files, palette);
 const animals = buildAnimals(OUT, files);
 // the open book drawn over a seated villager (the read action)
 const bookFile = 'characters/props/book.sit.png';
@@ -133,7 +135,7 @@ const manifest = {
   buildings: { ...world.buildings, ...town.buildings, ...city.buildings },
   connectors: { ...town.connectors, dam },
   growth: town.growth,
-  props: { ...world.props, ...city.props },
+  props: { ...world.props, ...city.props, ...props },
   animals,
   effects: world.effects,
   themes: THEMES,

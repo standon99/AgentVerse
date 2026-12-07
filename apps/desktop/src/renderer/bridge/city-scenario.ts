@@ -77,6 +77,18 @@ export function buildCity(world: World, log: Log = (line) => console.info(line))
   placeNear('a hay bale', 'hay_bale', { x: byFarm.x + 1, y: byFarm.y });
   for (const [dx, dy] of [[2, 1], [3, 2], [1, 3]] as const) placeNear('a hen', 'chicken', { x: byFarm.x + dx, y: byFarm.y + dy });
 
+  // Dress the shop front, a yard and the field.
+  const shop = w.features().find((feature) => feature.kind === 'shop');
+  const shopSide = shop ? { x: shop.x - 1, y: shop.y + shop.h - 1 } : mainAt(-4);
+  placeNear('a barrel', 'barrel', shopSide);
+  placeNear('a crate', 'crate', shopSide);
+  placeNear('sacks', 'sacks', shopSide);
+  const hut = w.features().find((feature) => feature.kind === 'hut');
+  const yard = hut ? { x: hut.x - 1, y: hut.y + hut.h - 1 } : mainAt(4);
+  placeNear('a woodpile', 'woodpile', yard);
+  placeNear('a flower planter', 'flower_planter', yard);
+  placeNear('a scarecrow', 'scarecrow', farm ?? byFarm);
+
   // A dog and a cat on the square.
   placeNear('the dog', 'dog', at(0, 6));
   placeNear('the cat', 'cat', at(5, 7));

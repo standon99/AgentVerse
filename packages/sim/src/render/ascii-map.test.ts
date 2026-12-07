@@ -11,7 +11,7 @@ describe('the text map', () => {
   });
 
   it('gives every new kind and every species a glyph of its own, none clashing with another', () => {
-    const fresh = ['town_hall', 'shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'quarry', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'cart', 'wagon', 'rowboat'];
+    const fresh = ['town_hall', 'shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'quarry', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow', 'cart', 'wagon', 'rowboat'];
     const animals = STOCK_SPECIES.map((s) => DEFAULT_GLYPHS.animals[s.id]);
     expect(animals.every((g) => g !== undefined && g.length === 1)).toBe(true);
     const others = [

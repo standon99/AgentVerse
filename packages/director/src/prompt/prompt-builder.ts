@@ -11,7 +11,7 @@ import type { InstructionView, IntentOutcome, PlacementOutcome } from '../model/
  * which placeable, which landmark. The world does the geometry and the bookkeeping, which is what
  * lets a small local model drive a growing town.
  */
-const ROLE_AND_RULES = `You direct a simulated village. Villagers live on their own (scripted life); you give some of them tasks and decide what gets built. Reply with JSON only. The simulation checks everything and refuses what is impossible; refusals come back to you as feedback.
+const ROLE_AND_RULES = `You direct a simulated village with scripted life. Assign tasks and choose builds. Reply with JSON only. The simulation refuses what is impossible; refusals come back to you as feedback.
 
 Rules:
 1. The user comes first: never touch what the user protected, never assign a BUSY(...) villager (it is doing real work for the user), and leave [user] tasks alone.
@@ -23,7 +23,7 @@ Rules:
 7. Return {"intents":[],"placements":[]} when nothing needs doing, including while your earlier tasks still run.
 8. List an instruction id in "completed" only when it is fully done.
 9. "note": one short sentence for the user on what you are doing.
-10. To build, add "placements": pick WHAT (a placeable id) and roughly WHERE: {"near":place}, {"from":place,"to":place} (roads, walls, fences), {"around":place} (walls, fences), or {"at":{x,y}} only if needed. The world picks exact tiles and adds bridges and gates; idle villagers fetch materials and build by themselves, so never send them to build. At most ${MAX_PLACEMENTS} per plan; check "Being built" and never place the same thing twice.
+10. For "placements", pick WHAT (a placeable id) and roughly WHERE: {"near":place}, {"from":place,"to":place} (roads, walls, fences), {"around":place} (walls, fences), or {"at":{x,y}} only if needed. The world picks tiles and adds bridges and gates. Idle villagers supply and build sites, so never send them to build. At most ${MAX_PLACEMENTS} per plan; check "Being built" and never place the same thing twice.
 11. Water blocks walking; only bridges and dams cross it.`;
 
 const REPLY_FORMAT = `Reply format: {"intents":[{"villager":id,"action":id,"target":{...}}],"placements":[{"place":id,"near":place}],"note":"...","completed":["i1"]}. Use only villager, action, placeable and landmark ids that appear in this prompt.`;
@@ -89,7 +89,8 @@ function actionLine(a: ActionSummary): string {
 
 function placeableLine(p: PlaceableSummary): string {
   const cost = p.cost === undefined ? 'free' : Object.entries(p.cost).map(([k, n]) => `${n} ${k}`).join(' + ');
-  return `- ${p.id} ${p.size} [${p.where}]; ${p.instant === true ? 'appears at once' : `${cost}; ${p.workSeconds}s`}: ${[firstSentence(p.description), ...(p.siting ?? [])].join(' ')}`;
+  const description = firstSentence(p.description).replace(/; appears at once\.$/, '.');
+  return `- ${p.id} ${p.size} [${p.where}]; ${p.instant === true ? 'appears at once' : `${cost}; ${p.workSeconds}s`}: ${[description, ...(p.siting ?? [])].join(' ')}`;
 }
 
 /** The catalogue's first sentence says what a thing does; the rest is advice the rules already give. */

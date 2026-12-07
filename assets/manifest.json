@@ -25954,21 +25954,23 @@
    ]
   },
   "barrel": {
-   "file": "world/props/barrel.png",
+   "file": "world/city/barrel.png",
    "size": [
-    28,
-    37
+    18,
+    24
    ],
-   "sortY": 35,
+   "origin": "project",
+   "kind": "barrel",
+   "anchor": [
+    9,
+    24
+   ],
+   "sortY": 23,
    "footprint": [
     [
      0,
      0
     ]
-   ],
-   "anchor": [
-    14,
-    35
    ]
   },
   "barrels": {
@@ -25994,21 +25996,23 @@
    ]
   },
   "crate": {
-   "file": "world/props/crate.png",
+   "file": "world/city/crate.png",
    "size": [
     24,
-    32
+    26
    ],
-   "sortY": 30,
+   "origin": "project",
+   "kind": "crate",
+   "anchor": [
+    12,
+    26
+   ],
+   "sortY": 25,
    "footprint": [
     [
      0,
      0
     ]
-   ],
-   "anchor": [
-    12,
-    30
    ]
   },
   "sawhorse": {
@@ -26530,6 +26534,86 @@
    "facing": "e",
    "flipForWest": true,
    "note": "sits on water: the foam ring is the waterline; no ground shadow"
+  },
+  "sacks": {
+   "file": "world/city/sacks.png",
+   "size": [
+    26,
+    20
+   ],
+   "origin": "project",
+   "kind": "sacks",
+   "anchor": [
+    13,
+    20
+   ],
+   "sortY": 19,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "woodpile": {
+   "file": "world/city/woodpile.png",
+   "size": [
+    30,
+    22
+   ],
+   "origin": "project",
+   "kind": "woodpile",
+   "anchor": [
+    15,
+    22
+   ],
+   "sortY": 21,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "flower_planter": {
+   "file": "world/city/flower_planter.png",
+   "size": [
+    22,
+    20
+   ],
+   "origin": "project",
+   "kind": "flower_planter",
+   "anchor": [
+    11,
+    20
+   ],
+   "sortY": 19,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "scarecrow": {
+   "file": "world/city/scarecrow.png",
+   "size": [
+    26,
+    44
+   ],
+   "origin": "project",
+   "kind": "scarecrow",
+   "anchor": [
+    13,
+    44
+   ],
+   "sortY": 43,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
   }
  },
  "animals": {
@@ -28004,6 +28088,24 @@
     ],
     "hay_bale": [
      "hay_bale"
+    ],
+    "barrel": [
+     "barrel"
+    ],
+    "crate": [
+     "crate"
+    ],
+    "sacks": [
+     "sacks"
+    ],
+    "woodpile": [
+     "woodpile"
+    ],
+    "flower_planter": [
+     "flower_planter"
+    ],
+    "scarecrow": [
+     "scarecrow"
     ],
     "cart": [
      "cart"
@@ -45538,6 +45640,144 @@
      "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
      "sources": [
       "tools/asset-pipeline/masters/town/mine.png"
+     ]
+    }
+   ]
+  },
+  "world/city/barrel.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (barrel)"
+     ]
+    }
+   ]
+  },
+  "world/city/crate.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (crate)"
+     ]
+    }
+   ]
+  },
+  "world/city/sacks.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (sacks)"
+     ]
+    }
+   ]
+  },
+  "world/city/woodpile.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (woodpile)"
+     ]
+    }
+   ]
+  },
+  "world/city/flower_planter.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (flower_planter)"
+     ]
+    }
+   ]
+  },
+  "world/city/scarecrow.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (scarecrow)"
      ]
     }
    ]

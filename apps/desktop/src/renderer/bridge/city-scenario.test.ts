@@ -8,7 +8,7 @@ describe('the city preview scenario', () => {
   const kinds = new Set(world.features().map((f) => f.kind));
 
   it('has every new building and prop for seed 3, or says in one line which it skipped', () => {
-    const wanted = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'quarry', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'cart', 'wagon', 'rowboat'];
+    const wanted = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'quarry', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow', 'cart', 'wagon', 'rowboat'];
     for (const kind of wanted) {
       const skipped = logs.some((line) => line.includes(kind.replace('_', ' ')) || (kind === 'stone_keep' && line.includes('keep')) || (kind === 'hay_bale' && line.includes('hay')));
       expect(kinds.has(kind) || skipped, kind).toBe(true);

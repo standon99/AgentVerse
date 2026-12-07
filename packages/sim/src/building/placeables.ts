@@ -83,6 +83,7 @@ const withDoorstep = (requirements: readonly SitingRequirement[] = []): readonly
 const standingPieces: readonly string[] = [
   'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry', 'mine',
   'signpost', 'lamp_post', 'bench', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
+  'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow',
 ];
 /** The same from the building's side: it is not put where something already stands on what would be its doorstep. */
 const doorstepFree: SitingRequirement = { ...recommend({ type: 'doorstep_free' }, 3, 'should keep its doorstep clear'), quiet: true };
@@ -91,6 +92,9 @@ const notHidden: SitingRequirement = { ...recommend({ type: 'not_hidden', rows: 
 const building = (rise: number, weight: number, say: string): SitingRequirement[] => [frontClear, recommend({ type: 'beside_road', within: 2, rise }, weight, say), backClear(rise), notHidden, doorstepFree];
 const home = (rise: number): SitingRequirement[] => building(rise, 6, 'is better beside a road');
 const onStreet = (rise: number): SitingRequirement[] => building(rise, 8, 'should stand on a road');
+
+const entrances = [...houses, 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep'];
+const byBuildingOrStall = recommend({ type: 'near_feature', kinds: [...entrances, 'quarry', 'well', 'market_stall'], within: 2 }, 6, 'belongs by a building or a stall');
 
 const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   hut: home(2),
@@ -115,6 +119,15 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   fountain: [squareRoad],
   statue: [squareRoad],
   hay_bale: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs by a field')],
+  barrel: [byBuildingOrStall],
+  crate: [byBuildingOrStall],
+  sacks: [byBuildingOrStall],
+  woodpile: [recommend({ type: 'near_feature', kinds: [...houses, 'workshop'], within: 2 }, 6, 'belongs by a home or a workshop')],
+  flower_planter: [{
+    ...besideRoad(1, 6, 'is better beside a road, a square or a door'),
+    alternative: { type: 'near_feature', kinds: [...entrances, 'fountain'], within: 1 },
+  }],
+  scarecrow: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs in or by a field')],
   cart: [vehicleRoad],
   wagon: [vehicleRoad],
   market_stall: [besideRoad(2, 8, 'should stand on a road'), recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
@@ -230,6 +243,12 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   decoration('bench', 'Bench', 'A bench to sit on.', { w: 1, h: 1 }, { wood: 2 }, 8),
   decoration('signpost', 'Signpost', 'Points the way; walkers pass over it.', { w: 1, h: 1 }, { wood: 1 }, 5),
   { ...decoration('hay_bale', 'Hay bale', 'A hay bale for a farm; appears at once.', { w: 1, h: 1 }, {}, 0), category: 'farming', instant: true },
+  decoration('barrel', 'Barrel', 'An oak barrel with iron hoops.', { w: 1, h: 1 }, { wood: 2 }, 6),
+  decoration('crate', 'Crate', 'Two stacked wooden crates.', { w: 1, h: 1 }, { wood: 3 }, 8),
+  { ...decoration('sacks', 'Grain sack pile', 'Three tied sacks of grain.', { w: 1, h: 1 }, { wood: 1 }, 5), category: 'farming' },
+  decoration('woodpile', 'Woodpile', 'Split logs stacked between stakes.', { w: 1, h: 1 }, { wood: 3 }, 8),
+  decoration('flower_planter', 'Flower planter', 'A wooden tub full of flowers.', { w: 1, h: 1 }, { wood: 2 }, 6),
+  { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming' },
   decoration('cart', 'Cart', 'A hand cart.', { w: 2, h: 1 }, { wood: 4 }, 20),
   decoration('wagon', 'Wagon', 'A farm wagon.', { w: 2, h: 1 }, { wood: 6 }, 30),
   { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },

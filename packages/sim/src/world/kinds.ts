@@ -313,6 +313,12 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   // Something to read, not to bump into: walkers pass over it.
   built('signpost', 'signpost', ['built', 'sign'], false),
   built('hay_bale', 'hay bale', ['built', 'farm_prop'], true),
+  built('barrel', 'barrel', ['built', 'yard_prop'], true),
+  built('crate', 'crate', ['built', 'yard_prop'], true),
+  built('sacks', 'sacks', ['built', 'farm_prop'], true),
+  built('woodpile', 'woodpile', ['built', 'yard_prop'], true),
+  built('flower_planter', 'flower planter', ['built', 'yard_prop'], true),
+  built('scarecrow', 'scarecrow', ['built', 'farm_prop'], true),
   { ...built('cart', 'cart', ['built', 'vehicle'], true), footprint: { w: 2, h: 1 } },
   { ...built('wagon', 'wagon', ['built', 'vehicle'], true), footprint: { w: 2, h: 1 } },
   // Floats: only on water, and the water flows on around it.
