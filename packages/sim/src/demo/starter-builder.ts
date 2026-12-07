@@ -4,7 +4,7 @@ import { ORTHOGONAL, type Point } from '../core/geometry.js';
 import type { World } from '../world.js';
 import { treeSpotsCoveringTile } from '../world/tree-room.js';
 import { distance, tiles } from './clear-village.js';
-import { interior, yardTile } from './starter-site.js';
+import { inSquare, interior, yardTile } from './starter-site.js';
 
 export interface StarterPlacement {
   readonly id: string;
@@ -33,11 +33,24 @@ export class StarterBuilder {
   readonly skipped: StarterSkip[] = [];
   readonly roads = new Map<string, Point>();
   readonly square: Point;
-  readonly world: World;
+  world: World;
 
   constructor(world: World, square: Point) {
     this.world = world;
     this.square = square;
+  }
+
+  fork(): StarterBuilder {
+    const trial = new StarterBuilder(this.world.fork(), this.square);
+    trial.placed.push(...this.placed);
+    for (const [id, point] of this.roads) trial.roads.set(id, point);
+    return trial;
+  }
+
+  adopt(trial: StarterBuilder): void {
+    this.world = trial.world;
+    this.placed.splice(0, this.placed.length, ...trial.placed);
+    for (const [id, point] of trial.roads) this.roads.set(id, point);
   }
 
   skip(id: string, reason: string): void {
@@ -75,6 +88,32 @@ export class StarterBuilder {
       return true;
     });
     if (paved.length > 0) this.placed.push({ id: 'road', tiles: paved });
+  }
+
+  ground(id: 'dirt' | 'meadow', points: readonly Point[]): void {
+    if (id === 'dirt') this.clear(points.filter((p) => {
+      const feature = this.world.map.featureAt(p.x, p.y);
+      return feature !== undefined && this.world.kinds.features.get(feature.kind)?.blocksMovement === true;
+    }));
+    const painted = points.filter((p) => !this.roads.has(key(p)) && yardTile(this.world, p) &&
+      this.world.applyUserEdit({ type: 'setGround', ground: id, ...p }).ok);
+    if (painted.length > 0) this.placed.push({ id, tiles: painted });
+  }
+
+  canPave(points: readonly Point[]): boolean {
+    const added = new Set(points.map(key));
+    const road = (p: Point): boolean => !inSquare(this.square, p) && (added.has(key(p)) || this.roads.has(key(p)));
+    return points.every((p) => {
+      if (!this.roadable(p)) return false;
+      if (inSquare(this.square, p) || this.roads.has(key(p))) return true;
+      return [[1, 0], [0, 1]].every(([dx, dy]) => {
+        let run = 1;
+        for (const side of [1, -1]) {
+          for (let step = 1; road({ x: p.x + side * step * dx!, y: p.y + side * step * dy! }); step++) run++;
+        }
+        return run <= 9;
+      });
+    });
   }
 
   canStand(id: string, at: Point): boolean {
@@ -133,11 +172,13 @@ export class StarterBuilder {
   }
 
   /** Prefer the shortest connection with few bends, and keep paths out of reserved footprints. */
-  connect(target: Point, limit: number, reserved: ReadonlySet<string> = new Set(), allowTwoTurns = false): Point[] | undefined {
-    const valid = (p: Point): boolean => !reserved.has(key(p)) && this.roadable(p);
+  connect(target: Point, limit: number, reserved: ReadonlySet<string> = new Set(), allowTwoTurns = false, paved = true,
+    originsFrom: Iterable<Point> = this.roads.values()): Point[] | undefined {
+    const valid = (p: Point): boolean => !reserved.has(key(p)) && this.roadable(p) &&
+      (!paved || this.roads.has(key(p)) || !beside(p).some((q) => inSquare(this.square, q)));
     if (!valid(target)) return undefined;
     let best: { path: Point[]; score: number } | undefined;
-    const origins = [...this.roads.values()].filter((p) => distance(p, target) <= limit)
+    const origins = [...originsFrom].filter((p) => distance(p, target) <= limit)
       .sort((a, b) => distance(a, target) - distance(b, target));
     for (const start of origins) {
       const length = distance(start, target);
@@ -145,7 +186,8 @@ export class StarterBuilder {
       const route = (turns: readonly Point[]): void => {
         const path = turns.flatMap((turn, index) => index === 0 ? [turn] : straight(turns[index - 1]!, turn).slice(1));
         const score = path.length + 2 * (turns.length - 2);
-        if (path.length > limit + 1 || (best !== undefined && best.score <= score) || !path.every(valid)) return;
+        if (path.length > limit + 1 || (best !== undefined && best.score <= score) || !path.every(valid) ||
+          (paved && !this.canPave(path))) return;
         const lastRoad = path.findLastIndex((p) => this.roads.has(key(p)));
         best = { path: path.slice(lastRoad), score };
       };
@@ -163,7 +205,27 @@ export class StarterBuilder {
         }
       }
     }
-    return best?.path;
+    if (best) return best.path;
+    return paved && allowTwoTurns && limit > 15 ? this.detour(target, limit, valid) : undefined;
+  }
+
+  private detour(target: Point, limit: number, valid: (p: Point) => boolean): Point[] | undefined {
+    const queue = [{ path: [target], heading: '', run: 1 }];
+    const seen = new Set<string>();
+    for (const { path, heading, run } of queue) {
+      const point = path.at(-1)!;
+      if (this.roads.has(key(point)) && this.canPave(path)) return path.reverse();
+      if (path.length > limit) continue;
+      for (const { dx, dy, dir } of ORTHOGONAL) {
+        const next = { x: point.x + dx, y: point.y + dy };
+        const stretch = heading === dir ? run + 1 : 2;
+        const state = `${key(next)},${dir},${stretch}`;
+        if (stretch > 9 || seen.has(state) || !valid(next) || path.some((p) => key(p) === key(next))) continue;
+        seen.add(state);
+        queue.push({ path: [...path, next], heading: dir, run: stretch });
+      }
+    }
+    return undefined;
   }
 
   shadeClear(): void {
