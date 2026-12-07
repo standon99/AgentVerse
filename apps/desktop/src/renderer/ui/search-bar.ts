@@ -50,12 +50,15 @@ export class SearchBar {
       const controls = corner.getBoundingClientRect();
       const gap = 10;
       const leftEdge = controls.right - bounds.left + gap;
-      const available = bounds.width - leftEdge - gap;
+      // An open panel on the right takes its width out of the room the bar has.
+      const rightEdge = Array.from(document.querySelectorAll('.side-panel.open'))
+        .reduce((edge, panel) => Math.min(edge, panel.getBoundingClientRect().left - bounds.left), bounds.width);
+      const available = rightEdge - leftEdge - gap;
       const focused = document.activeElement === this.input;
       const compact = available < MIN_FIELD_WIDTH;
       const below = compact && (focused || available < 40);
-      const width = compact && !focused ? 36 : Math.min(FIELD_WIDTH, below ? bounds.width - 2 * gap : available);
-      const left = Math.max(below ? gap : leftEdge, (bounds.width - width) / 2);
+      const width = compact && !focused ? 36 : Math.min(FIELD_WIDTH, below ? rightEdge - 2 * gap : available);
+      const left = Math.max(below ? gap : leftEdge, Math.min((bounds.width - width) / 2, rightEdge - gap - width));
       const buttonHeight = corner.firstElementChild?.getBoundingClientRect().height;
       if (buttonHeight) this.root.style.setProperty('--search-height', `${buttonHeight}px`);
       this.root.style.width = `${width}px`;
@@ -69,6 +72,11 @@ export class SearchBar {
     const observer = new ResizeObserver(layout);
     observer.observe(layer);
     observer.observe(corner);
+    // Panels slide in and out: lay out when one starts to move and again when it has settled.
+    const isPanel = (node: EventTarget | null): boolean => node instanceof HTMLElement && node.classList.contains('side-panel');
+    new MutationObserver((changes) => { if (changes.some((change) => isPanel(change.target))) layout(); })
+      .observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+    document.body.addEventListener('transitionend', (event) => { if (isPanel(event.target)) layout(); });
     this.input.addEventListener('focus', () => {
       layout();
       this.render();
