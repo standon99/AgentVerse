@@ -25537,6 +25537,20 @@
       25,
       -31
      ]
+    },
+    {
+     "id": "forge_fire",
+     "file": "world/building-animations/forge_fire.png",
+     "frames": 8,
+     "frameSize": [
+      49,
+      18
+     ],
+     "frameMs": 120,
+     "offset": [
+      15,
+      88
+     ]
     }
    ],
    "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
@@ -44309,6 +44323,29 @@
       "https://github.com/ElizaWy/LPC"
      ],
      "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: stone course along the foot of the wall"
+    }
+   ]
+  },
+  "world/building-animations/forge_fire.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (forge_fire)"
+     ]
     }
    ]
   },

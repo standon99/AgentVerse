@@ -292,6 +292,10 @@ to choose the looping frame and its source rectangle. Draw the base building,
 then draw each frame at `(left + x, top + y)` in the building's depth-sort pass.
 Offsets are in pixels from the base image's top-left and can be negative.
 
+The workshop's `forge_fire` loops eight opaque 49 × 18 firebox frames at
+120 ms per frame, offset by `[15, 88]`. Frame 0 shows a lit furnace in the
+still view. Run `node tools/asset-pipeline/review-forge-fire.mjs` to preview it.
+
 The nature set in `world/nature/` adds weighted broadleaf and conifer
 variants, a berry bush and its picked form, a stump, and a mossy rock. The
 trees and stump anchor at the trunk foot, with a few pixels of root below it.

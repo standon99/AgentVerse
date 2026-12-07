@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
 import { gableRoof } from './roofs.mjs';
-import { chimneySmoke, flutter } from './building-animations.mjs';
+import { chimneySmoke, flutter, forgeFire } from './building-animations.mjs';
 import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { cropTrim, trim, hcat, vcat, texFill, outlineOutside, outlineInside, downsampleMode, recolourByLuminance, hexRgb, lum, colourCounts } from './pixel.mjs';
@@ -440,6 +440,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     const furnace = furnaceSrc.crop(0, 0, 64, 64);
     furnace.drawAll(cropTrim(furnaceSrc, 64, 88, 64, 24).img, 6, 25); // burning logs in the firebox
     img.drawAll(furnace, eave + 4, F - 22 - 64);
+    const fire = forgeFire(outDir, files, pal, [eave + 11, F - 60], 49, 18);
     const tools = src('Objects/Small Items/Tools, Smithing.png');
     for (const [c, r, x] of [[1, 0, 70], [5, 0, 78], [9, 1, 86]]) { const t = cropTrim(tools, c * 32, r * 32, 32, 32).img; img.drawAll(t, eave + x - Math.floor(t.w / 2), under + 6); }
 
@@ -464,7 +465,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
       derived(GRIT, 'Gritty Dirt', 'workshop floor'),
       derived(BORDER, 'Textured Wood Border', 'timber posts, tie beam and wood colours for the gable'),
       project('open-fronted shed layout'),
-    ], 'derived', { kind: 'workshop', footprintSize: [3, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [eave + w / 2, F], entrance: [[1, 1]], animations: [smokeAt(chimX + 9, chimTop)], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
+    ], 'derived', { kind: 'workshop', footprintSize: [3, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [eave + w / 2, F], entrance: [[1, 1]], animations: [smokeAt(chimX + 9, chimTop), fire], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
 
   // ======================= watchtower, 2x2: tall stone tower, corbelled crenellated top =======================
