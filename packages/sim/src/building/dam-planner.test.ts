@@ -191,6 +191,35 @@ describe('an old one-tile dam', () => {
     expect(dam?.dam).toEqual({ group: dam?.id, crest: bed + 2, spillway: true, axis: 'row', holding: true });
     expect(loaded.map.waterAt(5, 5)).toBeGreaterThan(0);
   });
+
+  it('joins a row of old one-tile dams into one dam with a single spillway', () => {
+    const world = sketchWorld(valley());
+    world.setMode('creative');
+    for (const x of [4, 5, 6]) world.applyUserEdit({ type: 'placeFeature', x, y: 5, kind: 'dam' });
+    const saved = JSON.parse(JSON.stringify(world.snapshot())) as { features: { kind: string; dam?: unknown }[] };
+    for (const feature of saved.features) if (feature.kind === 'dam') delete feature.dam;
+    const loaded = World.restore(saved as never);
+    const dams = loaded.features().filter((f) => f.kind === 'dam').sort((a, b) => a.x - b.x);
+    expect(dams.map((f) => f.x)).toEqual([4, 5, 6]);
+    expect(new Set(dams.map((f) => f.dam?.group)).size).toBe(1);
+    expect(dams.every((f) => f.dam?.axis === 'row' && f.dam.holding)).toBe(true);
+    expect(dams.filter((f) => f.dam?.spillway)).toHaveLength(1);
+    // Every tile shares the crest above the lowest ground under the run, and the spillway is over that ground.
+    const lowest = Math.min(...dams.map((f) => loaded.map.elevationAt(f.x, f.y)));
+    expect(dams.every((f) => f.dam?.crest === lowest + 2)).toBe(true);
+    expect(loaded.map.elevationAt(dams.find((f) => f.dam?.spillway)!.x, 5)).toBe(lowest);
+  });
+
+  it('joins a dam put down by hand to the one-tile dam beside it, and leaves a planned dam alone', () => {
+    const world = sketchWorld(valley());
+    world.setMode('creative');
+    world.applyUserEdit({ type: 'placeFeature', x: 5, y: 5, kind: 'dam' });
+    world.applyUserEdit({ type: 'placeFeature', x: 5, y: 6, kind: 'dam' });
+    const column = world.features().filter((f) => f.kind === 'dam');
+    expect(new Set(column.map((f) => f.dam?.group)).size).toBe(1);
+    expect(column.every((f) => f.dam?.axis === 'column')).toBe(true);
+    expect(column.filter((f) => f.dam?.spillway)).toHaveLength(1);
+  });
 });
 
 it('uses the highest crest the valley can hold and reports its height', () => {

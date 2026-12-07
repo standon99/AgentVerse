@@ -2,6 +2,7 @@ import type { EventBus } from '../core/event-bus.js';
 import type { IdSource } from '../core/id-source.js';
 import type { SeededRandom } from '../core/random.js';
 import type { SimEvent } from '../events.js';
+import { joinLoneDams } from '../building/dam-planner.js';
 import { GridWaterTerrain } from '../water/grid-water-terrain.js';
 import { diffWater, type WaterChange, type WaterField, type WaterSystem } from '../water/water-system.js';
 import { drawVariant, takesVariant } from './feature-variant.js';
@@ -85,6 +86,12 @@ export class WorldEditor {
     };
     this.deps.grid.addFeature(feature);
     this.emitFeature(x, y, null, feature, by);
+    // A dam put down by hand beside another one-tile dam joins it: one wall, one spillway.
+    if (kindId === 'dam' && extra.dam === undefined) {
+      for (const joined of joinLoneDams(this.deps.grid)) {
+        this.emitFeature(joined.feature.x, joined.feature.y, joined.before, joined.feature, by);
+      }
+    }
     if (affectsWater(kind) && dam?.holding !== false) this.recomputeWater();
     return feature;
   }

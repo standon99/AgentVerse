@@ -1,7 +1,7 @@
 import { formatPoint, ORTHOGONAL, type Point } from '../core/geometry.js';
 import type { PlacementRejection } from '../events.js';
 import { OFF_MAP, type WaterField } from '../water/water-system.js';
-import type { DamAxis, TileGrid } from '../world/tile-grid.js';
+import { copyFeature, type DamAxis, type Feature, type TileGrid } from '../world/tile-grid.js';
 
 /** One tile the planner will build. Matches `PlannedPiece` without importing it (that file calls back here). */
 export interface DamTilePlan {
@@ -31,12 +31,69 @@ export function damWaterElevation(ground: number, crest: number, spillway: boole
   return Math.max(ground, spillway ? crest - 1 : crest);
 }
 
-/** A saved world from before dams had a crest: each lone dam tile is a stone dam and its own spillway. */
+/**
+ * A saved world from before dams had a crest: each dam tile becomes a stone dam, and tiles that
+ * stand side by side become one dam (see `joinLoneDams`).
+ */
 export function repairLegacyDams(grid: TileGrid): void {
   for (const feature of grid.allFeatures()) {
     if (feature.kind !== 'dam' || feature.dam !== undefined || feature.site !== undefined) continue;
     feature.dam = { group: feature.id, crest: grid.elevationAt(feature.x, feature.y) + STONE_DAM_HEIGHT, spillway: true, axis: 'row', holding: true };
   }
+  joinLoneDams(grid);
+}
+
+/**
+ * One-tile dams that stand in a straight line, touching, are one dam: a single wall with a single
+ * spillway, not a comb of weirs each letting the water through. This is what a row of the old
+ * one-tile dams was meant to be, and what a dam put down tile by tile by hand becomes. Rows are
+ * joined first, then columns among what is left. Dams the planner laid (more than one tile) are
+ * never touched. Returns each tile it changed, with a copy of how it was, so the change can be announced.
+ */
+export function joinLoneDams(grid: TileGrid): { before: Feature; feature: Feature }[] {
+  const changed: { before: Feature; feature: Feature }[] = [];
+  const tilesInGroup = new Map<string, number>();
+  for (const feature of grid.allFeatures()) {
+    if (feature.kind === 'dam' && feature.dam !== undefined) tilesInGroup.set(feature.dam.group, (tilesInGroup.get(feature.dam.group) ?? 0) + 1);
+  }
+  const isLone = (x: number, y: number): Feature | undefined => {
+    if (!grid.inBounds(x, y)) return undefined;
+    const feature = grid.featureAt(x, y);
+    if (feature === undefined || feature.kind !== 'dam' || feature.dam === undefined || feature.site !== undefined) return undefined;
+    return tilesInGroup.get(feature.dam.group) === 1 ? feature : undefined;
+  };
+  for (const axis of ['row', 'column'] as const) {
+    const step = axis === 'row' ? { x: 1, y: 0 } : { x: 0, y: 1 };
+    for (let y = 0; y < grid.height; y++) {
+      for (let x = 0; x < grid.width; x++) {
+        // Start only at the first tile of a run, so each run is seen once.
+        if (isLone(x, y) === undefined || isLone(x - step.x, y - step.y) !== undefined) continue;
+        const run: Feature[] = [];
+        for (let k = 0; ; k++) {
+          const next = isLone(x + step.x * k, y + step.y * k);
+          if (next === undefined) break;
+          run.push(next);
+        }
+        if (run.length < 2) continue;
+        const grounds = run.map((feature) => grid.elevationAt(feature.x, feature.y));
+        const bed = Math.min(...grounds);
+        // The spillway goes over the lowest ground; among equals, the one nearest the middle.
+        const middle = (run.length - 1) / 2;
+        let spillway = 0;
+        grounds.forEach((ground, k) => {
+          if (ground === bed && (grounds[spillway] !== bed || Math.abs(k - middle) < Math.abs(spillway - middle))) spillway = k;
+        });
+        const group = (run[0] as Feature).id;
+        run.forEach((feature, k) => {
+          const before = copyFeature(feature);
+          feature.dam = { group, crest: bed + STONE_DAM_HEIGHT, spillway: k === spillway, axis, holding: true };
+          changed.push({ before, feature });
+        });
+        tilesInGroup.set(group, run.length);
+      }
+    }
+  }
+  return changed;
 }
 
 export function damHeight(placeableId: string): number {
