@@ -14,9 +14,6 @@ export interface DamTilePlan {
   readonly dam: { readonly crest: number; readonly spillway: boolean; readonly axis: DamAxis };
 }
 
-/** How far past the water each end may search for ground as high as the crest. */
-export const DAM_TIE_LIMIT = 12;
-const GREAT_DAM_TIE_LIMIT = 20;
 /** Maximum height of a stone dam above its bed. */
 export const STONE_DAM_HEIGHT = 2;
 /** Maximum height of a great dam above its bed. */
@@ -137,8 +134,8 @@ export type DamOutcome = DamDraft | { readonly ok: false; readonly code: Placeme
 
 /**
  * Plans a straight dam. `line` is the row or column the user dragged (one tile is a click, and
- * then the dam crosses the stream or the narrower span of the pond). Extend both ends to high
- * ground. The spillway goes over the lowest wet ground on the line.
+ * then the dam crosses the stream or the narrower span of the pond). The span includes the first dry tile on each bank.
+ * The spillway goes over the lowest wet ground on the line.
  */
 export function planDam(
   grid: TileGrid,
@@ -159,16 +156,14 @@ export function planDam(
     return feature?.kind === 'dam' && feature.dam?.axis === axis &&
       feature.pendingDam === undefined && !openGroups.has(feature.dam.group);
   };
-  const reach = placeableId === 'great_dam' ? GREAT_DAM_TIE_LIMIT : DAM_TIE_LIMIT;
   let tied = false;
   for (let candidate = height; candidate >= 2; candidate--) {
     const spans = located.axes.flatMap((axis) => {
-      const span = extendToCrest(grid, field, located.tiles, axis, candidate, reach, (tile) => absorbable(tile, axis));
+      const span = crossingSpan(grid, field, located.tiles, axis, candidate, (tile) => absorbable(tile, axis));
       return span === null ? [] : [{ ...span, axis }];
     }).sort((a, b) => a.tiles.length - b.tiles.length);
     const span = spans[0];
     if (span === undefined) continue;
-    tied = true;
     const { tiles, crest, axis } = span;
     for (const tile of tiles) {
       const why = blocked(tile.x, tile.y, absorbable(tile, axis));
@@ -187,6 +182,15 @@ export function planDam(
     });
     const after = preview(raised);
     const report = describeLake(grid, field, after, tiles, spillway, isTree);
+    // Try a lower crest if the new outlet runs around either abutment.
+    if (!report.overSpillway && [-1, 1].some((side) => {
+      const end = tiles[side < 0 ? 0 : tiles.length - 1]!;
+      const bank = step(end, axis, side);
+      if (!grid.inBounds(bank.x, bank.y)) return true;
+      const index = grid.index(bank.x, bank.y);
+      return field.depth[index] === 0 && after.depth[index]! > 0;
+    })) continue;
+    tied = true;
     if (report.lakeTiles === 0) continue;
     const drowned = firstDrowned(grid, field, after, tiles, drown);
     if (drowned !== null) return fail(drowned.code, drowned.reason);
@@ -262,66 +266,46 @@ function step(tile: Point, axis: DamAxis, sign: number): Point {
   return axis === 'row' ? { x: tile.x + sign, y: tile.y } : { x: tile.x, y: tile.y + sign };
 }
 
-/** Include the wet span first, then look for a high bank within reach of each end. */
-function extendToCrest(
+/** Follow one contiguous wet span and add its two immediate banks. */
+function crossingSpan(
   grid: TileGrid,
   field: WaterField,
   start: readonly Point[],
   axis: DamAxis,
   height: number,
-  reach: number,
   absorbable: (tile: Point) => boolean,
 ): { tiles: Point[]; crest: number } | null {
-  const tiles = [...start];
-  const end = (sign: number): Point => tiles[sign < 0 ? 0 : tiles.length - 1]!;
-  const add = (tile: Point, sign: number): void => {
+  const firstWet = start.find((tile) => wet(grid, field, tile))!;
+  const tiles = [firstWet];
+  for (const sign of [-1, 1]) {
+    let tile = step(firstWet, axis, sign);
+    while (grid.inBounds(tile.x, tile.y) && wet(grid, field, tile)) {
+      if (sign < 0) tiles.unshift(tile);
+      else tiles.push(tile);
+      tile = step(tile, axis, sign);
+    }
+    if (!grid.inBounds(tile.x, tile.y)) return null;
     if (sign < 0) tiles.unshift(tile);
     else tiles.push(tile);
-  };
-  const inBounds = (tile: Point): boolean => grid.inBounds(tile.x, tile.y);
-  const includeWetOrDam = (sign: number): boolean => {
-    let foundWater = false;
-    for (let next = step(end(sign), axis, sign);
-      inBounds(next) && (wet(grid, field, next) || absorbable(next));
-      next = step(end(sign), axis, sign)) {
-      add(next, sign);
-      foundWater ||= wet(grid, field, next);
+    // Carry an existing wall into the new group without adding another bank tile.
+    while (absorbable(tile)) {
+      tile = step(tile, axis, sign);
+      if (!grid.inBounds(tile.x, tile.y) || !absorbable(tile)) break;
+      if (sign < 0) tiles.unshift(tile);
+      else tiles.push(tile);
     }
-    return foundWater;
-  };
-  for (const sign of [-1, 1]) includeWetOrDam(sign);
-  for (;;) {
-    const course = tiles.filter((tile) => wet(grid, field, tile));
-    const crest = Math.min(...course.map((tile) => {
-      const index = grid.index(tile.x, tile.y);
-      const ground = grid.elevationAt(tile.x, tile.y);
-      if (field.standing[index] !== 1) return ground;
-      // On an old wall, depth is measured from the dam elevation the water sees.
-      const dam = grid.featureAtIndex(index)?.dam;
-      const bed = dam?.holding ? damWaterElevation(ground, dam.crest, dam.spillway) : ground;
-      return bed + field.depth[index]!;
-    })) + height;
-    let foundWater = false;
-    let tied = true;
-    for (const sign of [-1, 1]) {
-      const lastWet = course[sign < 0 ? 0 : course.length - 1]!;
-      while (wet(grid, field, end(sign)) || grid.elevationAt(end(sign).x, end(sign).y) < crest) {
-        const next = step(end(sign), axis, sign);
-        if (!inBounds(next) || Math.abs(next.x - lastWet.x) + Math.abs(next.y - lastWet.y) > reach) {
-          tied = false;
-          break;
-        }
-        add(next, sign);
-        const moreWater = includeWetOrDam(sign);
-        if (wet(grid, field, next) || moreWater) {
-          foundWater = true;
-          break;
-        }
-      }
-      if (foundWater) break;
-    }
-    if (!foundWater) return tied ? { tiles, crest } : null;
   }
+  if (start.some((tile) => wet(grid, field, tile) && !tiles.some((p) => p.x === tile.x && p.y === tile.y))) return null;
+
+  const crest = Math.min(...tiles.filter((tile) => wet(grid, field, tile)).map((tile) => {
+    const index = grid.index(tile.x, tile.y);
+    const ground = grid.elevationAt(tile.x, tile.y);
+    if (field.standing[index] !== 1) return ground;
+    const dam = grid.featureAtIndex(index)?.dam;
+    const bed = dam?.holding ? damWaterElevation(ground, dam.crest, dam.spillway) : ground;
+    return bed + field.depth[index]!;
+  })) + height;
+  return { tiles, crest };
 }
 
 function lowest(grid: TileGrid, tiles: readonly Point[]): Point {
@@ -376,7 +360,7 @@ function describeLake(
     }
   }
   const spillFlows = (after.depth[spill] as number) > 0 && after.standing[spill] !== 1;
-  const overSpillway = outlet === spill || (outlet < 0 && spillFlows);
+  const overSpillway = spillFlows;
   if (!overSpillway && outlet < 0) outlet = nearestNewWater(grid, before, after, spill);
   const outletPoint = outlet >= 0 ? grid.pointOf(outlet) : spillway;
   return { lakeTiles, rise: rise || newDepth, trees, overSpillway, outlet: outletPoint };

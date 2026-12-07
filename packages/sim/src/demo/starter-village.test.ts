@@ -11,8 +11,6 @@ import { defaultHomes } from './starter-homes.js';
 import { extraProps } from './starter-props.js';
 import { buildStarterVillage, type StarterVillageReport } from './starter-village.js';
 
-const DAM_REASON = 'no upstream great or stone dam preview gave a lake of at least three tiles, a dry approach and no flooding of occupied ground';
-
 function assertCleared(input: World, cleared: World): void {
   expect(cleared.mode).toBe(input.mode);
   expect(cleared.features()).toEqual(input.features().filter((f) => !isVillageFeature(input, f.kind)));
@@ -200,8 +198,11 @@ describe('starter village', () => {
     assertCleared(input, cleared);
     const report = buildStarterVillage(cleared);
     assertVillage(report);
-    expect(report.skipped.filter(({ id }) => id === 'dam')).toEqual(
-      seed === 42 ? [{ id: 'dam', reason: DAM_REASON }] : []);
+    expect(report.skipped.map(({ id }) => id)).not.toContain('dam');
+    const dam = report.world.features().filter(({ kind }) => kind === 'dam');
+    expect(dam.map(({ x, y }) => cleared.map.waterAt(x, y) > 0)).toEqual([
+      false, ...Array<boolean>(dam.length - 2).fill(true), false,
+    ]);
     expect(report.world.mode).toBe(input.mode);
     expect(buildStarterVillage(cleared).world.snapshot()).toEqual(report.world.snapshot());
     expect(input.snapshot()).toEqual(before);

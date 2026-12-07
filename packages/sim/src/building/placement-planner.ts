@@ -125,7 +125,7 @@ export class PlacementPlanner {
 
   /**
    * A dam is a straight run across a valley. The drag says the line; a single tile is laid across
-   * the flow there. The dam planner extends it into high ground and says what the lake will do.
+   * the flow there. The dam planner fits it to the crossing and previews the lake.
    */
   private planDam(def: PlaceableDefinition, form: PlacementForm, req: PlacementRequest): PlanOutcome {
     const field = this.d.editor.waterField;

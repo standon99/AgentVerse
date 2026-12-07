@@ -40,12 +40,6 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   // one shade darker (shadowed faces): scale and snap to the palette
   const darken = (img, f = 0.78) => img.clone().mapColors((c) => snapC(c.map((v) => Math.round(v * f))));
   const lighten = (img, f = 1.18) => img.clone().mapColors((c) => snapC(c.map((v) => Math.min(255, Math.round(v * f + 6)))));
-  // shift every colour k steps along the source's own colours sorted by brightness (k > 0 lighter)
-  const rampShift = (img, k, ref = img) => {
-    const cols = colourCounts([{ img: ref }]).map((c) => c.rgb).sort((a, b) => lum(a) - lum(b));
-    const near = (c) => { let bi = 0, bd = 1e9; cols.forEach((q, i) => { const d = Math.abs(q[0] - c[0]) + Math.abs(q[1] - c[1]) + Math.abs(q[2] - c[2]); if (d < bd) { bd = d; bi = i; } }); return bi; };
-    return img.clone().mapColors((c) => cols[Math.max(0, Math.min(cols.length - 1, near(c) + k))]);
-  };
   const darkestOf = (img) => colourCounts([{ img }]).map((c) => c.rgb).sort((a, b) => lum(a) - lum(b))[0];
 
   const buildings = {}, props = {};
@@ -709,40 +703,79 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
       { kind: 'rowboat', placeOn: 'water', anchor: [16, 24], sortY: 22, footprint: [[0, 0], [1, 0]], facing: 'e', flipForWest: true, note: 'sits on water: the foam ring is the waterline; no ground shadow' });
   }
 
-  // ---------- quarry, 2x2: a worked rock face, cut blocks, a timber hoist ----------
+  // ---------- quarry, 2x2 ----------
   {
-    const ROCKS = 'Terrain/Rocks, Grasslands.png';
-    const boulder = cropTrim(src(ROCKS), 0, 256, 64, 91).img;
-    const W = 64, Hh = 104, F = Hh;
-    const img = new Img(W, Hh);
-    // the rock mass at the back of the footprint
-    img.drawAll(boulder, 0, F - 24 - boulder.h);
-    // a cut face: stepped benches of dressed stone where blocks have been taken
-    // dressed faces: the rock's own colours on flat planes, with coursing marks where blocks were split
-    const rockTex = boulder.crop(14, 30, 30, 30);
-    const cut = (() => { const t = rampShift(rockTex, 1, boulder); for (let y = 0; y < t.h; y += 7) for (let x = 0; x < t.w; x++) if (t.get(x, y)[3]) t.set(x, y, ...darkestOf(rockTex), 255); return t; })();
-    const cutTop = rampShift(rockTex, 3, boulder);
-    block(img, 10, 40, F - 30, 22, 6, cut, cutTop, { open: true });
-    block(img, 22, 52, F - 42, 18, 6, darken(cut, 0.92), cutTop, { open: true });
-    for (const [x, y] of [[14, F - 46], [30, F - 40], [36, F - 50], [44, F - 56]]) { img.set(x, y, ...pal('outline', 1), 255); img.set(x + 1, y + 1, ...pal('outline', 1), 255); } // chisel marks
-    // rubble on the quarry floor
-    const peb = cropTrim(src(ROCKS), 163, 333, 27, 14).img;
-    img.drawAll(peb, 26, F - 24);
-    // cut blocks stacked at the front left
-    const cube = (x, y) => block(img, x, x + 11, y, 8, 5, cut, cutTop);
-    cube(2, F - 4); cube(14, F - 4); cube(8, F - 12);
-    // timber hoist on the right: two posts, a beam, rope and a hanging block
-    const post = (x, y0, y1) => { for (let y = y0; y < y1; y++) { img.set(x, y, ...beamC[2], 255); img.set(x + 1, y, ...beamC[1], 255); img.set(x + 2, y, ...beamC[0], 255); } };
-    post(44, F - 62, F - 6); post(58, F - 62, F - 10);
-    for (let x = 40; x < 63; x++) { img.set(x, F - 64, ...beamC[2], 255); img.set(x, F - 63, ...beamC[1], 255); img.set(x, F - 62, ...beamC[0], 255); }
-    for (let y = F - 61; y < F - 34; y++) img.set(51, y, ...pal('sand', 1), 255);
-    block(img, 47, 55, F - 26, 7, 4, cut, cutTop);
-    for (let x = 47; x <= 55; x++) img.set(x, F - 34, ...pal('sand', 0), 255);
-    outlineOutside(img, OUTLINE);
+    const F = 76;
+    const img = new Img(64, F);
+    const [edge, deep, shade, face, top, light] = ['#343043', '#484152', '#52414b', '#6f6464', '#ad988e', '#c4b59f'].map(hexRgb);
+    const rect = (x, y, w, h, colour) => img.fillRect(x, y, w, h, ...colour);
+    const earth = hexRgb('#827273');
+    const sand = pal('sand', 1);
+
+    // Exposed floor opens towards the entrance between the cut blocks and hoist.
+    rect(4, 22, 56, 42, deep);
+    rect(5, 23, 54, 39, earth);
+    rect(9, 59, 48, 9, earth);
+    rect(21, 65, 20, 7, earth);
+    rect(24, 67, 15, 9, earth);
+    rect(26, 64, 10, 12, top);
+
+    // Cut terraces join the short return wall on the left.
+    for (const [x, y, width, joints] of [
+      [4, 17, 55, [13, 35]], [8, 26, 49, [21, 42]], [13, 35, 40, [8, 25]],
+    ]) {
+      rect(x, y, width, 12, edge);
+      rect(x + 1, y + 1, width - 2, 6, top);
+      rect(x + 1, y + 1, width - 2, 1, light);
+      rect(x + 1, y + 7, width - 2, 4, face);
+      for (const joint of joints) {
+        rect(x + joint, y + 3, 1, 8, shade);
+        rect(x + joint + 2, y + 8, 3, 1, top);
+      }
+    }
+    for (const [x, y, length] of [[4, 22, 34], [8, 30, 21], [12, 39, 9]]) {
+      rect(x, y, 5, length, edge);
+      rect(x + 1, y, 3, length - 1, top);
+      rect(x + 3, y + 3, 1, length - 4, shade);
+    }
+    rect(17, 46, 33, 3, deep);
+    rect(12, 57, 12, 1, face);
+    rect(31, 55, 7, 1, face);
+    for (const [x, y, width] of [[12, 49, 3], [19, 50, 4], [29, 53, 3], [18, 55, 2], [33, 61, 2], [49, 64, 3], [53, 47, 3], [9, 56, 2]]) {
+      rect(x, y, width, 3, deep);
+      rect(x, y, width - 1, 1, top);
+    }
+
+    function blockAt(x, y, width) {
+      rect(x, y, width, 10, edge);
+      rect(x + 1, y + 1, width - 2, 3, light);
+      rect(x + 1, y + 4, width - 4, 5, top);
+      rect(x + width - 3, y + 4, 2, 5, face);
+    }
+    blockAt(6, 62, 12);
+    blockAt(16, 63, 11);
+    blockAt(8, 54, 12);
+
+    // Squared timber frame, with feet and a short lifting rope.
+    for (const [x, y] of [[41, 63], [56, 59]]) {
+      rect(x - 2, y - 2, 8, 4, deep);
+      rect(x - 2, y - 2, 7, 1, top);
+      rect(x, 36, 4, y - 35, beamC[0]);
+      rect(x, 36, 2, y - 36, beamC[1]);
+      rect(x, 38, 1, y - 39, beamC[2]);
+    }
+    for (let offset = 0; offset < 7; offset++) {
+      rect(43 + offset, 44 - offset, 3, 2, beamC[1]);
+      rect(54 - offset, 44 - offset, 3, 2, beamC[0]);
+    }
+    rect(38, 34, 24, 5, beamC[0]);
+    rect(38, 34, 24, 2, beamC[2]);
+    rect(48, 36, 3, 5, edge);
+    rect(49, 39, 1, 13, sand);
+    blockAt(46, 52, 8);
     building('quarry', img, [
-      derived(ROCKS, 'Rocks', 'large grey rock as the rock mass, its colours flattened into cut faces and dressed blocks; grey pebbles as rubble'),
       derived(BORDER, 'Textured Wood Border', 'timber colours for the hoist'),
-      project('cut benches, blocks, hoist frame, rope and chisel marks'),
+      project('cut terraces, worked floor, dressed blocks and timber hoist'),
     ], 'derived', { kind: 'quarry', footprintSize: [2, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(2, 2), entrance: [[0, 1], [1, 1]], workFrom: 'a miner stands on an entrance tile facing north and plays tool_axe with tool.pickaxe' });
   }
 

@@ -22628,7 +22628,7 @@
    "kind": "dam",
    "size": [
     32,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22647,7 +22647,7 @@
    "kind": "dam",
    "size": [
     32,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22666,7 +22666,7 @@
    "kind": "dam",
    "size": [
     32,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22684,8 +22684,8 @@
    "file": "world/dam/row.lone.png",
    "kind": "dam",
    "size": [
-    128,
-    48
+    32,
+    40
    ],
    "anchor": [
     16,
@@ -22697,20 +22697,14 @@
      0,
      0
     ]
-   ],
-   "frames": 4,
-   "frameSize": [
-    32,
-    48
-   ],
-   "frameMs": 160
+   ]
   },
   "dam.row.spillway": {
    "file": "world/dam/row.spillway.png",
    "kind": "dam",
    "size": [
     128,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22726,7 +22720,7 @@
    "frames": 4,
    "frameSize": [
     32,
-    48
+    40
    ],
    "frameMs": 160
   },
@@ -22791,7 +22785,7 @@
    "file": "world/dam/column.lone.png",
    "kind": "dam",
    "size": [
-    128,
+    32,
     32
    ],
    "anchor": [
@@ -22804,13 +22798,7 @@
      0,
      0
     ]
-   ],
-   "frames": 4,
-   "frameSize": [
-    32,
-    32
-   ],
-   "frameMs": 160
+   ]
   },
   "dam.column.spillway": {
    "file": "world/dam/column.spillway.png",
@@ -25575,7 +25563,7 @@
    "file": "world/city/quarry.png",
    "size": [
     64,
-    104
+    76
    ],
    "origin": "derived",
    "kind": "quarry",
@@ -25585,9 +25573,9 @@
    ],
    "anchor": [
     16,
-    104
+    76
    ],
-   "sortY": 103,
+   "sortY": 75,
    "footprint": [
     [
      0,
@@ -45718,22 +45706,6 @@
    "origin": "derived",
    "credits": [
     {
-     "source": "lpc-revised/Terrain/Rocks, Grasslands.png",
-     "authors": [
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Eliza Wyatt. / credit entry \"Rocks\" in Terrain/Credits.txt / modified for AgentVerse: large grey rock as the rock mass, its colours flattened into cut faces and dressed blocks; grey pebbles as rubble"
-    },
-    {
      "source": "lpc-revised/Structure/Wall Borders/Textured Wood Border.png",
      "authors": [
       "Lanea Zimmerman (Sharm)",
@@ -45765,7 +45737,7 @@
      "projectMade": true,
      "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut benches, blocks, hoist frame, rope and chisel marks)"
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut terraces, worked floor, dressed blocks and timber hoist)"
      ]
     }
    ]
