@@ -207,6 +207,13 @@ describe('starter village', () => {
     expect(input.snapshot()).toEqual(before);
   });
 
+  it.each([1, 3])('builds a whole village again over a cleared earlier one on seed %i', (seed) => {
+    const first = buildStarterVillage(clearVillage(World.generate({ seed, villagerCount: 8 })));
+    const again = buildStarterVillage(clearVillage(first.world));
+    assertVillage(again);
+    expect(again.skipped.map(({ id }) => id)).not.toContain('fountain');
+  });
+
   it('uses catalogue footprints for larger homes and adds optional cargo and garden props', () => {
     const input = clearVillage(World.generate({ seed: 3, villagerCount: 8 }));
     const definitions = [['cottage', 3, 2], ['house', 3, 2], ['courtyard_house', 4, 3]] as const;

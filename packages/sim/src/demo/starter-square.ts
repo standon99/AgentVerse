@@ -7,6 +7,8 @@ import { inSquare, offset, squareTiles, yardTile } from './starter-site.js';
 export function buildSquare(builder: StarterBuilder): void {
   const { world, square } = builder;
   const at = (x: number, y: number) => offset(square, x, y);
+  // Trees left standing in the square could make the basin look as if it walls a pocket off.
+  builder.clear(squareTiles(square));
   builder.stand('fountain', [at(-1, 2)]);
   const basin = new Set(tiles(at(-1, 2), 2, 2).map(key));
   builder.road(squareTiles(square).filter((p) => !basin.has(key(p))));
