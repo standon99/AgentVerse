@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toBuildMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
+import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -83,10 +83,13 @@ describe('IPC argument checks', () => {
     expect(() => toPlacement([])).toThrow();
   });
 
-  it('accepts only known build modes and whole-number tiles', () => {
-    expect(toBuildMode('instantly')).toBe('instantly');
-    expect(toBuildMode('by-villagers')).toBe('by-villagers');
-    expect(() => toBuildMode('now')).toThrow();
+  it('accepts only the two game modes', () => {
+    expect(toGameMode('survival')).toBe('survival');
+    expect(toGameMode('creative')).toBe('creative');
+    for (const bad of ['instantly', 'by-villagers', 'Survival', '', 1, null, undefined, { mode: 'creative' }]) expect(() => toGameMode(bad)).toThrow();
+  });
+
+  it('accepts only whole-number tiles', () => {
     expect(toTilePoint({ x: 4, y: 9, extra: 1 })).toEqual({ x: 4, y: 9 });
     expect(() => toTilePoint({ x: 4 })).toThrow();
     expect(() => toTilePoint('4,9')).toThrow();
@@ -136,11 +139,18 @@ describe('IPC argument checks', () => {
     await call(IPC.setWeather, 'storm');
     await call(IPC.previewGround, 'sand', { x: 1, y: 2, extra: 1 });
     await call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], true);
+    await call(IPC.setGameMode, 'creative');
+    await call(IPC.placeThing, { placeable: 'mine', at: { x: 3, y: 4 } }, 'instantly');
     expect(calls).toEqual([
       { name: 'setWeather', args: ['storm'] },
       { name: 'previewGround', args: ['sand', { x: 1, y: 2 }] },
       { name: 'paintGround', args: ['sand', [{ x: 1, y: 2 }], true] },
+      { name: 'setGameMode', args: ['creative'] },
+      // A leftover build-mode argument from an old view is not passed on: the world's mode decides.
+      { name: 'placeThing', args: [{ placeable: 'mine', at: { x: 3, y: 4 } }] },
     ]);
+    expect(() => call(IPC.setGameMode, 'peaceful')).toThrow();
+    calls.splice(3);
     expect(() => call(IPC.setWeather, 'hail')).toThrow();
     expect(() => call(IPC.previewGround, '', { x: 1, y: 2 })).toThrow();
     expect(() => call(IPC.previewGround, 'sand', { x: -1, y: 2 })).toThrow();

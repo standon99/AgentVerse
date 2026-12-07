@@ -13,6 +13,8 @@ const view: WorldView = {
   dayPhase: 'day',
   weather: 'clear',
   weatherHeld: false,
+  mode: 'creative',
+  resources: { wood: 0, stone: 0 },
   ground: Array.from({ length: 100 }, () => 'grass'),
   water: Array.from({ length: 100 }, () => 0),
   features: [hall, site],
@@ -126,4 +128,22 @@ describe('WorldState for the map editor', () => {
     state.learnKinds([{ id: 'custom:flag', label: 'changed', tags: [], blocksMovement: true }]);
     expect(state.kind('custom:flag')).toMatchObject({ label: 'flag', blocksMovement: false });
   });
+});
+
+it('applies live mode, resource and site-status updates together', () => {
+  const state = new WorldState(() => 0);
+  state.load(view);
+  let updates = 0;
+  state.subscribe({ game: () => updates++ });
+  state.apply({ timeMs: 1200, changes: [
+    { type: 'mode', mode: 'survival' },
+    { type: 'resources', resources: { wood: 4, stone: 0 } },
+    { type: 'site-status', featureId: 'site', status: 'needs stone: place a mine' },
+  ] });
+  expect(state.gameMode).toBe('survival');
+  expect(state.resources).toEqual({ wood: 4, stone: 0 });
+  expect(state.siteStatus('site')).toBe('needs stone: place a mine');
+  expect(updates).toBe(1);
+  state.apply({ timeMs: 1300, changes: [{ type: 'site-status', featureId: 'site', status: null }] });
+  expect(state.siteStatus('site')).toBeNull();
 });

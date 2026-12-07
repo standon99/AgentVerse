@@ -1,4 +1,4 @@
-import type { BuildMode, PlaceableInfo, PlacementPreviewReply } from '@agent-village/protocol';
+import type { GameMode, PlaceableInfo, PlacementPreviewReply, ResourceCounts } from '@agent-village/protocol';
 
 /** The first recommendation, with a count of any others. */
 export function formatAdvice(advice: readonly string[] | undefined): string {
@@ -52,11 +52,48 @@ export function groupEntries(entries: readonly PlaceableInfo[]): { id: GroupId; 
   return GROUPS.map((group) => ({ id: group.id, title: group.title, entries: entries.filter((entry) => groupOf(entry) === group.id) }));
 }
 
-/** What the status line says about a placement: what it is, what it costs, and how it will be built. */
-export function describePreview(entry: PlaceableInfo, preview: Extract<PlacementPreviewReply, { ok: true }>, build: BuildMode): string {
+/**
+ * What the status line says about a placement: what it is, what it costs, and how it will be
+ * built. In survival `have` is what the village holds, and a shortfall is named.
+ */
+export function describePreview(entry: PlaceableInfo, preview: Extract<PlacementPreviewReply, { ok: true }>, mode: GameMode, have?: ResourceCounts): string {
   const what = preview.tiles.length > 1 && entry.modes.some((m) => m !== 'single') ? `${entry.title}, ${preview.tiles.length} tiles` : entry.title;
   if (entry.natural) return `${what}. Click to plant it.`;
   const cost = Object.keys(preview.cost).length > 0 || !entry.instantOnly ? ` Cost: ${formatCost(preview.cost)}.` : '';
-  if (entry.instantOnly || build === 'instantly') return `${what}.${cost} Appears at once.`;
-  return `${what}.${cost} Villagers build it, ${formatWork(preview.workSeconds)} of work.`;
+  if (entry.instantOnly || mode === 'creative') return `${what}.${cost} Appears at once.`;
+  const short = have ? shortfallText(preview.cost, have) : null;
+  return `${what}.${cost} Villagers build it, ${formatWork(preview.workSeconds)} of work.${short !== null ? ` ${short}.` : ''}`;
+}
+
+// ---- Survival: what the palette offers and what the village can afford ---------------------
+
+/** Groups that are for Creative only: nature, animals and ground are not built from wood and stone. */
+export const CREATIVE_ONLY_GROUPS: readonly GroupId[] = ['nature', 'animals', 'ground'];
+
+/** The one line a dimmed group shows in Survival. */
+export const CREATIVE_ONLY_NOTE = 'For Creative: switch modes at the top to place these.';
+
+export function isCreativeOnly(group: GroupId, mode: GameMode): boolean {
+  return mode === 'survival' && CREATIVE_ONLY_GROUPS.includes(group);
+}
+
+/** What `cost` asks beyond `have`, per material, only where short. */
+export function shortfall(cost: Readonly<Record<string, number>>, have: ResourceCounts): { readonly item: keyof ResourceCounts; readonly more: number }[] {
+  const out: { item: keyof ResourceCounts; more: number }[] = [];
+  for (const item of ['wood', 'stone'] as const) {
+    const more = (cost[item] ?? 0) - have[item];
+    if (more > 0) out.push({ item, more });
+  }
+  return out;
+}
+
+/** "Needs 6 more stone", "Needs 2 more wood and 6 more stone", or null when the village can cover it. */
+export function shortfallText(cost: Readonly<Record<string, number>>, have: ResourceCounts): string | null {
+  const short = shortfall(cost, have);
+  return short.length === 0 ? null : `Needs ${short.map((s) => `${s.more} more ${s.item}`).join(' and ')}`;
+}
+
+/** Whether the palette marks an entry as more than the village holds right now (it can still be placed). Survival only. */
+export function cannotCover(entry: PlaceableInfo, mode: GameMode, have: ResourceCounts): boolean {
+  return mode === 'survival' && !entry.natural && !entry.instantOnly && shortfall(entry.cost, have).length > 0;
 }

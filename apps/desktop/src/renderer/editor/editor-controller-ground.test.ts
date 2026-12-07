@@ -23,6 +23,8 @@ const VIEW: WorldView = {
   water: Array<number>(1600).fill(0),
   weather: 'clear',
   weatherHeld: false,
+  mode: 'creative',
+  resources: { wood: 0, stone: 0 },
   features: [],
   animals: [],
   villagers: [],
@@ -235,13 +237,12 @@ describe('the ground ghost and the status line', () => {
     expect(bridge.asked).toHaveLength(2);
   });
 
-  it('says that painting is at once and the build choices do not apply while a ground is chosen', async () => {
+  it('says that painting is at once while a ground is chosen', async () => {
     const { controller } = await painter();
     controller.chooseEntry('ground:grass');
     const { status, tone } = controller.snapshot();
     expect(tone).toBe('normal');
     expect(status).toContain('paint');
     expect(status).toContain('always at once');
-    expect(status).toContain('build choices do not apply');
   });
 });

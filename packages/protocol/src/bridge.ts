@@ -4,7 +4,7 @@ import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
 import type { ShareContextReply } from './shared-context.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -127,6 +127,8 @@ export interface WorldBridge {
   setViewVisible(visible: boolean): Promise<void>;
   /** Holds the weather on one kind at once, or (`automatic`) lets it change by itself again from where it is. The hold is saved with the world. */
   setWeather(choice: WeatherChoice): Promise<EditReply>;
+  /** Switches between survival and creative at once; saved with the world. */
+  setGameMode(mode: GameMode): Promise<EditReply>;
 }
 
 /** The orchestrator panel's door to the director in the core. */
@@ -193,6 +195,7 @@ export const IPC = {
   availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
   setWeather: 'village:set-weather',
+  setGameMode: 'village:set-game-mode',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',
   getPlaceables: 'village:get-placeables',

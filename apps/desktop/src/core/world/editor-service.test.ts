@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlaceableCatalogue, TilePoint, WorldUpdate } from '@agent-village/protocol';
+import type { GameMode, PlaceableCatalogue, TilePoint, WorldUpdate } from '@agent-village/protocol';
 import type { World } from '@agent-village/sim';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
 import { EditorService, NATURE_KINDS, UNDO_LIMIT } from './editor-service.js';
@@ -8,9 +8,14 @@ import { WorldService } from './world-service.js';
 /** A scheduler that never fires: the tests move the world only through the editor. */
 const idle: Scheduler = { schedule: () => () => undefined };
 
-async function setup(): Promise<{ service: WorldService; editor: EditorService; world: World; updates: WorldUpdate[] }> {
+/**
+ * A new world starts in survival; these tests run in creative (placements stand at once, nature
+ * and ground can be changed by hand) unless they ask for survival, where placements are sites.
+ */
+async function setup(mode: GameMode = 'creative'): Promise<{ service: WorldService; editor: EditorService; world: World; updates: WorldUpdate[] }> {
   const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000, newSeed: () => 3, reportError: () => undefined, log: () => undefined });
   await service.start();
+  service.world.setMode(mode);
   const editor = new EditorService(service);
   const updates: WorldUpdate[] = [];
   service.onUpdate((u) => updates.push(u));
@@ -50,6 +55,16 @@ describe('the placeable catalogue', () => {
     for (const id of NATURE_KINDS) expect(byId.get(id)).toMatchObject({ category: 'nature', natural: true, modes: ['single'] });
   });
 
+  it('offers the mine, at its wood-only cost, and no longer the quarry', async () => {
+    const { editor, world } = await setup();
+    const ids = editor.catalogue().placeables.map((p) => p.id);
+    expect(ids).toContain('mine');
+    expect(ids).not.toContain('quarry');
+    expect(editor.catalogue().placeables.find((p) => p.id === 'mine')).toMatchObject({ footprint: { w: 2, h: 2 }, cost: { wood: 8 } });
+    // The simulation still knows the quarry, for old saves and the director.
+    expect(world.placeables.get('quarry')).toBeDefined();
+  });
+
   it('pushes the catalogue when custom kinds are registered and removed', async () => {
     const { editor, world } = await setup();
     const seen: PlaceableCatalogue[] = [];
@@ -74,7 +89,7 @@ describe('the placeable catalogue', () => {
 
 describe('placing', () => {
   it('previews a hut with its tiles and cost, and says why a spot is refused', async () => {
-    const { editor, world } = await setup();
+    const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
     const ok = editor.preview({ placeable: 'hut', at });
     expect(ok).toMatchObject({ ok: true, cost: { wood: 6, stone: 2 }, workSeconds: 40 });
@@ -89,31 +104,41 @@ describe('placing', () => {
   it('builds at once, and sends the change to the view straight away', async () => {
     const { editor, world, updates } = await setup();
     const at = freeSpot(world, 2, 2);
-    const reply = editor.place({ placeable: 'hut', at }, 'instantly');
+    const reply = editor.place({ placeable: 'hut', at });
     expect(reply).toMatchObject({ ok: true, placementId: null });
     expect(world.map.featureAt(at.x, at.y)).toMatchObject({ kind: 'hut' });
     expect(world.sites()).toHaveLength(0);
     expect(updates.some((u) => u.changes.some((c) => c.type === 'feature' && c.feature?.kind === 'hut'))).toBe(true);
   });
 
-  it('makes a construction site for villagers to build, and finishes it on request', async () => {
+  it('in creative a preview is free and at once', async () => {
     const { editor, world } = await setup();
+    const ok = editor.preview({ placeable: 'hut', at: freeSpot(world, 2, 2) });
+    expect(ok).toMatchObject({ ok: true, cost: {}, workSeconds: 0, summary: expect.stringMatching(/appears at once[.]$/) as unknown as string });
+  });
+
+  it('in survival makes a construction site for villagers to build; creative can finish it on request', async () => {
+    const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
-    const reply = editor.place({ placeable: 'hut', at }, 'by-villagers');
+    const reply = editor.place({ placeable: 'hut', at });
     expect(reply.ok && reply.placementId).toBeTruthy();
+    expect(reply.ok && reply.summary).toMatch(/^Placed /);
     expect(world.sites()).toHaveLength(1);
     expect(world.map.featureAt(at.x, at.y)?.kind).toBe('construction_site');
     const placementId = reply.ok ? (reply.placementId ?? undefined) : undefined;
+    expect(editor.finishNow(placementId)).toMatchObject({ ok: false, reason: expect.stringMatching(/switch to Creative/) as unknown as string });
+    expect(world.sites()).toHaveLength(1);
+    world.setMode('creative');
     expect(editor.finishNow(placementId)).toMatchObject({ ok: true });
     expect(world.map.featureAt(at.x, at.y)?.kind).toBe('hut');
     expect(editor.finishNow()).toEqual({ ok: false, reason: 'There is nothing being built.' });
   });
 
   it('undoes a build that villagers had finished by removing the finished thing', async () => {
-    const { editor, world } = await setup();
+    const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
-    editor.place({ placeable: 'hut', at }, 'by-villagers');
-    editor.finishNow();
+    editor.place({ placeable: 'hut', at });
+    world.completeConstructionNow();
     expect(world.map.featureAt(at.x, at.y)?.kind).toBe('hut');
     expect(editor.undo()).toMatchObject({ ok: true });
     expect(world.map.featureAt(at.x, at.y)).toBeUndefined();
@@ -121,9 +146,9 @@ describe('placing', () => {
   });
 
   it('undoes a build still going on by cancelling its sites', async () => {
-    const { editor, world } = await setup();
+    const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
-    editor.place({ placeable: 'hut', at }, 'by-villagers');
+    editor.place({ placeable: 'hut', at });
     expect(world.sites()).toHaveLength(1);
     expect(editor.undo()).toMatchObject({ ok: true });
     expect(world.sites()).toHaveLength(0);
@@ -134,16 +159,16 @@ describe('placing', () => {
     const { editor, world } = await setup();
     const at = freeSpot(world, 2, 2);
     editor.placeNatural('flowers', { x: at.x + 1, y: at.y + 1 });
-    expect(editor.place({ placeable: 'hut', at }, 'instantly').ok).toBe(true);
+    expect(editor.place({ placeable: 'hut', at }).ok).toBe(true);
     expect(world.map.featureAt(at.x + 1, at.y + 1)?.kind).toBe('hut');
     expect(editor.undo()).toMatchObject({ ok: true });
     expect(world.map.featureAt(at.x + 1, at.y + 1)?.kind).toBe('flowers');
   });
 
   it('cancels a placement and says that cancelling cannot be undone', async () => {
-    const { editor, world } = await setup();
+    const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
-    const reply = editor.place({ placeable: 'hut', at }, 'by-villagers');
+    const reply = editor.place({ placeable: 'hut', at });
     const id = reply.ok ? reply.placementId : null;
     expect(editor.cancelPlacement(id ?? '')).toMatchObject({ ok: true });
     expect(world.sites()).toHaveLength(0);
@@ -161,7 +186,7 @@ describe('placing', () => {
     const before = [0, 1, 2, 3, 4, 5].map((dx) => world.map.groundAt(from.x + dx, from.y));
     const preview = editor.preview({ placeable: 'road', from, to });
     expect(preview.ok && preview.tiles.length).toBeGreaterThanOrEqual(6);
-    expect(editor.place({ placeable: 'road', from, to }, 'instantly').ok).toBe(true);
+    expect(editor.place({ placeable: 'road', from, to }).ok).toBe(true);
     expect(world.map.groundAt(from.x + 2, from.y)).toBe('road');
     const undone = editor.undo();
     expect(undone.ok).toBe(true);
@@ -174,7 +199,7 @@ describe('placing', () => {
       const at = freeSpot(world, 1, 1, i * 12);
       const request = { placeable, from: at, to: at };
       expect(editor.preview(request)).toMatchObject({ ok: true, tiles: [at] });
-      expect(editor.place(request, 'instantly').ok).toBe(true);
+      expect(editor.place(request).ok).toBe(true);
     }
   });
 
@@ -182,7 +207,7 @@ describe('placing', () => {
     const { editor, world } = await setup();
     const a = freeSpot(world, 7, 6);
     const around = { x0: a.x, y0: a.y, x1: a.x + 4, y1: a.y + 3 };
-    expect(editor.place({ placeable: 'fence', around }, 'instantly').ok).toBe(true);
+    expect(editor.place({ placeable: 'fence', around }).ok).toBe(true);
     // The ring stands one tile outside the area, so the area itself stays free.
     expect(world.map.featureAt(a.x - 1, a.y - 1)?.kind).toBe('fence');
     expect(editor.undo()).toMatchObject({ ok: true });
@@ -192,7 +217,7 @@ describe('placing', () => {
   it('puts a farm plot down at a size', async () => {
     const { editor, world } = await setup();
     const at = freeSpot(world, 5, 4);
-    const reply = editor.place({ placeable: 'farm_plot', at, size: { w: 5, h: 4 } }, 'instantly');
+    const reply = editor.place({ placeable: 'farm_plot', at, size: { w: 5, h: 4 } });
     expect(reply.ok).toBe(true);
     expect(world.map.groundAt(at.x + 4, at.y + 3)).toBe('tilled_soil');
     expect(editor.undo().ok).toBe(true);
@@ -212,7 +237,7 @@ describe('placing', () => {
     expect(spanned).toBeDefined();
     if (!spanned) return;
     expect(spanned.tiles.length).toBeGreaterThanOrEqual(1);
-    expect(editor.place({ placeable: 'bridge', at: spanned.at }, 'instantly').ok).toBe(true);
+    expect(editor.place({ placeable: 'bridge', at: spanned.at }).ok).toBe(true);
     for (const t of spanned.tiles) expect(world.map.featureAt(t.x, t.y)?.kind).toBe('bridge');
     expect(editor.undo()).toMatchObject({ ok: true });
     for (const t of spanned.tiles) expect(world.map.featureAt(t.x, t.y)).toBeUndefined();
@@ -220,14 +245,14 @@ describe('placing', () => {
     const land = freeSpot(world, 1, 1);
     const refused = editor.preview({ placeable: 'bridge', at: land });
     expect(refused).toEqual({ ok: false, reason: expect.stringMatching(/^There is no water at [0-9]+,[0-9]+ for a bridge to cross[.]$/) });
-    expect(editor.place({ placeable: 'bridge', at: land }, 'instantly').ok).toBe(false);
+    expect(editor.place({ placeable: 'bridge', at: land }).ok).toBe(false);
   });
 
   it('places a custom thing, built at once whatever the mode', async () => {
-    const { editor, world } = await setup();
+    const { editor, world } = await setup('survival');
     world.registerCustomKind({ id: 'custom:flag', title: 'Flag', description: 'A flag.', category: 'decoration', footprint: { w: 1, h: 1 }, blocksMovement: false, build: { instant: true } });
     const at = freeSpot(world, 1, 1);
-    expect(editor.place({ placeable: 'custom:flag', at }, 'by-villagers').ok).toBe(true);
+    expect(editor.place({ placeable: 'custom:flag', at }).ok).toBe(true);
     expect(world.map.featureAt(at.x, at.y)?.kind).toBe('custom:flag');
   });
 
@@ -292,11 +317,11 @@ describe('animals and what a placement really builds', () => {
   it('places an animal on click, removes it with the eraser, and brings it back on undo', async () => {
     const { editor, world } = await setup();
     const at = freeSpot(world, 1, 1);
-    expect(editor.place({ placeable: 'sheep', at }, 'instantly')).toMatchObject({ ok: true });
+    expect(editor.place({ placeable: 'sheep', at })).toMatchObject({ ok: true });
     expect(world.animals().filter((a) => a.species === 'sheep')).toHaveLength(1);
     expect(editor.undo()).toMatchObject({ ok: true });
     expect(world.animals()).toHaveLength(0);
-    editor.place({ placeable: 'dog', at }, 'instantly');
+    editor.place({ placeable: 'dog', at });
     const dog = world.animals()[0];
     expect(dog?.species).toBe('dog');
     expect(editor.removeAnimal(dog?.id ?? '')).toMatchObject({ ok: true });
@@ -332,7 +357,7 @@ describe('moving and removing', () => {
   it('moves a tree and a two-tile building as one piece, and explains a refusal', async () => {
     const { editor, world } = await setup();
     const at = freeSpot(world, 2, 2);
-    editor.place({ placeable: 'hut', at }, 'instantly');
+    editor.place({ placeable: 'hut', at });
     const to = freeSpot(world, 2, 2, 40);
     // Any tile of the footprint finds the hut.
     expect(editor.previewMove({ x: at.x + 1, y: at.y + 1 }, to)).toMatchObject({ ok: true });
@@ -362,9 +387,9 @@ describe('moving and removing', () => {
   });
 
   it('cancels a site when it is removed, and brings it back as a new one on undo', async () => {
-    const { editor, world } = await setup();
+    const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
-    editor.place({ placeable: 'hut', at }, 'by-villagers');
+    editor.place({ placeable: 'hut', at });
     expect(editor.removeFeature(at)).toMatchObject({ ok: true });
     expect(world.sites()).toHaveLength(0);
     const undone = editor.undo();
@@ -426,7 +451,7 @@ describe('painting ground', () => {
     const { editor, world } = await setup();
     // The hut goes first: free spots keep clear of what already stands.
     const hut = freeSpot(world, 2, 2);
-    expect(editor.place({ placeable: 'hut', at: hut }, 'instantly').ok).toBe(true);
+    expect(editor.place({ placeable: 'hut', at: hut }).ok).toBe(true);
     const tiles = row(world, 4);
     const start = editor.undoState().depth;
     const original = groundOf(world, tiles);
@@ -445,9 +470,9 @@ describe('painting ground', () => {
     const { editor, world } = await setup();
     // A hut, then a road, then the free tiles: each keeps clear of what is already there.
     const hut = freeSpot(world, 2, 2);
-    editor.place({ placeable: 'hut', at: hut }, 'instantly');
+    editor.place({ placeable: 'hut', at: hut });
     const a = freeSpot(world, 6, 1);
-    editor.place({ placeable: 'road', from: a, to: { x: a.x + 3, y: a.y } }, 'instantly');
+    editor.place({ placeable: 'road', from: a, to: { x: a.x + 3, y: a.y } });
     const roadTile = { x: a.x + 1, y: a.y };
     expect(world.map.groundAt(roadTile.x, roadTile.y)).toBe('road');
     const free = row(world, 2);

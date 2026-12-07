@@ -2,7 +2,9 @@ import type {
   AnimalDropReply,
   DropReply,
   EditReply,
+  GameMode,
   PickUpReply,
+  ResourceCounts,
   VillagerId,
   WeatherChoice,
   WorldChange,
@@ -16,7 +18,7 @@ import type {
 } from '@agent-village/protocol';
 import { World, type IntentTarget, type Point, type SimEvent, type VillagerView as SimVillager } from '@agent-village/sim';
 import type { DocumentStore, Scheduler } from '../ports.js';
-import { animalOf, buildWorldView, translateEvent, worldVillagers } from './world-translation.js';
+import { animalOf, buildWorldView, statusChanges, translateEvent, worldVillagers } from './world-translation.js';
 
 export interface WorldServiceOptions {
   /** Simulation tick while the village is on screen. */
@@ -89,6 +91,8 @@ export class WorldService {
   private running = false;
   private saveQueue: Promise<void> = Promise.resolve();
   private savedOnce = false;
+  private lastResources: ResourceCounts | undefined;
+  private lastStatuses: ReadonlyMap<string, string> = new Map();
   private readonly pickedFrom = new Map<VillagerId, Point>();
   private readonly animalPickedFrom = new Map<string, Point>();
 
@@ -109,6 +113,8 @@ export class WorldService {
     const restored = await this.restore();
     const world = restored ?? this.generate();
     this.worldValue = world;
+    this.lastResources = world.resources();
+    this.lastStatuses = world.siteStatuses();
     this.centre = world.snapshot().start;
     world.on((event) => this.handleSimEvent(event));
     this.running = true;
@@ -329,6 +335,34 @@ export class WorldService {
     return { ok: true, summary: choice === 'automatic' ? 'The weather changes by itself again.' : `The weather is held on ${choice}.` };
   }
 
+  /** Switches between survival and creative at once. */
+  setGameMode(mode: GameMode): EditReply {
+    if (this.world.mode !== mode) {
+      this.world.setMode(mode);
+      this.flushSoon();
+      this.save();
+    }
+    return { ok: true, summary: mode === 'survival' ? 'Survival: villagers build with the wood and stone they gather.' : 'Creative: everything is placed at once and free.' };
+  }
+
+  /**
+   * Resource totals and site statuses are read off the world rather than its events (stock moves
+   * in many ways); what differs from the last reading becomes changes for the view.
+   */
+  private totalsChanged(): WorldChange[] {
+    const world = this.world;
+    const changes: WorldChange[] = [];
+    const resources = world.resources();
+    if (this.lastResources === undefined || this.lastResources.wood !== resources.wood || this.lastResources.stone !== resources.stone) {
+      if (this.lastResources !== undefined) changes.push({ type: 'resources', resources: { ...resources } });
+      this.lastResources = resources;
+    }
+    const statuses = world.siteStatuses();
+    changes.push(...statusChanges(this.lastStatuses, statuses, (id) => world.map.featureById(id)?.site !== undefined));
+    this.lastStatuses = statuses;
+    return changes;
+  }
+
   /** Marks a villager busy (agent work, asleep) or free for village life. Idempotent. */
   setBusy(villagerId: VillagerId, busy: boolean, reason: string): void {
     const current = this.world.villager(villagerId);
@@ -459,6 +493,7 @@ export class WorldService {
   }
 
   private flush(now: number): void {
+    this.pending.push(...this.totalsChanged());
     if (this.pending.length === 0 && now - this.lastSentAt < this.options.heartbeatMs) {
       return;
     }

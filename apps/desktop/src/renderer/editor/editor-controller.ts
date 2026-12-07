@@ -1,18 +1,19 @@
 import type {
-  BuildMode,
   EditorBridge,
   EditorPlacement,
   EditReply,
   FeatureKindInfo,
+  GameMode,
   PlaceableCatalogue,
   PlaceableInfo,
   PlacementMode,
   PlacementPreviewReply,
+  ResourceCounts,
   TilePoint,
   WorldFeature,
 } from '@agent-village/protocol';
 import { FEATURE_VARIANT_LIMIT } from '@agent-village/sim';
-import { describePreview } from './editor-format.js';
+import { CREATIVE_ONLY_NOTE, describePreview, groupOf, isCreativeOnly } from './editor-format.js';
 import type { Ghost, GhostState, Highlight } from './ghost.js';
 import { groundEntries, isGroundEntry } from './ground-entries.js';
 import { extendStroke, startStroke, type Stroke } from './ground-stroke.js';
@@ -39,6 +40,12 @@ export interface EditorWorld {
   siteCount(): number;
   /** How many open sites share one placement. */
   siteCountOf(placementId: string): number;
+  /** The world's game mode. */
+  readonly gameMode: GameMode;
+  /** The village's wood and stone. */
+  readonly resources: ResourceCounts;
+  /** What a site still needs, or null. */
+  siteStatus(featureId: string): string | null;
 }
 
 export interface EditorDeps {
@@ -75,7 +82,9 @@ export interface EditorSnapshot {
   readonly entryId: string | undefined;
   /** How the chosen thing is being placed (a wall can be a line or a ring). */
   readonly mode: PlacementMode | undefined;
-  readonly build: BuildMode;
+  /** The world's game mode: survival builds through villagers, creative places at once. */
+  readonly gameMode: GameMode;
+  readonly resources: ResourceCounts;
   readonly catalogue: readonly PlaceableInfo[];
   readonly status: string;
   readonly advice: readonly string[] | undefined;
@@ -112,7 +121,6 @@ export class EditorController {
   private entry: PlaceableInfo | undefined;
   private naturalVariant = FEATURE_VARIANT_LIMIT - 1;
   private shape: PlacementMode | undefined;
-  private build: BuildMode = 'instantly';
   private catalogueValue: readonly PlaceableInfo[] = [];
   private cursor: TilePoint | undefined;
   private hovered: WorldFeature | undefined;
@@ -130,6 +138,7 @@ export class EditorController {
   private undoDepth = 0;
   private undoNext: string | null = null;
   private openSites = 0;
+  private lastGameMode: GameMode | undefined;
   private busy = false;
   private readonly listeners = new Set<() => void>();
   private readonly previews: LatestGate<EditorPlacement, PlacementPreviewReply>;
@@ -207,10 +216,6 @@ export class EditorController {
     return this.entry ? (this.shape ?? this.entry.modes[0]) : undefined;
   }
 
-  get buildMode(): BuildMode {
-    return this.build;
-  }
-
   get grab(): Grab | undefined {
     return this.grabValue;
   }
@@ -236,7 +241,8 @@ export class EditorController {
       tool: this.tool,
       entryId: this.entry?.id,
       mode: this.mode,
-      build: this.build,
+      gameMode: this.deps.world.gameMode,
+      resources: this.deps.world.resources,
       catalogue: this.catalogueValue,
       status: text,
       advice,
@@ -261,6 +267,10 @@ export class EditorController {
   chooseEntry(id: string): void {
     const entry = this.catalogueValue.find((p) => p.id === id);
     if (!entry) return;
+    if (isCreativeOnly(groupOf(entry), this.deps.world.gameMode)) {
+      this.deps.notify(CREATIVE_ONLY_NOTE, 'refusal');
+      return;
+    }
     if (this.entry?.id === id) {
       this.dropEntry();
       return;
@@ -303,13 +313,23 @@ export class EditorController {
     this.emit();
   }
 
-  setBuildMode(mode: BuildMode): void {
-    this.build = mode;
+  /**
+   * The game mode, the village's stock or a site's status changed. A new mode changes every
+   * answer (creative is free), so they are asked again; stock and statuses only change words.
+   */
+  gameChanged(): void {
+    if (this.deps.world.gameMode !== this.lastGameMode) {
+      this.lastGameMode = this.deps.world.gameMode;
+      this.invalidate();
+      return;
+    }
     this.emit();
   }
 
-  /** The world changed (a placement, a move, a growing tree): answers about it may be out of date. */
+  /** The world changed (a placement, a move, a growing tree, the game mode): answers about it may be out of date. */
   invalidate(): void {
+    // A creative-only entry is put away when the world turns to survival.
+    if (this.entry && isCreativeOnly(groupOf(this.entry), this.deps.world.gameMode)) this.reset();
     this.previews.reset();
     this.preview = undefined;
     this.groundPreviews.reset();
@@ -448,7 +468,7 @@ export class EditorController {
     this.busy = true;
     const variant = this.naturalVariant;
     try {
-      const reply = entry.natural && request.at ? await this.deps.bridge.placeNatural(entry.id, request.at, variant) : await this.deps.bridge.placeThing(request, this.build);
+      const reply = entry.natural && request.at ? await this.deps.bridge.placeNatural(entry.id, request.at, variant) : await this.deps.bridge.placeThing(request);
       if (reply.ok) {
         if (entry.natural && this.naturalVariant === variant) this.advanceVariant();
         this.deps.notify(reply.summary, 'info');
@@ -646,7 +666,7 @@ export class EditorController {
     }
   }
 
-  /** Finishes every open construction site at once. */
+  /** Finishes every open construction site at once (Creative only; the core refuses it in Survival). */
   finishNow(): Promise<void> {
     return this.run(() => this.deps.bridge.finishNow());
   }
@@ -749,6 +769,8 @@ export class EditorController {
     }
     const confirm = this.confirmValue;
     if (confirm) return normal(`Remove the ${confirm.label}? Choose Remove or Keep, or press Esc.`);
+    const siteNeeds = this.hovered?.site ? this.deps.world.siteStatus(this.hovered.id) : null;
+    if (this.hovered && siteNeeds !== null && this.tool !== 'place') return normal(`${capitalise(this.labelOf(this.hovered))} ${siteNeeds}.`);
     if (this.tool === 'erase') {
       const kind = this.hovered ? this.deps.world.kind(this.hovered.kind) : undefined;
       if (this.hovered && isSpring(kind)) return { text: 'A spring feeds the streams; it cannot be removed from here.', tone: 'refusal' };
@@ -765,13 +787,13 @@ export class EditorController {
     if (isGroundEntry(entry)) {
       const reply = cursor && this.groundPreview?.key === groundKey(entry.ground, cursor) ? this.groundPreview.reply : undefined;
       if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
-      return { text: `${entry.title}. Click a tile, or press and drag, to paint it. Painting is always at once: the build choices do not apply. Right-click or Esc puts it away.`, tone: 'normal' };
+      return { text: `${entry.title}. Click a tile, or press and drag, to paint it. Painting is always at once. Right-click or Esc puts it away.`, tone: 'normal' };
     }
     if (cursor) {
       const key = placementKey(this.currentRequest(cursor));
       const reply = this.preview?.key === key ? this.preview.reply : undefined;
       if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
-      if (reply?.ok) return { text: describePreview(entry, reply, this.build), tone: 'normal', advice: reply.advice };
+      if (reply?.ok) return { text: describePreview(entry, reply, this.deps.world.gameMode, this.deps.world.resources), tone: 'normal', advice: reply.advice };
     }
     const how: Record<PlacementMode, string> = {
       single: 'Click to place it.',
@@ -818,6 +840,10 @@ export class EditorController {
   private emit(): void {
     this.listeners.forEach((listener) => listener());
   }
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** The tiles of the ring with these corners, each once. */

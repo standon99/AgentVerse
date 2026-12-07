@@ -17,10 +17,12 @@ export {
   type CustomKindDefinition,
   type PlaceableUsage,
 } from './building/placeables.js';
-export { PlacementPlanner, MAX_SPAN, type PlacementRequest, type PlacementPlan, type PlannedPiece, type PlaceRef } from './building/placement-planner.js';
+export { PlacementPlanner, MAX_SPAN, VILLAGE_CENTRE_REF, type PlacementRequest, type PlacementPlan, type PlannedPiece, type PlaceRef } from './building/placement-planner.js';
 export { assessSiting, isRoadNode, isRoadOrBridge, sitingSentence, sitingView, type SitingView, type SitingRule, type SitingStrength, type SitingRequirement, type SitingReport } from './building/siting.js';
 export { ConstructionService } from './building/construction.js';
 export { Stockpile, STORE_TAG, type StockLedger } from './building/stockpile.js';
+export { GAME_MODES, MATERIALS, countResources, isGameMode, isMaterial, shortfallOf, type GameMode, type Material, type ResourceCounts } from './building/game-mode.js';
+export { allocateSiteWork, blockedReason, workOrder, BUILDERS_PER_SITE, type Job, type WorkInput, type WorkSite, type Worker } from './autonomy/site-work.js';
 export { STOCK_SPECIES, MAX_ANIMALS, type SpeciesDefinition } from './animals/species.js';
 export { ANIMAL_ANIMATIONS, type AnimalMode, type AnimalState, type AnimalView } from './animals/animal.js';
 export { PlaceableDescriber, type PlaceableDescription, type PlaceableSummary } from './llm/placeable-describer.js';

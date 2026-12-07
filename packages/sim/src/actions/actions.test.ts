@@ -134,7 +134,7 @@ describe('actions: preconditions and effects', () => {
     const world = sketchWorld(MEADOW);
     act(world, 'forage');
     finish(world);
-    expect(world.villager('mia')?.inventory['berries']).toBe(2);
+    expect(world.villager('mia')?.inventory).toEqual({});
     expect(kindAt(world, 6, 3)).toBe('bare_bush');
   });
 
@@ -146,14 +146,11 @@ describe('actions: preconditions and effects', () => {
     expect(world.villager('mia')?.inventory['wood']).toBe(1);
   });
 
-  it('eat: needs food, then turns it into energy', () => {
-    const hungry = patched(sketchWorld(MEADOW), 'mia', { needs: { energy: 20 } });
-    expect(act(hungry, 'eat')).toMatchObject({ accepted: false, code: 'precondition' });
-    const fed = patched(hungry, 'mia', { inventory: { berries: 1 } });
-    act(fed, 'eat');
-    finish(fed);
-    expect(fed.villager('mia')?.inventory['berries']).toBeUndefined();
-    expect(fed.villager('mia')?.needs.energy).toBeGreaterThan(40);
+  it('rest restores energy with an empty inventory', () => {
+    const world = patched(sketchWorld(MEADOW), 'mia', { needs: { energy: 20 } });
+    expect(act(world, 'rest')).toMatchObject({ accepted: true });
+    finish(world);
+    expect(world.villager('mia')?.needs.energy).toBeGreaterThan(20);
   });
 
   it('celebrate: done on the spot', () => {

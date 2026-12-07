@@ -100,9 +100,6 @@ export type PlacementPreviewReply =
     }
   | { readonly ok: false; readonly reason: string };
 
-/** Whether things appear at once or become construction sites for villagers. */
-export type BuildMode = 'instantly' | 'by-villagers';
-
 export type PlaceReply =
   | {
       readonly ok: true;
@@ -136,8 +133,8 @@ export interface EditorBridge {
   onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void;
   /** Works out a placement (tiles, cost) without building anything. */
   previewPlacement(request: EditorPlacement): Promise<PlacementPreviewReply>;
-  /** Places it: at once, or as construction sites that villagers supply and build. */
-  placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply>;
+  /** Places it as the world's mode says: at once in creative, as construction sites villagers build in survival. */
+  placeThing(request: EditorPlacement): Promise<PlaceReply>;
   /** Puts a tree, rock, bush or flowers straight on a tile (a natural feature never needs building). */
   placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply>;
   /** Cancels a construction site by its feature id, or every site of one placement by its placement id. */
@@ -150,7 +147,7 @@ export interface EditorBridge {
   removeFeature(at: TilePoint): Promise<EditReply>;
   /** Takes an animal out of the world. */
   removeAnimal(animalId: string): Promise<EditReply>;
-  /** Finishes construction at once, materials and work included: one placement, or every open site. */
+  /** Finishes construction at once, materials and work included: one placement, or every open site. Creative only. */
   finishNow(placementId?: string): Promise<EditReply>;
   /** Undoes the last place, move or remove, as far as the simulation allows. */
   undoEdit(): Promise<UndoReply>;

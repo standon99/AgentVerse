@@ -6,10 +6,10 @@ import {
   type AgentEvent,
   type AppBridge,
   type AppSnapshot,
-  type BuildMode,
   type DirectorCommand,
   type DirectorView,
   type EditorPlacement,
+  type GameMode,
   type ImportRequest,
   type PlaceableCatalogue,
   type PerformanceBridge,
@@ -86,12 +86,13 @@ export class IpcRouter {
     this.handle(IPC.availableActions, (villagerId, actionIds) => this.service.availableActions(id(villagerId), ids(actionIds)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
     this.handle(IPC.setWeather, (choice) => this.service.setWeather(toWeatherChoice(choice)));
+    this.handle(IPC.setGameMode, (mode) => this.service.setGameMode(toGameMode(mode)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
 
     this.handle(IPC.getPlaceables, () => this.service.getPlaceables());
     this.handle(IPC.previewPlacement, (request) => this.service.previewPlacement(toPlacement(request)));
-    this.handle(IPC.placeThing, (request, build) => this.service.placeThing(toPlacement(request), toBuildMode(build)));
+    this.handle(IPC.placeThing, (request) => this.service.placeThing(toPlacement(request)));
     this.handle(IPC.placeNatural, (kind, at, variant) => this.service.placeNatural(id(kind), toTilePoint(at), variant as number | undefined));
     this.handle(IPC.cancelPlacement, (target) => this.service.cancelPlacement(id(target)));
     this.handle(IPC.previewMove, (from, to) => this.service.previewMove(toTilePoint(from), toTilePoint(to)));
@@ -263,9 +264,9 @@ export function toPlacement(value: unknown): EditorPlacement {
   return out;
 }
 
-export function toBuildMode(value: unknown): BuildMode {
-  if (value === 'instantly' || value === 'by-villagers') return value;
-  throw new TypeError('Expected a build mode');
+export function toGameMode(value: unknown): GameMode {
+  if (value === 'survival' || value === 'creative') return value;
+  throw new TypeError('Expected a game mode');
 }
 
 /** Rebuilds the request from checked fields only; the simulation validates the rest. */

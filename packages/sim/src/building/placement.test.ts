@@ -165,6 +165,7 @@ describe('bridges and roads', () => {
   it('water blocks walking: across the stream is unreachable until a bridge is built', () => {
     const world = sketchWorld(RIVER);
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'go_to', target: { type: 'villager', villagerId: 'otto' }, source: 'user' })).toMatchObject({ accepted: false, code: 'unreachable' });
+    world.setMode('survival');
     const r = world.place({ placeable: 'bridge', near: 'mia', source: 'user' });
     expect(r).toMatchObject({ accepted: true, cost: { wood: 2 } });
     world.completeConstructionNow();
@@ -244,6 +245,7 @@ describe('walls and fences', () => {
   it('a wall meeting a road becomes a gate there', () => {
     const rows = FIELD.rows.map((r, y) => (y === 5 ? '##############' : r));
     const world = sketchWorld({ ...FIELD, rows });
+    world.setMode('survival');
     world.place({ placeable: 'wall', from: { x: 5, y: 0 }, to: { x: 5, y: 9 }, source: 'user' });
     const atRoad = world.sites().find((s) => s.x === 5 && s.y === 5);
     expect(atRoad?.site?.placeable).toBe('gate');
@@ -282,6 +284,7 @@ describe('walls and fences', () => {
 
     it('does not count a construction site, which has no doorstep yet', () => {
       const world = sketchWorld({ rows: Array.from({ length: 10 }, () => clear), villagers });
+      world.setMode('survival');
       expect(world.place({ placeable: 'hut', at: { x: 4, y: 2 }, source: 'user' })).toMatchObject({ accepted: true });
       expect(world.sites()).toHaveLength(1);
       expect(world.place({ placeable: 'fence', around: { x0: 3, y0: 1, x1: 6, y1: 3 }, source: 'user' })).toMatchObject({ accepted: true });
@@ -299,6 +302,7 @@ describe('cancelling', () => {
     const world = sketchWorld(FIELD);
     const snap = world.snapshot();
     const rich = World.restore({ ...snap, villagers: snap.villagers.map((v) => (v.id === 'mia' ? { ...v, inventory: { wood: 6, stone: 2 } } : v)) });
+    rich.setMode('survival');
     const r = rich.place({ placeable: 'hut', near: 'mia', source: 'user' });
     if (!r.accepted) throw new Error(r.reason);
     rich.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });

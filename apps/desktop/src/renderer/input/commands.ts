@@ -1,4 +1,4 @@
-import type { BuildMode, DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
@@ -83,7 +83,6 @@ export interface VillageCommands {
   'editor.dropEntry': NoArgs;
   /** How the chosen thing is placed, for those that can be a line or a ring. */
   'editor.setShape': { readonly mode: PlacementMode };
-  'editor.setBuildMode': { readonly mode: BuildMode };
   /** A click with the editor open: places a single thing, or erases what is under the pointer. */
   'editor.click': { readonly at: ScreenPoint };
   /** Press, drag and release to draw a run or area. */
@@ -100,7 +99,7 @@ export interface VillageCommands {
   'editor.confirmErase': { readonly whole: boolean };
   'editor.cancelErase': NoArgs;
   'editor.undo': NoArgs;
-  /** Finish every open construction site at once. */
+  /** Finish every open construction site at once (Creative only). */
   'editor.finishNow': NoArgs;
 }
 

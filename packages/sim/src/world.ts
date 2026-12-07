@@ -39,6 +39,8 @@ import { WEATHER_EFFECTS, WeatherSystem, isWeatherKind, type WeatherKind, type W
 import type { PlacementRejection, PlacementSource } from './events.js';
 import { copyFeature, type Feature } from './world/tile-grid.js';
 import { footprintOf, type FeatureKind } from './world/kinds.js';
+import { countResources, isGameMode, materialAmounts, type GameMode, type ResourceCounts } from './building/game-mode.js';
+import { materialSources, siteBlockedReason } from './autonomy/autonomy-planner.js';
 import { FEATURE_VARIANT_LIMIT, isFeatureVariant } from './world/feature-variant.js';
 
 /** Code-supplied extensions. Must be the same when restoring a snapshot as when it was made. */
@@ -58,6 +60,8 @@ export interface WorldOptions extends WorldExtensions {
   readonly villagerCount?: number;
   readonly clock?: Partial<ClockConfig>;
   readonly autonomy?: { readonly enabled?: boolean; readonly intervalMs?: number };
+  /** A new world starts in survival unless told otherwise. */
+  readonly mode?: GameMode;
 }
 
 /** A hand-built map, mainly for tests and tools: the grid as made, plus who stands where. */
@@ -70,6 +74,8 @@ export interface WorldParts extends WorldExtensions {
   readonly treeTarget?: number;
   readonly clock?: Partial<ClockConfig>;
   readonly autonomy?: { readonly enabled?: boolean; readonly intervalMs?: number };
+  /** A hand-built map is a tool's or a test's: creative unless told otherwise. */
+  readonly mode?: GameMode;
 }
 
 /** Changes only the user may make directly, without a villager: painting, placing, protecting. */
@@ -175,6 +181,7 @@ interface WorldInit {
   readonly customKinds?: readonly CustomKindDefinition[];
   readonly placeableUsage?: Readonly<Record<string, PlaceableUsage>>;
   readonly warnings?: readonly string[];
+  readonly mode: GameMode;
   readonly ext: WorldExtensions;
 }
 
@@ -216,9 +223,11 @@ export class World {
   private readonly rockTarget: number;
   private readonly notes: string[];
   private lastPhase: DayPhase;
+  private modeValue: GameMode;
 
   private constructor(init: WorldInit) {
     this.seed = init.seed;
+    this.modeValue = init.mode;
     this.theme = init.theme;
     this.kinds = init.ext.kinds ?? createDefaultKinds();
     applyThemeToKinds(init.theme, this.kinds);
@@ -327,9 +336,7 @@ export class World {
     const villagers = generated.spawnPoints.map((at, i) => {
       const base = names[i % names.length] ?? `Villager`;
       const name = i < names.length ? base : `${base} ${Math.floor(i / names.length) + 1}`;
-      const state = Villager.create(name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name, at).toState();
-      // Everyone starts with a few seeds, so farming can begin as soon as a plot is tilled.
-      return theme.startingSeeds > 0 ? { ...state, inventory: { seeds: theme.startingSeeds } } : state;
+      return Villager.create(name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name, at).toState();
     });
     const world = new World({
       seed: options.seed,
@@ -344,6 +351,7 @@ export class World {
       treeTarget: generated.treeTarget,
       rockTarget: generated.rockTarget,
       notes: [],
+      mode: options.mode ?? 'survival',
       ext: { ...options, kinds },
     });
     world.configureAutonomy(options.autonomy);
@@ -376,6 +384,7 @@ export class World {
       treeTarget: parts.treeTarget ?? trees,
       rockTarget: rocks,
       notes: [],
+      mode: parts.mode ?? 'creative',
       ext: { ...parts, kinds },
     });
     world.configureAutonomy(parts.autonomy);
@@ -389,7 +398,10 @@ export class World {
     const warnings: string[] = [];
     const customIds = new Set<string>();
     const customKinds: CustomKindDefinition[] = [];
-    for (const def of s.customKinds) {
+    for (const saved of s.customKinds) {
+      const def = saved.build?.instant === false
+        ? { ...saved, build: { ...saved.build, cost: materialAmounts(saved.build.cost ?? {}) } }
+        : saved;
       const problems = validateCustomKind(def, kinds.items);
       if (problems.length > 0) warnings.push(`custom kind ${def.id} was not restored: ${problems.join('; ')}`);
       else {
@@ -421,6 +433,7 @@ export class World {
         f.kind = 'placeholder';
         f.changeAtMs = null;
       }
+      if (f.site) f.site = { ...f.site, needs: materialAmounts(f.site.needs), delivered: materialAmounts(f.site.delivered) };
       const becomes = f.site?.becomes;
       if (f.site !== undefined && becomes !== undefined && 'feature' in becomes && !knownFeature(becomes.feature)) {
         warnings.push(`site ${f.id} was to become unknown kind "${becomes.feature}"; it will become a placeholder`);
@@ -447,7 +460,7 @@ export class World {
       clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs),
       rng,
       zones: s.zones,
-      villagers: s.villagers,
+      villagers: s.villagers.map((v) => ({ ...v, inventory: materialAmounts(v.inventory) })),
       start: s.start,
       treeTarget: s.treeTarget,
       rockTarget: s.rockTarget,
@@ -462,6 +475,8 @@ export class World {
       customKinds,
       placeableUsage: s.placeableUsage,
       warnings,
+      // Worlds saved before there were modes behaved as creative does.
+      mode: isGameMode(s.mode) ? s.mode : 'creative',
       ext: { ...ext, kinds },
     });
   }
@@ -584,19 +599,78 @@ export class World {
     if (request.source !== 'user' && request.source !== 'director') {
       return this.rejectPlacement(request, 'bad_request', 'only the user and the director may place things');
     }
+    const forbidden = this.placementRefusal(request);
+    if (forbidden !== null) return this.rejectPlacement(request, 'bad_request', forbidden);
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return this.rejectPlacement(request, outcome.code, outcome.reason);
     const plan = outcome.plan;
-    const { placementId, siteIds } = this.construction.commit(plan, request.source);
-    const summary = `${request.source === 'user' ? 'You' : 'The director'} placed ${plan.summary}`;
-    this.bus.emit({ type: 'placementAccepted', timeMs, placementId, placeable: plan.placeable, source: request.source, siteIds, tiles: plan.tiles, cost: plan.cost, summary });
+    // In creative the user's placements stand at once and cost nothing; the director's always make sites.
+    const immediate = request.source === 'user' && this.modeValue === 'creative';
+    const { placementId, siteIds } = this.construction.commit(plan, request.source, immediate);
+    const cost = immediate ? {} : plan.cost;
+    const planSummary = immediate ? plan.summary.replace(/; needs .*$/, '; appears at once') : plan.summary;
+    const summary = `${request.source === 'user' ? 'You' : 'The director'} placed ${planSummary}`;
+    this.bus.emit({ type: 'placementAccepted', timeMs, placementId, placeable: plan.placeable, source: request.source, siteIds, tiles: plan.tiles, cost, summary });
     this.note(`${request.source === 'user' ? 'User' : 'Director'} placed ${this.placeables.get(plan.placeable)?.title.toLowerCase() ?? plan.placeable} at ${formatPoint(plan.tiles[0] ?? { x: 0, y: 0 })}`);
     this.displaceStranded();
-    return { accepted: true, placementId, placeable: plan.placeable, siteIds, summary: plan.summary, advice: plan.advice, tiles: plan.tiles, cost: plan.cost };
+    return { accepted: true, placementId, placeable: plan.placeable, siteIds, summary: planSummary, advice: plan.advice, tiles: plan.tiles, cost };
+  }
+
+  // ---- The game mode: survival builds through villagers, creative places freely ---------------
+
+  /** The world's game mode. */
+  get mode(): GameMode {
+    return this.modeValue;
+  }
+
+  /**
+   * Switches the game mode at once. Open sites stay as they are. Entering survival lets go of a
+   * held weather, since survival's weather is not chosen.
+   */
+  setMode(mode: GameMode): void {
+    if (mode === this.modeValue) return;
+    this.modeValue = mode;
+    if (mode === 'survival') this.releaseWeather();
+    this.bus.emit({ type: 'gameModeChanged', timeMs: this.clock.timeMs, mode });
+    this.note(`Switched to ${mode === 'survival' ? 'Survival' : 'Creative'}`);
+  }
+
+  /** Wood and stone the village has: in storehouses plus in villagers' arms, not what sites already hold. */
+  resources(): ResourceCounts {
+    return countResources((item) => this.stockpile.total(item), [...this.villagerMap.values()].map((v) => v.inventory));
+  }
+
+  /** What each site still needs, with a reason when the village cannot supply it. */
+  siteStatuses(): Map<string, string> {
+    const out = new Map<string, string>();
+    const sites = this.construction.openSites();
+    if (sites.length === 0) return out;
+    const held: Record<string, number> = { ...this.resources() };
+    const sources = materialSources(this.sim);
+    for (const f of sites) {
+      const reason = siteBlockedReason(this.sim, f, held, sources);
+      const missing = Object.entries(this.construction.missing(f));
+      if (reason !== null) out.set(f.id, reason);
+      else if (missing.length > 0) out.set(f.id, `needs ${missing.map(([item, amount]) => `${amount} ${item}`).join(' and ')}`);
+    }
+    return out;
+  }
+
+  /** What a site still needs, or null when it has its materials. */
+  siteStatus(featureId: string): string | null {
+    return this.siteStatuses().get(featureId) ?? null;
+  }
+
+  private placementRefusal(request: PlacementRequest): string | null {
+    return request.source === 'user' && this.modeValue === 'survival' && this.placeables.get(request.placeable)?.category === 'animals'
+      ? 'in Survival animals cannot be placed by hand; that is for Creative'
+      : null;
   }
 
   /** Works out a placement without building anything: which tiles, what cost, or why not. */
   previewPlacement(request: PlacementRequest): PlacementPreview {
+    const forbidden = this.placementRefusal(request);
+    if (forbidden !== null) return { ok: false, code: 'bad_request', reason: forbidden };
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return outcome;
     const p: PlacementPlan = outcome.plan;
@@ -621,10 +695,14 @@ export class World {
     return { ok: true };
   }
 
-  /**
-   * Finishes open construction at once, materials and work included: the user's "build now" in
-   * a map editor, and tests. A placement id limits it to that placement. Returns how many sites.
-   */
+  /** Completes sites from the editor in Creative, returning the number completed. */
+  finishUserConstruction(placementId?: string): { readonly ok: true; readonly count: number } | { readonly ok: false; readonly reason: string } {
+    if (this.modeValue === 'survival') return { ok: false, reason: 'In Survival the villagers build; switch to Creative to complete building at once.' };
+    const count = this.completeConstructionNow(placementId);
+    return count === 0 ? { ok: false, reason: 'There is nothing being built.' } : { ok: true, count };
+  }
+
+  /** Completes open construction for world setup and fixtures, optionally limited to one placement. */
   completeConstructionNow(placementId?: string): number {
     const sites = this.construction.openSites().filter((f) => placementId === undefined || f.site?.placementId === placementId);
     for (const f of sites) {
@@ -967,8 +1045,7 @@ export class World {
   /**
    * Someone new moves into the village, checked first: at most `MAX_VILLAGERS` live here, the id
    * must be new and path-safe, and the name (the next unused one when left out) must be usable.
-   * They stand on a free walkable tile near the village's starting point, with the seeds every
-   * townsperson starts with.
+   * They stand on a free walkable tile near the village's starting point.
    */
   addInhabitant(request: { readonly id: string; readonly name?: string }): AddInhabitantResult {
     if (this.villagerMap.size >= MAX_VILLAGERS) return { ok: false, reason: `the village is full: at most ${MAX_VILLAGERS} villagers live here` };
@@ -979,8 +1056,7 @@ export class World {
     if (name.length > MAX_NAME_LENGTH) return { ok: false, reason: `a name may be at most ${MAX_NAME_LENGTH} characters` };
     const spot = this.openSpotNear(this.start);
     if (spot === null) return { ok: false, reason: 'there is no free tile near the village to stand on' };
-    const state = Villager.create(request.id, name, spot).toState();
-    const v = new Villager(this.theme.startingSeeds > 0 ? { ...state, inventory: { seeds: this.theme.startingSeeds } } : state);
+    const v = Villager.create(request.id, name, spot);
     this.villagerMap.set(request.id, v);
     this.bus.emit({ type: 'villagerAdded', timeMs: this.clock.timeMs, villagerId: request.id, name, at: spot });
     return { ok: true, villager: v.view(this.clock.timeMs, this.activityOf(v)) };
@@ -1051,6 +1127,8 @@ export class World {
     const inBounds = (x: number, y: number): boolean => Number.isInteger(x) && Number.isInteger(y) && this.grid.inBounds(x, y);
     const refuse = (reason: string): EditPlan => ({ ok: false, reason });
     const allow = (apply: () => void): EditPlan => ({ ok: true, apply });
+    const forbidden = this.modeValue === 'survival' ? this.survivalRefusal(edit) : null;
+    if (forbidden !== null) return refuse(forbidden);
     switch (edit.type) {
       case 'placeFeature': {
         if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
@@ -1124,6 +1202,49 @@ export class World {
           this.protection.removeZone(edit.id);
           this.bus.emit({ type: 'zoneChanged', timeMs: this.clock.timeMs, zoneId: edit.id, protectedNow: false });
         });
+    }
+  }
+
+  /**
+   * Why survival forbids an edit, or null. Buildings are placed as sites (through `place`), and
+   * built things may be demolished or moved; but natural things, the ground and the weather are
+   * not the user's to change by hand.
+   */
+  private survivalRefusal(edit: UserEdit): string | null {
+    const natural = (x: number, y: number): FeatureKind | null => {
+      const f = this.grid.inBounds(x, y) ? this.grid.featureAt(x, y) : undefined;
+      const kind = f === undefined ? undefined : this.kinds.features.get(f.kind);
+      return kind !== undefined && !kind.tags.some((tag) => BUILT_TAGS.includes(tag)) ? kind : null;
+    };
+    switch (edit.type) {
+      case 'placeFeature': {
+        const kind = this.kinds.features.get(edit.kind);
+        if (kind === undefined) return null;
+        return kind.tags.some((tag) => BUILT_TAGS.includes(tag))
+          ? `in Survival a ${kind.label} is built by villagers: place it as a construction site`
+          : `in Survival a ${kind.label} cannot be placed by hand; that is for Creative`;
+      }
+      case 'removeFeature': {
+        const kind = natural(edit.x, edit.y);
+        return kind === null ? null : `in Survival a ${kind.label} cannot be removed by hand; villagers chop and dig what nature grows`;
+      }
+      case 'moveFeature': {
+        const kind = natural(edit.from.x, edit.from.y);
+        return kind === null ? null : `in Survival a ${kind.label} cannot be moved by hand`;
+      }
+      case 'removeAnimal':
+        return 'in Survival animals cannot be removed by hand; that is for Creative';
+      case 'setGround':
+        return 'in Survival the ground cannot be painted; that is for Creative';
+      case 'restoreGround':
+        if (!this.grid.inBounds(edit.x, edit.y) || ['road', 'tilled_soil'].includes(this.grid.groundAt(edit.x, edit.y))) return null;
+        return 'in Survival the ground cannot be painted; that is for Creative';
+      case 'setElevation':
+        return 'in Survival the land cannot be raised or lowered; that is for Creative';
+      case 'holdWeather':
+        return 'in Survival the weather cannot be chosen; it changes by itself';
+      default:
+        return null;
     }
   }
 
@@ -1315,6 +1436,7 @@ export class World {
       rockTarget: this.rockTarget,
       animals: this.animalSystem.states(),
       stock: this.stockpile.ledger(),
+      mode: this.modeValue,
     };
   }
 

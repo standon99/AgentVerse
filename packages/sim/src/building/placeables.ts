@@ -1,3 +1,4 @@
+import { isMaterial } from './game-mode.js';
 import type { SitingRequirement, SitingRule } from './siting.js';
 import { Registry } from '../core/registry.js';
 import type { FeatureKind, KindRegistries } from '../world/kinds.js';
@@ -80,7 +81,7 @@ const offDoorstep: SitingRequirement = { ...recommend({ type: 'off_doorstep' }, 
 const withDoorstep = (requirements: readonly SitingRequirement[] = []): readonly SitingRequirement[] => [...requirements, offDoorstep];
 /** Every building and prop: not roads, bridges, walls, fences, gates, farm plots or animals, which belong on or round things. */
 const standingPieces: readonly string[] = [
-  'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry',
+  'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry', 'mine',
   'signpost', 'lamp_post', 'bench', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
 ];
 /** The same from the building's side: it is not put where something already stands on what would be its doorstep. */
@@ -102,6 +103,8 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   watchtower: [frontClear, backClear(5), notHidden, doorstepFree, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
   stone_keep: [frontClear, backClear(4), notHidden, doorstepFree, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
+  // A hole in the ground: no door and nothing rising, so only the rule against being hidden.
+  mine: [notHidden],
   signpost: [
     recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road'),
     recommend({ type: 'away_from_feature', kinds: ['signpost'], atLeast: 6 }, 9, 'should not stand by another signpost'),
@@ -197,7 +200,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   {
     id: 'farm_plot',
     title: 'Farm plot',
-    description: 'Tilled soil; villagers sow and harvest food there.',
+    description: 'Tilled soil; villagers sow and harvest crops there as a pastime.',
     category: 'farming',
     becomes: { ground: 'tilled_soil' },
     footprint: { w: 4, h: 3 },
@@ -212,6 +215,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   housing('storehouse', 'Storehouse', 'A store; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
   housing('town_hall', 'Town hall', 'The civic heart of a village; a large building, shelter in storms.', { w: 4, h: 3 }, { wood: 14, stone: 8 }, 90),
   { ...housing('quarry', 'Quarry', 'A working quarry: villagers cut stone from it without end, 12 seconds a load.', { w: 2, h: 2 }, { wood: 6 }, 60), category: 'infrastructure' },
+  { ...housing('mine', 'Mine', 'A hole dug into any dry ground: villagers dig stone from it without end, 10 seconds a load. Costs only wood.', { w: 2, h: 2 }, { wood: 8 }, 45), category: 'infrastructure' },
   { ...housing('well', 'Well', 'The heart of a village square.', { w: 1, h: 1 }, { stone: 4 }, 25), category: 'infrastructure' },
   { ...housing('market_stall', 'Market stall', 'For a village square.', { w: 2, h: 1 }, { wood: 4 }, 20), category: 'decoration' },
   { ...housing('lamp_post', 'Lamp post', 'Lights a road or square.', { w: 1, h: 1 }, { wood: 1, stone: 1 }, 8), category: 'decoration' },
@@ -323,7 +327,7 @@ export function validateCustomKind(def: CustomKindDefinition, items: Registry<{ 
   else if (!build.instant) {
     if (!Number.isFinite(build.workSeconds) || build.workSeconds <= 0 || build.workSeconds > MAX_WORK_SECONDS) problems.push(`work must be between 1 and ${MAX_WORK_SECONDS} seconds`);
     for (const [item, n] of Object.entries(build.cost ?? {})) {
-      if (!items.has(item)) problems.push(`unknown material "${item}"; use ${items.all().map((i) => i.id).join(', ')}`);
+      if (!isMaterial(item) || !items.has(item)) problems.push(`unknown material "${item}"; use wood or stone`);
       else if (!Number.isInteger(n) || n < 0 || n > 50) problems.push(`the amount of ${item} must be a whole number from 0 to 50`);
     }
   }

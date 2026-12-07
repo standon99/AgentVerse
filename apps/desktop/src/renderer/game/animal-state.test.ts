@@ -11,6 +11,8 @@ const view: WorldView = {
   dayPhase: 'day',
   weather: 'clear',
   weatherHeld: false,
+  mode: 'creative',
+  resources: { wood: 0, stone: 0 },
   ground: Array.from({ length: 100 }, () => 'grass'),
   water: Array.from({ length: 100 }, () => 0),
   features: [],

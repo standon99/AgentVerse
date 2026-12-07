@@ -41,7 +41,7 @@ describe('a bridge or dam needs water to stand on', () => {
   });
 
   it('a rowboat floats on two tiles of water and nowhere else', () => {
-    const world = sketchWorld(STREAM);
+    const world = sketchWorld({ ...STREAM, mode: 'survival' });
     expect(world.place({ placeable: 'rowboat', at: { x: 5, y: 5 }, source: 'user' })).toMatchObject({ accepted: false, reason: 'There is no water at 5,5 for a rowboat to float on.' });
     // Half on the bank is no good either.
     expect(world.place({ placeable: 'rowboat', at: { x: 11, y: 4 }, source: 'user' })).toMatchObject({ accepted: false });
@@ -52,7 +52,8 @@ describe('a bridge or dam needs water to stand on', () => {
     // It does not hold the water back: the stream still runs under and past it.
     expect(world.map.waterAt(5, 3)).toBe(1);
     expect(world.map.waterAt(8, 3)).toBe(1);
-    // By hand, too: only on water.
+    // By hand in Creative, too: only on water.
+    world.setMode('creative');
     expect(world.previewUserEdit({ type: 'placeFeature', x: 2, y: 5, kind: 'rowboat' })).toMatchObject({ ok: false, reason: expect.stringContaining('only be put on water') });
   });
 });

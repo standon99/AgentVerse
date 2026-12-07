@@ -485,7 +485,7 @@ describe('no animal is ever where it may not stand', () => {
   // Generated worlds with streams, ponds, forests and rocks; animals of every species; and things
   // built, fenced and flooded around them while they wander, in storms and at night.
   it.each([1, 2, 3, 5, 8, 13])('seed %i', (seed) => {
-    const world = World.generate({ seed, villagerCount: 6, clock: { startHour: 14 } });
+    const world = World.generate({ mode: 'creative', seed, villagerCount: 6, clock: { startHour: 14 } });
     const anchor = world.villagers()[0]?.id ?? '';
     const stream = world.landmarks().find((l) => l.kind === 'stream' || l.kind === 'pond' || l.kind === 'lake')?.id ?? anchor;
     for (const s of STOCK_SPECIES) {

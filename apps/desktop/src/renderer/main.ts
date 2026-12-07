@@ -32,6 +32,8 @@ import { SettingsPanel } from './ui/settings-panel.js';
 import { ShareBubble } from './ui/share-bubble.js';
 import { el } from './ui/dom.js';
 import { SkyIndicator } from './ui/sky-indicator.js';
+import { ModeButton, weatherLockReason } from './ui/mode-button.js';
+import { ResourceBar } from './ui/resource-bar.js';
 import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
 import { TownRegister } from './ui/town-register.js';
@@ -113,6 +115,21 @@ async function main(): Promise<void> {
   const showSky = (): void => skyIndicator.set(world.weather, world.dayPhase, world.weatherHeld);
   showSky();
   world.subscribe({ sky: showSky });
+  // The game mode, chosen here, and the village's wood and stone beside it.
+  const modeButton = new ModeButton(corner, menu, (mode) =>
+    void bridge
+      .setGameMode(mode)
+      .then((reply) => toasts.show(reply.ok ? reply.summary : reply.reason, reply.ok ? 'info' : 'refusal'))
+      .catch((error: unknown) => console.error('Could not switch the game mode', error)),
+  );
+  const resourceBar = new ResourceBar(corner);
+  const showGame = (): void => {
+    modeButton.set(world.gameMode);
+    resourceBar.set(world.gameMode, world.resources);
+    skyIndicator.setLocked(weatherLockReason(world.gameMode));
+  };
+  showGame();
+  world.subscribe({ game: showGame });
 
   const confirm = new InlineConfirm(overlay);
   const register = new TownRegister({

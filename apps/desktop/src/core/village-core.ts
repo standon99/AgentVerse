@@ -4,7 +4,6 @@ import type {
   AppBridge,
   PerformanceBridge,
   AppSnapshot,
-  BuildMode,
   ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
@@ -15,6 +14,7 @@ import type {
   DropReply,
   EditReply,
   EditorPlacement,
+  GameMode,
   PickUpReply,
   PlaceableCatalogue,
   PlaceReply,
@@ -256,6 +256,10 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
     return this.deps.world.setWeather(choice);
   }
 
+  async setGameMode(mode: GameMode): Promise<EditReply> {
+    return this.deps.world.setGameMode(mode);
+  }
+
   // ---- Map editor --------------------------------------------------------------------------
 
   async getPlaceables(): Promise<PlaceableCatalogue> {
@@ -270,8 +274,8 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
     return this.editor.preview(request);
   }
 
-  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
-    return this.editor.place(request, build);
+  async placeThing(request: EditorPlacement): Promise<PlaceReply> {
+    return this.editor.place(request);
   }
 
   async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {

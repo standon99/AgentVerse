@@ -2,7 +2,8 @@ import { formatPoint } from '../core/geometry.js';
 import type { WorldTheme } from '../generation/theme.js';
 import type { Villager } from '../villagers/villager.js';
 import type { WaterField } from '../water/water-system.js';
-import type { KindRegistries } from '../world/kinds.js';
+import type { ItemKind, KindRegistries } from '../world/kinds.js';
+import { isMaterial } from '../building/game-mode.js';
 import type { Landmark, LandmarkIndex } from '../world/landmarks.js';
 import type { ProtectedZone } from '../world/protection.js';
 import type { SimClock } from '../world/sim-clock.js';
@@ -80,7 +81,7 @@ export class DigestBuilder {
     const building = this.siteLines();
     if (building.length > 0) lines.push('Being built (placement kind@x,y: what it still needs):', ...building);
     for (const store of this.input.storehouses) {
-      const held = Object.entries(store.stock).map(([k, n]) => `${k} ${n}`);
+      const held = Object.entries(store.stock).filter(([k]) => isMaterial(k)).map(([k, n]) => `${k} ${n}`);
       lines.push(`Storehouse ${store.id}@${store.at.x},${store.at.y}: ${held.length > 0 ? held.join(', ') : 'empty'}`);
     }
     if (this.input.animalCounts.size > 0) lines.push(`Animals: ${[...this.input.animalCounts].map(([k, n]) => `${k} ${n}`).join(', ')}.`);
@@ -138,7 +139,7 @@ export class DigestBuilder {
   private totals(): string {
     const counts = this.countFeatures(null);
     const carried = new Map<string, number>();
-    for (const v of this.input.villagers) for (const [item, n] of Object.entries(v.inventory)) carried.set(item, (carried.get(item) ?? 0) + n);
+    for (const v of this.input.villagers) for (const [item, n] of Object.entries(v.inventory)) if (isMaterial(item)) carried.set(item, (carried.get(item) ?? 0) + n);
     let wet = 0;
     let standing = 0;
     const depth = this.input.grid.waterArray();
@@ -156,8 +157,7 @@ export class DigestBuilder {
     const place = this.placeOf(v);
     const doing = v.lock !== null ? `BUSY(${v.lock.reason})` : v.task === null ? 'idle' : `${v.task.actionId}${v.task.source === 'autonomy' ? '' : `[${v.task.source}]`}`;
     const n = v.needs;
-    const carry = this.input.kinds.items
-      .all()
+    const carry = this.countedItems()
       .filter((item) => v.count(item.id) > 0)
       .map((item) => `${this.code(item.id)}${v.count(item.id)}`)
       .join(' ');
@@ -206,17 +206,21 @@ export class DigestBuilder {
     return `${l.id} ${area}: ${parts.join(', ')}`;
   }
 
-  /** "w=wood s=stone ...": one-letter item codes keep thirty villager lines short. */
+  /** Only wood and stone are counted; whatever else villagers pick up is a keepsake and not reported. */
+  private countedItems(): ItemKind[] {
+    return this.input.kinds.items.all().filter((i) => isMaterial(i.id));
+  }
+
+  /** "w=wood s=stone": one-letter item codes keep thirty villager lines short. */
   private itemKey(): string {
-    return this.input.kinds.items
-      .all()
+    return this.countedItems()
       .map((i) => `${this.code(i.id)}=${i.id}`)
       .join(' ');
   }
 
-  /** The shortest prefix of an item id that no other item shares (w, st, se, fi, fo, b). */
+  /** The shortest prefix of an item id that no other counted item shares (w, s). */
   private code(id: string): string {
-    const others = this.input.kinds.items.all().map((i) => i.id).filter((o) => o !== id);
+    const others = this.countedItems().map((i) => i.id).filter((o) => o !== id);
     for (let n = 1; n < id.length; n++) {
       const p = id.slice(0, n);
       if (!others.some((o) => o.startsWith(p))) return p;

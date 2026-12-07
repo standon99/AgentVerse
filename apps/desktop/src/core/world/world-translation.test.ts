@@ -50,6 +50,7 @@ describe('town events as view changes', () => {
   it('says whether the weather is held, in the whole view and as a change', () => {
     const world = town();
     expect(buildWorldView(world, { x: 0, y: 0 }).weatherHeld).toBe(false);
+    world.setMode('creative');
     world.applyUserEdit({ type: 'holdWeather', weather: 'fog' });
     expect(buildWorldView(world, { x: 0, y: 0 })).toMatchObject({ weather: 'fog', weatherHeld: true });
     expect(translateEvent({ type: 'weatherHoldChanged', timeMs: 1, held: true, kind: 'fog' }, never)).toEqual([{ type: 'weather-hold', held: true }]);

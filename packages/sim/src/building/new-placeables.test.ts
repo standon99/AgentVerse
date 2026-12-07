@@ -96,7 +96,7 @@ describe('more things for a bustling town: catalogue data', () => {
 
 describe('every new placeable is placed and built', () => {
   it.each(TABLE.filter((r) => r.onWater !== true))('$id is placed as a construction site (or at once) and finishes as one feature', (row) => {
-    const world = sketchWorld(FIELD);
+    const world = sketchWorld({ ...FIELD, mode: 'survival' });
     const r = world.place({ placeable: row.id, at: { x: 8, y: 5 }, source: 'user' });
     expect(r).toMatchObject({ accepted: true, cost: row.cost });
     if (!r.accepted) return;
@@ -159,7 +159,7 @@ describe('villagers build them, from their own materials', () => {
       '....................',
       '....................',
     ];
-    const world = sketchWorld({ rows, villagers: { mia: [10, 5], otto: [12, 6], ada: [8, 6] }, autonomy: true });
+    const world = sketchWorld({ rows, villagers: { mia: [10, 5], otto: [12, 6], ada: [8, 6] }, autonomy: true, mode: 'survival' });
     const wanted = ['bench', 'cart', 'statue', 'townhouse'];
     wanted.forEach((id, i) => expect(world.place({ placeable: id, at: { x: 4 + i * 3, y: 4 }, source: 'user' })).toMatchObject({ accepted: true }));
     runUntil(world, () => world.sites().length === 0, 60 * 60_000);

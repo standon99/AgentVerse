@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BuildMode, EditorBridge, EditorPlacement, EditReply, PlaceableCatalogue, PlaceableInfo, PlaceReply, PlacementPreviewReply, TilePoint, WorldFeature, WorldView } from '@agent-village/protocol';
+import type { EditorBridge, EditorPlacement, EditReply, PlaceableCatalogue, PlaceableInfo, PlaceReply, PlacementPreviewReply, TilePoint, WorldFeature, WorldView } from '@agent-village/protocol';
 import { WorldState } from '../game/world-state.js';
 import { EditorController } from './editor-controller.js';
 
@@ -49,6 +49,8 @@ function view(features: WorldFeature[]): WorldView {
     water: Array<number>(size * size).fill(0),
     weather: 'clear',
     weatherHeld: false,
+    mode: 'creative',
+    resources: { wood: 0, stone: 0 },
     features,
     animals: [],
     villagers: [],
@@ -64,7 +66,7 @@ function view(features: WorldFeature[]): WorldView {
 
 class FakeBridge implements EditorBridge {
   previews: EditorPlacement[] = [];
-  placed: { request: EditorPlacement; build: BuildMode }[] = [];
+  placed: { request: EditorPlacement }[] = [];
   naturals: { kind: string; at: TilePoint; variant: number | undefined }[] = [];
   moves: { from: TilePoint; to: TilePoint }[] = [];
   moveChecks: { from: TilePoint; to: TilePoint }[] = [];
@@ -89,8 +91,8 @@ class FakeBridge implements EditorBridge {
     this.previews.push(request);
     return this.previewReply(request);
   }
-  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
-    this.placed.push({ request, build });
+  async placeThing(request: EditorPlacement): Promise<PlaceReply> {
+    this.placed.push({ request });
     this.depth++;
     return { ok: true, placementId: null, tiles: [], summary: 'Placed it.' };
   }
@@ -277,8 +279,6 @@ describe('previews', () => {
     controller.hover({ x: 8, y: 8 }, undefined);
     await flush();
     expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Appears at once.');
-    controller.setBuildMode('by-villagers');
-    expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Villagers build it, about 40 s of work.');
     controller.hover({ x: 12, y: 8 }, undefined);
     expect(controller.ghost()?.state).toBe('allowed');
   });
@@ -310,7 +310,7 @@ describe('previews', () => {
     await flush();
     controller.placeAt(at);
     await flush();
-    expect(bridge.placed).toEqual([{ request: { placeable: 'hut', at }, build: 'instantly' }]);
+    expect(bridge.placed).toEqual([{ request: { placeable: 'hut', at } }]);
 
     bridge.previewReply = ordinaryPreview;
     controller.hover(at, undefined);
@@ -328,17 +328,16 @@ describe('previews', () => {
 });
 
 describe('placing', () => {
-  it('a click places one thing and keeps the entry for the next, building as the switch says', async () => {
+  it('a click places one thing and keeps the entry for the next, letting the world decide how it is built', async () => {
     const { controller, bridge, notices } = await editor();
     controller.chooseEntry('hut');
     controller.placeAt({ x: 8, y: 8 });
     await flush();
-    controller.setBuildMode('by-villagers');
     controller.placeAt({ x: 20, y: 8 });
     await flush();
     expect(bridge.placed).toEqual([
-      { request: { placeable: 'hut', at: { x: 8, y: 8 } }, build: 'instantly' },
-      { request: { placeable: 'hut', at: { x: 20, y: 8 } }, build: 'by-villagers' },
+      { request: { placeable: 'hut', at: { x: 8, y: 8 } } },
+      { request: { placeable: 'hut', at: { x: 20, y: 8 } } },
     ]);
     expect(controller.chosen?.id).toBe('hut');
     expect(notices.map((n) => n.text)).toEqual(['Placed it.', 'Placed it.']);
@@ -377,7 +376,7 @@ describe('placing', () => {
     expect(bridge.previews[bridge.previews.length - 1]).toEqual({ placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } });
     controller.drawEnd({ x: 9, y: 2 });
     await flush();
-    expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } }, build: 'instantly' }]);
+    expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } } }]);
     expect(controller.isDrawing).toBe(false);
   });
 

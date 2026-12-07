@@ -1150,6 +1150,53 @@ p {
   image-rendering: pixelated;
 }
 
+/* ---- Game mode and resources ---- */
+.resource-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u4);
+  padding: var(--u2) var(--u4);
+  background: var(--c-slot);
+  box-shadow: var(--frame-slot);
+  color: var(--c-paper-hi);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+}
+
+.resource-bar.is-dim {
+  opacity: 0.55;
+}
+
+.resource {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+}
+
+.resource canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.resource-count {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.palette-group.is-creative-only .palette-grid {
+  opacity: 0.45;
+}
+
+.palette-mode-note {
+  margin: 0 0 var(--u2);
+  font-size: var(--text-small);
+  font-style: italic;
+}
+
+.palette-tile.is-short .palette-meta {
+  color: var(--c-danger);
+}
+
 /* ---- Town hall panel ---- */
 .director-controls {
   display: flex;

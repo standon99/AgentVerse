@@ -36,6 +36,17 @@ export interface WorldSite {
   readonly progress: number;
   /** The build this piece belongs to: a road is many sites with one placement id. */
   readonly placementId?: string;
+  /** Outstanding materials, with a reason when the village cannot supply them. */
+  readonly status?: string;
+}
+
+/** How the world is played: survival builds with gathered wood and stone, creative places freely. */
+export type GameMode = 'survival' | 'creative';
+
+/** The village's wood and stone: in storehouses plus in villagers' arms. */
+export interface ResourceCounts {
+  readonly wood: number;
+  readonly stone: number;
 }
 
 /**
@@ -156,6 +167,8 @@ export interface WorldView {
   readonly featureKinds: readonly FeatureKindInfo[];
   /** The middle of the village, where the camera starts. */
   readonly centre: TilePoint;
+  readonly mode: GameMode;
+  readonly resources: ResourceCounts;
 }
 
 /** One change to the world. A batch of these arrives after every simulation tick that changed anything. */
@@ -204,7 +217,13 @@ export type WorldChange =
   | { readonly type: 'animal-displaced'; readonly animalId: string; readonly to: TilePoint }
   | { readonly type: 'animal-held'; readonly animalId: string; readonly held: boolean; readonly at: TilePoint }
   /** Put down by the user on a tile: it stands there now, with no walk under way. */
-  | { readonly type: 'animal-placed'; readonly animalId: string; readonly at: TilePoint };
+  | { readonly type: 'animal-placed'; readonly animalId: string; readonly at: TilePoint }
+  /** The game mode was switched. */
+  | { readonly type: 'mode'; readonly mode: GameMode }
+  /** The village's wood and stone changed. */
+  | { readonly type: 'resources'; readonly resources: ResourceCounts }
+  /** A site's outstanding materials changed; null when all are delivered. */
+  | { readonly type: 'site-status'; readonly featureId: string; readonly status: string | null };
 
 export interface WorldUpdate {
   /** Simulation time after the tick; also a heartbeat the view keeps its clock in step with. */

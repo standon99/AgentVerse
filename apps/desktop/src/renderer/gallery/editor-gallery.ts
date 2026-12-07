@@ -32,6 +32,7 @@ class GalleryEditor {
   static async create(withCustom: boolean): Promise<GalleryEditor> {
     const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: STILL, now: () => 0, newSeed: () => 3, reportError: (m, e) => console.error(m, e), log: () => undefined });
     await service.start();
+    service.setGameMode('creative');
     if (withCustom) {
       const kinds = [
         { id: 'custom:castle_tower', title: 'Castle tower', description: 'A round stone tower with a flag.', footprint: { w: 2, h: 2 }, blocksMovement: true },
@@ -51,7 +52,7 @@ class GalleryEditor {
       getPlaceables: async () => editor.catalogue(),
       onPlaceablesChanged: (listener) => editor.onPlaceablesChanged(listener),
       previewPlacement: async (request) => editor.preview(request),
-      placeThing: async (request, build) => editor.place(request, build),
+      placeThing: async (request) => editor.place(request),
       placeNatural: async (kind, at, variant) => editor.placeNatural(kind, at, variant),
       cancelPlacement: async (id) => editor.cancelPlacement(id),
       previewMove: async (from, to) => editor.previewMove(from, to),
@@ -123,10 +124,13 @@ export class EditorGallery {
         caption: 'Map editor: Place a hut, allowed, villagers build it',
         height,
         fill: (stage) =>
-          void pane(this.plain, stage, (editor) => {
-            editor.setBuildMode('by-villagers');
-            editor.chooseEntry('hut');
-            editor.hover(this.plain.freeSpot(2, 2), undefined);
+          void GalleryEditor.create(false).then((source) => {
+            source.service.setGameMode('survival');
+            source.world.load(source.service.view());
+            return pane(source, stage, (editor) => {
+              editor.chooseEntry('hut');
+              editor.hover(source.freeSpot(2, 2), undefined);
+            });
           }),
       },
       {

@@ -149,6 +149,8 @@ describe('WorldState', () => {
     dayPhase: 'day',
     weather: 'clear',
     weatherHeld: false,
+    mode: 'creative',
+    resources: { wood: 0, stone: 0 },
     ground: Array.from({ length: 12 }, () => 'grass'),
     water: Array.from({ length: 12 }, () => 0),
     features: [{ id: 'f1', kind: 'tree', x: 1, y: 1 }],

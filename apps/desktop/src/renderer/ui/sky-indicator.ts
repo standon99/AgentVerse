@@ -58,6 +58,7 @@ export class SkyIndicator {
   private weather: WeatherName = 'clear';
   private held = false;
   private menuIsMine = false;
+  private lockedReason: string | null = null;
 
   constructor(layer: HTMLElement, private readonly options?: SkyMenuOptions) {
     this.canvas = document.createElement('canvas');
@@ -95,11 +96,16 @@ export class SkyIndicator {
     const layer = options.layer.getBoundingClientRect();
     const items = skyMenuEntries(this.weather, this.held).map((entry) => ({
       label: entry.label,
-      enabled: true,
+      enabled: this.lockedReason === null,
       checked: entry.marked,
       run: () => options.choose(entry.choice),
     }));
-    options.menu.open({ x: button.left - layer.left, y: button.bottom - layer.top + MENU_GAP }, items);
+    options.menu.open({ x: button.left - layer.left, y: button.bottom - layer.top + MENU_GAP }, items, this.lockedReason ?? undefined);
+  }
+
+  /** While set, the menu still shows the weather but its entries are off, with this line saying why. */
+  setLocked(reason: string | null): void {
+    this.lockedReason = reason;
   }
 
   /** Shows the weather and time of day; nothing is redrawn when they have not changed. */

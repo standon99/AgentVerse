@@ -1,5 +1,4 @@
 import type {
-  BuildMode,
   EditReply,
   EditorPlacement,
   PlaceableCatalogue,
@@ -16,6 +15,9 @@ import type { WorldService } from './world-service.js';
 
 /** The kinds the palette offers under "nature", in order. Only those the world knows are listed. */
 export const NATURE_KINDS: readonly string[] = ['tree', 'young_tree', 'sapling', 'rock', 'bush', 'flowers', 'pebbles'];
+
+/** Placeables the simulation still knows (for old saves and the director) but the palette no longer offers: the mine replaced the quarry. */
+export const RETIRED_PLACEABLES: readonly string[] = ['quarry'];
 
 /** How many edits are remembered for undo. */
 export const UNDO_LIMIT = 50;
@@ -80,7 +82,7 @@ export class EditorService {
 
   catalogue(): PlaceableCatalogue {
     const world = this.world;
-    const stock = world.placeables.all().map((def) => describePlaceable(def, world));
+    const stock = world.placeables.all().filter((def) => !RETIRED_PLACEABLES.includes(def.id)).map((def) => describePlaceable(def, world));
     const nature = NATURE_KINDS.flatMap((id) => {
       const kind = world.kinds.features.get(id);
       return kind ? [describeNature(kind)] : [];
@@ -119,20 +121,22 @@ export class EditorService {
     if (typeof simRequest === 'string') return { ok: false, reason: simRequest };
     const preview = this.world.previewPlacement(simRequest);
     if (!preview.ok) return { ok: false, reason: capitalise(preview.reason) };
-    const instant = this.world.placeables.get(request.placeable)?.instant === true;
+    // In creative everything stands at once and costs nothing.
+    const creative = this.world.mode === 'creative';
+    const instant = creative || this.world.placeables.get(request.placeable)?.instant === true;
     return {
       ok: true,
       tiles: preview.tiles.map(point),
       // What each tile really becomes: the gate in a wall run, the bridge in a road, as the simulation worked it out.
       tileKinds: preview.tileKinds.map((id) => this.featureOfPlaceable(id)),
-      cost: { ...preview.cost },
+      cost: creative ? {} : { ...preview.cost },
       workSeconds: instant ? 0 : Math.round(preview.workMs / 1000),
-      summary: capitalise(preview.summary),
+      summary: capitalise(creative ? preview.summary.replace(/; needs .*$/, '; appears at once') : preview.summary),
       advice: preview.advice,
     };
   }
 
-  place(request: EditorPlacement, build: BuildMode): PlaceReply {
+  place(request: EditorPlacement): PlaceReply {
     const natural = this.naturalKind(request.placeable);
     if (natural) return request.at ? this.placeNatural(natural.id, request.at) : { ok: false, reason: 'Say which tile.' };
     const simRequest = this.toSimRequest(request);
@@ -142,18 +146,16 @@ export class EditorService {
     const planned = world.previewPlacement(simRequest);
     // Ground the placement will change, noted now because the change itself reports no "before".
     const ground = planned.ok ? planned.tiles.map((t) => ({ x: t.x, y: t.y, before: world.map.groundAt(t.x, t.y) })) : [];
-    const { result, changes, animalsAdded } = this.record(() => {
-      const placed = world.place(simRequest);
-      if (placed.accepted && build === 'instantly') world.completeConstructionNow(placed.placementId);
-      return placed;
-    });
+    // The world's mode decides: creative stands at once, survival makes sites for villagers.
+    const { result, changes, animalsAdded } = this.record(() => world.place(simRequest));
     if (!result.accepted) return { ok: false, reason: capitalise(result.reason) };
     this.worlds.flushNow();
+    const built = result.siteIds.length === 0;
     const label = `the ${def?.title.toLowerCase() ?? request.placeable} you placed`;
     this.remember({
       kind: 'place',
       label,
-      placementId: build === 'instantly' ? null : result.placementId,
+      placementId: built ? null : result.placementId,
       changes,
       ground,
       groundTarget: def && 'ground' in def.becomes ? def.becomes.ground : null,
@@ -161,9 +163,9 @@ export class EditorService {
     });
     return {
       ok: true,
-      placementId: build === 'instantly' || result.siteIds.length === 0 ? null : result.placementId,
+      placementId: built ? null : result.placementId,
       tiles: result.tiles.map(point),
-      summary: capitalise(build === 'instantly' ? `Built ${result.summary}` : `Placed ${result.summary}`),
+      summary: capitalise(`${built ? 'Built' : 'Placed'} ${result.summary}`),
     };
   }
 
@@ -187,9 +189,10 @@ export class EditorService {
   }
 
   finishNow(placementId?: string): EditReply {
-    const count = this.world.completeConstructionNow(placementId);
+    const result = this.world.finishUserConstruction(placementId);
+    if (!result.ok) return result;
     this.worlds.flushNow();
-    return count === 0 ? { ok: false, reason: 'There is nothing being built.' } : { ok: true, summary: count === 1 ? 'Finished the building at once.' : `Finished ${count} pieces at once.` };
+    return { ok: true, summary: result.count === 1 ? 'Finished the building at once.' : `Finished ${result.count} pieces at once.` };
   }
 
   // ---- Painting ground -----------------------------------------------------------------------
@@ -354,7 +357,7 @@ export class EditorService {
       const placed = world.place({ placeable: feature.site.placeable, at: { x: feature.x, y: feature.y }, source: 'user' });
       this.worlds.flushNow();
       return placed.accepted
-        ? { ok: true, summary: `Put ${entry.label} back as a new site.`, partial: 'Its progress starts over.', remaining: remaining() }
+        ? { ok: true, summary: placed.siteIds.length > 0 ? `Put ${entry.label} back as a new site.` : `Rebuilt ${entry.label}.`, ...(placed.siteIds.length > 0 ? { partial: 'Its progress starts over.' } : {}), remaining: remaining() }
         : { ok: false, reason: `Could not put ${entry.label} back: ${capitalise(placed.reason)}`, remaining: remaining() };
     }
     const result = world.applyUserEdit({ type: 'placeFeature', x: feature.x, y: feature.y, kind: feature.kind });

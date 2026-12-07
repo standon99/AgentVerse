@@ -108,7 +108,7 @@ describe('actions happen at a place that fits them, facing their target', () => 
   });
 
   it('building: beside the site\'s footprint, facing it; a dam: on the bank beside the dam tile, facing it', () => {
-    const world = withInventory(sketchWorld(STREAM), { mia: { wood: 9, stone: 4 } });
+    const world = withInventory(sketchWorld({ ...STREAM, mode: 'survival' }), { mia: { wood: 9, stone: 4 } });
     const seen = watch(world);
     world.place({ placeable: 'hut', at: { x: 8, y: 0 }, source: 'user' });
     expect(submit(world, 'mia', 'construct')).toMatchObject({ accepted: true });
@@ -135,7 +135,7 @@ describe('actions happen at a place that fits them, facing their target', () => 
 
   it('resting, eating, celebrating and lighting a fire: never on a road, a bridge or tilled soil; a villager standing on one steps off first', () => {
     const rows = FIELD.rows.map((r, y) => (y === 5 ? '###########.........' : y === 6 ? '....""""............' : r));
-    for (const action of ['rest', 'celebrate', 'campfire', 'eat']) {
+    for (const action of ['rest', 'celebrate', 'campfire']) {
       const world = withInventory(sketchWorld({ ...FIELD, rows }), { mia: { wood: 4, berries: 2 } });
       world.holdVillager('mia');
       world.placeVillager('mia', 5, 5);
@@ -221,7 +221,7 @@ describe('the invariant: over long scripted-life runs every action starts at a f
   });
 
   it('across all those runs, the whole range of actions was checked', () => {
-    for (const needed of ['chop_tree', 'gather_stone', 'construct', 'chat', 'rest', 'eat', 'fish', 'sow', 'harvest', 'read', 'sit_bench', 'watch_water', 'tend_animals', 'shelter']) expect(everSeen.has(needed), needed).toBe(true);
+    for (const needed of ['chop_tree', 'gather_stone', 'construct', 'chat', 'rest', 'fish', 'sow', 'harvest', 'read', 'sit_bench', 'watch_water', 'tend_animals', 'shelter']) expect(everSeen.has(needed), needed).toBe(true);
   });
 });
 
@@ -231,6 +231,7 @@ describe('a quarry', () => {
   it('is a 2 by 2 infrastructure placeable, 6 wood and 60 s, placed on free dry ground, and blocks walking', () => {
     const world = sketchWorld(FIELD);
     expect(world.placeables.get('quarry')).toMatchObject({ category: 'infrastructure', footprint: { w: 2, h: 2 }, cost: { wood: 6 }, workMs: 60_000, instant: false, becomes: { feature: 'quarry' } });
+    world.setMode('survival');
     const kind = world.kinds.features.require('quarry');
     expect(kind).toMatchObject({ blocksMovement: true, footprint: { w: 2, h: 2 } });
     expect(kind.tags).toContain('quarryable');
@@ -279,6 +280,7 @@ describe('a quarry', () => {
     base.completeConstructionNow();
     const world = base;
     // A site that needs stone, so someone goes to get it.
+    world.setMode('survival');
     world.place({ placeable: 'well', at: { x: 8, y: 6 }, source: 'user' });
     const seen = watch(world);
     runUntil(world, () => seen.started.some((e) => e.actionId === 'gather_stone'), 5 * MIN);
@@ -289,6 +291,7 @@ describe('a quarry', () => {
 
   it('falls back to a rock when no quarry can be reached', () => {
     const world = sketchWorld({ rows: ['.o..............', '................', '....WWWW........', '....Wqq.........'.replace('q', '.').replace('q', '.'), '................'], villagers: { mia: [2, 2] }, autonomy: true });
+    world.setMode('survival');
     world.place({ placeable: 'well', at: { x: 8, y: 0 }, source: 'user' });
     const seen = watch(world);
     runUntil(world, () => seen.started.some((e) => e.actionId === 'gather_stone'), 5 * MIN);

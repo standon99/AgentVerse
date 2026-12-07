@@ -65,7 +65,7 @@ describe('snapshots', () => {
   });
 
   it('keeps user ownership, zones, busy locks and autonomy settings', () => {
-    const world = World.generate({ seed: 1, villagerCount: 3 });
+    const world = World.generate({ mode: 'creative', seed: 1, villagerCount: 3 });
     world.applyUserEdit({ type: 'protectZone', id: 'home', label: 'home', rect: { x0: 1, y0: 1, x1: 3, y1: 3 } });
     world.applyUserEdit({ type: 'setGround', x: 10, y: 10, ground: 'dirt' });
     const id = world.villagers()[0]?.id ?? '';

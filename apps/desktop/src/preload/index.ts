@@ -52,6 +52,7 @@ const bridge: AppBridge = {
   availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
   setWeather: (choice) => ipcRenderer.invoke(IPC.setWeather, choice),
+  setGameMode: (mode) => ipcRenderer.invoke(IPC.setGameMode, mode),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),
   directorCommand: (command) => ipcRenderer.invoke(IPC.directorCommand, command),
@@ -60,7 +61,7 @@ const bridge: AppBridge = {
   getPlaceables: () => ipcRenderer.invoke(IPC.getPlaceables),
   onPlaceablesChanged: (listener: (catalogue: PlaceableCatalogue) => void) => subscribe<PlaceableCatalogue>(IPC.placeablesChanged, listener),
   previewPlacement: (request) => ipcRenderer.invoke(IPC.previewPlacement, request),
-  placeThing: (request, build) => ipcRenderer.invoke(IPC.placeThing, request, build),
+  placeThing: (request) => ipcRenderer.invoke(IPC.placeThing, request),
   placeNatural: (kind, at, variant) => ipcRenderer.invoke(IPC.placeNatural, kind, at, variant),
   cancelPlacement: (id) => ipcRenderer.invoke(IPC.cancelPlacement, id),
   previewMove: (from, to) => ipcRenderer.invoke(IPC.previewMove, from, to),

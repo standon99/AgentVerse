@@ -4,7 +4,7 @@ import { sketchWorld } from '../testing/sketch-world.js';
 import { MAX_VILLAGERS, World } from '../world.js';
 
 describe('moving into the village', () => {
-  it('takes the next unused name from the theme and stands on a free dry tile near the start, with seeds', () => {
+  it('takes the next unused name from the theme and stands on a free dry tile near the start, with empty hands', () => {
     const world = World.generate({ seed: 3, villagerCount: 2, autonomy: { enabled: false } });
     expect(world.villagers().map((v) => v.name)).toEqual(['Mia', 'Otto']);
     const events: SimEvent[] = [];
@@ -17,7 +17,7 @@ describe('moving into the village', () => {
     expect(world.villager('new-1')?.name).toBe('Lena');
     expect(world.villagers().filter((v) => v.id !== 'new-1').some((v) => v.x === villager.x && v.y === villager.y)).toBe(false);
     expect(world.map.waterAt(villager.x, villager.y)).toBe(0);
-    expect(villager.inventory['seeds']).toBe(3);
+    expect(villager.inventory).toEqual({});
     expect(events).toContainEqual(expect.objectContaining({ type: 'villagerAdded', villagerId: 'new-1', name: 'Lena' }));
   });
 

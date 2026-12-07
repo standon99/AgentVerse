@@ -322,6 +322,12 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     footprint: { w: 2, h: 2 },
     harvest: { item: 'stone', amount: 1, uses: 1, leaves: null, endless: true, workMs: 12 * MINUTE / 60 },
   },
+  // A mine: a hole dug into any dry ground, stone for the asking, 10 s a load, never exhausted.
+  {
+    ...built('mine', 'mine', ['quarryable', 'quarry', 'mine', 'built'], true),
+    footprint: { w: 2, h: 2 },
+    harvest: { item: 'stone', amount: 1, uses: 1, leaves: null, endless: true, workMs: 10 * MINUTE / 60 },
+  },
   built('well', 'well', ['building', 'water_point', 'built'], true),
   { ...built('market_stall', 'market stall', ['building', 'market', 'built'], true), footprint: { w: 2, h: 1 } },
   built('lamp_post', 'lamp post', ['light', 'built'], true),

@@ -50,6 +50,7 @@ export const THEMES = {
       watchtower: ['watchtower'],
       stone_keep: ['stone_keep'],
       quarry: ['quarry'],
+      mine: ['mine'],
       fountain: ['fountain'],
       statue: ['statue'],
       bench: ['bench'],

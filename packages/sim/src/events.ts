@@ -4,6 +4,7 @@ import type { WeatherKind } from './world/weather.js';
 import type { FeatureView, Placer } from './world/tile-grid.js';
 import type { WaterChange } from './water/water-system.js';
 import type { AnimalMode } from './animals/animal.js';
+import type { GameMode } from './building/game-mode.js';
 
 /** Who submitted an intent. `user` outranks `director`, which outranks `autonomy`. */
 export type IntentSource = 'user' | 'director' | 'autonomy';
@@ -161,6 +162,8 @@ export type SimEvent =
   | { readonly type: 'weatherChanged'; readonly timeMs: number; readonly from: WeatherKind; readonly to: WeatherKind; readonly untilMs: number }
   /** The user began holding the weather on `kind`, or let go of it (`held` false, `kind` what is showing then). */
   | { readonly type: 'weatherHoldChanged'; readonly timeMs: number; readonly held: boolean; readonly kind: WeatherKind }
+  /** The world switched between survival and creative. */
+  | { readonly type: 'gameModeChanged'; readonly timeMs: number; readonly mode: GameMode }
   | { readonly type: 'customKindChanged'; readonly timeMs: number; readonly kindId: string; readonly change: 'registered' | 'updated' | 'unregistered' }
   | {
       /**

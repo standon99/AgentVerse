@@ -4,7 +4,6 @@ import type {
   AppBridge,
   PerformanceMachine,
   AppSnapshot,
-  BuildMode,
   ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
@@ -12,6 +11,7 @@ import type {
   EditReply,
   EditorPlacement,
   ExportListing,
+  GameMode,
   ImportReply,
   ImportRequest,
   PickUpReply,
@@ -352,6 +352,11 @@ export class SimulatedBridge implements AppBridge {
     return this.core.setWeather(choice);
   }
 
+  async setGameMode(mode: GameMode): Promise<EditReply> {
+    await this.ready;
+    return this.core.setGameMode(mode);
+  }
+
   async getDirector(): Promise<DirectorView> {
     await this.ready;
     return this.core.getDirector();
@@ -380,9 +385,9 @@ export class SimulatedBridge implements AppBridge {
     return this.core.previewPlacement(request);
   }
 
-  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
+  async placeThing(request: EditorPlacement): Promise<PlaceReply> {
     await this.ready;
-    return this.core.placeThing(request, build);
+    return this.core.placeThing(request);
   }
 
   async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {

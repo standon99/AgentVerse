@@ -43,7 +43,7 @@ describe('painting ground (the setGround edit)', () => {
 
   it('refuses ground under a construction site', () => {
     const world = yard();
-    const placed = world.place({ placeable: 'hut', at: { x: 6, y: 0 }, source: 'user' });
+    const placed = world.place({ placeable: 'hut', at: { x: 6, y: 0 }, source: 'director' });
     expect(placed.accepted, placed.accepted ? '' : placed.reason).toBe(true);
     expect(world.applyUserEdit({ type: 'setGround', x: 6, y: 0, ground: 'sand' })).toEqual({ ok: false, reason: 'the ground under a construction site cannot be repainted' });
   });

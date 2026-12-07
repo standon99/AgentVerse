@@ -43,7 +43,7 @@ export class ConstructionService {
   }
 
   /** Makes the sites for a plan (or the finished things, for instant kinds). */
-  commit(plan: PlacementPlan, source: PlacementSource): { placementId: string; siteIds: string[] } {
+  commit(plan: PlacementPlan, source: PlacementSource, immediate = false): { placementId: string; siteIds: string[] } {
     const placementId = this.d.ids.next('p');
     const siteIds: string[] = [];
     this.d.catalog.noteUsed(plan.placeable, this.d.clock.timeMs);
@@ -60,7 +60,7 @@ export class ConstructionService {
         const f = this.d.grid.featureAtIndex(i);
         if (f !== undefined) this.d.editor.changeFeature(f, null, source);
       }
-      if (def.instant) {
+      if (immediate || (def.instant && Object.values(def.cost).every((amount) => amount === 0))) {
         this.finishInto(piece, def.becomes, source);
         continue;
       }

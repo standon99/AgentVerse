@@ -204,6 +204,7 @@ export class VillageApp implements HitTester {
       feature: (_x, _y, before, after) => {
         if (!before || !after || before.id !== after.id || before.kind !== after.kind || before.x !== after.x || before.y !== after.y) deps.editor.invalidate();
       },
+      game: () => deps.editor.gameChanged(),
     });
     deps.editorPanel.onClose(() => {
       deps.editor.setActive(false);
@@ -1328,8 +1329,6 @@ export class VillageApp implements HitTester {
     commands.register('editor.escape', { isEnabled: () => editor.active && (editor.chosen !== undefined || editor.pendingErase !== undefined), run: putAway });
     commands.register('editor.dropEntry', { run: putAway });
     commands.register('editor.setShape', { run: ({ mode }) => editor.setShape(mode) });
-    commands.register('editor.setBuildMode', { run: ({ mode }) => editor.setBuildMode(mode) });
-
     commands.register('editor.click', {
       isEnabled: () => editor.active,
       run: ({ at }) => {

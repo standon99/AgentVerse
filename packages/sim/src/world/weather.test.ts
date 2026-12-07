@@ -89,7 +89,7 @@ describe('weather', () => {
 
   describe('holding', () => {
     const HOUR = 60 * 60_000;
-    const generated = (): World => World.generate({ seed: 21, villagerCount: 1, autonomy: { enabled: false } });
+    const generated = (): World => World.generate({ mode: 'creative', seed: 21, villagerCount: 1, autonomy: { enabled: false } });
     const watch = (world: World): SimEvent[] => {
       const seen: SimEvent[] = [];
       world.on((e) => seen.push(e));
@@ -180,7 +180,7 @@ describe('weather', () => {
   });
 
   it('is saved and restored', () => {
-    const world = World.generate({ seed: 5, villagerCount: 2 });
+    const world = World.generate({ mode: 'creative', seed: 5, villagerCount: 2 });
     world.setWeather('rain', 123_000);
     const restored = World.restore(JSON.parse(JSON.stringify(world.snapshot())));
     expect(restored.weather).toEqual(world.weather);

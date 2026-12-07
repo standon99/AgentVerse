@@ -140,6 +140,7 @@ describe('WorldService', () => {
     const changes: WorldUpdate['changes'][number][] = [];
     first.world.onUpdate((u) => changes.push(...u.changes));
     expect(first.world.view()).toMatchObject({ weather: 'clear', weatherHeld: false });
+    first.world.setGameMode('creative');
     expect(first.world.setWeather('storm')).toEqual({ ok: true, summary: 'The weather is held on storm.' });
     expect(first.world.view()).toMatchObject({ weather: 'storm', weatherHeld: true });
     expect(changes).toContainEqual({ type: 'weather', weather: 'storm' });
@@ -165,6 +166,7 @@ describe('WorldService', () => {
   it('refuses a weather it does not know, with the simulation reason, and holds nothing', async () => {
     const { world } = service();
     await world.start();
+    world.setGameMode('creative');
     expect(world.setWeather('hail' as WeatherChoice)).toEqual({ ok: false, reason: 'Unknown weather "hail".' });
     expect(world.view().weatherHeld).toBe(false);
     await world.stop();

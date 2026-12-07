@@ -1,3 +1,4 @@
+import { isMaterial } from '../building/game-mode.js';
 import { formatPoint, type Point } from '../core/geometry.js';
 import { Registry } from '../core/registry.js';
 import { NEED_IDS, type NeedId, type TaskTarget } from '../villagers/villager.js';
@@ -73,7 +74,7 @@ function itemList(params: RuleParams | undefined): string[] {
 /** Items carried beyond `keep`, with how many extra. */
 export function surplusOf(inventory: Readonly<Record<string, number>>, keep: number): [string, number][] {
   return Object.entries(inventory)
-    .filter(([, n]) => n > keep)
+    .filter(([item, n]) => isMaterial(item) && n > keep)
     .map(([item, n]): [string, number] => [item, n - keep]);
 }
 
@@ -192,23 +193,26 @@ const EFFECTS: readonly EffectRule[] = [
   },
   {
     id: 'harvestTarget',
-    apply: (ctx) => {
+    apply: (ctx, params) => {
       const f = targetFeature(ctx);
       const harvest = f === undefined ? undefined : ctx.sim.kinds.features.get(f.kind)?.harvest;
       if (f === undefined || harvest === undefined) return null;
-      const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
-      const got = ctx.villager.adjust(harvest.item, harvest.amount, limit);
-      const notes = [`+${got} ${harvest.item}`];
-      for (const extra of harvest.extra ?? []) {
-        const more = ctx.villager.adjust(extra.item, extra.amount, ctx.sim.kinds.items.get(extra.item)?.carryLimit ?? Infinity);
-        if (more > 0) notes.push(`+${more} ${extra.item}`);
+      const notes: string[] = [];
+      if (params.discard !== true) {
+        const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
+        const got = ctx.villager.adjust(harvest.item, harvest.amount, limit);
+        notes.push(`+${got} ${harvest.item}`);
+        for (const extra of harvest.extra ?? []) {
+          const more = ctx.villager.adjust(extra.item, extra.amount, ctx.sim.kinds.items.get(extra.item)?.carryLimit ?? Infinity);
+          if (more > 0) notes.push(`+${more} ${extra.item}`);
+        }
       }
       // A quarry is never used up; everything else counts down towards what it leaves behind.
-      if (harvest.endless === true) return notes.join(', ');
+      if (harvest.endless === true) return notes.length === 0 ? null : notes.join(', ');
       f.usesLeft -= 1;
       if (f.usesLeft <= 0) ctx.sim.editor.changeFeature(f, harvest.leaves, ctx.source);
       else ctx.sim.editor.noteUsed(f, ctx.source);
-      return notes.join(', ');
+      return notes.length === 0 ? null : notes.join(', ');
     },
   },
   {

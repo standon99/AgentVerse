@@ -44,6 +44,7 @@ export const DEFAULT_GLYPHS: GlyphTable = {
     watchtower: 'U',
     stone_keep: 'Z',
     quarry: 'q',
+    mine: 'm',
     fountain: 'Q',
     statue: 'J',
     bench: 'L',

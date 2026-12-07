@@ -16,6 +16,9 @@ import type { PlaceableCatalog, PlaceableDefinition, PlacementForm } from './pla
 /** A place named by a landmark id, a villager id, or a tile. */
 export type PlaceRef = string | Point;
 
+/** Stable placement reference for the starting centre, before the village has a town landmark. */
+export const VILLAGE_CENTRE_REF = '@village-centre';
+
 /** "Put a hut near the well", "a road from A to B": what is asked, not the exact tiles. */
 export interface PlacementRequest {
   readonly placeable: string;
@@ -142,6 +145,7 @@ export class PlacementPlanner {
 
   private resolve(ref: PlaceRef): Point | string {
     if (typeof ref !== 'string') return ref;
+    if (ref === VILLAGE_CENTRE_REF) return this.d.start;
     const landmark = this.d.landmarks.get(ref);
     if (landmark !== undefined) return landmark.center;
     const v = this.d.villagers.get(ref);

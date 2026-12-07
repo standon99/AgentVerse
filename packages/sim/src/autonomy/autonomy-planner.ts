@@ -5,6 +5,7 @@ import type { SimServices } from '../actions/sim-services.js';
 import type { Villager } from '../villagers/villager.js';
 import { surplusOf } from '../actions/rules.js';
 import type { Feature } from '../world/tile-grid.js';
+import { allocateSiteWork, blockedReason, workOrder, type CurrentJob, type Worker } from './site-work.js';
 
 /** A villager keeps this much of each item and stores the rest (see the `store` action). */
 const KEEP = 4;
@@ -17,20 +18,14 @@ export interface AutonomyContext {
   readonly treeTarget: number;
   /** The nearest idle, free villager within chatting distance, if any. */
   partnerFor(villager: Villager): Villager | undefined;
-  /** Materials open sites still lack beyond what villagers already carry, by item. */
-  readonly shortfall: Readonly<Record<string, number>>;
   /** Materials open sites lack at all (some villager may already carry them). */
   readonly siteNeeds: ReadonlySet<string>;
-  /** Materials open sites lack that some storehouse holds, so they can be fetched rather than gathered. */
-  readonly stocked: ReadonlySet<string>;
   /** Tags of every feature on the map, plus `water` and `animal`: what a pastime could be had with. */
   readonly present: ReadonlySet<string>;
   /** Working quarries, in tile order. */
   readonly quarries: readonly Feature[];
   /** Finished storehouses in the village. */
   readonly storehouses: number;
-  /** Sites with every material delivered, waiting for work. */
-  readonly readySites: number;
   /** Empty tilled soil, and ripe crops. */
   readonly sowable: number;
   readonly ripe: number;
@@ -46,7 +41,7 @@ export interface AutonomyOption {
   target?(villager: Villager, ctx: AutonomyContext): IntentTarget;
   /** Targets to try in order (the first the world accepts wins); instead of `target`. */
   targets?(villager: Villager, ctx: AutonomyContext): IntentTarget[];
-  /** Still chosen in a storm (resting, eating, sheltering); outdoor work pauses. */
+  /** Still chosen in a storm (resting and sheltering); outdoor work pauses. */
   readonly indoor?: boolean;
 }
 
@@ -92,21 +87,11 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
   { actionId: 'shelter', indoor: true, score: (_v, c) => (c.sim.weather.effects.seekShelter ? 500 : 0) },
   { actionId: 'sleep', indoor: true, score: (v, c) => (c.sim.clock.isNight ? 90 : v.needs.energy < 25 ? 70 : 0) },
   { actionId: 'rest', indoor: true, score: (v) => (v.needs.energy < 45 ? 60 - v.needs.energy : 0) },
-  { actionId: 'eat', indoor: true, score: (v) => (v.needs.energy < 60 && (v.count('food') > 0 || v.count('berries') > 0 || v.count('fish') > 0) ? 30 : 0) },
-  // Building what the user or director placed: bring what a site lacks, or work a ready one.
-  {
-    actionId: 'construct',
-    score: (v, c) => ([...c.siteNeeds].some((i) => v.count(i) > 0) ? 70 : [...c.stocked].some((i) => v.count(i) < (c.sim.kinds.items.get(i)?.carryLimit ?? Infinity)) ? 62 : c.readySites > 0 ? 50 : 0),
-  },
   // Nothing better to do and arms full: put the surplus in a storehouse, where builders draw on it.
   { actionId: 'store', score: (v, c) => (c.storehouses > 0 && surplusOf(v.inventory, KEEP).length > 0 ? 45 : 0) },
-  ...Object.entries(SUPPLY_ACTIONS).map(([item, actionId]): AutonomyOption => ({
-    actionId,
-    score: (v, c) => ((c.shortfall[item] ?? 0) > 0 && v.count(item) < 6 ? 40 : 0),
-    ...(actionId === 'gather_stone' ? { targets: stoneTargets } : {}),
-  })),
-  { actionId: 'harvest', score: (v, c) => (c.ripe > 0 && v.count('food') < 8 ? 40 : 0) },
-  { actionId: 'sow', score: (v, c) => (c.sowable > 0 && v.count('seeds') > 0 ? 32 : 0) },
+  // Farming is a pastime: crops are grown for the pleasure of it, and nothing waits on what they give.
+  { actionId: 'harvest', score: (_v, c) => (c.ripe > 0 ? 40 : 0) },
+  { actionId: 'sow', score: (_v, c) => (c.sowable > 0 ? 32 : 0) },
   {
     actionId: 'chat',
     score: (v, c) => (v.needs.social < 55 && c.partnerFor(v) !== undefined ? 75 - v.needs.social : 0),
@@ -116,12 +101,12 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
     },
   },
   { actionId: 'wander', score: (v) => 8 + v.needs.curiosity * 0.35 },
-  { actionId: 'fish', score: (v) => (v.count('fish') < 3 ? 5 + v.needs.curiosity * 0.2 : 0) },
+  { actionId: 'fish', score: (v) => 5 + v.needs.curiosity * 0.2 },
   { actionId: 'chop_tree', score: idleChopScore },
   // Only while the woods are short of their size: nothing else holds planting back, so it stops at the target.
   { actionId: 'plant_sapling', score: (_v, c) => (forestPressure(c) < 0 ? Math.max(2, Math.min(45, -forestPressure(c) * 220)) : 0) },
   // Rocks do not grow back, so villagers only keep a little stone on hand.
-  { actionId: 'gather_stone', score: (v) => (v.count('stone') < 2 ? 5 : 0), targets: stoneTargets },
+  { actionId: 'gather_stone', score: (v, c) => (c.siteNeeds.has('stone') || v.count('stone') >= 2 ? 0 : 5), targets: stoneTargets },
   // Pastimes, each only where a fitting place exists on the map (the world checks it is within reach):
   // the curious read under a tree or watch the water, the tired sit on a bench.
   { actionId: 'read', score: (v, c) => (c.present.has('shade') && pleasant(c) && v.needs.curiosity > 30 ? 5 + v.needs.curiosity * 0.5 : 0) },
@@ -131,7 +116,7 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
   { actionId: 'browse_market', score: (v, c) => (c.present.has('market') && v.needs.social < 75 ? (80 - v.needs.social) * 0.4 : 0) },
   { actionId: 'tend_animals', score: (v, c) => (c.present.has('animal') && v.needs.social < 75 ? (80 - v.needs.social) * 0.45 : 0) },
   { actionId: 'admire', score: (v, c) => (c.present.has('monument') && v.needs.curiosity > 20 ? 3 + v.needs.curiosity * 0.25 : 0) },
-  { actionId: 'forage', score: (v) => (v.count('berries') < 3 ? 6 : 0) },
+  { actionId: 'forage', score: () => 6 },
   { actionId: 'clear_stump', score: (v) => (v.count('wood') < 10 ? 3 : 0) },
   // Spare wood goes on the fire, so woodcutting never stalls on full arms.
   { actionId: 'campfire', score: (v, c) => (v.count('wood') >= 6 && !c.siteNeeds.has('wood') && c.sim.weather.effects.firesAllowed ? (c.sim.clock.phase === 'day' ? 12 : 35) : 0) },
@@ -198,6 +183,8 @@ export class AutonomyPlanner {
     if (now < this.nextRunMs) return;
     this.nextRunMs = now + this.interval;
     if (!this.enabledFlag) return;
+    // Work for open sites comes first and is given to every idle free villager at once; whoever got none lives as before.
+    this.assignSiteWork();
     const ctx = this.context();
     for (const villager of this.sim.villagers.values()) {
       if (villager.task !== null || villager.lock !== null) continue;
@@ -226,22 +213,7 @@ export class AutonomyPlanner {
 
   private context(): AutonomyContext {
     const sim = this.sim;
-    const lacking: Record<string, number> = {};
-    let readySites = 0;
-    for (const f of sim.construction.openSites()) {
-      const missing = sim.construction.missing(f);
-      if (Object.keys(missing).length === 0) readySites++;
-      for (const [k, n] of Object.entries(missing)) lacking[k] = (lacking[k] ?? 0) + n;
-    }
-    const shortfall: Record<string, number> = {};
-    for (const [k, n] of Object.entries(lacking)) {
-      let carried = 0;
-      for (const v of sim.villagers.values()) carried += v.count(k);
-      // What a storehouse holds is as good as carried: builders fetch it rather than gather more.
-      if (n > carried + sim.stock.total(k)) shortfall[k] = n - carried - sim.stock.total(k);
-    }
-    const stocked = new Set<string>();
-    for (const k of Object.keys(lacking)) if (sim.stock.total(k) > 0) stocked.add(k);
+    const siteNeeds = new Set(sim.construction.openSites().flatMap((site) => Object.keys(sim.construction.missing(site))));
     let sowable = 0;
     let ripe = 0;
     const g = sim.grid;
@@ -263,13 +235,10 @@ export class AutonomyPlanner {
     }
     return {
       sim,
-      shortfall,
-      siteNeeds: new Set(Object.keys(lacking)),
+      siteNeeds,
       present,
       quarries,
-      stocked,
       storehouses: sim.stock.storehouses().length,
-      readySites,
       sowable,
       ripe,
       treeCount: this.treeCount(),
@@ -289,4 +258,98 @@ export class AutonomyPlanner {
       },
     };
   }
+
+  // ---- Construction work: fetching, gathering, hauling and building for open sites ----------
+
+  /** Gives each idle free villager its share of the sites' work and submits it. */
+  private assignSiteWork(): void {
+    const sim = this.sim;
+    if (sim.weather.effects.seekShelter) return;
+    const open = sim.construction.openSites();
+    if (open.length === 0) return;
+    const sites = workOrder(open.map((f) => ({ id: f.id, placementId: f.site?.placementId ?? '', isMine: isMineSite(sim, f), missing: sim.construction.missing(f) })));
+    const workers: Worker[] = [];
+    for (const v of [...sim.villagers.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+      if (v.lock !== null || (v.task !== null && v.task.source !== 'autonomy')) continue;
+      // The tired rest first; scripted life sends them to bed.
+      const idle = v.task === null && v.needs.energy >= TIRED;
+      workers.push({ id: v.id, carrying: { ...v.inventory }, idle, job: currentJob(v) });
+    }
+    const stock: Record<string, number> = {};
+    for (const site of sites) for (const item of Object.keys(site.missing)) stock[item] = sim.stock.total(item);
+    const sources = materialSources(sim);
+    const jobs = allocateSiteWork({
+      sites,
+      workers,
+      stock,
+      carryLimit: (item) => sim.kinds.items.get(item)?.carryLimit ?? Infinity,
+      obtainable: (item) => sources.has(item),
+    });
+    for (const [villagerId, job] of jobs) {
+      const v = sim.villagers.get(villagerId);
+      if (v === undefined) continue;
+      const tries: { actionId: string; target: IntentTarget }[] =
+        job.kind === 'gather'
+          ? gatherTargets(sim, v, job.item).map((target) => ({ actionId: SUPPLY_ACTIONS[job.item] ?? 'wander', target }))
+          : [{ actionId: 'construct', target: { type: 'feature', featureId: job.siteId } }];
+      for (const t of tries) if (this.submit({ villagerId, actionId: t.actionId, target: t.target, source: 'autonomy' }).accepted) break;
+    }
+  }
+}
+
+/** Below this energy a villager is left to rest rather than given site work. */
+const TIRED = 25;
+/** The feature tag each material is gathered from. */
+const SOURCE_TAGS: Readonly<Record<string, string>> = { wood: 'choppable', stone: 'quarryable' };
+
+function isMineSite(sim: SimServices, f: Feature): boolean {
+  const becomes = f.site?.becomes;
+  return becomes !== undefined && 'feature' in becomes && sim.kinds.features.get(becomes.feature)?.tags.includes('quarry') === true;
+}
+
+/** What a villager's autonomy task is doing for the sites, if anything. */
+function currentJob(v: Villager): CurrentJob {
+  const task = v.task;
+  if (task === null) return null;
+  if (task.actionId === 'construct' && task.target.featureId !== null) return { kind: 'site', siteId: task.target.featureId };
+  for (const [item, actionId] of Object.entries(SUPPLY_ACTIONS)) if (task.actionId === actionId) return { kind: 'gather', item };
+  return null;
+}
+
+/** Materials villagers can gather right now: there is something standing to gather each from. */
+export function materialSources(sim: SimServices): Set<string> {
+  const out = new Set<string>();
+  for (const f of sim.grid.allFeatures()) {
+    if (f.site !== undefined) continue;
+    const kind = sim.kinds.features.get(f.kind);
+    if (kind === undefined) continue;
+    for (const [item, tag] of Object.entries(SOURCE_TAGS)) if (hasTag(kind, tag) && canGatherFrom(sim, f)) out.add(item);
+  }
+  return out;
+}
+
+/** Why a site cannot progress (a material the village neither holds nor can gather), or null. */
+export function siteBlockedReason(sim: SimServices, f: Feature, held: Readonly<Record<string, number>>, sources: ReadonlySet<string>): string | null {
+  if (f.site === undefined) return null;
+  const mineUnderway = sim.construction.openSites().some((s) => isMineSite(sim, s));
+  return blockedReason(sim.construction.missing(f), held, (item) => sources.has(item), mineUnderway);
+}
+
+/**
+ * Where to gather a material, nearest first: for stone a mine or quarry (endless, shared by any
+ * number), and rocks only when there is none; for wood the nearest trees.
+ */
+function gatherTargets(sim: SimServices, v: Villager, item: string): IntentTarget[] {
+  const tag = SOURCE_TAGS[item];
+  if (tag === undefined) return [{ type: 'none' }];
+  const near = (fs: Feature[]): Feature[] => fs.sort((a, b) => chebyshev(v.position, a) - chebyshev(v.position, b) || (a.id < b.id ? -1 : 1));
+  const candidates = sim.grid.allFeatures().filter((f) => f.site === undefined && sim.kinds.features.get(f.kind)?.tags.includes(tag) === true && canGatherFrom(sim, f));
+  const endless = candidates.filter((f) => sim.kinds.features.get(f.kind)?.harvest?.endless === true);
+  const picked = item === 'stone' && endless.length > 0 ? [...near(endless), ...near(candidates.filter((f) => !endless.includes(f)))] : near(candidates);
+  return picked.map((f): IntentTarget => ({ type: 'feature', featureId: f.id }));
+}
+
+function canGatherFrom(sim: SimServices, feature: Feature): boolean {
+  return sim.kinds.features.get(feature.kind)?.harvest?.endless === true
+    || sim.protection.reasonIfProtected(feature.x, feature.y, 'autonomy') === null;
 }

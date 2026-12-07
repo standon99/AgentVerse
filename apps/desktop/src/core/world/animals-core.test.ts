@@ -10,6 +10,7 @@ const idle: Scheduler = { schedule: () => () => undefined };
 async function started(): Promise<{ service: WorldService; world: World; changes: WorldChange[] }> {
   const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000, newSeed: () => 3, reportError: () => undefined, log: () => undefined });
   await service.start();
+  service.setGameMode('creative');
   const changes: WorldChange[] = [];
   service.onUpdate((update) => changes.push(...update.changes));
   return { service, world: service.world, changes };

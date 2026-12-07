@@ -57,7 +57,7 @@ describe('siting rules', () => {
     /** The hut at 2,1 covers 2,1 to 3,2, so its doorstep is 2,3 and 3,3. A site at 5,1 has none. */
     function penaltyAt(f: { x: number; y: number; w: number; h: number }): number {
       const street = sketchWorld({ rows: ['.......', '..h....', '.......', '.......', '.......'] });
-      expect(street.place({ placeable: 'hut', at: { x: 5, y: 1 }, source: 'user' })).toMatchObject({ accepted: true });
+      expect(street.place({ placeable: 'hut', at: { x: 5, y: 1 }, source: 'director' })).toMatchObject({ accepted: true });
       return assessSiting(sitingView(street.map, street.kinds), [recommendation({ type: 'off_doorstep' })], f).penalty;
     }
 
