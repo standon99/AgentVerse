@@ -75,6 +75,8 @@ The orchestrator only chooses villager tasks and pieces to place from fixed list
 
 The **New villager** button moves someone in with the next unused name, on the simulated agent, wearing a look nobody else wears while one is free. At most 24 villagers live in the village; past that the app refuses and says why. The cross on a row removes that villager after asking. It is refused for the last villager and for one that is in the middle of a task (working, or waiting for you). A removed villager leaves the world, and its profile and conversation move to an `archived` folder inside the app's data folder. Nothing is deleted, and its workspace folder stays where it was. The app has no way to bring an archived villager back.
 
+**Find a villager.** The search bar at the top of the window looks through villager names, chat titles and every message in their chats as you type (from two letters). Each match gets a gold arrow bobbing over its head in the village, and the list under the bar shows the name or the line that matched. Picking a result moves the view to that villager; if it was a chat match, the chat opens at the first matching message. `Ctrl+F` (or `/`) puts the cursor in the bar and Escape clears it.
+
 **Import chats.** The register's **Import chats** button replaces the list with a view that has two tabs and a search box. Importing moves in a new villager the same way New villager does, so it counts toward the 24. The villager runs on Claude, so talking to it needs your API key, but listing and importing do not. Its chat shows up to the 300 most recent messages of the original, which are what was typed and the text of the replies, and takes the original's title. A chat already in the village, living or archived, is marked "Already here" and cannot be imported twice.
 
 - **Claude Code on this computer** lists the sessions Claude Code saved, newest first, up to 200 (a note says when there are more). Claude Code's folder is `~/.claude`, or the folder named by `CLAUDE_CONFIG_DIR` when that is set. In it the app lists the `projects` folder and the folders inside it, and reads only files named `<session id>.jsonl` directly inside those folders, where the id is a UUID. It reads nothing else there: not settings, history, credentials or any other file. It never writes to, changes or deletes anything in that folder. Every path is resolved and refused unless it lands exactly at `projects/<folder>/<session id>.jsonl` inside that folder, so a symbolic link that points out of it is refused. From a transcript it keeps the working folder, a title, what you typed and the text of Claude's replies. Tool calls and results, thinking, helper-agent lines and Claude Code's own command and reminder text are skipped, and the text is not logged. A transcript over 50 MB is listed, but only its first 200 lines are read, and its message count says "at least".
@@ -103,11 +105,13 @@ Under the cursor, a translucent ghost of the piece shows whether the spot is all
 
 **Buildings and town pieces.** Villagers and the orchestrator build, and you can place the same pieces yourself:
 
-- housing and civic buildings: huts, townhouses, a town hall (the building; the Town hall panel is separate), a tavern, shops, workshops, storehouses, a watchtower and a stone keep;
+- homes: huts, thatched cottages, two-storey houses, courtyard houses and townhouses;
+- civic and working buildings: a town hall (the building; the Town hall panel is separate), a tavern, shops, workshops, storehouses, a watchtower and a stone keep;
 - a quarry, where villagers cut stone without end;
 - wells, market stalls, lamp posts, benches, signposts, a fountain and a statue;
 - roads (twice as fast to walk, with bridges where they cross water), bridges, stone walls, wooden fences, gates, farm plots and dams;
-- a hay bale, a cart, a wagon and a rowboat (on water only).
+- a hay bale, a cart, a wagon and a rowboat (on water only);
+- yard and field props: a barrel, crates, grain sacks, a woodpile, a flower planter and a scarecrow.
 
 Most pieces need wood or stone, which villagers fetch before they build. A road and a farm plot need none, and a hay bale appears at once. Walls and fences get gates where they are needed so nobody is shut in.
 
@@ -212,6 +216,7 @@ AGENT_VILLAGE_DATA_DIR=/tmp/village-test npm run dev
 | Right-click an animal | Tend: the nearest free villager comes to look after it |
 | Right-click ground, a tree, rock, quarry, bush, stump, dam, bench, well or water | Tasks for the nearest free villager |
 | Click empty ground | Close bubbles and menus |
+| `Ctrl+F` or `/` | Put the cursor in the search bar; Escape clears the search |
 | `T`, or the Town hall button | Open or close the town hall |
 | `B`, or the Build button | Open or close the map editor |
 | The gauge button | Open the performance menu: Automatic, Eco, Balanced, Full |
@@ -278,7 +283,7 @@ Run from the repository root.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the desktop app |
-| `npm run dev:web` | The village in a browser at `http://localhost:5273`, on simulated agents. Add `?seed=3` to pick the world (without it every load is a new world), `?scenario=waiting-approval` (or `has-result`, `dormant-old`, `long-history`, among others) to start in a given state, or `?scenario=ui-gallery` to see every UI component. `?scenario=town` starts in a built-up village with roads, a bridge, farms, huts and a town hall, and `?scenario=city` in a larger town with a square, an inn, a shop, a keep, a quarry, animals and a rowboat. `?scenario=subagents` opens with one villager mid-turn and two helper ghosts out; sending any villager a prompt that contains "delegate" or "subagent" does the same. In the preview, Import chats lists made-up sample sessions and conversations instead of reading your disk, and imported villagers run on the simulated agent. `?weather=` (`clear`, `cloudy`, `rain`, `storm` or `fog`) and `?time=` (`dawn`, `day`, `dusk` or `night`) set the sky, and `?customs=demo` adds a few custom pieces to the editor's "My things". Join them with `&`, for example `?scenario=city&seed=3&weather=rain` |
+| `npm run dev:web` | The village in a browser at `http://localhost:5273`, on simulated agents. Add `?seed=3` to pick the world (without it every load is a new world), `?scenario=waiting-approval` (or `has-result`, `dormant-old`, `long-history`, among others) to start in a given state, or `?scenario=ui-gallery` to see every UI component. `?scenario=town` starts in a built-up village with roads, a bridge, farms, huts and a town hall, `?scenario=city` in a larger town with a square, an inn, a shop, a keep, a quarry, animals and a rowboat, and `?scenario=starter` in the demonstration village: a square with a fountain, bent streets, one of each building, homes with yards, fields, a pasture and a dam. `?scenario=subagents` opens with one villager mid-turn and two helper ghosts out; sending any villager a prompt that contains "delegate" or "subagent" does the same. In the preview, Import chats lists made-up sample sessions and conversations instead of reading your disk, and imported villagers run on the simulated agent. `?weather=` (`clear`, `cloudy`, `rain`, `storm` or `fog`) and `?time=` (`dawn`, `day`, `dusk` or `night`) set the sky, and `?customs=demo` adds a few custom pieces to the editor's "My things". Join them with `&`, for example `?scenario=city&seed=3&weather=rain` |
 | `npm run build` | Production build of the app into `apps/desktop/out` (not an installer) |
 | `npm run package` | Build a local, unsigned app for the system it runs on into `apps/desktop/release/` (see [Status](#status-and-known-limitations)) |
 | `npm run package:dir` | The same as `npm run package`, but builds only the unpacked app folder (for example `release/win-unpacked`), without the zip. That is all `package:verify` needs |
@@ -338,7 +343,7 @@ Known limitations:
 - Some world art is a stand-in (for example young trees and the dam). See "Known gaps" in `assets/README.md`.
 - "My things" in the map editor stays empty in the app. The simulation can register custom pieces (the browser preview does it with `?customs=demo`), but nothing in the app lets you make one.
 - Automatic performance does not measure how fast the view is drawing. It looks only at the power source, the processor count and the memory.
-- A removed villager is archived, not deleted, but the app cannot bring it back, and the register has no search.
+- A removed villager is archived, not deleted, but the app cannot bring it back.
 - Shared context is a plain excerpt of a conversation, at most 2,000 characters, not a summary.
 - Importing reads at most the 200 newest Claude Code sessions and keeps the 300 most recent messages of a chat. It does not read a claude.ai export's zip file; you extract it first.
 - Storage is plain JSON files for now.
