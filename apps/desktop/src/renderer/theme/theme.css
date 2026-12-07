@@ -368,6 +368,7 @@ kbd,
 .pixel-ui input[type='text'],
 .pixel-ui input[type='password'],
 .pixel-ui input[type='url'],
+.pixel-ui input[type='search'],
 .pixel-ui textarea {
   font-family: var(--font-body);
   font-size: var(--text-body);
