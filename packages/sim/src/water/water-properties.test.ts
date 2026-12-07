@@ -61,7 +61,7 @@ describe('WaterSystem properties on generated maps', () => {
     expect(dry.depth.every((d) => d === 0)).toBe(true);
   });
 
-  it.each(SEEDS)('seed %i: damming any stream tile and removing the dam restores the water exactly', (seed) => {
+  it.each(SEEDS)('seed %i: raising a stream tile to a crest, then clearing it, restores the water exactly', (seed) => {
     const grid = generated(seed);
     const terrain = new GridWaterTerrain(grid, kinds.features);
     const original = water.compute(terrain);
@@ -69,24 +69,43 @@ describe('WaterSystem properties on generated maps', () => {
     const rng = new SeededRandom(seed);
     const stream = [...original.depth.keys()].filter((i) => original.depth[i] === 1 && grid.featureAtIndex(i) === undefined);
     for (const at of rng.shuffled(stream).slice(0, 5)) {
-      const dammed = water.compute(new GridWaterTerrain(grid, kinds.features, new Map([[at, 'dam']])));
-      expect(dammed.depth[at]).toBe(0);
-      // Damming never conjures water elsewhere without a spring feeding it.
+      // Naming the tile a dam, without a crest, is not a wall.
+      const named = water.compute(new GridWaterTerrain(grid, kinds.features, new Map([[at, 'dam']])));
+      expect(diffWater(original.depth, named.depth, grid.width)).toEqual([]);
+      const ground = grid.elevationArray()[at] as number;
+      const dammed = water.compute(new GridWaterTerrain(grid, kinds.features, new Map(), new Map([[at, ground + 8]])));
       const reach = wetReachableFromSprings(grid, dammed);
       expect(reach.size).toBe(dammed.depth.reduce((n, d) => n + (d > 0 ? 1 : 0), 0));
-      const restored = water.compute(new GridWaterTerrain(grid, kinds.features, new Map([[at, null]])));
+      let c = springs(grid)[0] as number;
+      let steps = 0;
+      while (c !== OFF_MAP && steps <= grid.size) {
+        c = dammed.flowsTo[c] as number;
+        steps++;
+      }
+      expect(c).toBe(OFF_MAP);
+      const restored = water.compute(new GridWaterTerrain(grid, kinds.features));
       expect(diffWater(original.depth, restored.depth, grid.width)).toEqual([]);
     }
   });
 
-  it('terminates quickly even when dams wall in a spring on a large map', () => {
+  it('terminates when the tiles around a spring are raised, and the course still leaves the map', () => {
     const grid = generated(7);
     const s = springs(grid)[0] as number;
     const { x, y } = grid.pointOf(s);
-    const walls = new Map<number, string | null>();
-    for (const o of ORTHOGONAL) if (grid.inBounds(x + o.dx, y + o.dy)) walls.set(grid.index(x + o.dx, y + o.dy), 'dam');
-    const field = water.compute(new GridWaterTerrain(grid, kinds.features, walls));
+    const raised = new Map<number, number>();
+    for (const o of ORTHOGONAL) {
+      if (!grid.inBounds(x + o.dx, y + o.dy)) continue;
+      const i = grid.index(x + o.dx, y + o.dy);
+      raised.set(i, (grid.elevationArray()[i] as number) + 12);
+    }
+    const field = water.compute(new GridWaterTerrain(grid, kinds.features, new Map(), raised));
     expect(field.depth[s]).toBeGreaterThan(0);
-    expect(field.depth.reduce((n, d) => n + (d > 0 ? 1 : 0), 0)).toBe(1);
+    let c = s;
+    let steps = 0;
+    while (c !== OFF_MAP && steps <= grid.size) {
+      c = field.flowsTo[c] as number;
+      steps++;
+    }
+    expect(c).toBe(OFF_MAP);
   });
 });

@@ -143,6 +143,11 @@ export type BridgePart = Readonly<Record<string, string>>;
 export interface BridgeConnector extends ConnectorDefinition {
   readonly pieces: Readonly<Record<'ew' | 'ns', Readonly<Record<string, BridgePart>>>>;
 }
+/** Dams: sprite ids grouped by the axis of the run. */
+export interface DamConnector extends ConnectorDefinition {
+  readonly pieces: Readonly<Record<'row' | 'column', Readonly<Record<string, string>>>>;
+}
+
 /** Walls and fences: sprite id per 4-neighbour mask. */
 export interface MaskConnector extends ConnectorDefinition {
   readonly connectsTo: readonly string[];

@@ -60,10 +60,14 @@ export class WorldEditor {
    * `size` is given (construction sites take the size of what they will become). A natural kind
    * gets the `variant` given, or one drawn from the seeded source, and keeps it for life.
    */
-  placeFeature(x: number, y: number, kindId: string, by: Placer, extra: { size?: { w: number; h: number }; site?: SiteState; variant?: number } = {}): Feature {
+  placeFeature(x: number, y: number, kindId: string, by: Placer, extra: { size?: { w: number; h: number }; site?: SiteState; variant?: number; dam?: Feature['dam'] } = {}): Feature {
     const kind = this.deps.kinds.features.require(kindId);
     const size = extra.size ?? footprintOf(kind);
     const id = this.deps.ids.next('f');
+    // A dam put down by hand (not as a planned run) is the old one-tile dam: height 2, its own spillway.
+    const dam = extra.dam ?? (kindId === 'dam'
+      ? { group: id, crest: this.deps.grid.elevationAt(x, y) + 2, spillway: true, axis: 'row' as const, holding: true }
+      : undefined);
     const variant = extra.variant ?? (takesVariant(kind) ? drawVariant(this.deps.rng, id) : undefined);
     const feature: Feature = {
       id,
@@ -77,10 +81,11 @@ export class WorldEditor {
       changeAtMs: this.scheduleChange(kind),
       ...(variant !== undefined ? { variant } : {}),
       ...(extra.site !== undefined ? { site: extra.site } : {}),
+      ...(dam !== undefined ? { dam } : {}),
     };
     this.deps.grid.addFeature(feature);
     this.emitFeature(x, y, null, feature, by);
-    if (affectsWater(kind)) this.recomputeWater();
+    if (affectsWater(kind) && dam?.holding !== false) this.recomputeWater();
     return feature;
   }
 
@@ -96,11 +101,19 @@ export class WorldEditor {
       return null;
     }
     const kind = this.deps.kinds.features.require(kindId);
+    const pendingDam = feature.site?.dam;
     feature.kind = kindId;
     feature.usesLeft = kind.harvest?.uses ?? 0;
     feature.changeAtMs = this.scheduleChange(kind);
-    // A site that becomes the real thing sheds its bookkeeping.
-    if (kindId !== 'construction_site') delete feature.site;
+    // A site that becomes the real thing sheds its bookkeeping. A dam keeps the crest it was planned with.
+    if (kindId !== 'construction_site') {
+      if (pendingDam !== undefined && kindId === 'dam') feature.dam = { ...pendingDam, holding: false };
+      else if (kindId === 'dam' && feature.dam === undefined) {
+        feature.dam = { group: feature.id, crest: this.deps.grid.elevationAt(feature.x, feature.y) + 2, spillway: true, axis: 'row', holding: true };
+      }
+      delete feature.site;
+    }
+    if (feature.dam !== undefined) this.holdDamIfComplete(feature.dam.group);
     // A stump left by felling belongs to nature, even when the user ordered the work.
     if (kindId === 'stump' && oldKind.tags.includes('tree')) feature.placedBy = 'world';
     else if (by !== 'world') feature.placedBy = by;
@@ -149,12 +162,26 @@ export class WorldEditor {
     this.recomputeWater();
   }
 
-  /** Recomputes all water from the terrain and reports the tiles whose depth changed. */
+  /** Standing flags from the previous pass, so a lake can be noticed even where the depth number stays 1. */
+  private lastStanding: Uint8Array | null = null;
+
+  /** Recomputes all water from the terrain and reports the tiles whose depth changed, plus tiles that became a lake. */
   recomputeWater(): WaterChange[] {
     const field = this.deps.water.compute(new GridWaterTerrain(this.deps.grid, this.deps.kinds.features));
     const before = this.deps.grid.waterArray().slice();
+    const wasStanding = this.lastStanding;
     this.lastField = field;
+    this.lastStanding = Uint8Array.from(field.standing);
     const changes = diffWater(before, field.depth, this.deps.grid.width);
+    if (wasStanding !== null) {
+      for (let i = 0; i < field.standing.length; i++) {
+        if (field.standing[i] !== 1 || wasStanding[i] === 1) continue;
+        const { x, y } = this.deps.grid.pointOf(i);
+        if (changes.some((c) => c.x === x && c.y === y)) continue;
+        const depth = field.depth[i] as number;
+        changes.push({ x, y, from: depth, to: depth });
+      }
+    }
     if (changes.length > 0) {
       this.deps.grid.setWaterDepths(field.depth);
       this.deps.bus.emit({ type: 'waterChanged', timeMs: this.deps.clock.timeMs, changes });
@@ -162,9 +189,21 @@ export class WorldEditor {
     return changes;
   }
 
-  /** What the water would be with the given tiles' features swapped (null = empty). Changes nothing. */
-  previewWater(overrides: ReadonlyMap<number, string | null>): WaterField {
-    return this.deps.water.compute(new GridWaterTerrain(this.deps.grid, this.deps.kinds.features, overrides));
+  /**
+   * What the water would be with the given tiles' features swapped (null = empty), and with
+   * `raised` elevations where a dam is only being planned. Changes nothing.
+   */
+  previewWater(overrides: ReadonlyMap<number, string | null>, raised: ReadonlyMap<number, number> = new Map()): WaterField {
+    return this.deps.water.compute(new GridWaterTerrain(this.deps.grid, this.deps.kinds.features, overrides, raised));
+  }
+
+  /** A dam holds water only once every tile of it is built. Until then each finished tile is just stone. */
+  holdDamIfComplete(group: string): void {
+    const open = this.deps.grid.allFeatures().some((other) => other.site?.dam?.group === group);
+    if (open) return;
+    for (const other of this.deps.grid.allFeatures()) {
+      if (other.dam?.group === group) other.dam = { ...other.dam, holding: true };
+    }
   }
 
   private scheduleChange(kind: FeatureKind): number | null {

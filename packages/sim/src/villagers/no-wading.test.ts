@@ -3,11 +3,12 @@ import { ORTHOGONAL } from '../core/geometry.js';
 import type { MapView } from '../world/map-view.js';
 import { World } from '../world.js';
 
-/** Dry ground, or water with a crossing (bridge) on it. Dam tiles hold no water at all. */
+/** Dry ground, a bridge, or a dam (its crest is dry and its spillway is shallow enough to walk). */
 function crossable(world: World, x: number, y: number): boolean {
   if (world.map.waterAt(x, y) === 0) return true;
   const f = world.map.featureAt(x, y);
-  return f !== undefined && world.kinds.features.get(f.kind)?.crossesWater === true;
+  const kind = f === undefined ? undefined : world.kinds.features.get(f.kind);
+  return kind?.crossesWater === true || kind?.blocksWater === true;
 }
 
 describe('water blocks walking: only bridges and dams cross it', () => {

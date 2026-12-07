@@ -90,3 +90,15 @@ export function bridgePieces(connector: BridgeConnector, isBridge: (x: number, y
   }
   return { orientation, pieces };
 }
+
+/** Port of tools/asset-pipeline/runtime/dam.mjs. */
+export function damPiece({ axis, spillway, hasBefore, hasAfter }: {
+  axis: 'row' | 'column'; spillway: boolean; hasBefore: boolean; hasAfter: boolean;
+}): { axis: 'row' | 'column'; piece: string } {
+  const piece = !hasBefore && !hasAfter ? 'lone'
+    : spillway ? 'spillway'
+    : !hasBefore ? 'start'
+    : !hasAfter ? 'end'
+    : 'middle';
+  return { axis, piece };
+}

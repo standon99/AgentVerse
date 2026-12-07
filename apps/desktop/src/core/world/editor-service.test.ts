@@ -51,6 +51,8 @@ describe('the placeable catalogue', () => {
     expect(byId.get('wall')?.modes).toEqual(['line', 'perimeter']);
     expect(byId.get('farm_plot')?.modes).toEqual(['rectangle']);
     expect(byId.get('bridge')?.modes).toEqual(['water']);
+    expect(byId.get('dam')?.modes).toEqual(['line']);
+    expect(byId.get('great_dam')?.modes).toEqual(['line']);
     expect(byId.get('hut')?.cost).toEqual({ wood: 6, stone: 2 });
     for (const id of NATURE_KINDS) expect(byId.get(id)).toMatchObject({ category: 'nature', natural: true, modes: ['single'] });
   });

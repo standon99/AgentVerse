@@ -59,6 +59,7 @@ export class WorldGenerator {
     const relief = this.raiseTerrain(grid, theme, root.fork('terrain'));
     this.placeSprings(editor, theme, root.fork('springs'));
     this.scoopPonds(editor, theme, root.fork('ponds'));
+    this.shapeValley(editor, theme.springKind);
     this.paintGround(grid, theme, relief, root.fork('ground'));
     this.growForest(editor, theme, root.fork('forest'));
     this.scatter(editor, theme, relief, root.fork('scatter'));
@@ -179,6 +180,114 @@ export class WorldGenerator {
         editor.recomputeWater();
       }
     }
+  }
+
+  /** Shape a wide upstream shelf and a narrow throat along the longest spring course. */
+  private shapeValley(editor: WorldEditor, springKind: string): void {
+    const { grid, waterField } = editor;
+    if (waterField === null) return;
+    const course = grid.allFeatures().filter((feature) => feature.kind === springKind)
+      .map((spring) => this.course(grid.index(spring.x, spring.y), waterField))
+      .sort((a, b) => b.length - a.length)[0];
+    if (course === undefined) return;
+    const length = 9;
+    for (let end = length; end < course.length - 2; end++) {
+      const reach = course.slice(end - length + 1, end + 1);
+      const first = grid.pointOf(reach[0] as number);
+      const last = grid.pointOf(reach[length - 1] as number);
+      const dx = Math.sign(last.x - first.x);
+      const dy = Math.sign(last.y - first.y);
+      if (Math.abs(last.x - first.x) + Math.abs(last.y - first.y) !== length - 1 || dx * dy !== 0) continue;
+      if (reach.some((index) => waterField.standing[index] === 1)) continue;
+      const bed = grid.elevationAt(last.x, last.y);
+      const raised = new Map<number, number>();
+      for (let along = 0; along < length; along++) {
+        const width = along < 5 ? 3 : along < 7 ? 2 : 1;
+        for (let across = -width - 1; across <= width + 1; across++) {
+          const x = first.x + along * dx - across * dy;
+          const y = first.y + along * dy + across * dx;
+          if (x <= 0 || y <= 0 || x >= grid.width - 1 || y >= grid.height - 1) continue;
+          const index = grid.index(x, y);
+          if (across !== 0 && grid.waterAtIndex(index) > 0) continue;
+          const elevation = Math.abs(across) > width ? Math.max(grid.elevationAt(x, y), bed + 6) : bed + Number(across !== 0);
+          raised.set(index, elevation);
+        }
+      }
+      // Close the upstream rim where the spring approaches on low ground.
+      for (const index of course.slice(0, end - length + 1)) {
+        const { x, y } = grid.pointOf(index);
+        for (const { dx, dy } of ORTHOGONAL) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (!grid.inBounds(nx, ny)) continue;
+          const neighbor = grid.index(nx, ny);
+          if (grid.waterAtIndex(neighbor) === 0 && !raised.has(neighbor)) {
+            raised.set(neighbor, Math.max(grid.elevationAt(nx, ny), bed + 5));
+          }
+        }
+      }
+      const preview = editor.previewWater(new Map(), raised);
+      // Keep the original trace, shoreline and ponds, including any other springs.
+      if (!sameWaterCourse(waterField, preview)) continue;
+      const trial = new Map(raised);
+      const throat = reach[length - 1] as number;
+      for (let across = -2; across <= 2; across++) {
+        const index = grid.index(last.x - across * dy, last.y + across * dx);
+        trial.set(index, Math.max(raised.get(index) ?? bed, bed + (across === 0 ? 4 : 5)));
+      }
+      const dammed = editor.previewWater(new Map(), trial);
+      if (dammed.depth[throat] !== 1 || dammed.standing.reduce((count, flag, index) => count + Number(flag === 1 && waterField.standing[index] !== 1), 0) < 12) continue;
+      if (!course.slice(end).every((index) => dammed.flowsTo[index] === waterField.flowsTo[index])) continue;
+      this.applyValley(editor, raised);
+      return;
+    }
+    this.shapeWindingValley(editor, course, waterField);
+  }
+
+  /** On bends, follow each cross-section and widen the upstream end between the banks. */
+  private shapeWindingValley(editor: WorldEditor, course: readonly number[], water: WaterField): void {
+    const { grid } = editor;
+    for (let start = 0; start + 8 < course.length; start++) {
+      const banks = new Map<number, number>();
+      let sections = 0;
+      for (let offset = 0; offset < 8; offset++) {
+        const index = course[start + offset] as number;
+        const point = grid.pointOf(index);
+        const next = grid.pointOf(course[start + offset + 1] as number);
+        const dx = next.y - point.y;
+        const dy = point.x - next.x;
+        const crest = grid.elevationAt(point.x, point.y) + 5;
+        let sides = 0;
+        for (const side of [-1, 1]) {
+          let found = false;
+          for (let distance = offset < 4 ? 3 : 2; distance <= 6; distance++) {
+            const x = point.x + distance * dx * side;
+            const y = point.y + distance * dy * side;
+            if (!grid.inBounds(x, y)) break;
+            const bank = grid.index(x, y);
+            if (water.depth[bank] !== 0) continue;
+            banks.set(bank, Math.max(banks.get(bank) ?? grid.elevationAt(x, y), crest));
+            found = true;
+          }
+          if (found) sides++;
+        }
+        if (sides < 2) break;
+        sections++;
+      }
+      if (sections < 8) continue;
+      const preview = editor.previewWater(new Map(), banks);
+      if (!sameWaterCourse(water, preview)) continue;
+      this.applyValley(editor, banks);
+      return;
+    }
+  }
+
+  private applyValley(editor: WorldEditor, elevations: ReadonlyMap<number, number>): void {
+    for (const [index, elevation] of elevations) {
+      const { x, y } = editor.grid.pointOf(index);
+      editor.grid.setElevation(x, y, elevation);
+    }
+    editor.recomputeWater();
   }
 
   private course(from: number, field: WaterField | null): number[] {
@@ -442,4 +551,8 @@ export class WorldGenerator {
     const kind = editor.kinds.features.get(kindId);
     return kind !== undefined && (kind.emitsWater || kind.blocksWater);
   }
+}
+
+function sameWaterCourse(before: WaterField, after: WaterField): boolean {
+  return before.depth.every((depth, index) => depth === after.depth[index] && before.flowsTo[index] === after.flowsTo[index]);
 }

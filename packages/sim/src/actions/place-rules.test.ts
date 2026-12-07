@@ -116,6 +116,8 @@ describe('actions happen at a place that fits them, facing their target', () => 
     const dam = submit(world, 'mia', 'build_dam', { type: 'tile', x: 6, y: 3 });
     expect(dam, JSON.stringify(dam)).toMatchObject({ accepted: true });
     performFully(world, 'mia');
+    expect(world.map.featureAt(6, 3)?.kind).toBe('construction_site');
+    world.completeConstructionNow();
     expect(world.map.featureAt(6, 3)?.kind).toBe('dam');
     expect(submit(world, 'mia', 'remove_dam', { type: 'tile', x: 6, y: 3 })).toMatchObject({ accepted: true });
     performFully(world, 'mia');

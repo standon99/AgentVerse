@@ -204,18 +204,16 @@ describe('bridges and roads', () => {
     expect(r).toMatchObject({ accepted: false, reason: expect.stringMatching(/across, more than a bridge spans|runs off the map/) });
   });
 
-  it('a dam placed by the director is refused if its flood would reach a protected zone', () => {
-    const fork: SketchOptions = {
-      rows: ['...........', '.....S.....', '...........', '...........', '...........', '...........', '...........', '...........'],
-      elevation: ['99999999999', '99999899999', '99999799999', '99934654999', '99929993999', '99919992999', '99909991999', '99909990999'],
+  it('a dam is refused, whoever asks, when the lake would cover a protected zone', () => {
+    const valley: SketchOptions = {
+      rows: ['...........', '.....S.....', '...........', '...........', '...........', '...........', '...........', '...........', '...........', '...........'],
+      elevation: ['99999999999', '99999899999', '99982228999', '99982228999', '99982228999', '99963236999', '99999299999', '99999199999', '99999199999', '99999199999'],
       villagers: { mia: [9, 1] },
     };
-    const world = sketchWorld(fork);
-    world.applyUserEdit({ type: 'protectZone', id: 'mill', label: 'mill race', rect: { x0: 7, y0: 5, x1: 7, y1: 7 } });
-    expect(world.place({ placeable: 'dam', at: { x: 4, y: 3 }, source: 'director' })).toMatchObject({ accepted: false, reason: expect.stringContaining('mill race') });
-    expect(world.place({ placeable: 'dam', at: { x: 4, y: 3 }, source: 'user' })).toMatchObject({ accepted: true });
-    world.completeConstructionNow();
-    expect(world.map.waterAt(7, 6)).toBe(1);
+    const world = sketchWorld(valley);
+    world.applyUserEdit({ type: 'protectZone', id: 'mill', label: 'mill race', rect: { x0: 4, y0: 3, x1: 4, y1: 3 } });
+    expect(world.place({ placeable: 'dam', at: { x: 5, y: 5 }, source: 'director' })).toMatchObject({ accepted: false, reason: expect.stringContaining('mill race') });
+    expect(world.place({ placeable: 'dam', at: { x: 5, y: 5 }, source: 'user' })).toMatchObject({ accepted: false, reason: expect.stringContaining('mill race') });
   });
 });
 

@@ -126,21 +126,20 @@ describe('the world works around the user', () => {
     expect(chop(world, 'mia', 'director')).toMatchObject({ accepted: true });
   });
 
-  it('refuses a dam whose flood or drought would reach a protected zone, unless the user asks', () => {
-    const fork: SketchOptions = {
-      rows: ['...........', '.....S.....', '...........', '...........', '...........', '...........', '...........', '...........'],
-      elevation: ['99999999999', '99999899999', '99999799999', '99934654999', '99929993999', '99919992999', '99909991999', '99909990999'],
+  it('refuses a dam whose lake would reach a protected zone, whoever asks', () => {
+    const valley: SketchOptions = {
+      rows: ['...........', '.....S.....', '...........', '...........', '...........', '...........', '...........', '...........', '...........', '...........'],
+      elevation: ['99999999999', '99999899999', '99982228999', '99982228999', '99982228999', '99963236999', '99999299999', '99999199999', '99999199999', '99999199999'],
       villagers: { mia: [9, 1] },
     };
-    const base = sketchWorld(fork);
-    const snap = base.snapshot();
-    const world = World.restore({ ...snap, villagers: snap.villagers.map((v) => ({ ...v, inventory: { wood: 4, stone: 2 } })) });
-    // The user's watermill pond is the right-hand branch, currently dry.
-    world.applyUserEdit({ type: 'protectZone', id: 'mill', label: 'mill race', rect: { x0: 7, y0: 5, x1: 7, y1: 7 } });
-    const r = world.submitIntent({ villagerId: 'mia', actionId: 'build_dam', target: { type: 'tile', x: 4, y: 3 }, source: 'director' });
-    expect(r).toMatchObject({ accepted: false, code: 'precondition' });
-    expect(!r.accepted && r.reason).toContain('mill race');
-    expect(world.submitIntent({ villagerId: 'mia', actionId: 'build_dam', target: { type: 'tile', x: 4, y: 3 }, source: 'user' })).toMatchObject({ accepted: true });
+    const world = sketchWorld(valley);
+    world.applyUserEdit({ type: 'protectZone', id: 'mill', label: 'mill race', rect: { x0: 4, y0: 3, x1: 4, y1: 3 } });
+    const director = world.submitIntent({ villagerId: 'mia', actionId: 'build_dam', target: { type: 'tile', x: 5, y: 5 }, source: 'director' });
+    expect(director).toMatchObject({ accepted: false, code: 'precondition' });
+    expect(!director.accepted && director.reason).toContain('mill race');
+    const user = world.submitIntent({ villagerId: 'mia', actionId: 'build_dam', target: { type: 'tile', x: 5, y: 5 }, source: 'user' });
+    expect(user).toMatchObject({ accepted: false, code: 'precondition' });
+    expect(!user.accepted && user.reason).toContain('mill race');
   });
 
   it('nature never decays the user\'s things, though their plants still grow', () => {

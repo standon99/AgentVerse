@@ -12,7 +12,7 @@ export const PLACEABLE_CATEGORIES: readonly PlaceableCategory[] = ['infrastructu
  * kind and roughly where.
  */
 export type PlacementShape =
-  /** Across or on water: a bridge spans the narrowest crossing, a dam sits on one water tile. */
+  /** Across or on water: a bridge spans the narrowest crossing. A dam is a line, not this. */
   | 'on_water'
   /** One footprint on free, dry, open ground. */
   | 'free_ground'
@@ -235,15 +235,29 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },
   {
     id: 'dam',
-    title: 'Dam',
-    description: 'Blocks a stream so it pools and finds a new course; walkable.',
+    title: 'Stone dam',
+    description: 'A stone dam across a valley, two levels above the bed. Water rises behind it and leaves over a spillway; the top can be walked.',
     category: 'infrastructure',
     becomes: { feature: 'dam' },
     footprint: { w: 1, h: 1 },
-    shapes: ['on_water'],
-    forms: ['near', 'at'],
-    cost: { wood: 2, stone: 1 },
-    workMs: 20 * S,
+    shapes: ['line'],
+    forms: ['from_to', 'at'],
+    cost: { stone: 2, wood: 1 },
+    workMs: 12 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'great_dam',
+    title: 'Great dam',
+    description: 'A tall stone dam, five levels above the bed, for a deep lake where the banks are high. Water leaves over a spillway.',
+    category: 'infrastructure',
+    becomes: { feature: 'dam' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['line'],
+    forms: ['from_to', 'at'],
+    cost: { stone: 5 },
+    workMs: 24 * S,
     instant: false,
     custom: false,
   },

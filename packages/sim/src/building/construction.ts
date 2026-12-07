@@ -61,14 +61,33 @@ export class ConstructionService {
         if (f !== undefined) this.d.editor.changeFeature(f, null, source);
       }
       if (immediate || (def.instant && Object.values(def.cost).every((amount) => amount === 0))) {
-        this.finishInto(piece, def.becomes, source);
+        if (piece.dam !== undefined) {
+          this.d.editor.placeFeature(piece.x, piece.y, 'dam', source, { dam: { ...piece.dam, group: placementId, holding: false } });
+        } else {
+          this.finishInto(piece, def.becomes, source);
+        }
         continue;
       }
       const site = this.d.editor.placeFeature(piece.x, piece.y, 'construction_site', source, {
         size: { w: piece.w, h: piece.h },
-        site: { placementId, placeable: def.id, partOf: plan.placeable, becomes: def.becomes, needs: { ...def.cost }, delivered: {}, workLeftMs: def.workMs, workTotalMs: def.workMs },
+        site: {
+          placementId,
+          placeable: def.id,
+          partOf: plan.placeable,
+          becomes: def.becomes,
+          needs: { ...def.cost },
+          delivered: {},
+          workLeftMs: def.workMs,
+          workTotalMs: def.workMs,
+          // The crest and spillway travel with the site, and become the feature when the tile is done.
+          ...(piece.dam !== undefined ? { dam: { group: placementId, crest: piece.dam.crest, spillway: piece.dam.spillway, axis: piece.dam.axis } } : {}),
+        },
       });
       siteIds.push(site.id);
+    }
+    if (immediate && plan.pieces.some((piece) => piece.dam !== undefined)) {
+      this.d.editor.holdDamIfComplete(placementId);
+      this.d.editor.recomputeWater();
     }
     return { placementId, siteIds };
   }

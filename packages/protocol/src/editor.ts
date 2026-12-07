@@ -92,6 +92,7 @@ export type PlacementPreviewReply =
        * shows its gates and a road its bridge pieces; null where it becomes ground (a road tile).
        */
       readonly tileKinds: readonly (string | null)[];
+      readonly dam?: { readonly axis: 'row' | 'column'; readonly spillway: TilePoint };
       readonly cost: Readonly<Record<string, number>>;
       /** Work in seconds once the materials are there; 0 for things that appear at once. */
       readonly workSeconds: number;

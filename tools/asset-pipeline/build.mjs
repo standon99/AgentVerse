@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCharacters } from './lib/build-characters.mjs';
 import { buildWorld } from './lib/build-world.mjs';
+import { buildDam } from './lib/build-dam.mjs';
 import { buildNature } from './lib/build-nature.mjs';
 import { buildTown } from './lib/build-town.mjs';
 import { buildCity } from './lib/build-city.mjs';
@@ -71,6 +72,7 @@ const palette = measurePalette(path.resolve(REV));
 const world = buildWorld(REV, OUT, files, palette);
 buildNature(OUT, files, palette, world);
 const town = buildTown(REV, OUT, files, palette);
+const dam = buildDam(OUT, files, palette, world.features);
 Object.assign(world.terrain.sets, town.terrainSets);
 Object.assign(world.terrain.grounds, town.grounds);
 Object.assign(world.terrain.waterBanks, town.waterBanks);
@@ -129,7 +131,7 @@ const manifest = {
   },
   features: { ...world.features, ...town.features },
   buildings: { ...world.buildings, ...town.buildings, ...city.buildings },
-  connectors: town.connectors,
+  connectors: { ...town.connectors, dam },
   growth: town.growth,
   props: { ...world.props, ...city.props },
   animals,

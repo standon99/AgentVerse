@@ -41,7 +41,7 @@ export const THEMES = {
       bush: natureList('bush'),
       bare_bush: natureList('bare_bush'),
       flowers: ['flowers.0', 'flowers.1', 'flowers.2', 'flowers.3', 'flowers.4', 'flowers.5'],
-      dam: ['dam.planks'],
+      dam: ['dam.row.lone'],
       spring: ['spring'],
       shop: ['shop'],
       tavern: ['tavern'],
@@ -60,7 +60,7 @@ export const THEMES = {
       wagon: ['wagon'],
       rowboat: ['rowboat'],
     },
-    connectors: { wall: 'wall_stone', fence: 'fence_wood', gate: 'gate_wood', bridge: 'bridge_wood', construction_site: 'construction' },
+    connectors: { wall: 'wall_stone', fence: 'fence_wood', gate: 'gate_wood', bridge: 'bridge_wood', dam: 'dam', construction_site: 'construction' },
     growthFamilies,
     treeShadow: 'shadow.tree',
     animals: {

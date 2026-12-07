@@ -58,11 +58,12 @@ function openGround(world: World, x: number, y: number): boolean {
   return kind?.blocksMovement !== true && world.map.waterAt(x, y) === 0 && !isBridge(world, x, y) && world.map.groundAt(x, y) !== 'road' && ground?.farmland !== true;
 }
 
-/** A bank: dry, walkable, and neither a bridge nor a dam. */
-function bank(world: World, x: number, y: number): boolean {
+/** A bank: dry and walkable, not a bridge. A dam's dry crest counts when `dam` is set: that is where the next tile is worked from. */
+function bank(world: World, x: number, y: number, dam = false): boolean {
   const f = world.map.featureAt(x, y);
   const kind = f === undefined ? undefined : world.kinds.features.get(f.kind);
-  return kind?.blocksMovement !== true && world.map.waterAt(x, y) === 0 && kind?.crossesWater !== true && kind?.blocksWater !== true;
+  if (kind?.blocksMovement === true || world.map.waterAt(x, y) > 0 || kind?.crossesWater === true) return false;
+  return dam || kind?.blocksWater !== true;
 }
 
 /**
@@ -103,7 +104,7 @@ export function problem(world: World, e: Started): string | null {
     case 'build_dam':
     case 'remove_dam':
       if (tile === null) return bad('no target tile');
-      return orthogonal(pos, tile) && bank(world, pos.x, pos.y) && faces(tile) ? null : bad('not on the bank beside the dam tile, facing it');
+      return orthogonal(pos, tile) && bank(world, pos.x, pos.y, true) && faces(tile) ? null : bad('not on the bank beside the dam tile, facing it');
     case 'chat': {
       // Villagers may share a tile; one of those at the target is the partner, and turns to face the chatter.
       const there = world.villagers().filter((o) => o.id !== v.id && at !== null && o.x === at.x && o.y === at.y);

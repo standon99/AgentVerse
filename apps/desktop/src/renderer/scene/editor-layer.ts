@@ -200,6 +200,7 @@ export class EditorLayer {
       kindAt: (x, y) => here(x, y)?.kind ?? (state.inBounds(x, y) ? (state.featureAt(x, y)?.kind ?? null) : null),
       idAt: (x, y) => here(x, y)?.id ?? (state.inBounds(x, y) ? (state.featureAt(x, y)?.id ?? null) : null),
       waterAt: (x, y) => state.waterAt(x, y),
+      damGroupAt: (x, y) => here(x, y)?.damGroup,
     };
     for (const feature of ghost.features) {
       for (const { sprite, depth } of this.deps.makeParts(feature, around, ghost.artOrigin)) {

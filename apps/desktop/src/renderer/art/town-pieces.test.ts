@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { readManifest, type BridgeConnector, type ConstructionConnector, type GateConnector, type MaskConnector } from './manifest.js';
-import { bridgePieces, connectorPiece, constructionPiece, gatePiece } from './town-pieces.js';
+import { bridgePieces, connectorPiece, constructionPiece, damPiece, gatePiece } from './town-pieces.js';
 
 const repo = resolve(import.meta.dirname, '../../../../..');
 const raw: unknown = JSON.parse(readFileSync(resolve(repo, 'assets/manifest.json'), 'utf8'));
@@ -118,4 +118,14 @@ describe('bridges', () => {
     expect(lengthways.orientation).toBe('ns');
     expect(lengthways.pieces.map((p) => [p.id, p.dy])).toEqual([['bridge.ns_mid', 0], ['bridge.ns_end_n', -1], ['bridge.ns_end_s', 1]]);
   });
+});
+
+it('matches the reference for every dam piece', async () => {
+  const reference = (await import(/* @vite-ignore */ pathToFileURL(resolve(repo, 'tools/asset-pipeline/runtime/dam.mjs')).href)) as { damPiece: typeof damPiece };
+  for (const axis of ['row', 'column'] as const) {
+    for (const mask of Array.from({ length: 8 }, (_, index) => index)) {
+      const tile = { axis, spillway: (mask & 1) !== 0, hasBefore: (mask & 2) !== 0, hasAfter: (mask & 4) !== 0 };
+      expect(damPiece(tile)).toEqual(reference.damPiece(tile));
+    }
+  }
 });

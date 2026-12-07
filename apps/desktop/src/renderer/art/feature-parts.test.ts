@@ -11,7 +11,7 @@ const theme = manifest.themes['medieval']!;
 /** Surroundings from a list of features and water tiles. */
 function around(features: readonly WorldFeature[], water: readonly string[] = []): Surroundings {
   const at = (x: number, y: number): WorldFeature | undefined => features.find((f) => x >= f.x && x < f.x + (f.w ?? 1) && y >= f.y && y < f.y + (f.h ?? 1));
-  return { kindAt: (x, y) => at(x, y)?.kind ?? null, idAt: (x, y) => at(x, y)?.id ?? null, waterAt: (x, y) => (water.includes(`${x},${y}`) ? 1 : 0) };
+  return { kindAt: (x, y) => at(x, y)?.kind ?? null, idAt: (x, y) => at(x, y)?.id ?? null, damGroupAt: (x, y) => at(x, y)?.damGroup, waterAt: (x, y) => (water.includes(`${x},${y}`) ? 1 : 0) };
 }
 const one = (id: string, kind: string, x: number, y: number, extra: Partial<WorldFeature> = {}): WorldFeature => ({ id, kind, x, y, ...extra });
 
@@ -82,4 +82,17 @@ describe('featureParts', () => {
     const family = theme.growthFamilies?.find((f) => f.sapling === species[0]);
     expect(species).toEqual([family?.sapling, family?.young, family?.mature]);
   });
+});
+
+it('links only axial neighbours of the same dam and defaults to a lone weir', () => {
+  const axis = 'column';
+  const dam = (id: string, y: number, damGroup = 'dam1', spillway = false) => one(id, 'dam', 5, y, { dam: { axis, spillway }, damGroup });
+  const start = dam('start', 4);
+  const opening = dam('opening', 5, 'dam1', true);
+  const other = dam('other', 6, 'dam2');
+  const context = around([start, opening, other]);
+  expect(featureParts(manifest, theme, start, context)[0]?.id).toBe('dam.column.start');
+  expect(featureParts(manifest, theme, opening, context)[0]).toMatchObject({ id: 'dam.column.spillway', definition: { frames: 4, frameMs: 160, sortY: 15, anchor: [16, 32] } });
+  expect(featureParts(manifest, theme, other, context)[0]?.id).toBe('dam.column.lone');
+  expect(featureParts(manifest, theme, one('old', 'dam', 5, 7), context)[0]?.id).toBe('dam.row.lone');
 });

@@ -1,4 +1,4 @@
-import type { PlaceableInfo } from '@agent-village/protocol';
+import type { PlaceableInfo, WorldFeature } from '@agent-village/protocol';
 import { animalFrame } from '../art/animals.js';
 import { featureParts, type Surroundings } from '../art/feature-parts.js';
 import type { TerrainGrid } from '../art/terrain-painter.js';
@@ -137,7 +137,12 @@ export class PaletteArt {
     const feature = { id: 'palette', kind: entry.feature, x: 0, y: 0, ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) };
     const placed: { frame: { x: number; y: number; w: number; h: number }; left: number; top: number; deck: boolean }[] = [];
     let hasOverlays = false;
-    for (const plan of featureParts(art.manifest, art.theme, feature, ALONE)) {
+    const isDam = entry.feature === 'dam';
+    const features: WorldFeature[] = isDam ? [0, 1, 2].map((x) => ({
+      ...feature, x, damGroup: 'palette', dam: { axis: 'row', spillway: x === 1 },
+    })) : [feature];
+    const around: Surroundings = isDam ? { ...ALONE, damGroupAt: (x, y) => y === 0 && x >= 0 && x <= 2 ? 'palette' : undefined } : ALONE;
+    for (const plan of features.flatMap((item) => featureParts(art.manifest, art.theme, item, around))) {
       const frame = art.sprites.frame(plan.id);
       if (!frame) continue;
       const [ax, ay] = plan.definition.anchor ?? [frame.w / 2, frame.h];

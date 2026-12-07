@@ -25,6 +25,8 @@ const CATALOGUE: PlaceableCatalogue = {
   placeables: [
     info({ id: 'hut', title: 'Hut', footprint: { w: 2, h: 2 }, cost: { wood: 6 }, workSeconds: 40 }),
     info({ id: 'wall', title: 'Wall', modes: ['line', 'perimeter'], category: 'infrastructure' }),
+    info({ id: 'dam', title: 'Stone dam', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
+    info({ id: 'great_dam', title: 'Great dam', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
     info({ id: 'rock', title: 'Rock', natural: true, instantOnly: true, category: 'nature' }),
     info({ id: 'road', title: 'Road', feature: null, ground: 'road', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
     info({ id: 'sheep', title: 'Sheep', feature: null, animal: 'sheep', category: 'animals', instantOnly: true, blocksMovement: false }),
@@ -378,6 +380,31 @@ describe('placing', () => {
     await flush();
     expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } } }]);
     expect(controller.isDrawing).toBe(false);
+  });
+
+  it('a dam ghost is the whole line the planner adds, and the status line is the lake report', async () => {
+    const { controller, bridge } = await editor();
+    bridge.previewReply = () => ({
+      ok: true,
+      tiles: [{ x: 1, y: 4 }, { x: 2, y: 4 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 5, y: 4 }],
+      tileKinds: ['dam', 'dam', 'dam', 'dam', 'dam'],
+      dam: { axis: 'row', spillway: { x: 3, y: 4 } },
+      cost: { stone: 10, wood: 5 },
+      workSeconds: 60,
+      summary: 'Stone dam, 5 tiles. A lake of 9 tiles would form. The water leaves over the spillway.',
+      advice: ['The water would leave the valley at 0,3 before it reached the spillway.'],
+    });
+    controller.chooseEntry('dam');
+    expect(controller.mode).toBe('line');
+    controller.drawStart({ x: 2, y: 4 });
+    controller.hover({ x: 4, y: 4 }, undefined);
+    await flush();
+    expect(controller.ghost()?.tiles).toEqual([{ x: 1, y: 4 }, { x: 2, y: 4 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 5, y: 4 }]);
+    expect(controller.ghost()?.features.every((f) => f.kind === 'dam' && f.damGroup === 'ghost:dam' && f.dam?.axis === 'row')).toBe(true);
+    expect(controller.ghost()?.features.filter((f) => f.dam?.spillway).map((f) => [f.x, f.y])).toEqual([[3, 4]]);
+    expect(controller.ghost()?.state).toBe('caution');
+    expect(controller.snapshot().status).toContain('A lake of 9 tiles would form.');
+    expect(controller.snapshot().advice?.[0]).toContain('0,3');
   });
 
   it('a press and release on one tile places a single piece, and Escape while drawing places nothing', async () => {

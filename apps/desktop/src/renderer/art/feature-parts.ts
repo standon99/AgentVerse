@@ -1,8 +1,8 @@
 import type { WorldFeature } from '@agent-village/protocol';
 import { featureArt } from './feature-art.js';
-import type { ArtTheme, AssetManifest, BridgeConnector, ConstructionConnector, GateConnector, MaskConnector, SpriteDefinition } from './manifest.js';
+import type { ArtTheme, AssetManifest, BridgeConnector, ConstructionConnector, DamConnector, GateConnector, MaskConnector, SpriteDefinition } from './manifest.js';
 import { spriteDefinition } from './manifest.js';
-import { bridgePieces, connectorPiece, constructionPiece, gatePiece } from './town-pieces.js';
+import { bridgePieces, connectorPiece, constructionPiece, damPiece, gatePiece } from './town-pieces.js';
 
 /** What stands around a feature, which decides how walls, gates, bridges and construction sites look. */
 export interface Surroundings {
@@ -11,6 +11,7 @@ export interface Surroundings {
   /** The id of the feature on a tile, or null. */
   idAt(x: number, y: number): string | null;
   waterAt(x: number, y: number): number;
+  damGroupAt?(x: number, y: number): string | undefined;
 }
 
 /** One sprite of a feature, to be drawn anchored on a tile (see assets/README.md "World sprites"). */
@@ -27,7 +28,7 @@ export interface SpritePart {
 }
 
 /** Features whose picture depends on their neighbours or on the water, so they are redrawn when those change. */
-export const CONTEXTUAL_KINDS: ReadonlySet<string> = new Set(['wall', 'fence', 'gate', 'bridge', 'construction_site']);
+export const CONTEXTUAL_KINDS: ReadonlySet<string> = new Set(['wall', 'fence', 'gate', 'bridge', 'dam', 'construction_site']);
 
 /** The construction stage to show at a progress (0 to 1): a third each. */
 export function constructionStage(stages: readonly string[], progress: number): string {
@@ -67,6 +68,19 @@ export function featureParts(manifest: AssetManifest, theme: ArtTheme, feature: 
     case 'gate': {
       const c = connector('gate') as GateConnector | undefined;
       return c ? part(gatePiece(c, around.kindAt, x, y), x, y) : [];
+    }
+    case 'dam': {
+      const c = connector('dam') as DamConnector | undefined;
+      if (!c) return [];
+      const axis = feature.dam?.axis ?? 'row';
+      const dx = axis === 'row' ? 1 : 0;
+      const dy = axis === 'column' ? 1 : 0;
+      const sameDam = (a: number, b: number): boolean => feature.dam !== undefined && feature.damGroup !== undefined && around.damGroupAt?.(a, b) === feature.damGroup;
+      const { piece } = damPiece({
+        axis, spillway: feature.dam?.spillway ?? true,
+        hasBefore: sameDam(x - dx, y - dy), hasAfter: sameDam(x + dx, y + dy),
+      });
+      return part(c.pieces[axis][piece], x, y);
     }
     case 'bridge': {
       const c = connector('bridge') as BridgeConnector | undefined;

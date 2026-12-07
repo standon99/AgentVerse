@@ -176,8 +176,6 @@ export function buildWorld(revRoot, outDir, files, palette) {
   sprite('plant.cattail', plants, PLANT, [448, 64, 32, 32], { kind: 'decoration', placeOn: 'water', footprint: [] });
   sprite('plant.lily_pad', plants, PLANT, [384, 64, 32, 32], { kind: 'decoration', placeOn: 'water', footprint: [] });
   sprite('plant.lily_pad_small', plants, PLANT, [384, 96, 32, 32], { kind: 'decoration', placeOn: 'water', footprint: [] });
-  sprite('dam.planks', 'Structure/Bridges/Wood Bridge A - No Rails.png', 'Wood Bridge A (rails, no rails)', [32, 32, 32, 32],
-    { kind: 'dam', placeOn: 'water', footprint: [[0, 0]], anchor: [16, 30], standIn: 'a 32x32 cut of the flat plank bridge deck; no dam sprite exists. Walkable like the sim dam.' });
 
   // ---------- effects ----------
   const effects = {};

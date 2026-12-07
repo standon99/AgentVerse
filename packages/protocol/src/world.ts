@@ -65,6 +65,10 @@ export interface WorldFeature {
   readonly variant?: number;
   /** Only on a construction site. */
   readonly site?: WorldSite;
+  /** A dam tile's direction and whether it carries the overflow. */
+  readonly dam?: { readonly spillway: boolean; readonly axis: 'row' | 'column' };
+  /** Shared by the tiles of one dam run. */
+  readonly damGroup?: string;
 }
 
 /** What the view needs to know about a feature kind to offer actions on it. */

@@ -50,6 +50,7 @@ export function toFeature(feature: FeatureView, status: string | null = null): W
     ...(feature.w > 1 ? { w: feature.w } : {}),
     ...(feature.h > 1 ? { h: feature.h } : {}),
     ...(site ? { site } : {}),
+    ...(feature.kind === 'dam' && feature.dam !== undefined ? { dam: { spillway: feature.dam.spillway, axis: feature.dam.axis }, damGroup: feature.dam.group } : {}),
   };
 }
 

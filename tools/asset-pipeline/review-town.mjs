@@ -171,8 +171,10 @@ const grassTile = img(M.terrain.sheet).crop(32, 32, 32, 32);
   const place = (id, tx, ty, layer) => {
     const e = entry(id);
     const x = tx * T + 16 - e.anchor[0], y = ty * T + 32 - e.anchor[1];
-    if (layer === 'deck') out.drawAll(img(e.file), x, y);
-    else items.push({ s: img(e.file), x, y, sort: y + e.sortY });
+    const sprite = img(e.file);
+    const first = e.frameSize ? sprite.crop(0, 0, ...e.frameSize) : sprite;
+    if (layer === 'deck') out.drawAll(first, x, y);
+    else items.push({ s: first, x, y, sort: y + e.sortY });
   };
   // bridges
   const isB = (x, y) => bridges.has(`${x},${y}`);
@@ -206,7 +208,7 @@ const grassTile = img(M.terrain.sheet).crop(32, 32, 32, 32);
     if (/round_a|round_b|tall|pine$|pine_tall/.test(id) && !/young|sapling/.test(id)) out.drawAll(img(sh.file), x * T + 16 - sh.anchor[0], y * T + 36 - sh.anchor[1]);
     place(id, x, y);
   }
-  for (const [id, x, y] of [['bush.berry', 12, 6], ['flowers.1', 18, 9], ['flowers.3', 25, 9], ['rock.medium', 39, 14], ['plant.reeds', 13, 23], ['plant.lily_pad', 11, 24], ['barrel', 32, 10], ['crate', 28, 11], ['sawhorse', 18, 15], ['dam.planks', 40, 21]]) place(id, x, y);
+  for (const [id, x, y] of [['bush.berry', 12, 6], ['flowers.1', 18, 9], ['flowers.3', 25, 9], ['rock.medium', 39, 14], ['plant.reeds', 13, 23], ['plant.lily_pad', 11, 24], ['barrel', 32, 10], ['crate', 28, 11], ['sawhorse', 18, 15], ['dam.row.lone', 40, 21]]) place(id, x, y);
   // villagers
   const vill = (preset, anim, dir, frame, tx, ty, tool) => {
     const f = villager(preset, anim, dir, frame, tool);

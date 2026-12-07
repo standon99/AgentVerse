@@ -691,6 +691,7 @@ export class VillageScene {
       kindAt: (x, y) => (state.inBounds(x, y) ? (state.featureAt(x, y)?.kind ?? null) : null),
       idAt: (x, y) => (state.inBounds(x, y) ? (state.featureAt(x, y)?.id ?? null) : null),
       waterAt: (x, y) => state.waterAt(x, y),
+      damGroupAt: (x, y) => state.inBounds(x, y) ? state.featureAt(x, y)?.damGroup : undefined,
     };
   }
 

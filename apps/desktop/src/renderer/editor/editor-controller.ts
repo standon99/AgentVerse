@@ -708,7 +708,12 @@ export class EditorController {
     const tiles = reply?.ok ? reply.tiles : this.fallbackTiles(entry, request);
     // What each tile will really be (a gate in a wall run, a bridge in a road), once the simulation has said.
     const kinds = reply?.ok ? reply.tileKinds : undefined;
-    return { key: `${key}|${state}|${entry.natural ? this.naturalVariant : ''}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, state };
+    const dam = reply?.ok ? reply.dam : undefined;
+    const features: WorldFeature[] = dam === undefined ? this.ghostFeatures(entry, request, tiles, kinds) : tiles.map((tile, index) => ({
+      id: `ghost:${index}`, kind: 'dam', ...tile, damGroup: 'ghost:dam',
+      dam: { axis: dam.axis, spillway: tile.x === dam.spillway.x && tile.y === dam.spillway.y },
+    }));
+    return { key: `${key}|${state}|${entry.natural ? this.naturalVariant : ''}|${tiles.length}|${kinds?.join(',') ?? ''}|${dam?.axis ?? ''}|${dam?.spillway.x ?? ''},${dam?.spillway.y ?? ''}`, features, tiles, state };
   }
 
   /** The feature under the eraser, marked for removal. */
@@ -793,6 +798,8 @@ export class EditorController {
       const key = placementKey(this.currentRequest(cursor));
       const reply = this.preview?.key === key ? this.preview.reply : undefined;
       if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
+      // A dam's summary is the lake report. Other placeables keep the usual materials sentence.
+      if (reply?.ok && (entry.id === 'dam' || entry.id === 'great_dam')) return { text: reply.summary, tone: 'normal', advice: reply.advice };
       if (reply?.ok) return { text: describePreview(entry, reply, this.deps.world.gameMode, this.deps.world.resources), tone: 'normal', advice: reply.advice };
     }
     const how: Record<PlacementMode, string> = {

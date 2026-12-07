@@ -34,6 +34,7 @@ import { ConstructionService } from './building/construction.js';
 import { Stockpile, type StockLedger } from './building/stockpile.js';
 import { PlaceableCatalog, validateCustomKind, type CustomKindDefinition, type PlaceableUsage } from './building/placeables.js';
 import { PlacementPlanner, type PlacementPlan, type PlacementRequest } from './building/placement-planner.js';
+import { repairLegacyDams } from './building/dam-planner.js';
 import { PlaceableDescriber, type PlaceableDescription } from './llm/placeable-describer.js';
 import { WEATHER_EFFECTS, WeatherSystem, isWeatherKind, type WeatherKind, type WeatherState } from './world/weather.js';
 import type { PlacementRejection, PlacementSource } from './events.js';
@@ -120,7 +121,7 @@ export type PlacementResult =
  * order the construction sites would be made.
  */
 export type PlacementPreview =
-  | { readonly ok: true; readonly placeable: string; readonly tiles: readonly Point[]; readonly tileKinds: readonly string[]; readonly pieces: number; readonly cost: Readonly<Record<string, number>>; readonly workMs: number; readonly summary: string; readonly advice: readonly string[] }
+  | { readonly ok: true; readonly placeable: string; readonly tiles: readonly Point[]; readonly tileKinds: readonly string[]; readonly dam?: { readonly axis: 'row' | 'column'; readonly spillway: Point }; readonly pieces: number; readonly cost: Readonly<Record<string, number>>; readonly workMs: number; readonly summary: string; readonly advice: readonly string[] }
   | { readonly ok: false; readonly code: PlacementRejection; readonly reason: string };
 
 /** Customs past this many are counted rather than listed to the orchestrator. */
@@ -223,6 +224,8 @@ export class World {
   private readonly rockTarget: number;
   private readonly notes: string[];
   private lastPhase: DayPhase;
+  /** Stops a lake-clear from reacting to the water event its own removals might cause. */
+  private clearingLake = false;
   private modeValue: GameMode;
 
   private constructor(init: WorldInit) {
@@ -241,8 +244,14 @@ export class World {
     this.rockTarget = init.rockTarget;
     this.notes = [...init.notes];
     this.editor = new WorldEditor({ grid: this.grid, kinds: this.kinds, water: new WaterSystem(), bus: this.bus, clock: this.clock, rng: this.rng, ids: this.ids });
+    // Old one-tile dams have no crest stored. Give each one before the first water pass.
+    repairLegacyDams(this.grid);
     // Water is derived from terrain, never stored; compute it before anything looks.
     this.editor.recomputeWater();
+    // After the first pass, so a lake that fills later takes the trees with it, and generation does not.
+    this.bus.subscribe((event) => {
+      if (event.type === 'waterChanged') this.clearDrownedWild(event.changes);
+    });
     // Restored worlds carry on the change counter, so movement plans compare exactly as before saving.
     if (init.mapVersion !== undefined) this.grid.restoreVersion(init.mapVersion);
     this.protection = new ProtectionPolicy(this.grid, init.zones);
@@ -291,6 +300,11 @@ export class World {
       weather: this.weatherSystem,
       stock: this.stockpile,
       animals: this.animalSystem,
+      place: (request) => {
+        const result = this.place(request);
+        return result.accepted ? { ok: true } : { ok: false, reason: result.reason };
+      },
+      previewPlacement: (request) => this.previewPlacement(request),
     };
     this.planner = new PlacementPlanner({
       grid: this.grid,
@@ -674,7 +688,9 @@ export class World {
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return outcome;
     const p: PlacementPlan = outcome.plan;
-    return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, pieces: p.pieces.length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
+    const spillway = p.pieces.find((piece) => piece.dam?.spillway);
+    const dam = spillway?.dam === undefined ? undefined : { axis: spillway.dam.axis, spillway: { x: spillway.x, y: spillway.y } };
+    return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, ...(dam === undefined ? {} : { dam }), pieces: p.pieces.length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
   }
 
   /**
@@ -1445,6 +1461,39 @@ export class World {
   private configureAutonomy(options: { readonly enabled?: boolean; readonly intervalMs?: number } | undefined): void {
     if (options?.enabled !== undefined) this.autonomy.setEnabled(options.enabled);
     if (options?.intervalMs !== undefined) this.autonomy.setIntervalMs(options.intervalMs);
+  }
+
+  /**
+   * A new lake takes the wild things standing in it. Buildings, roads, crops and anything the user
+   * placed or protected are left for the planner to refuse; this only clears what the water covers.
+   */
+  private clearDrownedWild(changes: readonly { x: number; y: number; from: number; to: number }[]): void {
+    if (this.clearingLake) return;
+    this.clearingLake = true;
+    try {
+      const field = this.editor.waterField;
+      for (const change of changes) {
+        if (field === null || change.to === 0) continue;
+        if (field.standing[this.grid.index(change.x, change.y)] !== 1) continue;
+        const feature = this.grid.featureAt(change.x, change.y);
+        if (feature === undefined || feature.x !== change.x || feature.y !== change.y) continue;
+        if (!this.lostToLake(feature)) continue;
+        this.editor.changeFeature(feature, null, 'world');
+      }
+    } finally {
+      this.clearingLake = false;
+    }
+  }
+
+  private lostToLake(feature: Feature): boolean {
+    if (feature.placedBy === 'user') return false;
+    if (this.grid.isUserTile(feature.x, feature.y)) return false;
+    if (this.protection.zoneAt(feature.x, feature.y) !== undefined) return false;
+    const kind = this.kinds.features.get(feature.kind);
+    if (kind === undefined) return false;
+    if (kind.emitsWater || kind.blocksWater || kind.crossesWater === true) return false;
+    if (hasTag(kind, 'built') || hasTag(kind, 'site') || hasTag(kind, 'crop') || hasTag(kind, 'building') || hasTag(kind, 'home')) return false;
+    return hasTag(kind, 'tree') || hasTag(kind, 'plant') || hasTag(kind, 'bush') || hasTag(kind, 'rock') || hasTag(kind, 'decoration') || hasTag(kind, 'stump');
   }
 
   private note(line: string): void {

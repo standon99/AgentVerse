@@ -129,6 +129,7 @@ export class EditorService {
       tiles: preview.tiles.map(point),
       // What each tile really becomes: the gate in a wall run, the bridge in a road, as the simulation worked it out.
       tileKinds: preview.tileKinds.map((id) => this.featureOfPlaceable(id)),
+      ...(preview.dam === undefined ? {} : { dam: preview.dam }),
       cost: creative ? {} : { ...preview.cost },
       workSeconds: instant ? 0 : Math.round(preview.workMs / 1000),
       summary: capitalise(creative ? preview.summary.replace(/; needs .*$/, '; appears at once') : preview.summary),

@@ -45,7 +45,7 @@ Run the tests with `node --test tools/asset-pipeline/runtime/ tools/asset-pipeli
 | `features` | trees (by growth stage), stumps, rocks, bushes, flowers, water plants, dam, spring, crops, and every town piece (walls, fences, gates, bridge pieces, construction tiles) |
 | `buildings`, `props`, `effects` | sprites with anchors and footprints; effects are animation strips |
 | `animals` | animal sprite sheets: frame size, anchor, directions, animations, colour variants, ground shadow |
-| `connectors` | walls, fences, gates, bridges, construction sites: which piece to draw from the neighbours |
+| `connectors` | walls, fences, gates, bridges, dams, construction sites: which piece to draw from the neighbours |
 | `growth` | sapling / young / mature sprite per tree family |
 | `customArt` | master palette, drawing conventions and worked examples for user-made pieces |
 | `themes` | maps the simulation's kinds to art ids (one theme now: `medieval`) |
@@ -330,6 +330,13 @@ link: walls link to walls and gates, fences to fences and gates.
   beyond) or any other shape. `construction.pile` (lumber and a crate) goes on
   one tile beside or inside the site.
 
+The dam connector uses runtime/dam.mjs to choose a piece along the dam's row
+or column. The group links tiles from the same run. A lone tile uses the weir
+piece. Spillways and weirs have four frames at 160 ms per frame. Row pieces
+are 32x48 px and column pieces are 32x32 px per frame. The row face overhangs
+the south edge of the tile. The sort line sits just behind the walkway centre.
+
+
 ### Gates
 
 `gatePiece`: east-west (`ew_*`) when a wall or fence is beside it west or east,
@@ -499,7 +506,7 @@ build fails if a theme names something that does not exist.
 - Young trees are the mature round tree and pine downscaled (derived), not
   hand-drawn growth art. The older shrub stand-ins (`tree.sapling`,
   `tree.young_cypress`, ...) remain in `features` but the theme no longer uses them.
-- Dam: a cut of the plank bridge deck. Spring: the ripple effect. Berry bush: a
+- Spring: the ripple effect. Berry bush: a
   red rose bush (bare bush = its unflowered version).
 - No outdoor stone ground, meadow tile, dry stream bed or fallen log in the
   sources. The town hall and construction stages are project-made or assembled.

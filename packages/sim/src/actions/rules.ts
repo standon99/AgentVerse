@@ -153,16 +153,26 @@ const CONDITIONS: readonly ConditionRule[] = [
     check: (ctx) => (ctx.sim.weather.effects.firesAllowed ? null : `no fire will light in the ${ctx.sim.weather.kind}`),
   },
   {
-    // Damming or undamming moves water far from the dam. Refuse if that would wet or dry a tile
-    // the user protected; the user's own commands may still do it.
+    // Taking a dam down moves water. Refuse if that would wet or dry a tile the user protected;
+    // the user's own commands may still do it. A dam is one structure, so the preview removes every tile of it.
     id: 'waterSparesProtected',
     describe: () => 'the change in water must not reach anything the user protected',
     check: (ctx, p) => {
       if (ctx.source === 'user' || ctx.target.focus === null) return null;
       const { grid, editor, protection } = ctx.sim;
-      const at = grid.index(ctx.target.focus.x, ctx.target.focus.y);
+      const focus = ctx.target.focus;
       const becomes = str(p, 'becomes');
-      const preview = editor.previewWater(new Map([[at, becomes === '' ? null : becomes]]));
+      const overrides = new Map<number, string | null>();
+      if (becomes === '') {
+        const feature = grid.featureAt(focus.x, focus.y);
+        const group = feature?.dam?.group;
+        const tiles = group === undefined ? (feature === undefined ? [] : [feature]) : grid.allFeatures().filter((other) => other.dam?.group === group);
+        for (const tile of tiles) overrides.set(grid.index(tile.x, tile.y), null);
+        if (overrides.size === 0) overrides.set(grid.index(focus.x, focus.y), null);
+      } else {
+        overrides.set(grid.index(focus.x, focus.y), becomes);
+      }
+      const preview = editor.previewWater(overrides);
       const now = grid.waterArray();
       for (let i = 0; i < grid.size; i++) {
         if ((preview.depth[i] as number) === (now[i] as number)) continue;
@@ -171,6 +181,16 @@ const CONDITIONS: readonly ConditionRule[] = [
         if (why !== null) return `it would change the water at ${formatPoint(q)}, and ${why}`;
       }
       return null;
+    },
+  },
+  {
+    id: 'damCanBeBuilt',
+    describe: () => 'a stone dam can be laid across the stream here',
+    check: (ctx) => {
+      if (ctx.target.focus === null) return 'nowhere to put a dam';
+      const source = ctx.source === 'autonomy' ? 'director' : ctx.source;
+      const preview = ctx.sim.previewPlacement({ placeable: 'dam', at: ctx.target.focus, source });
+      return preview.ok ? null : preview.reason;
     },
   },
 ];
@@ -256,6 +276,34 @@ const EFFECTS: readonly EffectRule[] = [
     },
   },
   {
+    id: 'placeDam',
+    apply: (ctx) => {
+      if (ctx.target.focus === null) return 'nowhere to put a dam';
+      const source = ctx.source === 'autonomy' ? 'director' : ctx.source;
+      const result = ctx.sim.place({ placeable: 'dam', at: ctx.target.focus, source });
+      return result.ok ? null : (result.reason ?? 'the dam could not be laid');
+    },
+  },
+  {
+    // One tile names the whole dam. The wood comes back one per tile, up to what the villager can carry.
+    id: 'removeDam',
+    apply: (ctx) => {
+      const focus = ctx.target.focus;
+      if (focus === null) return null;
+      const { grid, editor, kinds } = ctx.sim;
+      const feature = grid.featureAt(focus.x, focus.y);
+      if (feature === undefined) return null;
+      const group = feature.dam?.group;
+      const doomed = [...(group === undefined ? [feature] : grid.allFeatures().filter((other) => other.dam?.group === group))];
+      const by = ctx.source === 'autonomy' ? 'director' : ctx.source;
+      for (const tile of doomed) editor.changeFeature(tile, null, by);
+      const item = 'wood';
+      const limit = kinds.items.get(item)?.carryLimit ?? Infinity;
+      const got = ctx.villager.adjust(item, doomed.length, limit);
+      return got > 0 ? `+${got} wood` : null;
+    },
+  },
+  {
     id: 'addItem',
     apply: (ctx, p) => {
       const item = str(p, 'item');
@@ -329,14 +377,14 @@ function onBridge(sim: SimServices, at: Point): boolean {
   return f !== undefined && sim.kinds.features.get(f.kind)?.crossesWater === true;
 }
 
-/** Dry, walkable and not a bridge or a dam: a bank. */
+/** Dry, walkable and not a bridge: a bank. A dam's dry crest counts; that is where the work is done from. */
 function bankProblem(sim: SimServices, at: Point): string | null {
   const where = formatPoint(at);
   if (!sim.walk.isWalkable(at.x, at.y)) return `${where} cannot be stood on`;
   if (sim.grid.waterAt(at.x, at.y) > 0) return `${where} is under water`;
   const f = sim.grid.featureAt(at.x, at.y);
   const kind = f === undefined ? undefined : sim.kinds.features.get(f.kind);
-  if (kind !== undefined && (kind.crossesWater === true || kind.blocksWater)) return `${where} is a ${kind.label}, not a bank`;
+  if (kind?.crossesWater === true) return `${where} is a ${kind.label}, not a bank`;
   return null;
 }
 

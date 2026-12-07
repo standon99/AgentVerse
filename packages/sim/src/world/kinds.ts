@@ -232,7 +232,8 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     id: 'dam',
     label: 'dam',
     tags: ['dam', 'built'],
-    // Walkable: a dam doubles as a footbridge, which makes damming a useful thing to do.
+    // Walkable, spillway included. The flag is no longer a hole in the water map: the crest is
+    // raised ground. It still lets a walker cross the shallow spillway, and marks the tile as a dam.
     blocksMovement: false,
     blocksWater: true,
     emitsWater: false,

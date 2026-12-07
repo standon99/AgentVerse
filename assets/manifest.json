@@ -22311,33 +22311,6 @@
    "kind": "decoration",
    "placeOn": "water"
   },
-  "dam.planks": {
-   "file": "world/features/dam.planks.png",
-   "size": [
-    32,
-    32
-   ],
-   "anchor": [
-    16,
-    30
-   ],
-   "sortY": 30,
-   "footprint": [
-    [
-     0,
-     0
-    ]
-   ],
-   "sourceRect": [
-    32,
-    32,
-    32,
-    32
-   ],
-   "kind": "dam",
-   "placeOn": "water",
-   "standIn": "a 32x32 cut of the flat plank bridge deck; no dam sprite exists. Walkable like the sim dam."
-  },
   "spring": {
    "kind": "spring",
    "effect": "water_ripple",
@@ -22649,6 +22622,220 @@
    "sortY": 20,
    "footprint": [],
    "kind": "shadow"
+  },
+  "dam.row.middle": {
+   "file": "world/dam/row.middle.png",
+   "kind": "dam",
+   "size": [
+    32,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.row.start": {
+   "file": "world/dam/row.start.png",
+   "kind": "dam",
+   "size": [
+    32,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.row.end": {
+   "file": "world/dam/row.end.png",
+   "kind": "dam",
+   "size": [
+    32,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.row.lone": {
+   "file": "world/dam/row.lone.png",
+   "kind": "dam",
+   "size": [
+    128,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    48
+   ],
+   "frameMs": 160
+  },
+  "dam.row.spillway": {
+   "file": "world/dam/row.spillway.png",
+   "kind": "dam",
+   "size": [
+    128,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    48
+   ],
+   "frameMs": 160
+  },
+  "dam.column.middle": {
+   "file": "world/dam/column.middle.png",
+   "kind": "dam",
+   "size": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.column.start": {
+   "file": "world/dam/column.start.png",
+   "kind": "dam",
+   "size": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.column.end": {
+   "file": "world/dam/column.end.png",
+   "kind": "dam",
+   "size": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.column.lone": {
+   "file": "world/dam/column.lone.png",
+   "kind": "dam",
+   "size": [
+    128,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    32
+   ],
+   "frameMs": 160
+  },
+  "dam.column.spillway": {
+   "file": "world/dam/column.spillway.png",
+   "kind": "dam",
+   "size": [
+    128,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    32
+   ],
+   "frameMs": 160
   },
   "fence.0": {
    "file": "world/town/fence.0.png",
@@ -25700,6 +25887,25 @@
     }
    },
    "pile": "construction.pile"
+  },
+  "dam": {
+   "kind": "dam",
+   "pieces": {
+    "row": {
+     "middle": "dam.row.middle",
+     "start": "dam.row.start",
+     "end": "dam.row.end",
+     "lone": "dam.row.lone",
+     "spillway": "dam.row.spillway"
+    },
+    "column": {
+     "middle": "dam.column.middle",
+     "start": "dam.column.start",
+     "end": "dam.column.end",
+     "lone": "dam.column.lone",
+     "spillway": "dam.column.spillway"
+    }
+   }
   }
  },
  "growth": {
@@ -27741,7 +27947,7 @@
      "flowers.5"
     ],
     "dam": [
-     "dam.planks"
+     "dam.row.lone"
     ],
     "spring": [
      "spring"
@@ -27800,6 +28006,7 @@
     "fence": "fence_wood",
     "gate": "gate_wood",
     "bridge": "bridge_wood",
+    "dam": "dam",
     "construction_site": "construction"
    },
    "growthFamilies": [
@@ -38018,29 +38225,6 @@
     }
    ]
   },
-  "world/features/dam.planks.png": {
-   "kind": "feature",
-   "credits": [
-    {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt"
-    }
-   ]
-  },
   "world/effects/water_ripple.png": {
    "kind": "effect",
    "credits": [
@@ -43107,6 +43291,236 @@
       "https://github.com/ElizaWy/LPC"
      ],
      "notes": "Original trees by Lanea Zimmerman. Leafless tree and thick trunk by Eliza Wyatt. Reconfigured and recolored by Eliza Wyatt. / credit entry \"Trees (all seasons)\" in Terrain/Credits.txt / modified for Agent Village: the mature pine downscaled by half, outline redrawn"
+    }
+   ]
+  },
+  "world/dam/row.middle.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.start.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.end.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.lone.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.spillway.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.middle.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.start.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.end.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.lone.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.spillway.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
     }
    ]
   },

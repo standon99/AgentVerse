@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { WaterSystem, diffWater, OFF_MAP, type WaterField, type WaterTerrain } from './water-system.js';
 
 /**
- * A hand-drawn map. Each row is a string of single-digit elevations; `S` marks a spring and `D`
- * a dam, each standing on the elevation given at the same place in `heights`.
+ * A hand-drawn map. Each row is a string of single-digit elevations; `S` marks a spring on the
+ * elevation in `heights`. `raise` is a dam: the water sees that elevation instead of the ground.
  */
 class SketchTerrain implements WaterTerrain {
   readonly width: number;
   readonly height: number;
   private readonly elevation: number[];
+  private readonly raised = new Map<number, number>();
   readonly springs = new Set<number>();
-  readonly dams = new Set<number>();
 
   constructor(heights: readonly string[], marks: readonly string[] = []) {
     this.height = heights.length;
@@ -19,16 +19,12 @@ class SketchTerrain implements WaterTerrain {
     marks.forEach((row, y) =>
       [...row].forEach((ch, x) => {
         if (ch === 'S') this.springs.add(y * this.width + x);
-        if (ch === 'D') this.dams.add(y * this.width + x);
       }),
     );
   }
 
   elevationAt(i: number): number {
-    return this.elevation[i] as number;
-  }
-  blocksWaterAt(i: number): boolean {
-    return this.dams.has(i);
+    return this.raised.get(i) ?? (this.elevation[i] as number);
   }
   isSpringAt(i: number): boolean {
     return this.springs.has(i);
@@ -36,24 +32,29 @@ class SketchTerrain implements WaterTerrain {
   at(x: number, y: number): number {
     return y * this.width + x;
   }
-  dam(x: number, y: number): this {
-    this.dams.add(this.at(x, y));
+  /** The water sees `level` here, as a dam crest or spillway would. */
+  raise(x: number, y: number, level: number): this {
+    this.raised.set(this.at(x, y), level);
     return this;
   }
-  undam(x: number, y: number): this {
-    this.dams.delete(this.at(x, y));
+  unraise(x: number, y: number): this {
+    this.raised.delete(this.at(x, y));
     return this;
+  }
+  isRaised(i: number): boolean {
+    return this.raised.has(i);
   }
 }
 
-/** Renders depths as a picture: `.` dry, `#` dam, digits for depth. Easier to read in a failure. */
+/** Renders depths as a picture: `.` dry, `^` a dry raised tile, digits for depth. */
 function picture(t: SketchTerrain, field: WaterField): string[] {
   const rows: string[] = [];
   for (let y = 0; y < t.height; y++) {
     let row = '';
     for (let x = 0; x < t.width; x++) {
       const i = t.at(x, y);
-      row += t.dams.has(i) ? '#' : field.depth[i] === 0 ? '.' : String(Math.min(9, field.depth[i] as number));
+      const depth = field.depth[i] as number;
+      row += depth === 0 ? (t.isRaised(i) ? '^' : '.') : String(Math.min(9, depth));
     }
     rows.push(row);
   }
@@ -90,15 +91,15 @@ describe('WaterSystem on hand-made maps', () => {
     ]);
   });
 
-  it('a dam at the fork sends the water down the other branch and dries the old one', () => {
-    const t = new SketchTerrain(FORK, FORK_MARKS).dam(4, 3);
+  it('a crest raised at the fork sends the water down the other branch and dries the old one', () => {
+    const t = new SketchTerrain(FORK, FORK_MARKS).raise(4, 3, 9);
     const before = water.compute(new SketchTerrain(FORK, FORK_MARKS));
     const after = water.compute(t);
     expect(picture(t, after)).toEqual([
       '...........',
       '.....1.....',
       '.....1.....',
-      '....#111...',
+      '....^111...',
       '.......1...',
       '.......1...',
       '.......1...',
@@ -140,41 +141,111 @@ describe('WaterSystem on hand-made maps', () => {
     ]);
   });
 
-  it('a dam in the gorge floods the valley into a pond that overflows at the lowest rim', () => {
-    const t = new SketchTerrain(VALLEY, VALLEY_MARKS).dam(4, 7);
+  // Banks at 6, bed at 2. A dam of crest 4 with a spillway at 3 holds a lake and lets the stream out.
+  const LAKE = [
+    '99999999999',
+    '99999899999',
+    '99982228999',
+    '99982228999',
+    '99982228999',
+    '99963236999',
+    '99999299999',
+    '99999199999',
+    '99999199999',
+    '99999199999',
+  ];
+  const LAKE_MARKS = ['', '.....S'];
+
+  it('a dam across a valley holds a lake at the spillway and the stream runs on below it', () => {
+    const t = new SketchTerrain(LAKE, LAKE_MARKS);
+    // Crest 4 on the banks of the bed; the spillway, over the bed, is one level lower.
+    t.raise(3, 5, 6).raise(4, 5, 4).raise(5, 5, 3).raise(6, 5, 4).raise(7, 5, 6);
     const field = water.compute(t);
-    expect(picture(t, field)).toEqual([
-      '.........',
-      '....1....',
-      '....1....',
-      '....1....',
-      '...111111',
-      '...222...',
-      '...333...',
-      '....#....',
-      '.........',
-      '.........',
+    expect(picture(t, field), picture(t, field).join('\n')).toEqual([
+      '...........',
+      '.....1.....',
+      '....111....',
+      '....111....',
+      '....111....',
+      '...^^1^^...',
+      '.....1.....',
+      '.....1.....',
+      '.....1.....',
+      '.....1.....',
     ]);
-    // The pond is standing water; the overflow leaves through the notch and off the east edge.
-    expect(field.standing[t.at(4, 6)]).toBe(1);
-    expect(field.flowsTo[t.at(8, 4)]).toBe(OFF_MAP);
+    // The lake stands at the spillway's level: floor 2 under water face 3 is depth 1, standing.
+    expect(field.standing[t.at(4, 3)]).toBe(1);
+    expect(field.depth[t.at(5, 5)]).toBe(1);
+    expect(field.standing[t.at(5, 5)]).toBe(0);
+    expect(field.depth[t.at(4, 5)]).toBe(0);
+    let c = t.at(5, 5);
+    let steps = 0;
+    while (c !== OFF_MAP && steps <= t.width * t.height) {
+      c = field.flowsTo[c] as number;
+      steps++;
+    }
+    expect(c).toBe(OFF_MAP);
+  });
+
+  it('without a tie into high ground the water steps round the end of the dam', () => {
+    // A low path runs past the west end and out to the edge. The dam does not close it.
+    const open = [
+      '99999999999',
+      '99999899999',
+      '99982228999',
+      '99982228999',
+      '99222228999',
+      '99222222999',
+      '99222222999',
+      '99222222999',
+      '99222222999',
+      '99222222999',
+    ];
+    const t = new SketchTerrain(open, LAKE_MARKS);
+    t.raise(4, 5, 4).raise(5, 5, 3).raise(6, 5, 4);
+    const field = water.compute(t);
+    expect(field.depth[t.at(3, 5)], picture(t, field).join('\n')).toBeGreaterThan(0);
+    expect(field.standing[t.at(5, 3)]).toBe(0);
+    expect(field.depth[t.at(5, 5)]).toBe(0);
+  });
+
+  it('breaching the dam drains the lake', () => {
+    const t = new SketchTerrain(LAKE, LAKE_MARKS);
+    t.raise(3, 5, 6).raise(4, 5, 4).raise(5, 5, 3).raise(6, 5, 4).raise(7, 5, 6);
+    const held = water.compute(t);
+    expect(held.standing[t.at(5, 3)]).toBe(1);
+    // The gap is the bed itself, lower than the spillway, so the lake cannot stay.
+    t.unraise(5, 5);
+    const breached = water.compute(t);
+    expect(breached.standing[t.at(5, 3)], picture(t, breached).join('\n')).toBe(0);
+    expect(breached.depth[t.at(5, 5)]).toBeGreaterThan(0);
   });
 
   it('removing the dam restores the original course exactly', () => {
-    const t = new SketchTerrain(VALLEY, VALLEY_MARKS);
+    const t = new SketchTerrain(LAKE, LAKE_MARKS);
     const original = water.compute(t);
-    t.dam(4, 7);
+    t.raise(3, 5, 6).raise(4, 5, 4).raise(5, 5, 3).raise(6, 5, 4).raise(7, 5, 6);
     water.compute(t);
-    t.undam(4, 7);
+    t.unraise(3, 5).unraise(4, 5).unraise(5, 5).unraise(6, 5).unraise(7, 5);
     const restored = water.compute(t);
     expect(diffWater(original.depth, restored.depth, t.width)).toEqual([]);
   });
 
-  it('a spring walled in by dams fills its enclosure and nothing else', () => {
-    const t = new SketchTerrain(['99999', '91119', '91119', '91119', '99999'], ['', '', '..S']);
-    for (const [x, y] of [[0, 2], [1, 1], [2, 1], [3, 1], [1, 3], [2, 3], [3, 3], [1, 2], [3, 2]] as const) t.dam(x, y);
+  it('a ring of crests with one spillway fills to the spillway and spills, and the course leaves the map', () => {
+    const t = new SketchTerrain(['9999999', '9922299', '9921299', '9922299', '9991199', '9991199'], ['', '', '...S']);
+    t.raise(2, 3, 6).raise(3, 3, 3).raise(4, 3, 6);
     const field = water.compute(t);
-    expect(picture(t, field)).toEqual(['.....', '.###.', '##1#.', '.###.', '.....']);
+    expect(field.standing[t.at(3, 2)], picture(t, field).join('\n')).toBe(1);
+    expect(field.depth[t.at(3, 2)]).toBe(2);
+    expect(field.depth[t.at(3, 3)]).toBe(1);
+    expect(field.standing[t.at(3, 3)]).toBe(0);
+    let c = t.at(3, 2);
+    let steps = 0;
+    while (c !== OFF_MAP && steps <= t.width * t.height) {
+      c = field.flowsTo[c] as number;
+      steps++;
+    }
+    expect(c).toBe(OFF_MAP);
   });
 
   it('there is no water without a spring', () => {

@@ -30,7 +30,7 @@ describe('buildPrompt', () => {
     expect(system).toContain(world.describeActions().targetHelp);
     expect(system).toMatch(/- signpost .*belongs at a junction/);
     for (const a of world.describeActions().actions) expect(system).toContain(`- ${a.id} ${a.seconds}s`);
-    expect(system).toContain('costs 2 wood + 1 stone');
+    expect(system).toContain('2 stone + 1 wood');
     expect(system).toContain('Reply format:');
   });
 
