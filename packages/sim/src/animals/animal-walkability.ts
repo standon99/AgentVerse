@@ -2,6 +2,7 @@ import { formatPoint } from '../core/geometry.js';
 import type { Walkability } from '../villagers/pathfinder.js';
 import { hasTag, type KindRegistries } from '../world/kinds.js';
 import type { TileGrid } from '../world/tile-grid.js';
+import { isWildMeadow } from './wild-behaviour.js';
 
 /** What a swimmer pays to step onto water: less than open ground, so it prefers the water. */
 export const SWIM_COST = 0.6;
@@ -23,11 +24,13 @@ export class AnimalWalkability implements Walkability {
   private readonly grid: TileGrid;
   private readonly kinds: KindRegistries;
   private readonly swims: boolean;
+  private readonly wild: string | undefined;
 
-  constructor(grid: TileGrid, kinds: KindRegistries, swims: boolean) {
+  constructor(grid: TileGrid, kinds: KindRegistries, swims: boolean, wild?: string) {
     this.grid = grid;
     this.kinds = kinds;
     this.swims = swims;
+    this.wild = wild;
     this.width = grid.width;
     this.height = grid.height;
   }
@@ -43,12 +46,23 @@ export class AnimalWalkability implements Walkability {
     const feature = this.grid.featureAt(x, y);
     const kind = feature === undefined ? undefined : this.kinds.features.get(feature.kind);
     if (kind !== undefined && (kind.blocksMovement || ANIMAL_BARRIERS.some((t) => hasTag(kind, t)))) return Infinity;
-    const ground = this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;
+    const groundId = this.grid.groundAt(x, y);
+    if (this.wild !== undefined) {
+      if (this.grid.waterAt(x, y) > 0 || (kind && hasTag(kind, 'building'))) return Infinity;
+      if (!isWildMeadow(groundId) && !(this.wild === 'fox' && groundId === 'dirt') &&
+          !(this.wild === 'rabbit' && groundId === 'tilled_soil' && feature === undefined && this.isFieldEdge(x, y))) return Infinity;
+    }
+    const ground = this.kinds.ground.get(groundId)?.walkCost ?? 1;
     if (this.grid.waterAt(x, y) > 0) {
       if (kind?.crossesWater === true) return ground;
       return this.swims ? SWIM_COST : Infinity;
     }
     return this.swims ? ground * SWIMMER_LAND_FACTOR : ground;
+  }
+
+  private isFieldEdge(x: number, y: number): boolean {
+    return [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) =>
+      nx !== undefined && ny !== undefined && this.grid.inBounds(nx, ny) && isWildMeadow(this.grid.groundAt(nx, ny)));
   }
 
   isStandable(x: number, y: number): boolean {
@@ -62,6 +76,7 @@ export class AnimalWalkability implements Walkability {
     const feature = this.grid.featureAt(x, y);
     const kind = feature === undefined ? undefined : this.kinds.features.get(feature.kind);
     if (kind !== undefined && (kind.blocksMovement || ANIMAL_BARRIERS.some((t) => hasTag(kind, t)))) return `a ${kind.label} is in the way at ${formatPoint({ x, y })}`;
-    return `${formatPoint({ x, y })} is under water`;
+    if (this.grid.waterAt(x, y) > 0) return `${formatPoint({ x, y })} is under water`;
+    return `unsuitable ground at ${formatPoint({ x, y })}`;
   }
 }

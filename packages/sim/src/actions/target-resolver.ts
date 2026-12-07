@@ -109,6 +109,7 @@ export class TargetResolver {
     if (target.animalId !== undefined && target.animalId !== null) {
       const a = this.sim.animals.get(target.animalId);
       if (a === undefined || a.held) return 'the animal is gone';
+      if (this.sim.animals.species(a.species)?.wild) return 'wild animals cannot be tended';
     }
     const rule = action.target.tileRule === undefined ? undefined : this.rules.tiles.get(action.target.tileRule);
     if (rule !== undefined && target.focus !== null && target.featureId === null) return rule.check(this.sim, target.focus.x, target.focus.y, 'world');

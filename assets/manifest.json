@@ -28050,6 +28050,195 @@
     "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
    },
    "footprint": []
+  },
+  "rabbit": {
+   "name": "Rabbit",
+   "origin": "project",
+   "frameSize": [
+    18,
+    16
+   ],
+   "anchor": [
+    9,
+    14
+   ],
+   "sortY": 14,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 8,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 105,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 720,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6,
+      7
+     ],
+     "frameMs": 180,
+     "loop": true
+    }
+   },
+   "grazeShows": "nibbling",
+   "variants": {
+    "brown": {
+     "file": "world/animals/rabbit.brown.png",
+     "ramps": {
+      "body": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#75502d",
+        "#946b44",
+        "#bf9d5b",
+        "#ccaf64"
+       ]
+      },
+      "tail": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "brown",
+   "shadow": {
+    "file": "world/animals/rabbit.shadow.png",
+    "frameSize": [
+     18,
+     16
+    ],
+    "anchor": [
+     9,
+     14
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
+  },
+  "fox": {
+   "name": "Fox",
+   "origin": "project",
+   "frameSize": [
+    26,
+    18
+   ],
+   "anchor": [
+    13,
+    16
+   ],
+   "sortY": 16,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 6,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 125,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 720,
+     "loop": true
+    }
+   },
+   "grazeShows": "sitting",
+   "variants": {
+    "red": {
+     "file": "world/animals/fox.red.png",
+     "ramps": {
+      "body": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#c3511a",
+        "#e56010",
+        "#ff8a00",
+        "#f8bc76"
+       ]
+      },
+      "chest": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "legs": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b",
+        "#6f6464"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "red",
+   "shadow": {
+    "file": "world/animals/fox.shadow.png",
+    "frameSize": [
+     26,
+     18
+    ],
+    "anchor": [
+     13,
+     16
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
   }
  },
  "effects": {
@@ -28115,6 +28304,33 @@
    ],
    "frames": 4,
    "frameMs": 220
+  },
+  "butterfly_white": {
+   "file": "world/effects/butterfly_white.png",
+   "frameSize": [
+    7,
+    5
+   ],
+   "frames": 2,
+   "frameMs": 120
+  },
+  "butterfly_yellow": {
+   "file": "world/effects/butterfly_yellow.png",
+   "frameSize": [
+    7,
+    5
+   ],
+   "frames": 2,
+   "frameMs": 120
+  },
+  "butterfly_blue": {
+   "file": "world/effects/butterfly_blue.png",
+   "frameSize": [
+    7,
+    5
+   ],
+   "frames": 2,
+   "frameMs": 120
   }
  },
  "themes": {
@@ -28450,6 +28666,18 @@
      "variants": [
       "white",
       "mallard"
+     ]
+    },
+    "rabbit": {
+     "sprite": "rabbit",
+     "variants": [
+      "brown"
+     ]
+    },
+    "fox": {
+     "sprite": "fox",
+     "variants": [
+      "red"
      ]
     },
     "cat": {
@@ -46686,6 +46914,98 @@
     }
    ]
   },
+  "world/animals/rabbit.brown.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (rabbit, brown); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/rabbit.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (rabbit ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/fox.red.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (fox, red); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/fox.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (fox ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
   "characters/props/book.sit.png": {
    "kind": "character-prop",
    "origin": "project",
@@ -46705,6 +47025,75 @@
      "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/book.mjs (open book)"
+     ]
+    }
+   ]
+  },
+  "world/effects/butterfly_white.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (butterfly_white)"
+     ]
+    }
+   ]
+  },
+  "world/effects/butterfly_yellow.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (butterfly_yellow)"
+     ]
+    }
+   ]
+  },
+  "world/effects/butterfly_blue.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (butterfly_blue)"
      ]
     }
    ]

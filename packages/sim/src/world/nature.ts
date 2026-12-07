@@ -1,3 +1,4 @@
+import { replenishWildAnimals, WILD_ARRIVAL_MS } from '../animals/wild-population.js';
 import type { SimServices } from '../actions/sim-services.js';
 import { hasTag } from './kinds.js';
 import { treeRoomView, whatTreeWouldCover } from './tree-room.js';
@@ -30,12 +31,14 @@ export class NatureSystem {
   private readonly config: NatureConfig;
   private nextGrowthMs: number;
   private nextSpreadMs: number;
+  private nextWildMs: number;
 
   constructor(sim: SimServices, config: NatureConfig, state?: NatureState) {
     this.sim = sim;
     this.config = config;
     this.nextGrowthMs = state?.nextGrowthMs ?? config.growthEveryMs;
     this.nextSpreadMs = state?.nextSpreadMs ?? config.spreadEveryMs;
+    this.nextWildMs = (Math.floor(sim.clock.timeMs / WILD_ARRIVAL_MS) + 1) * WILD_ARRIVAL_MS;
   }
 
   get state(): NatureState {
@@ -50,6 +53,10 @@ export class NatureSystem {
     while (now >= this.nextSpreadMs) {
       this.spread();
       this.nextSpreadMs += this.config.spreadEveryMs;
+    }
+    while (now >= this.nextWildMs) {
+      replenishWildAnimals(this.sim, this.nextWildMs);
+      this.nextWildMs += WILD_ARRIVAL_MS;
     }
   }
 

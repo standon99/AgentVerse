@@ -533,7 +533,7 @@ export class World {
     this.nature.update(now);
     const change = this.weatherSystem.update(now);
     if (change !== null) this.weatherChanged(change.from, change.to);
-    this.animalSystem.update(now);
+    this.animalSystem.update(now, this.villagerMap);
     this.autonomy.update(now);
     this.displaceStranded();
     const phase = this.clock.phase;

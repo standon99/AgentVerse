@@ -12,6 +12,7 @@ import type { WeatherSystem } from '../world/weather.js';
 import { Animal, ANIMAL_ANIMATIONS, type AnimalMode, type AnimalState, type AnimalView } from './animal.js';
 import { AnimalWalkability } from './animal-walkability.js';
 import { MAX_ANIMALS, type SpeciesDefinition } from './species.js';
+import { foxStepAllowed, liveWild } from './wild-behaviour.js';
 
 export interface AnimalDeps {
   readonly grid: TileGrid;
@@ -46,7 +47,7 @@ const HOME_RETRY_MS = 5000;
 export class AnimalSystem {
   private readonly d: AnimalDeps;
   private readonly animals = new Map<string, Animal>();
-  private readonly walkers = new Map<boolean, { readonly walk: AnimalWalkability; readonly finder: Pathfinder }>();
+  private readonly walkers = new Map<boolean | string, { readonly walk: AnimalWalkability; readonly finder: Pathfinder }>();
   /** When an animal that could not find a way home may look again. Not saved: it only saves work. */
   private readonly homeRetryAt = new Map<string, number>();
   /** Animals a villager is tending, until when: they stay exactly where they are. Not saved. */
@@ -67,6 +68,12 @@ export class AnimalSystem {
     return this.animals.size;
   }
 
+  /** Whether there is livestock or a pet, even while it is walking. */
+  hasDomesticAnimals(): boolean {
+    for (const animal of this.animals.values()) if (!this.species(animal.species)?.wild) return true;
+    return false;
+  }
+
   list(): AnimalView[] {
     return [...this.animals.values()].map((a) => a.view(this.d.clock.timeMs));
   }
@@ -84,12 +91,13 @@ export class AnimalSystem {
 
   /** Animals that stand still or graze, and are not in the user's hand: the ones a villager may tend. */
   tendable(): AnimalView[] {
-    return this.list().filter((a) => !a.held && (a.state === 'idle' || a.state === 'grazing'));
+    return this.list().filter((a) => !this.species(a.species)?.wild && !a.held && (a.state === 'idle' || a.state === 'grazing'));
   }
 
   /** A villager starts tending the animal: it stays put until `untilMs`. */
   tend(id: string, untilMs: number): void {
-    if (this.animals.has(id)) this.tendedUntil.set(id, untilMs);
+    const animal = this.animals.get(id);
+    if (animal && !this.species(animal.species)?.wild) this.tendedUntil.set(id, untilMs);
   }
 
   untend(id: string): void {
@@ -133,13 +141,14 @@ export class AnimalSystem {
 
   // ---- Adding and removing ------------------------------------------------------------------
 
-  /** Adds an animal standing (and homed) on a tile the caller has checked it may stand on. */
-  add(speciesId: string, at: Point): AnimalView {
-    this.d.kinds.species.require(speciesId);
+  /** Adds an animal on a checked tile, with an optional first step for a wild arrival. */
+  add(speciesId: string, at: Point, entry?: Point): AnimalView {
+    const species = this.d.kinds.species.require(speciesId);
     if (this.animals.size >= MAX_ANIMALS) throw new Error(`The world already holds ${MAX_ANIMALS} animals.`);
     const now = this.d.clock.timeMs;
+    const id = this.d.ids.next('a');
     const animal = new Animal({
-      id: this.d.ids.next('a'),
+      id,
       species: speciesId,
       home: at,
       x: at.x,
@@ -147,10 +156,11 @@ export class AnimalSystem {
       facing: 's',
       state: 'idle',
       movement: null,
-      nextAtMs: now + this.idleDelay(),
+      nextAtMs: now + this.idleDelay(species.wild ? id : undefined, now),
     });
     this.animals.set(animal.id, animal);
     this.d.bus.emit({ type: 'animalAdded', timeMs: now, animalId: animal.id, species: speciesId, at: animal.position, home: animal.home });
+    if (entry) this.startWalk(animal, [entry], now);
     return animal.view(now);
   }
 
@@ -199,19 +209,30 @@ export class AnimalSystem {
     if (a === undefined) return { ok: false, reason: `there is no animal "${id}"` };
     if (!a.held) return { ok: true };
     a.held = false;
-    a.nextAtMs = this.d.clock.timeMs + this.idleDelay();
+    a.nextAtMs = this.d.clock.timeMs + this.animalIdleDelay(a, this.d.clock.timeMs);
     this.d.bus.emit({ type: 'animalHeld', timeMs: this.d.clock.timeMs, animalId: id, held: false, at: a.position });
     return { ok: true };
   }
 
   // ---- Life ---------------------------------------------------------------------------------
 
-  update(now: number): void {
+  update(now: number, villagers: ReadonlyMap<string, Point>): void {
     // Storms and nights send everyone home, and keep them there.
     const sheltering = this.d.weather.effects.seekShelter || this.d.clock.isNight;
     for (const a of this.animals.values()) {
       if (a.held) continue;
       if ((this.tendedUntil.get(a.id) ?? 0) > now && a.movement === null) continue;
+      if (this.species(a.species)?.wild) {
+        this.advance(a, now, a.species === 'fox' ? (point) => foxStepAllowed(a, point, villagers) : undefined);
+        liveWild(a, now, this.d, villagers, this.foxes(), this.walkFor(a.species), {
+          move: (path, speed) => this.startWalk(a, path, now, speed),
+          stop: () => this.stopWalk(a, now),
+          mode: (mode) => this.setMode(a, mode, now),
+          idleDelay: () => this.animalIdleDelay(a, now),
+          findPath: (goal) => this.finderFor(a.species).findPath(a.position, [goal]),
+        });
+        continue;
+      }
       this.advance(a, now);
       // A walk in progress finishes first; nobody is turned round in mid-step.
       if (a.movement !== null) continue;
@@ -239,10 +260,23 @@ export class AnimalSystem {
       a.x = to.x;
       a.y = to.y;
       this.setMode(a, 'idle', now);
-      a.nextAtMs = now + this.idleDelay();
+      a.nextAtMs = now + this.animalIdleDelay(a, now);
       const reason = this.d.grid.waterAt(from.x, from.y) > 0 ? 'the water rose' : 'something now stands there';
       this.d.bus.emit({ type: 'animalDisplaced', timeMs: now, animalId: a.id, from, to, reason });
     }
+  }
+
+  private stopWalk(a: Animal, now: number): void {
+    a.movement = null;
+    a.nextAtMs = now;
+    this.setMode(a, 'idle', now);
+    if (this.species(a.species)?.wild) {
+      this.d.bus.emit({ type: 'animalMovementPlanned', timeMs: now, animalId: a.id, from: a.position, steps: [] });
+    }
+  }
+
+  private *foxes(): Iterable<Animal> {
+    for (const animal of this.animals.values()) if (animal.species === 'fox' && !animal.held) yield animal;
   }
 
   private live(a: Animal, now: number): void {
@@ -298,10 +332,10 @@ export class AnimalSystem {
     return null;
   }
 
-  private startWalk(a: Animal, path: Point[], now: number): void {
+  private startWalk(a: Animal, path: Point[], now: number, speed = 1): void {
     const species = this.d.kinds.species.require(a.species);
     const walk = this.walkFor(a.species);
-    const msPerStep = 1000 / species.tilesPerSecond;
+    const msPerStep = 1000 / (species.tilesPerSecond * speed);
     const stepDurations: number[] = [];
     let prev = a.position;
     for (const p of path) {
@@ -322,15 +356,18 @@ export class AnimalSystem {
     this.setMode(a, 'walking', now);
   }
 
-  private advance(a: Animal, now: number): void {
+  private advance(a: Animal, now: number, safe?: (point: Point) => boolean): void {
     for (let m = a.movement; m !== null; m = a.movement) {
       const arriveAt = m.stepStartMs + (m.stepDurations[m.index] as number);
       if (now < arriveAt) return;
       const p = m.path[m.index] as Point;
       // Something was built (or the water rose) on the next tile since the walk was planned: stop where we are.
+      if (safe && !safe(p)) {
+        this.stopWalk(a, now);
+        return;
+      }
       if (!this.canStand(a.species, p.x, p.y)) {
-        a.movement = null;
-        this.setMode(a, 'idle', arriveAt);
+        this.stopWalk(a, arriveAt);
         a.nextAtMs = arriveAt + MIN_IDLE_MS / 4;
         return;
       }
@@ -342,7 +379,7 @@ export class AnimalSystem {
       if (m.index >= m.path.length) {
         a.movement = null;
         this.setMode(a, 'idle', arriveAt);
-        a.nextAtMs = arriveAt + this.idleDelay();
+        a.nextAtMs = arriveAt + this.animalIdleDelay(a, arriveAt);
         return;
       }
       // The map changed since the walk was planned: if anything ahead is now blocked, stop here.
@@ -350,8 +387,7 @@ export class AnimalSystem {
         const walk = this.walkFor(a.species);
         if (m.path.slice(m.index).every((q) => walk.isStandable(q.x, q.y))) m.planVersion = this.d.grid.version;
         else {
-          a.movement = null;
-          this.setMode(a, 'idle', arriveAt);
+          this.stopWalk(a, arriveAt);
           a.nextAtMs = arriveAt + MIN_IDLE_MS / 4;
           return;
         }
@@ -365,15 +401,31 @@ export class AnimalSystem {
     this.d.bus.emit({ type: 'animalStateChanged', timeMs: atMs, animalId: a.id, state: mode, animation: ANIMAL_ANIMATIONS[mode], at: a.position, facing: a.facing });
   }
 
-  private idleDelay(): number {
-    return this.d.rng.int(MIN_IDLE_MS, MAX_IDLE_MS + 1);
+  private animalIdleDelay(animal: Animal, at: number): number {
+    return this.idleDelay(this.species(animal.species)?.wild ? animal.id : undefined, at);
+  }
+
+  private idleDelay(wildId?: string, at = 0): number {
+    const rng = wildId === undefined ? this.d.rng : this.d.rng.fork(`wildlife idle ${wildId} ${at}`);
+    return rng.int(MIN_IDLE_MS, MAX_IDLE_MS + 1);
   }
 
   private walkFor(speciesId: string): AnimalWalkability {
-    return this.walkers.get(this.d.kinds.species.require(speciesId).swims)?.walk as AnimalWalkability;
+    return this.walkerFor(speciesId).walk;
   }
 
   private finderFor(speciesId: string): Pathfinder {
-    return this.walkers.get(this.d.kinds.species.require(speciesId).swims)?.finder as Pathfinder;
+    return this.walkerFor(speciesId).finder;
+  }
+
+  private walkerFor(speciesId: string): { readonly walk: AnimalWalkability; readonly finder: Pathfinder } {
+    const species = this.d.kinds.species.require(speciesId);
+    const key = species.wild ? speciesId : species.swims;
+    const existing = this.walkers.get(key);
+    if (existing) return existing;
+    const walk = new AnimalWalkability(this.d.grid, this.d.kinds, species.swims, speciesId);
+    const walker = { walk, finder: new Pathfinder(walk) };
+    this.walkers.set(key, walker);
+    return walker;
   }
 }

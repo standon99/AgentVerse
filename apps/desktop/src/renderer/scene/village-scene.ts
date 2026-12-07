@@ -14,6 +14,8 @@ import type { AtlasFrame } from '../art/world-sprites.js';
 import { MIN_ZOOM, type Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX, VILLAGER_BODY, tileCentre, type Vec2 } from '../game/world-geometry.js';
+import { BUTTERFLY_COLOURS } from '../game/butterfly-placement.js';
+import { ButterflyLayer } from './butterfly-layer.js';
 import { EditorLayer } from './editor-layer.js';
 import type { Ambience } from '../game/performance.js';
 import { Ghosts } from './ghosts.js';
@@ -198,6 +200,8 @@ export class VillageScene {
   private readonly waterShimmer: WaterShimmer;
   /** Bridge decks: with the ground, so villagers walk over them. */
   private readonly decks = new Container();
+  private readonly crops = new Container({ sortableChildren: true });
+  private readonly butterflies: ButterflyLayer;
   private readonly shadows = new Container();
   private readonly sorted = new Container({ sortableChildren: true });
   private readonly markers = new Container();
@@ -243,6 +247,9 @@ export class VillageScene {
       wave: art.sprites.effect('water_wave').map((frame) => this.atlasTexture(frame)),
     });
     this.effects.addChild(this.waterShimmer.container);
+    const butterflySprites = new Container();
+    this.butterflies = new ButterflyLayer(state, butterflySprites, BUTTERFLY_COLOURS.map((colour) =>
+      art.sprites.effect(`butterfly_${colour}`).map((frame) => this.atlasTexture(frame))));
     this.editor = new EditorLayer({
       state,
       makeParts: (feature, around, artOrigin) => this.makeParts(feature, around, artOrigin).flatMap((part) => [
@@ -263,7 +270,7 @@ export class VillageScene {
     this.targetRing = this.atlasSprite(MARKER_TARGET);
     this.targetRing.anchor.set(0.5, 0.5);
     this.targetRing.visible = false;
-    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
+    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.crops, this.shadows, butterflySprites, this.sorted, this.editor.above, this.markers);
     this.textureSprite.visible = false;
     this.searchMarkers = new SearchMarkers(getComputedStyle(document.documentElement));
     app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay, this.searchMarkers.container);
@@ -271,6 +278,7 @@ export class VillageScene {
       reset: () => this.rebuild(),
       tiles: (changed) => {
         this.waterShimmer.invalidate();
+        this.butterflies.invalidate();
         this.terrain.update(changed);
         // A bridge's ends and orientation follow the water around it.
         for (const tile of changed) this.refreshAround(tile.x, tile.y);
@@ -435,6 +443,7 @@ export class VillageScene {
   animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, ambience: Ambience): boolean {
     const { left, top, right, bottom } = this.viewBounds(viewport);
     this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, ambience);
+    this.butterflies.update(left, top, right, bottom, nowMs, deltaMs, weather, ambience.butterflies);
     const animate = ambience.animatedProps && !ambience.reducedMotion;
     for (const props of this.animated.values()) {
       for (const prop of props) {
@@ -646,6 +655,7 @@ export class VillageScene {
 
   private rebuild(): void {
     this.waterShimmer.invalidate();
+    this.butterflies.invalidate();
     const state = this.state;
     this.terrain.build({ width: state.width, height: state.height, ground: (x, y) => state.groundAt(x, y), depth: (x, y) => state.waterAt(x, y) });
     for (const id of [...this.placed.keys()]) this.removeFeature(id);
@@ -658,6 +668,7 @@ export class VillageScene {
   /** The feature at a tile changed (or moved, or grew): redraw it and whatever looks at it. */
   private changeFeature(before: WorldFeature | undefined, after: WorldFeature | undefined): void {
     this.waterShimmer.invalidate();
+    this.butterflies.invalidate();
     if (before) this.removeFeature(before.id);
     if (after) this.addFeature(after);
     for (const feature of [before, after]) {
@@ -735,7 +746,8 @@ export class VillageScene {
         this.decks.addChild(sprite);
       } else {
         sprite.zIndex = made.depth;
-        this.sorted.addChild(sprite);
+        const layer = this.state.kind(feature.kind)?.tags.includes('crop') ? this.crops : this.sorted;
+        layer.addChild(sprite);
         const strip = this.art.sprites.strip(made.artId);
         if (strip.length > 1) {
           const list = this.animated.get(feature.id) ?? [];

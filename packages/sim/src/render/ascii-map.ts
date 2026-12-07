@@ -71,7 +71,7 @@ export const DEFAULT_GLYPHS: GlyphTable = {
   shallowWater: '~',
   deepWater: '=',
   villager: '@',
-  animals: { chicken: 'c', sheep: 'e', cow: 'w', dog: 'd', cat: 'k', duck: 'u' },
+  animals: { chicken: 'c', sheep: 'e', cow: 'w', dog: 'd', cat: 'k', duck: 'u', rabbit: 'n', fox: 'l' },
   unknown: '?',
 };
 

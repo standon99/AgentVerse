@@ -219,7 +219,7 @@ export class AutonomyPlanner {
     const g = sim.grid;
     const present = new Set<string>();
     const quarries: Feature[] = [];
-    if (sim.animals.count > 0) present.add('animal');
+    if (sim.animals.hasDomesticAnimals()) present.add('animal');
     for (let i = 0; i < g.size; i++) {
       if (g.waterAtIndex(i) > 0) present.add('water');
       const f = g.featureAtIndex(i);

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Img } from './img.mjs';
 import { renderAnimal, renderShadow } from './animal-render.mjs';
 import { ANIMALS } from './animal-models.mjs';
+import { CRITTERS } from './build-critters.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { rgbHex } from './pixel.mjs';
 
@@ -25,8 +26,8 @@ export function renderAnimalSheet(def, variant) {
   const { opts = {}, ...mats } = variant;
   ANIMAL_DIRECTIONS.forEach((dir, row) => {
     for (const [anim, list] of Object.entries(cols)) list.forEach((col, i) => {
-      const spec = { frontScale: def.frontScale, ...def.model(anim, i, opts) };
-      const img = renderAnimal(spec, mats, dir, f);
+      const img = def.drawFrame ? def.drawFrame(anim, i, dir, f) :
+        renderAnimal({ frontScale: def.frontScale, ...def.model(anim, i, opts) }, mats, dir, f);
       if (img.isEmpty(0, 0, img.w, img.h)) throw new Error(`${def.name} ${anim} ${dir} ${i}: empty frame`);
       sheet.drawAll(img, col * f.w, row * f.h);
     });
@@ -43,15 +44,16 @@ export function renderShadowStrip(def) {
 
 export function buildAnimals(outDir, files) {
   const animals = {};
-  const credit = (what) => [{ ...PROJECT_CREDIT, sources: [`drawn in code: tools/asset-pipeline/lib/animal-models.mjs (${what}); colours chosen from the Liberated Palette (LPC)`] }];
-  for (const [id, def] of Object.entries(ANIMALS)) {
+  const credit = (what, source) => [{ ...PROJECT_CREDIT, sources: [`drawn in code: tools/asset-pipeline/lib/${source} (${what}); colours chosen from the Liberated Palette (LPC)`] }];
+  for (const [id, def] of Object.entries({ ...ANIMALS, ...CRITTERS })) {
+    const source = def.drawFrame ? 'build-critters.mjs' : 'animal-models.mjs';
     const { cols, count } = animalColumns(def);
     const variants = {};
     for (const [vid, v] of Object.entries(def.variants)) {
       const rel = `world/animals/${id}.${vid}.png`;
       const sheet = renderAnimalSheet(def, v);
       sheet.save(path.join(outDir, rel));
-      files[rel] = { kind: 'animal', origin: 'project', credits: credit(`${id}, ${vid}`) };
+      files[rel] = { kind: 'animal', origin: 'project', credits: credit(`${id}, ${vid}`, source) };
       const { opts, ...mats } = v;
       void opts;
       variants[vid] = {
@@ -61,7 +63,7 @@ export function buildAnimals(outDir, files) {
     }
     const shadowRel = `world/animals/${id}.shadow.png`;
     renderShadowStrip(def).save(path.join(outDir, shadowRel));
-    files[shadowRel] = { kind: 'animal-shadow', origin: 'project', credits: credit(`${id} ground shadow`) };
+    files[shadowRel] = { kind: 'animal-shadow', origin: 'project', credits: credit(`${id} ground shadow`, source) };
     const f = def.frame;
     animals[id] = {
       name: def.name,

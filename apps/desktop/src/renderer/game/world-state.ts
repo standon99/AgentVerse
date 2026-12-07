@@ -395,9 +395,12 @@ export class WorldState {
         case 'animal-removed':
           animalsChanged = this.animalTracks.delete(change.animalId) || animalsChanged;
           break;
-        case 'animal-movement':
-          this.animalTracks.get(change.animalId)?.motion.setPlan(change.plan, now);
+        case 'animal-movement': {
+          const motion = this.animalTracks.get(change.animalId)?.motion;
+          if (change.plan.steps.length === 0) motion?.stop(change.plan.from, change.plan.startMs, now);
+          else motion?.setPlan(change.plan, now);
           break;
+        }
         case 'animal-state': {
           const track = this.animalTracks.get(change.animalId);
           if (track) {
