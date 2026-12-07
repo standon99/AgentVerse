@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { spawn } from 'node:child_process';
 import { cpus } from 'node:os';
-import { summariseProcesses } from './process-usage.js';
+import { CpuMeter, summariseProcesses } from './process-usage.js';
 import { createUsageSampler, USAGE_POLL_MS, type UsageSampler } from './usage-sampler.js';
 import { WindowsGpuReader, type GpuChild } from './windows-gpu.js';
 
@@ -17,6 +17,7 @@ export function spawnTypeperf(): GpuChild {
 /** The sampler the app runs: Electron process metrics, and `typeperf` only on Windows. */
 export function createElectronUsageSampler(platform: NodeJS.Platform = process.platform): UsageSampler {
   let pids: readonly number[] = [];
+  const cpu = new CpuMeter();
   const gpu = new WindowsGpuReader({
     platform,
     spawn: spawnTypeperf,
@@ -33,9 +34,10 @@ export function createElectronUsageSampler(platform: NodeJS.Platform = process.p
       return () => clearInterval(id);
     },
     read: () => {
-      const summary = summariseProcesses(app.getAppMetrics(), cpus().length);
+      const metrics = app.getAppMetrics();
+      const summary = summariseProcesses(metrics);
       pids = summary.pids;
-      return { cpuPercent: summary.cpuPercent, memoryMb: summary.memoryMb };
+      return { cpuPercent: cpu.read(metrics, cpus().length, Date.now()), memoryMb: summary.memoryMb };
     },
     gpu,
   });

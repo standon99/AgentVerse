@@ -1,37 +1,70 @@
 /** The fields of Electron's `app.getAppMetrics()` this sampler reads. */
 export interface AppProcessMetric {
   readonly pid: number;
-  readonly cpu: { readonly percentCPUUsage: number };
+  readonly cpu: {
+    /** Percent of the whole machine since the previous read: Electron has already divided by the processor count. */
+    readonly percentCPUUsage: number;
+    /** CPU seconds since the process started, where Electron reports it. */
+    readonly cumulativeCPUUsage?: number;
+  };
   readonly memory: { readonly workingSetSize: number };
 }
 
 export interface ProcessUsage {
-  /** This app's share of the whole machine, 0–100, or null when the processor count is unknown. */
-  readonly cpuPercent: number | null;
   /** Sum of the processes' working sets, in megabytes. */
   readonly memoryMb: number;
   readonly pids: readonly number[];
 }
 
-/**
- * CPU is the sum of each process's `percentCPUUsage` (percent of one core since the previous
- * read) divided by the logical processor count. Memory's working set is reported in kilobytes.
- */
-export function summariseProcesses(metrics: readonly AppProcessMetric[], logicalProcessors: number): ProcessUsage {
-  let cpu = 0;
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** Memory and process ids of the app's processes. The working set is reported in kilobytes. */
+export function summariseProcesses(metrics: readonly AppProcessMetric[]): ProcessUsage {
   let kilobytes = 0;
   const pids: number[] = [];
   for (const metric of metrics) {
     pids.push(metric.pid);
-    const share = metric.cpu.percentCPUUsage;
-    if (typeof share === 'number' && Number.isFinite(share) && share > 0) cpu += share;
     const workingSet = metric.memory.workingSetSize;
-    if (typeof workingSet === 'number' && Number.isFinite(workingSet) && workingSet > 0) kilobytes += workingSet;
+    if (finite(workingSet) && workingSet > 0) kilobytes += workingSet;
   }
-  const processors = typeof logicalProcessors === 'number' && Number.isFinite(logicalProcessors) ? logicalProcessors : 0;
-  return {
-    cpuPercent: processors > 0 ? cpu / processors : null,
-    memoryMb: kilobytes / 1024,
-    pids,
-  };
+  return { memoryMb: kilobytes / 1024, pids };
+}
+
+/**
+ * This app's share of the whole machine, 0 to 100, from one read of the process metrics to the
+ * next. For each process it prefers the CPU seconds used since the previous read, divided by the
+ * time that passed and by the processor count: that does not depend on how Electron scales its
+ * own percentage. A process seen for the first time, or one without CPU seconds, counts with
+ * Electron's `percentCPUUsage`, which is already a share of the whole machine.
+ */
+export class CpuMeter {
+  private readonly secondsByPid = new Map<number, number>();
+  private readAtMs: number | undefined;
+
+  read(metrics: readonly AppProcessMetric[], logicalProcessors: number, nowMs: number): number {
+    const elapsedSeconds = this.readAtMs === undefined ? 0 : (nowMs - this.readAtMs) / 1000;
+    const measurable = elapsedSeconds > 0 && finite(logicalProcessors) && logicalProcessors > 0;
+    let percent = 0;
+    const seen = new Map<number, number>();
+    for (const metric of metrics) {
+      const seconds = metric.cpu.cumulativeCPUUsage;
+      const before = this.secondsByPid.get(metric.pid);
+      if (finite(seconds)) seen.set(metric.pid, seconds);
+      if (measurable && finite(seconds) && before !== undefined && seconds >= before) {
+        percent += ((seconds - before) / elapsedSeconds / logicalProcessors) * 100;
+      } else if (finite(metric.cpu.percentCPUUsage) && metric.cpu.percentCPUUsage > 0) {
+        percent += metric.cpu.percentCPUUsage;
+      }
+    }
+    this.secondsByPid.clear();
+    for (const [pid, seconds] of seen) this.secondsByPid.set(pid, seconds);
+    this.readAtMs = nowMs;
+    return Math.min(100, percent);
+  }
+
+  /** Forgets the previous read, so the next one starts a fresh measurement. */
+  reset(): void {
+    this.secondsByPid.clear();
+    this.readAtMs = undefined;
+  }
 }
