@@ -32,6 +32,8 @@ import { TileGrid, type FeatureView } from './world/tile-grid.js';
 import { WorldEditor } from './world/world-editor.js';
 import { ConstructionService } from './building/construction.js';
 import { Stockpile, type StockLedger } from './building/stockpile.js';
+import { RESERVED_STOCK } from './demo/clear-village.js';
+import { Registry } from './core/registry.js';
 import { PlaceableCatalog, validateCustomKind, type CustomKindDefinition, type PlaceableUsage } from './building/placeables.js';
 import { PlacementPlanner, type PlacementPlan, type PlacementRequest } from './building/placement-planner.js';
 import { repairLegacyDams } from './building/dam-planner.js';
@@ -209,6 +211,7 @@ export class World {
   private readonly planner: PlacementPlanner;
   private readonly restoreWarnings: readonly string[];
   private readonly grid: TileGrid;
+  private readonly extensions: WorldExtensions;
   private readonly bus = new EventBus<SimEvent>();
   private readonly rng: SeededRandom;
   private readonly ids: IdSource;
@@ -238,6 +241,7 @@ export class World {
     this.catalog = new ActionCatalog(this.kinds, init.ext.actions, init.ext.rules);
     this.grid = init.grid;
     this.ids = init.ids;
+    this.extensions = init.ext;
     this.clock = init.clock;
     this.rng = init.rng;
     this.start = init.start;
@@ -462,9 +466,9 @@ export class World {
       if (!known) warnings.push(`animal ${a.id} is of unknown species "${a.species}"; it was dropped`);
       return known;
     });
-    // Storehouse contents only make sense where a storehouse still stands.
+    // Village setup can reserve stock while the old storehouses are gone.
     const storeIds = new Set(grid.allFeatures().filter((f) => f.site === undefined && kinds.features.get(f.kind)?.tags.includes('store') === true).map((f) => f.id));
-    const stock = Object.fromEntries(Object.entries(s.stock).filter(([id]) => storeIds.has(id)));
+    const stock = Object.fromEntries(Object.entries(s.stock).filter(([id]) => storeIds.has(id) || id === RESERVED_STOCK));
     const rng = new SeededRandom(0);
     rng.state = s.rngState;
     return new World({
@@ -494,6 +498,12 @@ export class World {
       mode: isGameMode(s.mode) ? s.mode : 'creative',
       ext: { ...ext, kinds },
     });
+  }
+
+  /** Copies a world for deterministic setup, retaining its code-supplied extensions. */
+  fork(snapshot: WorldSnapshot = this.snapshot()): World {
+    const kinds = { ...this.kinds, features: new Registry('feature', this.kinds.features.all()) };
+    return World.restore(snapshot, { ...this.extensions, kinds });
   }
 
   // ---- Time ---------------------------------------------------------------------------------
@@ -622,6 +632,7 @@ export class World {
     // In creative the user's placements stand at once and cost nothing; the director's always make sites.
     const immediate = request.source === 'user' && this.modeValue === 'creative';
     const { placementId, siteIds } = this.construction.commit(plan, request.source, immediate);
+
     const cost = immediate ? {} : plan.cost;
     const planSummary = immediate ? plan.summary.replace(/; needs .*$/, '; appears at once') : plan.summary;
     const summary = `${request.source === 'user' ? 'You' : 'The director'} placed ${planSummary}`;

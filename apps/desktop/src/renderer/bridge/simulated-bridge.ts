@@ -50,6 +50,7 @@ import { longHistory, shortHistory } from './seed-conversations.js';
 import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
 import { buildCity } from './city-scenario.js';
 import { buildTown } from './town-scenario.js';
+import { buildStarter } from './starter-scenario.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
 /** Notable starting states for the browser preview, chosen with `?scenario=<name>`. */
@@ -71,6 +72,7 @@ export const SCENARIOS = [
   'town',
   /** The town grown into a city: a square, inn, shop, keep, quarry, a pen of animals, ducks and a rowboat. */
   'city',
+  'starter',
   /** One villager mid-turn with two helper agents following it as ghosts. */
   'subagents',
 ] as const;
@@ -205,10 +207,11 @@ export class SimulatedBridge implements AppBridge {
       now: () => Date.now(),
       newSeed: () => this.seed,
       reportError,
-      ...(scenario === 'town' || scenario === 'city' || demoKinds || sky.weather || sky.time
+      ...(scenario === 'town' || scenario === 'city' || scenario === 'starter' || demoKinds || sky.weather || sky.time
         ? {
             prepare: (world: World) => {
-              const prepared = scenario === 'city' ? buildCity(world) : scenario === 'town' ? buildTown(world) : world;
+              const prepared = scenario === 'city' ? buildCity(world) : scenario === 'town' ? buildTown(world)
+                : scenario === 'starter' ? buildStarter(world) : world;
               if (demoKinds) for (const kind of DEMO_KINDS) prepared.registerCustomKind(kind);
               applyPreviewSky(prepared, sky);
               return prepared;

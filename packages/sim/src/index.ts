@@ -68,3 +68,5 @@ export type { Point, Rect, Direction } from './core/geometry.js';
 export { SeededRandom } from './core/random.js';
 export { Registry } from './core/registry.js';
 export { IdSource } from './core/id-source.js';
+export { clearVillage } from './demo/clear-village.js';
+export { buildStarterVillage, type StarterVillageReport } from './demo/starter-village.js';
