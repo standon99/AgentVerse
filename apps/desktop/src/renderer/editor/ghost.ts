@@ -8,6 +8,8 @@ export interface Ghost {
   readonly key: string;
   /** Features to draw with their real sprites, translucent. Empty for things that become ground. */
   readonly features: readonly WorldFeature[];
+  /** Source tile for the picture of an older feature while it is carried. */
+  readonly artOrigin?: TilePoint;
   /** Every tile it covers, outlined and washed in the colour for its state. */
   readonly tiles: readonly TilePoint[];
   readonly state: GhostState;

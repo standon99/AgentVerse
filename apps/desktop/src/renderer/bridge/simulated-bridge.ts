@@ -385,9 +385,9 @@ export class SimulatedBridge implements AppBridge {
     return this.core.placeThing(request, build);
   }
 
-  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
+  async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {
     await this.ready;
-    return this.core.placeNatural(kind, at);
+    return this.core.placeNatural(kind, at, variant);
   }
 
   async cancelPlacement(id: string): Promise<EditReply> {

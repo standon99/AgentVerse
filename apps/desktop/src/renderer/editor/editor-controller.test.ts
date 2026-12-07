@@ -65,7 +65,7 @@ function view(features: WorldFeature[]): WorldView {
 class FakeBridge implements EditorBridge {
   previews: EditorPlacement[] = [];
   placed: { request: EditorPlacement; build: BuildMode }[] = [];
-  naturals: { kind: string; at: TilePoint }[] = [];
+  naturals: { kind: string; at: TilePoint; variant: number | undefined }[] = [];
   moves: { from: TilePoint; to: TilePoint }[] = [];
   moveChecks: { from: TilePoint; to: TilePoint }[] = [];
   removed: TilePoint[] = [];
@@ -94,8 +94,8 @@ class FakeBridge implements EditorBridge {
     this.depth++;
     return { ok: true, placementId: null, tiles: [], summary: 'Placed it.' };
   }
-  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
-    this.naturals.push({ kind, at });
+  async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {
+    this.naturals.push({ kind, at, variant });
     this.depth++;
     return { ok: true, placementId: null, tiles: [at], summary: 'Planted.' };
   }
@@ -348,9 +348,20 @@ describe('placing', () => {
   it('plants nature straight onto the tile', async () => {
     const { controller, bridge } = await editor();
     controller.chooseEntry('rock');
+    controller.hover({ x: 2, y: 4 }, undefined);
+    const first = controller.ghost()?.features[0]?.variant;
+    expect(first).toBeTypeOf('number');
+    controller.hover({ x: 3, y: 4 }, undefined);
+    expect(controller.ghost()?.features[0]?.variant).toBe(first);
     controller.placeAt({ x: 3, y: 4 });
     await flush();
-    expect(bridge.naturals).toEqual([{ kind: 'rock', at: { x: 3, y: 4 } }]);
+    expect(bridge.naturals).toEqual([{ kind: 'rock', at: { x: 3, y: 4 }, variant: first }]);
+    const next = controller.ghost()?.features[0]?.variant;
+    expect(next).toBeTypeOf('number');
+    expect(next).not.toBe(first);
+    controller.placeAt({ x: 4, y: 4 });
+    await flush();
+    expect(bridge.naturals[1]).toMatchObject({ variant: next });
     expect(bridge.placed).toEqual([]);
   });
 
@@ -406,6 +417,18 @@ describe('placing', () => {
 });
 
 describe('moving', () => {
+  it.each([0, 19, undefined])('carries the original picture choice %s across tiles', async (variant) => {
+    const feature = { ...tree, ...(variant === undefined ? {} : { variant }) };
+    const { controller } = await editor([feature]);
+    controller.grabStart(feature, { x: tree.x, y: tree.y });
+    for (const target of [{ x: 8, y: 10 }, { x: 12, y: 9 }]) {
+      controller.grabMove(target);
+      expect(controller.ghost()?.artOrigin).toMatchObject({ x: tree.x, y: tree.y });
+      expect(controller.ghost()?.features[0]).toMatchObject(target);
+      expect(controller.ghost()?.features[0]?.variant).toBe(variant);
+    }
+  });
+
   it('lifts a feature by the tile it was gripped on and moves it as one piece', async () => {
     const { controller, bridge } = await editor([hut]);
     expect(controller.grabStart(hut, { x: 11, y: 11 })).toBe(true);

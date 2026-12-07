@@ -95,15 +95,14 @@ describe('actions: preconditions and effects', () => {
     expect(act(world, 'chat', { type: 'villager', villagerId: 'mia' })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
   });
 
-  it('chop_tree: a mature tree becomes a stump and gives 3 wood; a young one gives 1; saplings cannot be chopped', () => {
+  it('chop_tree: a mature tree becomes a stump and gives 3 wood; young trees and saplings cannot be chopped', () => {
     const world = sketchWorld(MEADOW);
     expect(act(world, 'chop_tree', { type: 'tile', x: 2, y: 1 })).toMatchObject({ accepted: true });
     finish(world);
     expect(kindAt(world, 2, 1)).toBe('stump');
     expect(world.villager('mia')?.inventory['wood']).toBe(3);
-    act(world, 'chop_tree', { type: 'tile', x: 4, y: 1 });
-    finish(world);
-    expect(world.villager('mia')?.inventory['wood']).toBe(4);
+    expect(act(world, 'chop_tree', { type: 'tile', x: 4, y: 1 })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
+    expect(world.villager('mia')?.inventory['wood']).toBe(3);
     expect(act(world, 'chop_tree', { type: 'tile', x: 6, y: 1 })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
   });
 

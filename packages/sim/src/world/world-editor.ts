@@ -4,6 +4,7 @@ import type { SeededRandom } from '../core/random.js';
 import type { SimEvent } from '../events.js';
 import { GridWaterTerrain } from '../water/grid-water-terrain.js';
 import { diffWater, type WaterChange, type WaterField, type WaterSystem } from '../water/water-system.js';
+import { drawVariant, takesVariant } from './feature-variant.js';
 import { footprintOf, type FeatureKind, type KindRegistries } from './kinds.js';
 import type { SimClock } from './sim-clock.js';
 import { copyFeature, type Feature, type FeatureView, type Placer, type SiteState, type TileGrid } from './tile-grid.js';
@@ -56,13 +57,16 @@ export class WorldEditor {
 
   /**
    * Puts a feature with its top-left tile at (x, y). Its footprint comes from the kind unless
-   * `size` is given (construction sites take the size of what they will become).
+   * `size` is given (construction sites take the size of what they will become). A natural kind
+   * gets the `variant` given, or one drawn from the seeded source, and keeps it for life.
    */
-  placeFeature(x: number, y: number, kindId: string, by: Placer, extra: { size?: { w: number; h: number }; site?: SiteState } = {}): Feature {
+  placeFeature(x: number, y: number, kindId: string, by: Placer, extra: { size?: { w: number; h: number }; site?: SiteState; variant?: number } = {}): Feature {
     const kind = this.deps.kinds.features.require(kindId);
     const size = extra.size ?? footprintOf(kind);
+    const id = this.deps.ids.next('f');
+    const variant = extra.variant ?? (takesVariant(kind) ? drawVariant(this.deps.rng, id) : undefined);
     const feature: Feature = {
-      id: this.deps.ids.next('f'),
+      id,
       kind: kindId,
       x,
       y,
@@ -71,6 +75,7 @@ export class WorldEditor {
       usesLeft: kind.harvest?.uses ?? 0,
       placedBy: by,
       changeAtMs: this.scheduleChange(kind),
+      ...(variant !== undefined ? { variant } : {}),
       ...(extra.site !== undefined ? { site: extra.site } : {}),
     };
     this.deps.grid.addFeature(feature);
@@ -96,8 +101,9 @@ export class WorldEditor {
     feature.changeAtMs = this.scheduleChange(kind);
     // A site that becomes the real thing sheds its bookkeeping.
     if (kindId !== 'construction_site') delete feature.site;
-    // Ownership follows the hand that last shaped it; a user-placed tree chopped by the user stays the user's stump.
-    feature.placedBy = by === 'world' ? feature.placedBy : by;
+    // A stump left by felling belongs to nature, even when the user ordered the work.
+    if (kindId === 'stump' && oldKind.tags.includes('tree')) feature.placedBy = 'world';
+    else if (by !== 'world') feature.placedBy = by;
     this.deps.grid.touch();
     this.emitFeature(feature.x, feature.y, before, feature, by);
     if (affectsWater(oldKind) || affectsWater(kind)) this.recomputeWater();

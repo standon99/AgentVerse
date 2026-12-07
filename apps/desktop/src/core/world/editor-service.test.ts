@@ -235,8 +235,10 @@ describe('placing', () => {
     const { editor, world } = await setup();
     const at = freeSpot(world, 1, 1);
     expect(editor.preview({ placeable: 'rock', at })).toMatchObject({ ok: true, tiles: [at] });
-    expect(editor.placeNatural('rock', at)).toMatchObject({ ok: true });
-    expect(world.map.featureAt(at.x, at.y)?.kind).toBe('rock');
+    expect(editor.placeNatural('rock', at, 17)).toMatchObject({ ok: true });
+    expect(world.map.featureAt(at.x, at.y)).toMatchObject({ kind: 'rock', variant: 17 });
+    expect(editor.placeNatural('tree', at, -1)).toMatchObject({ ok: false });
+    expect(world.map.featureAt(at.x, at.y)).toMatchObject({ kind: 'rock', variant: 17 });
     // The simulation's own rule: the user's hand wins over what stands there, but not over water.
     const wet = { x: 0, y: 0 };
     for (let y = 0; y < world.map.height; y++) for (let x = 0; x < world.map.width; x++) if (world.map.waterAt(x, y) > 0) Object.assign(wet, { x, y });

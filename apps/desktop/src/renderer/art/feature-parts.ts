@@ -44,7 +44,7 @@ export function constructionStage(stages: readonly string[], progress: number): 
  * - everything else: the theme's sprite, placed by its footprint origin (the bottom-left footprint
  *   tile of a building, the tile itself for a tree).
  */
-export function featureParts(manifest: AssetManifest, theme: ArtTheme, feature: WorldFeature, around: Surroundings): SpritePart[] {
+export function featureParts(manifest: AssetManifest, theme: ArtTheme, feature: WorldFeature, around: Surroundings, artOrigin: { x: number; y: number } = feature): SpritePart[] {
   const part = (id: string | undefined, tileX: number, tileY: number, layer: SpritePart['layer'] = 'sorted'): SpritePart[] => {
     const definition = id === undefined ? undefined : spriteDefinition(manifest, id);
     if (id === undefined || !definition || definition.file === undefined) return [];
@@ -89,7 +89,7 @@ export function featureParts(manifest: AssetManifest, theme: ArtTheme, feature: 
     }
   }
 
-  const art = featureArt(manifest, theme, feature.kind, x, y);
+  const art = featureArt(manifest, theme, feature.kind, artOrigin.x, artOrigin.y, feature.variant);
   if (art.type !== 'sprite') return [];
   const [originX, originY] = footprintOrigin(art.definition, feature);
   return part(art.id, originX, originY);

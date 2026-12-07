@@ -268,7 +268,9 @@ export class AnimalSystem {
     if (a.x === a.home.x && a.y === a.home.y) return;
     if (now < (this.homeRetryAt.get(a.id) ?? 0)) return;
     const path = this.finderFor(a.species).findPath(a.position, [a.home]);
-    if (path === null || path.length === 0) {
+    const roam = this.d.kinds.species.require(a.species).roam;
+    const leavesRange = chebyshev(a.position, a.home) <= roam && path?.some((step) => chebyshev(step, a.home) > roam);
+    if (path === null || path.length === 0 || leavesRange) {
       this.homeRetryAt.set(a.id, now + HOME_RETRY_MS);
       return;
     }

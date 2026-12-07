@@ -244,7 +244,7 @@ export class VillageScene {
     this.effects.addChild(this.waterShimmer.container);
     this.editor = new EditorLayer({
       state,
-      makeParts: (feature, around) => this.makeParts(feature, around).flatMap((part) => [
+      makeParts: (feature, around, artOrigin) => this.makeParts(feature, around, artOrigin).flatMap((part) => [
         { sprite: part.sprite, depth: part.layer === 'deck' ? -1 : part.depth },
         ...this.makeBuildingOverlays(part),
       ]),
@@ -697,7 +697,7 @@ export class VillageScene {
   private addFeature(feature: WorldFeature): void {
     const { x, y } = feature;
     if (feature.kind === 'lamp_post') this.lamps.add(feature.id, x * TILE_PX + TILE_PX / 2, y * TILE_PX + TILE_PX - LAMP_LIGHT_HEIGHT);
-    const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y);
+    const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y, feature.variant);
     if (art.type === 'effect') {
       const first = this.art.sprites.effect(art.effect)[0];
       if (first) {
@@ -773,9 +773,9 @@ export class VillageScene {
   }
 
   /** The sprites of a feature, made but not added to a layer: the village adds them, the editor's ghost adds its own. */
-  private makeParts(feature: WorldFeature, around: Surroundings): MadePart[] {
+  private makeParts(feature: WorldFeature, around: Surroundings, artOrigin?: { x: number; y: number }): MadePart[] {
     const made: MadePart[] = [];
-    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around)) {
+    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around, artOrigin)) {
       const frame = this.art.sprites.frame(plan.id);
       if (!frame) continue;
       const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);

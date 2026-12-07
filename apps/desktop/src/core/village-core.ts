@@ -274,8 +274,8 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
     return this.editor.place(request, build);
   }
 
-  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
-    return this.editor.placeNatural(kind, at);
+  async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {
+    return this.editor.placeNatural(kind, at, variant);
   }
 
   async cancelPlacement(id: string): Promise<EditReply> {

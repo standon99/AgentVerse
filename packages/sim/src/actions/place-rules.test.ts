@@ -43,8 +43,8 @@ describe('actions happen at a place that fits them, facing their target', () => 
       performFully(world, id);
     }
     expect(seen.bad).toEqual([]);
-    expect(seen.started.map((e) => e.actionId)).toEqual(['chop_tree', 'gather_stone', 'clear_stump']);
-    for (const e of seen.started) expect(['n', 'e', 's', 'w']).toContain(e.facing);
+    expect(seen.started.map((e) => e.actionId)).toEqual(['chop_tree', 'plant_sapling', 'gather_stone', 'clear_stump']);
+    for (const e of seen.started.filter((event) => event.actionId !== 'plant_sapling')) expect(['n', 'e', 's', 'w']).toContain(e.facing);
     expect(seen.started[0]?.target).toEqual({ x: 10, y: 5 });
   });
 
@@ -52,7 +52,7 @@ describe('actions happen at a place that fits them, facing their target', () => 
     const world = sketchWorld({ ...FIELD, rows: FIELD.rows.map((r, y) => (y === 5 ? '..........T.........' : r)) });
     const seen = watch(world);
     submit(world, 'mia', 'chop_tree', { type: 'tile', x: 10, y: 5 });
-    performFully(world, 'mia');
+    runUntil(world, () => seen.started.length > 0);
     const e = seen.started[0];
     expect(e).toMatchObject({ type: 'actionStarted', actionId: 'chop_tree', target: { x: 10, y: 5 }, animation: 'chop' });
     expect(['n', 'e', 's', 'w']).toContain(e?.facing);

@@ -167,11 +167,11 @@ export class EditorService {
     };
   }
 
-  placeNatural(kindId: string, at: TilePoint): PlaceReply {
+  placeNatural(kindId: string, at: TilePoint, variant?: number): PlaceReply {
     const kind = this.naturalKind(kindId);
     if (!kind) return { ok: false, reason: 'That cannot be placed on the map by hand.' };
     // The simulation checks the edit itself; its refusal is what the user reads.
-    const { result, changes } = this.record(() => this.world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: kind.id }));
+    const { result, changes } = this.record(() => this.world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: kind.id, ...(variant !== undefined ? { variant } : {}) }));
     if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
     this.worlds.flushNow();
     this.remember({ kind: 'place', label: `the ${kind.label} you planted`, placementId: null, changes, ground: [], groundTarget: null, animals: [] });

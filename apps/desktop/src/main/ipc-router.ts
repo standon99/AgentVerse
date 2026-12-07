@@ -92,7 +92,7 @@ export class IpcRouter {
     this.handle(IPC.getPlaceables, () => this.service.getPlaceables());
     this.handle(IPC.previewPlacement, (request) => this.service.previewPlacement(toPlacement(request)));
     this.handle(IPC.placeThing, (request, build) => this.service.placeThing(toPlacement(request), toBuildMode(build)));
-    this.handle(IPC.placeNatural, (kind, at) => this.service.placeNatural(id(kind), toTilePoint(at)));
+    this.handle(IPC.placeNatural, (kind, at, variant) => this.service.placeNatural(id(kind), toTilePoint(at), variant as number | undefined));
     this.handle(IPC.cancelPlacement, (target) => this.service.cancelPlacement(id(target)));
     this.handle(IPC.previewMove, (from, to) => this.service.previewMove(toTilePoint(from), toTilePoint(to)));
     this.handle(IPC.moveFeature, (from, to) => this.service.moveFeature(toTilePoint(from), toTilePoint(to)));

@@ -15,7 +15,7 @@ export interface GhostPart {
 export interface EditorLayerDeps {
   readonly state: WorldState;
   /** Builds the real sprites of a feature, as the scene would place them (not added to any layer). */
-  readonly makeParts: (feature: WorldFeature, around: Surroundings) => readonly GhostPart[];
+  readonly makeParts: (feature: WorldFeature, around: Surroundings, artOrigin?: TilePoint) => readonly GhostPart[];
 }
 
 /** How see-through a ghost is: enough to read the ground and neighbours through it. */
@@ -202,7 +202,7 @@ export class EditorLayer {
       waterAt: (x, y) => state.waterAt(x, y),
     };
     for (const feature of ghost.features) {
-      for (const { sprite, depth } of this.deps.makeParts(feature, around)) {
+      for (const { sprite, depth } of this.deps.makeParts(feature, around, ghost.artOrigin)) {
         sprite.tint = tint;
         sprite.alpha = GHOST_ALPHA;
         sprite.zIndex = depth;

@@ -37,6 +37,12 @@ export interface Feature {
   placedBy: Placer;
   /** Simulation time of the next natural change (growth, rot), or null for none. */
   changeAtMs: number | null;
+  /**
+   * Which of a kind's pictures it is drawn with (a tree's species): fixed when the feature comes
+   * into being and kept through growing, moving, saving and loading. Absent on features made
+   * before variants existed, which are drawn from their tile as they always were.
+   */
+  readonly variant?: number;
   site?: SiteState;
 }
 

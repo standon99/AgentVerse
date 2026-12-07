@@ -41,6 +41,7 @@ export function toFeature(feature: FeatureView): WorldFeature {
     kind: feature.kind,
     x: feature.x,
     y: feature.y,
+    ...(feature.variant !== undefined ? { variant: feature.variant } : {}),
     ...(feature.w > 1 ? { w: feature.w } : {}),
     ...(feature.h > 1 ? { h: feature.h } : {}),
     ...(site ? { site } : {}),

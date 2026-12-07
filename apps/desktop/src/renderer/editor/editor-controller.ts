@@ -11,6 +11,7 @@ import type {
   TilePoint,
   WorldFeature,
 } from '@agent-village/protocol';
+import { FEATURE_VARIANT_LIMIT } from '@agent-village/sim';
 import { describePreview } from './editor-format.js';
 import type { Ghost, GhostState, Highlight } from './ghost.js';
 import { groundEntries, isGroundEntry } from './ground-entries.js';
@@ -109,6 +110,7 @@ export class EditorController {
   private activeValue = false;
   private baseTool: 'select' | 'erase' = 'select';
   private entry: PlaceableInfo | undefined;
+  private naturalVariant = FEATURE_VARIANT_LIMIT - 1;
   private shape: PlacementMode | undefined;
   private build: BuildMode = 'instantly';
   private catalogueValue: readonly PlaceableInfo[] = [];
@@ -265,6 +267,7 @@ export class EditorController {
     }
     this.reset();
     this.entry = entry;
+    if (entry.natural) this.advanceVariant();
     this.shape = entry.modes[0];
     this.emit();
   }
@@ -443,10 +446,13 @@ export class EditorController {
     const entry = this.entry;
     if (!entry || this.busy) return;
     this.busy = true;
+    const variant = this.naturalVariant;
     try {
-      const reply = entry.natural && request.at ? await this.deps.bridge.placeNatural(entry.id, request.at) : await this.deps.bridge.placeThing(request, this.build);
-      if (reply.ok) this.deps.notify(reply.summary, 'info');
-      else this.deps.notify(reply.reason, 'refusal');
+      const reply = entry.natural && request.at ? await this.deps.bridge.placeNatural(entry.id, request.at, variant) : await this.deps.bridge.placeThing(request, this.build);
+      if (reply.ok) {
+        if (entry.natural && this.naturalVariant === variant) this.advanceVariant();
+        this.deps.notify(reply.summary, 'info');
+      } else this.deps.notify(reply.reason, 'refusal');
       await this.refreshUndo();
     } catch (error) {
       console.error('Could not place the thing', error);
@@ -454,6 +460,10 @@ export class EditorController {
       this.busy = false;
       this.invalidate();
     }
+  }
+
+  private advanceVariant(): void {
+    this.naturalVariant = (this.naturalVariant + 1) % FEATURE_VARIANT_LIMIT;
   }
 
   private requestFor(entry: PlaceableInfo, start: TilePoint, end: TilePoint): EditorPlacement {
@@ -660,7 +670,7 @@ export class EditorController {
       const state = (grab.allowed ?? this.lastMoveAllowed) ? 'allowed' : 'refused';
       const w = grab.feature.w ?? 1;
       const h = grab.feature.h ?? 1;
-      return { key: `move|${grab.feature.id}|${grab.target.x},${grab.target.y}|${state}`, features: [moved], tiles: footprintTiles(grab.target, w, h), state };
+      return { key: `move|${grab.feature.id}|${grab.target.x},${grab.target.y}|${state}`, features: [moved], artOrigin: grab.feature, tiles: footprintTiles(grab.target, w, h), state };
     }
     const entry = this.entry;
     const cursor = this.cursor;
@@ -678,7 +688,7 @@ export class EditorController {
     const tiles = reply?.ok ? reply.tiles : this.fallbackTiles(entry, request);
     // What each tile will really be (a gate in a wall run, a bridge in a road), once the simulation has said.
     const kinds = reply?.ok ? reply.tileKinds : undefined;
-    return { key: `${key}|${state}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, state };
+    return { key: `${key}|${state}|${entry.natural ? this.naturalVariant : ''}|${tiles.length}|${kinds?.join(',') ?? ''}`, features: this.ghostFeatures(entry, request, tiles, kinds), tiles, state };
   }
 
   /** The feature under the eraser, marked for removal. */
@@ -705,7 +715,7 @@ export class EditorController {
     }
     if (entry.feature === null) return [];
     if (mode === 'single' && request.at) {
-      return [{ id: 'ghost:0', kind: entry.feature, x: request.at.x, y: request.at.y, ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) }];
+      return [{ id: 'ghost:0', kind: entry.feature, x: request.at.x, y: request.at.y, ...(entry.natural ? { variant: this.naturalVariant } : {}), ...(entry.footprint.w > 1 ? { w: entry.footprint.w } : {}), ...(entry.footprint.h > 1 ? { h: entry.footprint.h } : {}) }];
     }
     return tiles.map((t, i) => ({ id: `ghost:${i}`, kind: entry.feature as string, x: t.x, y: t.y }));
   }

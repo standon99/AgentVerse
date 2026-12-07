@@ -102,17 +102,19 @@ export const DEFAULT_ACTIONS: readonly ActionDefinition[] = [
   {
     id: 'chop_tree',
     title: 'Chop a tree',
-    description: 'Fell a young or mature tree, leaving a stump. Gives wood. Target a tree, or a forest for its nearest tree.',
+    description: 'Fell a mature tree for wood, leaving a stump. Target a tree or thin a stand in a forest. The villager then plants a sapling nearby.',
     target: { accepts: ['feature', 'tile', 'landmark', 'none'], featureTag: 'choppable', whenNone: 'nearest', searchRadius: 15, stand: 'orthogonal' },
     durationMs: 12 * S,
     preconditions: [{ check: 'canCarryHarvest' }],
     costs: {},
     effects: [{ op: 'harvestTarget' }, { op: 'needs', params: { energy: -6 } }],
-    yields: 'wood 1-3',
+    yields: 'wood 3',
     animation: 'chop',
     doneText: 'chopped down the {target}',
     modifiesTarget: true,
     notable: true,
+    // A cut tree is replaced: the same villager plants a sapling next, on the nearest tile a tree may stand.
+    followedBy: 'plant_sapling',
   },
   {
     id: 'plant_sapling',

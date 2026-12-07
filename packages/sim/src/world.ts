@@ -2,6 +2,7 @@ import { AnimalSystem } from './animals/animal-system.js';
 import type { AnimalState, AnimalView } from './animals/animal.js';
 import { ActionCatalog } from './actions/action-catalog.js';
 import type { ActionDefinition, Intent, IntentResult } from './actions/action-types.js';
+import { startFollowUp } from './actions/follow-up.js';
 import { IntentValidator, mayReplace } from './actions/intent-validator.js';
 import type { RuleRegistries } from './actions/rules.js';
 import type { SimServices } from './actions/sim-services.js';
@@ -19,7 +20,7 @@ import { parseDirectorPlan } from './llm/director-plan.js';
 import { readSnapshot, SNAPSHOT_FORMAT, SNAPSHOT_VERSION, type WorldSnapshot } from './persistence/snapshot.js';
 import { Pathfinder, WorldWalkability } from './villagers/pathfinder.js';
 import { TaskRunner } from './villagers/task-runner.js';
-import { NEED_DRIFT_PER_SECOND, NEED_IDS, Villager, type VillagerState, type VillagerView } from './villagers/villager.js';
+import { NEED_DRIFT_PER_SECOND, NEED_IDS, Villager, type Task, type VillagerState, type VillagerView } from './villagers/villager.js';
 import { WaterSystem, type WaterField } from './water/water-system.js';
 import { createDefaultKinds, hasTag, type KindRegistries } from './world/kinds.js';
 import { defaultLandmarkDetectors, LandmarkIndex, type Landmark, type LandmarkDetector } from './world/landmarks.js';
@@ -38,6 +39,7 @@ import { WEATHER_EFFECTS, WeatherSystem, isWeatherKind, type WeatherKind, type W
 import type { PlacementRejection, PlacementSource } from './events.js';
 import { copyFeature, type Feature } from './world/tile-grid.js';
 import { footprintOf, type FeatureKind } from './world/kinds.js';
+import { FEATURE_VARIANT_LIMIT, isFeatureVariant } from './world/feature-variant.js';
 
 /** Code-supplied extensions. Must be the same when restoring a snapshot as when it was made. */
 export interface WorldExtensions {
@@ -72,7 +74,8 @@ export interface WorldParts extends WorldExtensions {
 
 /** Changes only the user may make directly, without a villager: painting, placing, protecting. */
 export type UserEdit =
-  | { readonly type: 'placeFeature'; readonly x: number; readonly y: number; readonly kind: string }
+  /** `variant` picks which of the kind's pictures it is drawn with (a whole number below `FEATURE_VARIANT_LIMIT`); left out, one is drawn from the seeded source. */
+  | { readonly type: 'placeFeature'; readonly x: number; readonly y: number; readonly kind: string; readonly variant?: number }
   | { readonly type: 'removeFeature'; readonly x: number; readonly y: number }
   /** Paints a tile's ground. Refused under water, a road or something built; a tile already of that ground is left alone. */
   | { readonly type: 'setGround'; readonly x: number; readonly y: number; readonly ground: string }
@@ -293,8 +296,8 @@ export class World {
       start: this.start,
     });
     this.validator = new IntentValidator(this.sim, this.catalog);
-    this.runner = new TaskRunner({ sim: this.sim, catalog: this.catalog, validator: this.validator, bus: this.bus, ids: this.ids, note: (line) => this.note(line) });
-    this.nature = new NatureSystem(this.sim, { ...NATURE, maxTrees: Math.ceil(this.treeTarget * this.theme.forest.maxGrowth), maxRocks: this.rockTarget }, init.nature);
+    this.runner = new TaskRunner({ sim: this.sim, catalog: this.catalog, validator: this.validator, bus: this.bus, ids: this.ids, note: (line) => this.note(line), afterFinished: (villager, action, task) => this.followUp(villager, action, task) });
+    this.nature = new NatureSystem(this.sim, { ...NATURE, maxTrees: this.treeTarget, maxRocks: this.rockTarget }, init.nature);
     const autonomyDeps = {
       sim: this.sim,
       submit: (intent: Intent) => this.submitIntent(intent),
@@ -503,9 +506,24 @@ export class World {
 
   // ---- The single entry point for villager actions ------------------------------------------
 
+  /** Replant when a villager actually fell a tree. Construction clears its own footprint directly. */
+  private followUp(villager: Villager, action: ActionDefinition, task: Task): void {
+    if (action.followedBy === undefined || !this.nature.hasRoomForPlanting()) return;
+    if (action.id === 'chop_tree' && (task.target.featureId === null || this.grid.featureById(task.target.featureId)?.kind !== 'stump')) return;
+    startFollowUp(
+      { sim: this.sim, catalog: this.catalog, validator: this.validator, submit: (intent) => this.submitIntent(intent) },
+      villager,
+      action,
+      task,
+    );
+  }
+
   /** Validates an intent against the live world and starts it, or explains why not. */
   submitIntent(intent: Intent): IntentResult {
-    const verdict = this.validator.validate(intent);
+    const validation = this.validator.validate(intent);
+    const verdict = validation.ok && intent.actionId === 'plant_sapling' && intent.source === 'autonomy' && !this.nature.hasRoomForPlanting()
+      ? { ok: false as const, code: 'precondition' as const, reason: 'the forest is at its starting size or has enough saplings being planted' }
+      : validation;
     const timeMs = this.clock.timeMs;
     if (!verdict.ok) {
       this.bus.emit({ type: 'intentRejected', timeMs, villagerId: intent.villagerId, actionId: intent.actionId, source: intent.source, code: verdict.code, reason: verdict.reason });
@@ -1038,6 +1056,7 @@ export class World {
         if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
         const kind = this.kinds.features.get(edit.kind);
         if (kind === undefined || kind.id === 'construction_site') return refuse(`unknown feature kind "${edit.kind}"`);
+        if (edit.variant !== undefined && !isFeatureVariant(edit.variant)) return refuse(`a variant must be a whole number from 0 to ${FEATURE_VARIANT_LIMIT - 1}, not ${String(edit.variant)}`);
         const { w, h } = footprintOf(kind);
         if (!this.grid.inBounds(edit.x + w - 1, edit.y + h - 1)) return refuse(`a ${w} by ${h} ${kind.label} at ${edit.x},${edit.y} runs off the map`);
         const wet = this.waterProblem(kind, edit.x, edit.y, w, h);
@@ -1050,7 +1069,7 @@ export class World {
               if (existing !== undefined) this.removeByUser(existing);
             }
           }
-          this.editor.placeFeature(edit.x, edit.y, edit.kind, 'user');
+          this.editor.placeFeature(edit.x, edit.y, edit.kind, 'user', edit.variant !== undefined ? { variant: edit.variant } : {});
           this.displaceStranded();
         });
       }

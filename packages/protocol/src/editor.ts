@@ -139,7 +139,7 @@ export interface EditorBridge {
   /** Places it: at once, or as construction sites that villagers supply and build. */
   placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply>;
   /** Puts a tree, rock, bush or flowers straight on a tile (a natural feature never needs building). */
-  placeNatural(kind: string, at: TilePoint): Promise<PlaceReply>;
+  placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply>;
   /** Cancels a construction site by its feature id, or every site of one placement by its placement id. */
   cancelPlacement(id: string): Promise<EditReply>;
   /** Whether a feature (any tile of it) could move so its top-left tile is `to`, and why not. */

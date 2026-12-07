@@ -61,7 +61,7 @@ const bridge: AppBridge = {
   onPlaceablesChanged: (listener: (catalogue: PlaceableCatalogue) => void) => subscribe<PlaceableCatalogue>(IPC.placeablesChanged, listener),
   previewPlacement: (request) => ipcRenderer.invoke(IPC.previewPlacement, request),
   placeThing: (request, build) => ipcRenderer.invoke(IPC.placeThing, request, build),
-  placeNatural: (kind, at) => ipcRenderer.invoke(IPC.placeNatural, kind, at),
+  placeNatural: (kind, at, variant) => ipcRenderer.invoke(IPC.placeNatural, kind, at, variant),
   cancelPlacement: (id) => ipcRenderer.invoke(IPC.cancelPlacement, id),
   previewMove: (from, to) => ipcRenderer.invoke(IPC.previewMove, from, to),
   moveFeature: (from, to) => ipcRenderer.invoke(IPC.moveFeature, from, to),

@@ -149,7 +149,7 @@ describe('the world works around the user', () => {
     world.applyUserEdit({ type: 'placeFeature', x: 9, y: 4, kind: 'stump' });
     world.submitIntent({ villagerId: 'ada', actionId: 'plant_sapling', target: { type: 'tile', x: 2, y: 4 }, source: 'director' });
     world.step(40 * 60_000);
-    // A stump sprouts or rots within 16 minutes; the user's stays a stump.
+    // A wild stump sprouts or rots within three minutes; a hand-placed stump stays.
     expect(world.map.featureAt(9, 4)?.kind).toBe('stump');
     expect(['young_tree', 'tree']).toContain(world.map.featureAt(8, 2)?.kind);
     expect(['young_tree', 'tree']).toContain(world.map.featureAt(2, 4)?.kind);

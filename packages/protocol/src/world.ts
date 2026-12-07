@@ -50,6 +50,8 @@ export interface WorldFeature {
   readonly y: number;
   readonly w?: number;
   readonly h?: number;
+  /** Fixed picture choice. Older features use their tile instead. */
+  readonly variant?: number;
   /** Only on a construction site. */
   readonly site?: WorldSite;
 }

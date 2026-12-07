@@ -129,19 +129,19 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    transition: { afterMs: 6 * MINUTE, jitterMs: 4 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }], growth: true },
+    // A sapling becomes a full tree in 6 to 9.75 simulated minutes (2.25 to 3.75 here, 3.75 to 6 as a young tree).
+    transition: { afterMs: 2.25 * MINUTE, jitterMs: 1.5 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }], growth: true },
   },
   {
     id: 'young_tree',
     label: 'young tree',
-    tags: ['tree', 'choppable'],
+    tags: ['tree'],
     stage: 'young',
     blocksMovement: true,
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    harvest: { item: 'wood', amount: 1, uses: 1, leaves: 'stump' },
-    transition: { afterMs: 10 * MINUTE, jitterMs: 6 * MINUTE, into: [{ kind: 'tree', weight: 1 }], growth: true },
+    transition: { afterMs: 3.75 * MINUTE, jitterMs: 2.25 * MINUTE, into: [{ kind: 'tree', weight: 1 }], growth: true },
   },
   {
     id: 'tree',
@@ -165,12 +165,14 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     emitsWater: false,
     placeableOnWater: false,
     harvest: { item: 'wood', amount: 1, uses: 1, leaves: null },
-    // A stump either sprouts again or rots away; both keep the woods changing slowly.
+    // A stump sprouts again (four times in five, where a tree may stand) or rots away, within one
+    // to three minutes. The jitter stops a second short of two minutes so that, with the world's
+    // one-second growth step, the change always lands inside the three.
     transition: {
-      afterMs: 8 * MINUTE,
-      jitterMs: 8 * MINUTE,
+      afterMs: MINUTE,
+      jitterMs: 2 * MINUTE - 1000,
       into: [
-        { kind: 'sapling', weight: 2 },
+        { kind: 'sapling', weight: 4 },
         { kind: null, weight: 1 },
       ],
     },

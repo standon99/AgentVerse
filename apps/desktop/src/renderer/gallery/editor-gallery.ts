@@ -52,7 +52,7 @@ class GalleryEditor {
       onPlaceablesChanged: (listener) => editor.onPlaceablesChanged(listener),
       previewPlacement: async (request) => editor.preview(request),
       placeThing: async (request, build) => editor.place(request, build),
-      placeNatural: async (kind, at) => editor.placeNatural(kind, at),
+      placeNatural: async (kind, at, variant) => editor.placeNatural(kind, at, variant),
       cancelPlacement: async (id) => editor.cancelPlacement(id),
       previewMove: async (from, to) => editor.previewMove(from, to),
       moveFeature: async (from, to) => editor.moveFeature(from, to),

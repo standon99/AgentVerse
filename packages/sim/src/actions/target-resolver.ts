@@ -1,3 +1,4 @@
+import { woodPreference } from '../autonomy/wood-targets.js';
 import { directionTowards, formatPoint, octile, type Direction, type Point } from '../core/geometry.js';
 import type { RejectionCode } from '../events.js';
 import type { TaskTarget, Villager } from '../villagers/villager.js';
@@ -143,7 +144,7 @@ export class TargetResolver {
     let found = this.scan(villager, action, radius, action.target.featureTag);
     if (found.length === 0 && action.target.fallbackTag !== undefined) found = this.scan(villager, action, radius, action.target.fallbackTag);
     if (found.length === 0) return fail('target_unsuitable', `there is no ${this.wanted(action)} within ${radius} tiles of ${villager.name}`);
-    return ok(found.slice(0, MAX_CANDIDATES).map((f) => f.c));
+    return ok(this.orderCandidates(action, found));
   }
 
   private resolveTile(action: ActionDefinition, x: number, y: number): Resolution {
@@ -170,9 +171,15 @@ export class TargetResolver {
       const c = this.candidateAt(action, p.x, p.y);
       if (c !== undefined) found.push({ d: octile(villager.position, p), c: { ...c, target: { ...c.target, landmarkId } } });
     }
-    found.sort((a, b) => a.d - b.d);
     if (found.length === 0) return fail('target_unsuitable', `${landmarkId} has no ${this.wanted(action)}`);
-    return ok(found.slice(0, MAX_CANDIDATES).map((f) => f.c));
+    return ok(this.orderCandidates(action, found));
+  }
+
+  private orderCandidates(action: ActionDefinition, found: { d: number; c: TargetCandidate }[]): TargetCandidate[] {
+    if (action.id !== 'chop_tree') return found.sort((a, b) => a.d - b.d).slice(0, MAX_CANDIDATES).map(({ c }) => c);
+    return found.map(({ d, c }) => ({ d, c, preference: c.target.focus === null ? 2 : woodPreference(c.target.focus, this.sim) }))
+      .sort((a, b) => a.preference - b.preference || a.d - b.d)
+      .map(({ c }) => c);
   }
 
   private scan(villager: Villager, action: ActionDefinition, radius: number, tag: string | undefined): { d: number; c: TargetCandidate }[] {
@@ -187,7 +194,7 @@ export class TargetResolver {
         if (c !== undefined) found.push({ d: octile(villager.position, { x, y }), c });
       }
     }
-    return found.sort((a, b) => a.d - b.d);
+    return found;
   }
 
   /** A candidate at a tile if it suits the action, else undefined. Used by broad searches. */

@@ -66,6 +66,16 @@ function forestPressure(ctx: AutonomyContext): number {
   return ctx.treeTarget <= 0 ? 0 : ctx.treeCount / ctx.treeTarget - 1;
 }
 
+/** Below this share of its starting size the forest is spared: only real needs fell trees. */
+const LOW_FOREST = 0.7;
+
+/** Allow casual wood gathering only while the forest can sustain replacement planting. */
+function idleChopScore(v: Villager, c: AutonomyContext): number {
+  if (v.count('wood') >= 8) return 0;
+  const pressure = forestPressure(c);
+  return pressure > 0 || pressure < LOW_FOREST - 1 ? 0 : 2;
+}
+
 /** A working quarry never runs dry, so stone is cut there when one can be reached; else any rock. */
 function stoneTargets(v: Villager, c: AutonomyContext): IntentTarget[] {
   const nearest = [...c.quarries].sort((a, b) => chebyshev(v.position, a) - chebyshev(v.position, b) || (a.id < b.id ? -1 : 1)).slice(0, 2);
@@ -107,8 +117,9 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
   },
   { actionId: 'wander', score: (v) => 8 + v.needs.curiosity * 0.35 },
   { actionId: 'fish', score: (v) => (v.count('fish') < 3 ? 5 + v.needs.curiosity * 0.2 : 0) },
-  { actionId: 'chop_tree', score: (v, c) => (v.count('wood') >= 8 ? 0 : Math.max(2, Math.min(45, forestPressure(c) * 150))) },
-  { actionId: 'plant_sapling', score: (_v, c) => Math.max(2, Math.min(45, -forestPressure(c) * 220)) },
+  { actionId: 'chop_tree', score: idleChopScore },
+  // Only while the woods are short of their size: nothing else holds planting back, so it stops at the target.
+  { actionId: 'plant_sapling', score: (_v, c) => (forestPressure(c) < 0 ? Math.max(2, Math.min(45, -forestPressure(c) * 220)) : 0) },
   // Rocks do not grow back, so villagers only keep a little stone on hand.
   { actionId: 'gather_stone', score: (v) => (v.count('stone') < 2 ? 5 : 0), targets: stoneTargets },
   // Pastimes, each only where a fitting place exists on the map (the world checks it is within reach):
