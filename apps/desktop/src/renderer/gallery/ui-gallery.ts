@@ -30,6 +30,7 @@ import { button, el } from '../ui/dom.js';
 import { NoticeBanner } from '../ui/notice-banner.js';
 import { SettingsPanel } from '../ui/settings-panel.js';
 import { SkyIndicator } from '../ui/sky-indicator.js';
+import { SoundButton } from '../ui/sound-button.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
 import { WakePopup } from '../ui/wake-popup.js';
 
@@ -275,6 +276,14 @@ class UiGallery {
       this.stageCell('Settings', 680, (stage) => new SettingsPanel(stage, this.state, this.commands).open('pip')),
       this.stageCell('Notice banner and preview tag', 140, (stage) => new NoticeBanner(stage, this.state, this.commands, 'Browser preview: simulated agent')),
       this.skyCell(),
+      this.stageCell('Sound button: on and muted', 90, (stage) => {
+        const row = el('div', { className: 'corner-buttons' });
+        stage.append(row);
+        const on = new SoundButton(row);
+        on.set(true, true);
+        const off = new SoundButton(row);
+        off.set(false, true);
+      }),
       this.stageCell('Corner buttons (second row: editor open) and the confirm before removing a building', 260, this.editors.controlsCell(this.commands)),
       ...this.editors.cells(this.commands).map((c) => this.stageCell(c.caption, c.height, c.fill)),
     ];

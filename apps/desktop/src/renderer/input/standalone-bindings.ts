@@ -75,6 +75,7 @@ export function isEditable(target: EventTarget | null): boolean {
  * - hovering onto a villager: `villager.inspect`
  * - wheel: `camera.zoom` by a fixed factor per notch around the pointer, by the delta for a trackpad pinch
  * - + / = and -: `camera.zoomStep` to the next and previous whole level; 0: `camera.zoomReset`
+ * - M: `audio.toggle` (sound on or off)
  * - Escape: `ui.dismiss`; T: `director.toggle` (the town hall); B: `editor.toggle` (the map editor);
  *   Ctrl+Z (Cmd+Z): `editor.undo`
  * - the middle button drags the map from anywhere
@@ -132,6 +133,8 @@ export class StandaloneBindings {
         } else if (key === '0') {
           this.touch();
           this.commands.execute('camera.zoomReset', {});
+        } else if (key === 'm' || key === 'M') {
+          this.commands.execute('audio.toggle', {});
         } else if (key === 'Mod+z') {
           this.commands.execute('editor.undo', {});
         }

@@ -128,7 +128,7 @@ Most pieces need wood or stone, which villagers fetch before they build. A road 
 
 **The look.** Trees are larger and sway in the wind, and turn partly see-through when a villager walks behind them, so nobody is hidden. The grass is textured, with small details on the ground such as tufts and flowers. Flags and banners flutter, chimneys smoke and water shimmers.
 
-**Performance levels.** The gauge button beside Build opens a menu with Automatic, Eco, Balanced and Full. A level changes only how often the view redraws and how much it animates; the world, the agents and the villagers behave the same at every level. The view redraws at the first rate while you are using the mouse (and for 1.5 seconds after), something is carried or being drawn, the camera is moving, anyone is walking, or a villager's agent is doing anything other than sitting idle or asleep, and at the second rate otherwise.
+**Performance levels.** The gauge button beside Build opens a menu with Automatic, Eco, Balanced and Full. A level changes how often the view redraws and how much it animates, and at Eco how many birds and tool blows are heard; the world, the agents and the villagers behave the same at every level. The view redraws at the first rate while you are using the mouse (and for 1.5 seconds after), something is carried or being drawn, the camera is moving, anyone is walking, or a villager's agent is doing anything other than sitting idle or asleep, and at the second rate otherwise.
 
 | Level | Redraws per second (busy / calm) | Trees sway | Water shimmer | Flags, chimneys and other animated pieces | Rain and fog | Trees fade as a villager walks behind |
 |---|---|---|---|---|---|---|
@@ -137,6 +137,8 @@ Most pieces need wood or stone, which villagers fetch before they build. A road 
 | Eco | 20 / 6 | No | Off | Still | A quarter of them | At once |
 
 Automatic is the default and picks a level from the machine. On battery power it chooses Eco. Plugged in, it chooses Full with at least 8 processors and 8 GB of memory, and Balanced otherwise; a measurement the system does not report counts as meeting the threshold. The menu shows the inputs Automatic is using, for example "Full: plugged in, 12 processors, 16 GB", and the button's tooltip names the current choice. The level follows a change of power source while the app runs. Your choice is remembered. If your system asks for reduced motion, sway, shimmer, animated pieces and ghost motion are off whatever the level.
+
+**Sound.** A speaker button in the top-left corner, beside the performance gauge and the weather icon, turns the village sounds on and off. Sound starts on, the choice is remembered, and `M` toggles it while a text field is not focused. Rain is a soft hiss, louder and fuller in a storm, fading in and out over about two seconds with the weather on screen. Birds chirp at dawn and in the day when the sky is clear or cloudy: quieter under cloud, and more often at dawn. They stay silent in rain, a storm or fog. Crickets pulse at dusk and at night, except in rain or a storm. When a villager on screen chops wood, a thock plays as the axe lands; when one works a rock, the quarry or the mine, a tink plays as the pick lands. Blows are louder near the middle of the view and when zoomed in, and silent off screen. Eco uses fewer birds and fewer of those blows at once. Footsteps, voices, button clicks and music are left out.
 
 **Quit and come back.** The world, the orchestrator's state and every conversation are saved. Villagers you have talked to start asleep after a relaunch; clicking one shows a wake pop-up with its recent conversation. Waking costs nothing until you send the next message.
 
@@ -221,6 +223,7 @@ AGENTVERSE_DATA_DIR=/tmp/village-test npm run dev
 | `B`, or the Build button | Open or close the map editor |
 | The gauge button | Open the performance menu: Automatic, Eco, Balanced, Full |
 | The sky icon | Open the weather menu: Automatic, Clear, Cloudy, Rain, Storm, Fog |
+| `M`, or the speaker button | Turn sound on or off |
 | With the map editor open: click | Place the chosen piece, or erase what is under the pointer (Erase tool) |
 | With the map editor open: press, drag, release | Draw a run or an area (Place tool), or move a tree, rock or building (Select tool) |
 | With the map editor open and a Ground chosen: click, or press and drag | Paint the ground, a tile or a stroke at a time |

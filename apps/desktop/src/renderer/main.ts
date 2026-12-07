@@ -5,7 +5,7 @@ import { AnimalArt } from './art/animal-art.js';
 import { VillageArt } from './art/village-art.js';
 import { EditorController } from './editor/editor-controller.js';
 import { chooseLevel, PERFORMANCE_LEVELS } from './game/performance.js';
-import { performancePreference } from './game/preferences.js';
+import { performancePreference, soundPreference } from './game/preferences.js';
 import { DirectorState } from './game/director-state.js';
 import { VillageState } from './game/village-state.js';
 import { WorldState } from './game/world-state.js';
@@ -32,6 +32,8 @@ import { SettingsPanel } from './ui/settings-panel.js';
 import { ShareBubble } from './ui/share-bubble.js';
 import { el } from './ui/dom.js';
 import { SkyIndicator } from './ui/sky-indicator.js';
+import { VillageAudio } from './audio/engine.js';
+import { SoundButton } from './ui/sound-button.js';
 import { ModeButton, weatherLockReason } from './ui/mode-button.js';
 import { ResourceBar } from './ui/resource-bar.js';
 import { Toasts } from './ui/toast.js';
@@ -99,6 +101,21 @@ async function main(): Promise<void> {
     choice = selected;
     applyPerformance();
   }, choice, machine);
+  const sounds = soundPreference(window.localStorage);
+  let soundOn = sounds.load();
+  const audio = new VillageAudio({ performanceLevel: () => level, muted: !soundOn });
+  const soundButton = new SoundButton(corner);
+  const toggleSound = (): void => {
+    if (!audio.available) return;
+    soundOn = !soundOn;
+    sounds.save(soundOn);
+    audio.setMuted(!soundOn);
+    soundButton.set(soundOn, true);
+  };
+  soundButton.onToggle(toggleSound);
+  soundButton.set(soundOn && audio.available, audio.available);
+  audio.onUnavailable = () => soundButton.set(false, false);
+  commands.register('audio.toggle', { run: toggleSound, isEnabled: () => audio.available });
   // Why the screen looks as it does: the weather and time of day, with a tooltip. Pressing it
   // opens a menu to hold a weather or let it change by itself again.
   const skyIndicator = new SkyIndicator(corner, {
@@ -173,6 +190,7 @@ async function main(): Promise<void> {
     now: () => Date.now(),
     localNow: () => performance.now(),
     performanceLevel: () => level,
+    sound: audio,
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   });
   new NoticeBanner(overlay, state, commands, previewLabel);
@@ -181,6 +199,11 @@ async function main(): Promise<void> {
   bindings.attach();
 
   const visibility = new DocumentVisibility(document);
+  const unlockSound = (): void => audio.unlock();
+  document.addEventListener('pointerdown', unlockSound);
+  document.addEventListener('keydown', unlockSound);
+  visibility.onChange(() => audio.setHidden(visibility.isHidden()));
+  audio.setHidden(visibility.isHidden());
   const loop = new RenderLoop(
     {
       frame: (deltaMs) => {

@@ -30,6 +30,8 @@ import type { ConversationBubble } from '../ui/conversation-bubble.js';
 import { latestResult } from '../ui/conversation-model.js';
 import type { DirectorPanel } from '../ui/director-panel.js';
 import { PERFORMANCE_LEVELS, type PerformanceLevel } from '../game/performance.js';
+import { strikeFrameOf } from '../audio/events.js';
+import type { VillageSound } from '../audio/engine.js';
 import type { EditorButton } from '../ui/editor-button.js';
 import type { EditorPanel } from '../ui/editor-panel.js';
 import { GhostCard, ghostCardContent } from '../ui/ghost-card.js';
@@ -149,6 +151,8 @@ export interface VillageAppDeps {
   /** Monotonic local time, for throttles and timers. */
   readonly localNow: () => number;
   readonly performanceLevel: () => PerformanceLevel;
+  /** Village sounds, driven once a frame from the pose on screen. */
+  readonly sound?: VillageSound;
   /** Whether the user asked the system for less motion: the camera then never glides. */
   readonly reducedMotion: () => boolean;
 }
@@ -194,6 +198,9 @@ export class VillageApp implements HitTester {
   private readonly ghostCard: GhostCard;
   private readonly search: SearchBar;
   private searchDestination: VillagerId | undefined;
+  /** Viewport size this frame, so a blow's loudness does not allocate a point. */
+  private viewW = 0;
+  private viewH = 0;
 
   constructor(private readonly deps: VillageAppDeps) {
     this.ghostCard = new GhostCard(deps.bubbleLayer);
@@ -239,6 +246,8 @@ export class VillageApp implements HitTester {
   frame(deltaMs: number): void {
     const { scene, pointer, conversation, world } = this.deps;
     const viewport = scene.viewportSize;
+    this.viewW = viewport.width;
+    this.viewH = viewport.height;
     const map = scene.worldPixels;
     this.camera.keepInView({ minX: 0, minY: 0, maxX: map.width, maxY: map.height }, viewport.width, viewport.height);
     this.camera.advance(this.deps.localNow());
@@ -299,6 +308,7 @@ export class VillageApp implements HitTester {
     };
     scene.drawSky(deltaMs, world.weather, world.dayPhase, weatherAmbience);
     const { search } = this;
+    this.deps.sound?.tick(deltaMs, world.weather, world.dayPhase);
     scene.searchMarkers.draw(search.matches, search.hovered, search.selected, this.camera.zoom, localNow, ambience.reducedMotion, (id) => {
       const anchors = scene.searchAnchors(id);
       if (!anchors) return undefined;
@@ -618,6 +628,7 @@ export class VillageApp implements HitTester {
     slot.poses.apply(this.pose, this.deps.animations, simNow);
     // Sitting on a bench, the feet rest at the bench's front edge, a little lower than standing (the manifest's `seat`).
     if (this.pose.animation === 'sit' && action?.actionId === 'sit_bench' && !sample.moving && agent === 'none') slot.feet.y += BENCH_SEAT_DROP;
+    this.hearSwing(slot);
     const sheet = slot.sheet;
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
@@ -631,6 +642,27 @@ export class VillageApp implements HitTester {
       ...(layout && cart ? { cart: { ...layout.cart, frame: cart.frame } } : {}),
     }, localNow);
     this.followGhosts(slot, view, slot.feet, 0, false);
+  }
+
+  /** Chop and mine blows for the pose just chosen. Nothing is allocated on a quiet frame. */
+  private hearSwing(slot: VillagerSlot): void {
+    const sound = this.deps.sound;
+    if (!sound) return;
+    const frames = this.deps.animations[this.pose.animation]?.frames;
+    const zoom = this.camera.zoom;
+    const tool = this.pose.tool;
+    sound.hearWork(
+      slot.id,
+      tool === 'tool.axe' ? 'chop' : tool === 'tool.pickaxe' ? 'mine' : 'none',
+      this.pose.frame,
+      frames?.length ?? 0,
+      frames ? strikeFrameOf(frames) : -1,
+      slot.feet.x * zoom + this.camera.originX,
+      (slot.feet.y - VILLAGER_BODY.height * 0.5) * zoom + this.camera.originY,
+      zoom,
+      this.viewW,
+      this.viewH,
+    );
   }
 
   /** Keeps a view slot and a scene sprite for every animal in the world. */

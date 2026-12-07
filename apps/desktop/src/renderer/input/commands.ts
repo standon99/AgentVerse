@@ -67,6 +67,8 @@ export interface VillageCommands {
   'camera.zoomStep': { readonly direction: 'in' | 'out' };
   /** Back to the starting zoom (the 0 key). */
   'camera.zoomReset': NoArgs;
+  /** Turn village sounds on or off (the M key and the speaker button). */
+  'audio.toggle': NoArgs;
   'camera.pan': { readonly dx: number; readonly dy: number };
   /** The pan was let go; a brisk one carries on a little and slows down. */
   'camera.panEnd': NoArgs;

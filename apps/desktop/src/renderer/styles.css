@@ -1112,6 +1112,18 @@ p {
 .performance-gauge span:nth-child(2) { height: 11px; }
 .performance-gauge span:nth-child(3) { height: 16px; }
 
+.sound-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--u3);
+}
+
+.sound-button canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
 .context-menu button[aria-checked='true'] {
   color: var(--c-gold-hi);
 }
