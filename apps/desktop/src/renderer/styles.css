@@ -1026,6 +1026,11 @@ p {
   text-transform: uppercase;
 }
 
+.context-menu-note {
+  max-width: 240px;
+  padding: 0 var(--u4) var(--u3);
+}
+
 .context-menu li.separated {
   margin-top: var(--u3);
   padding-top: var(--u3);

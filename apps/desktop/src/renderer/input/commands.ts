@@ -1,4 +1,4 @@
-import type { DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
+import type { DirectorCommand, PlacementMode, TimeOfDayChoice, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
@@ -48,6 +48,7 @@ export interface VillageCommands {
   'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
   'villager.cancelTask': OnVillager;
+  'world.setTimeOfDay': { readonly choice: TimeOfDayChoice };
   /** Ask the world for something with the user's authority; the result shows as a notice. */
   'world.submit': { readonly request: WorldIntentRequest };
   /** The menu of things to do on a tree, rock, water or open ground under a screen point. */

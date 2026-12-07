@@ -34,7 +34,7 @@ import { el } from './ui/dom.js';
 import { SkyIndicator } from './ui/sky-indicator.js';
 import { VillageAudio } from './audio/engine.js';
 import { SoundButton } from './ui/sound-button.js';
-import { ModeButton, weatherLockReason } from './ui/mode-button.js';
+import { ModeButton } from './ui/mode-button.js';
 import { ResourceBar } from './ui/resource-bar.js';
 import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
@@ -116,8 +116,7 @@ async function main(): Promise<void> {
   soundButton.set(soundOn && audio.available, audio.available);
   audio.onUnavailable = () => soundButton.set(false, false);
   commands.register('audio.toggle', { run: toggleSound, isEnabled: () => audio.available });
-  // Why the screen looks as it does: the weather and time of day, with a tooltip. Pressing it
-  // opens a menu to hold a weather or let it change by itself again.
+  // The sky button shows the weather and time of day and opens their controls.
   const skyIndicator = new SkyIndicator(corner, {
     menu,
     layer: overlay,
@@ -128,8 +127,9 @@ async function main(): Promise<void> {
           if (!reply.ok) toasts.show(reply.reason, 'refusal');
         })
         .catch((error: unknown) => console.error('Could not set the weather', error)),
+    chooseTimeOfDay: (choice) => commands.execute('world.setTimeOfDay', { choice }),
   });
-  const showSky = (): void => skyIndicator.set(world.weather, world.dayPhase, world.weatherHeld);
+  const showSky = (): void => skyIndicator.set(world.weather, world.dayPhase, world.weatherHeld, world.timeOfDayHeld);
   showSky();
   world.subscribe({ sky: showSky });
   // The game mode, chosen here, and the village's wood and stone beside it.
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
   const showGame = (): void => {
     modeButton.set(world.gameMode);
     resourceBar.set(world.gameMode, world.resources);
-    skyIndicator.setLocked(weatherLockReason(world.gameMode));
+    skyIndicator.setMode(world.gameMode);
   };
   showGame();
   world.subscribe({ game: showGame });

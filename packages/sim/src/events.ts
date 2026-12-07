@@ -101,6 +101,7 @@ export type SimEvent =
       readonly nearby: readonly string[];
     }
   | { readonly type: 'villagerRenamed'; readonly timeMs: number; readonly villagerId: string; readonly name: string }
+  | { readonly type: 'dayPhaseHoldChanged'; readonly timeMs: number; readonly held: boolean }
   | { readonly type: 'dayPhaseChanged'; readonly timeMs: number; readonly day: number; readonly phase: DayPhase }
   | { readonly type: 'zoneChanged'; readonly timeMs: number; readonly zoneId: string; readonly protectedNow: boolean }
   | {

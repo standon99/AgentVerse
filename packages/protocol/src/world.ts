@@ -26,6 +26,7 @@ export type TaskSource = 'user' | 'director' | 'autonomy';
 export type WeatherName = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
 
 /** What the user picks for the sky: one weather to hold, or `automatic` to let it change by itself again. */
+export type TimeOfDayChoice = DayPhaseName | 'automatic';
 export type WeatherChoice = WeatherName | 'automatic';
 
 /** What an open construction site will become, and how far along it is. */
@@ -165,6 +166,7 @@ export interface WorldView {
   readonly height: number;
   readonly timeMs: number;
   readonly dayPhase: DayPhaseName;
+  readonly timeOfDayHeld?: boolean;
   /** Ground kind id per tile, row by row. */
   readonly ground: readonly string[];
   /** Water depth per tile, row by row: 0 dry, 1 shallow, 2 or more deep. */
@@ -197,6 +199,7 @@ export type WorldChange =
   | { readonly type: 'displaced'; readonly villagerId: VillagerId; readonly to: TilePoint }
   | { readonly type: 'weather'; readonly weather: WeatherName }
   /** The user began holding the weather, or let go of it. */
+  | { readonly type: 'time-of-day-hold'; readonly held: boolean }
   | { readonly type: 'weather-hold'; readonly held: boolean }
   /** A new walk replaces any previous one. */
   | { readonly type: 'movement'; readonly villagerId: VillagerId; readonly plan: MovementPlan }

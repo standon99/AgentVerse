@@ -1256,6 +1256,12 @@ export class VillageApp implements HitTester {
       },
     });
 
+    commands.register('world.setTimeOfDay', {
+      run: async ({ choice }) => {
+        const reply = await bridge.setTimeOfDay(choice);
+        if (!reply.ok) this.deps.toasts.show(reply.reason, 'refusal');
+      },
+    });
     commands.register('world.submit', {
       run: async ({ request }) => this.report(await bridge.submitIntent(request)),
     });

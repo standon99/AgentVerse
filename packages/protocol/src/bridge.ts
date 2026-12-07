@@ -4,7 +4,7 @@ import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
 import type { ShareContextReply } from './shared-context.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, TimeOfDayChoice, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -126,6 +126,7 @@ export interface WorldBridge {
    */
   setViewVisible(visible: boolean): Promise<void>;
   /** Holds the weather on one kind at once, or (`automatic`) lets it change by itself again from where it is. The hold is saved with the world. */
+  setTimeOfDay(choice: TimeOfDayChoice): Promise<EditReply>;
   setWeather(choice: WeatherChoice): Promise<EditReply>;
   /** Switches between survival and creative at once; saved with the world. */
   setGameMode(mode: GameMode): Promise<EditReply>;
@@ -194,6 +195,7 @@ export const IPC = {
   dropAnimal: 'village:drop-animal',
   availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
+  setTimeOfDay: 'village:set-time-of-day',
   setWeather: 'village:set-weather',
   setGameMode: 'village:set-game-mode',
   getDirector: 'village:get-director',

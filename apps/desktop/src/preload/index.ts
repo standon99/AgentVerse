@@ -51,6 +51,7 @@ const bridge: AppBridge = {
   dropAnimal: (animalId, tile) => ipcRenderer.invoke(IPC.dropAnimal, animalId, tile),
   availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
+  setTimeOfDay: (choice) => ipcRenderer.invoke(IPC.setTimeOfDay, choice),
   setWeather: (choice) => ipcRenderer.invoke(IPC.setWeather, choice),
   setGameMode: (mode) => ipcRenderer.invoke(IPC.setGameMode, mode),
 

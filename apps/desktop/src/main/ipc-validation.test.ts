@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agentverse/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
+import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toTimeOfDayChoice, toWeatherChoice } from './ipc-router.js';
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -138,12 +138,14 @@ describe('IPC argument checks', () => {
     router.register();
     const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
     await call(IPC.setWeather, 'storm');
+    await call(IPC.setTimeOfDay, 'night');
     await call(IPC.previewGround, 'sand', { x: 1, y: 2, extra: 1 });
     await call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], true);
     await call(IPC.setGameMode, 'creative');
     await call(IPC.placeThing, { placeable: 'mine', at: { x: 3, y: 4 } }, 'instantly');
     expect(calls).toEqual([
       { name: 'setWeather', args: ['storm'] },
+      { name: 'setTimeOfDay', args: ['night'] },
       { name: 'previewGround', args: ['sand', { x: 1, y: 2 }] },
       { name: 'paintGround', args: ['sand', [{ x: 1, y: 2 }], true] },
       { name: 'setGameMode', args: ['creative'] },
@@ -151,14 +153,22 @@ describe('IPC argument checks', () => {
       { name: 'placeThing', args: [{ placeable: 'mine', at: { x: 3, y: 4 } }] },
     ]);
     expect(() => call(IPC.setGameMode, 'peaceful')).toThrow();
-    calls.splice(3);
+    const validCallCount = calls.length;
     expect(() => call(IPC.setWeather, 'hail')).toThrow();
+    expect(() => call(IPC.setTimeOfDay, 'noon')).toThrow();
     expect(() => call(IPC.previewGround, '', { x: 1, y: 2 })).toThrow();
     expect(() => call(IPC.previewGround, 'sand', { x: -1, y: 2 })).toThrow();
     expect(() => call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], 'yes')).toThrow();
     expect(() => call(IPC.paintGround, 'sand', [{ x: 'a', y: 2 }], false)).toThrow();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(validCallCount);
     router.dispose();
+  });
+
+  it('accepts only the exact time of day choices', () => {
+    for (const choice of ['automatic', 'dawn', 'day', 'dusk', 'night']) expect(toTimeOfDayChoice(choice)).toBe(choice);
+    for (const bad of ['clear', 'noon', 'Night', 'day ', '', null, undefined, 13, { choice: 'night' }]) {
+      expect(() => toTimeOfDayChoice(bad)).toThrow(TypeError);
+    }
   });
 
   it('checks the arguments of the share and discard context calls before they reach the service', async () => {

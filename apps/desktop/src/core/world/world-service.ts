@@ -6,6 +6,7 @@ import type {
   PickUpReply,
   ResourceCounts,
   VillagerId,
+  TimeOfDayChoice,
   WeatherChoice,
   WorldChange,
   WorldIntentReply,
@@ -334,6 +335,14 @@ export class WorldService {
     this.flushSoon();
     if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
     return { ok: true, summary: choice === 'automatic' ? 'The weather changes by itself again.' : `The weather is held on ${choice}.` };
+  }
+
+  setTimeOfDay(choice: TimeOfDayChoice): EditReply {
+    const result = this.world.applyUserEdit({ type: 'setTimeOfDay', choice });
+    if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
+    this.flushSoon();
+    this.save();
+    return { ok: true, summary: choice === 'automatic' ? 'The day passes by itself again.' : `Time is held at ${choice}.` };
   }
 
   /** Switches between survival and creative at once. */

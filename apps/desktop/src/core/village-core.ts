@@ -29,6 +29,7 @@ import type {
   VillagerChangeReply,
   VillagerId,
   VillagerPatch,
+  TimeOfDayChoice,
   WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
@@ -250,6 +251,10 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
   async setViewVisible(visible: boolean): Promise<void> {
     this.viewVisible = visible;
     this.applyVisibility();
+  }
+
+  async setTimeOfDay(choice: TimeOfDayChoice): Promise<EditReply> {
+    return this.deps.world.setTimeOfDay(choice);
   }
 
   async setWeather(choice: WeatherChoice): Promise<EditReply> {

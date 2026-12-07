@@ -30,6 +30,7 @@ import type {
   VillagerId,
   VillagerPatch,
   VillagerProfile,
+  TimeOfDayChoice,
   WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
@@ -348,6 +349,11 @@ export class SimulatedBridge implements AppBridge {
   async setViewVisible(visible: boolean): Promise<void> {
     await this.ready;
     return this.core.setViewVisible(visible);
+  }
+
+  async setTimeOfDay(choice: TimeOfDayChoice): Promise<EditReply> {
+    await this.ready;
+    return this.core.setTimeOfDay(choice);
   }
 
   async setWeather(choice: WeatherChoice): Promise<EditReply> {

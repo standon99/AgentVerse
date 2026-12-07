@@ -28,7 +28,7 @@ import { defaultLandmarkDetectors, LandmarkIndex, type Landmark, type LandmarkDe
 import type { MapView } from './world/map-view.js';
 import { NatureSystem, type NatureState } from './world/nature.js';
 import { ProtectionPolicy, type ProtectedZone } from './world/protection.js';
-import { DEFAULT_CLOCK, SimClock, type ClockConfig, type DayPhase } from './world/sim-clock.js';
+import { DEFAULT_CLOCK, SimClock, isDayPhase, type ClockConfig, type DayPhase } from './world/sim-clock.js';
 import { TileGrid, type FeatureView } from './world/tile-grid.js';
 import { WorldEditor } from './world/world-editor.js';
 import { ConstructionService } from './building/construction.js';
@@ -102,7 +102,8 @@ export type UserEdit =
   /** Shows this weather and keeps it: the world's own weather changes are suspended until released. */
   | { readonly type: 'holdWeather'; readonly weather: string }
   /** Lets the weather change by itself again, from where it is. */
-  | { readonly type: 'releaseWeather' };
+  | { readonly type: 'releaseWeather' }
+  | { readonly type: 'setTimeOfDay'; readonly choice: string };
 
 /** What became of a placement request. */
 export type PlacementResult =
@@ -485,7 +486,7 @@ export class World {
       theme: s.theme,
       grid,
       ids: new IdSource(s.ids),
-      clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs),
+      clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs, s.clock),
       rng,
       zones: s.zones,
       villagers: s.villagers,
@@ -545,10 +546,14 @@ export class World {
     this.animalSystem.update(now, this.villagerMap);
     this.autonomy.update(now);
     this.displaceStranded();
+    this.publishDayPhase();
+  }
+
+  private publishDayPhase(): void {
     const phase = this.clock.phase;
     if (phase !== this.lastPhase) {
       this.lastPhase = phase;
-      this.bus.emit({ type: 'dayPhaseChanged', timeMs: now, day: this.clock.day, phase });
+      this.bus.emit({ type: 'dayPhaseChanged', timeMs: this.clock.timeMs, day: this.clock.day, phase });
       if (phase === 'dawn' || phase === 'dusk') this.note(`${phase === 'dawn' ? 'Dawn' : 'Dusk'} of day ${this.clock.day + 1}`);
     }
   }
@@ -668,14 +673,14 @@ export class World {
     return this.modeValue;
   }
 
-  /**
-   * Switches the game mode at once. Open sites stay as they are. Entering survival lets go of a
-   * held weather, since survival's weather is not chosen.
-   */
+  /** Switches the game mode at once. Entering Survival releases weather and time holds. */
   setMode(mode: GameMode): void {
     if (mode === this.modeValue) return;
     this.modeValue = mode;
-    if (mode === 'survival') this.releaseWeather();
+    if (mode === 'survival') {
+      this.releaseWeather();
+      this.chooseTimeOfDay('automatic');
+    }
     this.bus.emit({ type: 'gameModeChanged', timeMs: this.clock.timeMs, mode });
     this.note(`Switched to ${mode === 'survival' ? 'Survival' : 'Creative'}`);
   }
@@ -778,6 +783,16 @@ export class World {
   /** Open construction sites, as copies. */
   sites(): FeatureView[] {
     return this.construction.openSites().map(copyFeature);
+  }
+
+  private chooseTimeOfDay(choice: DayPhase | 'automatic'): void {
+    const before = this.clock.heldPhase;
+    const held = choice === 'automatic' ? undefined : choice;
+    if (held === before) return;
+    if (held === undefined) this.clock.releasePhase();
+    else this.clock.holdPhase(held);
+    this.publishDayPhase();
+    this.bus.emit({ type: 'dayPhaseHoldChanged', timeMs: this.clock.timeMs, held: held !== undefined });
   }
 
   // ---- Weather -------------------------------------------------------------------------------
@@ -1246,6 +1261,11 @@ export class World {
       case 'setElevation':
         if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
         return allow(() => this.editor.setElevation(edit.x, edit.y, edit.elevation, 'user'));
+      case 'setTimeOfDay': {
+        const { choice } = edit;
+        if (choice !== 'automatic' && !isDayPhase(choice)) return refuse(`unknown time of day "${String(choice)}"`);
+        return allow(() => this.chooseTimeOfDay(choice));
+      }
       case 'holdWeather': {
         if (!isWeatherKind(edit.weather)) return refuse(`unknown weather "${String(edit.weather)}"`);
         const kind = edit.weather;
@@ -1304,6 +1324,8 @@ export class World {
         return 'in Survival the ground cannot be painted; that is for Creative';
       case 'setElevation':
         return 'in Survival the land cannot be raised or lowered; that is for Creative';
+      case 'setTimeOfDay':
+        return 'in Survival the day passes by itself. Switch to Creative to choose it.';
       case 'holdWeather':
         return 'in Survival the weather cannot be chosen; it changes by itself';
       default:
@@ -1477,7 +1499,7 @@ export class World {
       width: this.grid.width,
       height: this.grid.height,
       theme: this.theme,
-      clock: { timeMs: this.clock.timeMs, dayLengthMs: this.clock.config.dayLengthMs, startHour: this.clock.config.startHour },
+      clock: { timeMs: this.clock.timeMs, dayLengthMs: this.clock.config.dayLengthMs, startHour: this.clock.config.startHour, ...this.clock.state },
       rngState: this.rng.state,
       ids: this.ids.toJSON(),
       ground: { palette, tiles },

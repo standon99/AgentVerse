@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { AppSnapshot, VillagerActivity, WeatherChoice, WorldUpdate } from '@agentverse/protocol';
+import type { AppSnapshot, TimeOfDayChoice, VillagerActivity, WeatherChoice, WorldUpdate } from '@agentverse/protocol';
 import { World } from '@agentverse/sim';
 import { LOOK_PRESETS, pickLook } from '../looks.js';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
@@ -169,6 +169,31 @@ describe('WorldService', () => {
     world.setGameMode('creative');
     expect(world.setWeather('hail' as WeatherChoice)).toEqual({ ok: false, reason: 'Unknown weather "hail".' });
     expect(world.view().weatherHeld).toBe(false);
+    await world.stop();
+  });
+
+  it('validates time choices and sends the phase and hold changes to the view', async () => {
+    const { world } = service();
+    await world.start();
+    for (const choice of ['night', 'automatic'] as const) {
+      expect(world.setTimeOfDay(choice)).toEqual({
+        ok: false, reason: 'In Survival the day passes by itself. Switch to Creative to choose it.',
+      });
+    }
+    world.setGameMode('creative');
+    expect(world.setTimeOfDay('noon' as TimeOfDayChoice)).toEqual({ ok: false, reason: 'Unknown time of day "noon".' });
+    expect(world.view().timeOfDayHeld).toBe(false);
+
+    const changes: WorldUpdate['changes'][number][] = [];
+    world.onUpdate((update) => changes.push(...update.changes));
+    expect(world.setTimeOfDay('night').ok).toBe(true);
+    expect(world.view()).toMatchObject({ dayPhase: 'night', timeOfDayHeld: true });
+    expect(changes).toContainEqual({ type: 'day-phase', phase: 'night', day: 0 });
+    expect(changes).toContainEqual({ type: 'time-of-day-hold', held: true });
+
+    world.setGameMode('survival');
+    expect(world.view()).toMatchObject({ dayPhase: 'night', timeOfDayHeld: false });
+    expect(changes).toContainEqual({ type: 'time-of-day-hold', held: false });
     await world.stop();
   });
 

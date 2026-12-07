@@ -98,6 +98,7 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     height: map.height,
     timeMs: world.timeMs,
     dayPhase: world.clock.phase,
+    timeOfDayHeld: world.clock.heldPhase !== undefined,
     weather: world.weather.kind,
     weatherHeld: world.weather.held !== undefined,
     ground,
@@ -266,6 +267,8 @@ export function translateEvent(
       return [{ type: 'villager-removed', villagerId: event.villagerId }];
     case 'villagerBusyChanged':
       return [{ type: 'busy', villagerId: event.villagerId, busy: event.busy }];
+    case 'dayPhaseHoldChanged':
+      return [{ type: 'time-of-day-hold', held: event.held }];
     case 'dayPhaseChanged':
       return [{ type: 'day-phase', phase: event.phase, day: event.day }];
     case 'villagerHeld':

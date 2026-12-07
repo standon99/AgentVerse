@@ -8,6 +8,7 @@ export interface MenuItem {
   readonly description?: Text;
   /** Starts a new group: a groove is drawn above the item. */
   readonly separatorBefore?: boolean;
+  readonly headingBefore?: { readonly title: string; readonly note: string | null };
   /** For a menu of choices: true marks the current one, false leaves room for the mark. Left out in ordinary menus. */
   readonly checked?: boolean;
   run(): void;
@@ -32,8 +33,8 @@ export class ContextMenu {
 
   /** @param title an optional line above the items, saying what they act on. */
   open(at: ScreenPoint, items: readonly MenuItem[], title?: string): void {
-    const entries = items.map((item) => {
-      const entry = el('li', { className: item.separatorBefore ? 'separated' : '', attrs: { role: item.checked === undefined ? 'menuitem' : 'none' } },
+    const entries = items.flatMap((item) => {
+      const entry = el('li', { className: item.separatorBefore && !item.headingBefore ? 'separated' : '', attrs: { role: item.checked === undefined ? 'menuitem' : 'none' } },
         el('button', { text: item.label, attrs: item.checked === undefined
           ? { type: 'button' }
           : { type: 'button', role: 'menuitemradio', 'aria-checked': String(item.checked) } },
@@ -45,7 +46,13 @@ export class ContextMenu {
         this.close();
         item.run();
       });
-      return entry;
+      if (!item.headingBefore) return [entry];
+      const { title, note } = item.headingBefore;
+      return [
+        el('li', { className: item.separatorBefore ? 'context-menu-title separated' : 'context-menu-title', text: title, attrs: { role: 'presentation' } }),
+        ...(note ? [el('li', { className: 'context-menu-note', text: note, attrs: { role: 'presentation' } })] : []),
+        entry,
+      ];
     });
     const heading = title ? [el('li', { className: 'context-menu-title', text: title, attrs: { role: 'presentation' } })] : [];
     this.element.replaceChildren(...heading, ...entries);

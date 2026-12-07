@@ -19,6 +19,7 @@ import {
   type TilePoint,
   type TrustLevel,
   type VillagerPatch,
+  type TimeOfDayChoice,
   type WeatherChoice,
   type WorldIntentRequest,
   type WorldTarget,
@@ -85,6 +86,7 @@ export class IpcRouter {
     this.handle(IPC.dropAnimal, (animalId, at) => this.service.dropAnimal(id(animalId), toTileOrNull(at)));
     this.handle(IPC.availableActions, (villagerId, actionIds) => this.service.availableActions(id(villagerId), ids(actionIds)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
+    this.handle(IPC.setTimeOfDay, (choice) => this.service.setTimeOfDay(toTimeOfDayChoice(choice)));
     this.handle(IPC.setWeather, (choice) => this.service.setWeather(toWeatherChoice(choice)));
     this.handle(IPC.setGameMode, (mode) => this.service.setGameMode(toGameMode(mode)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
@@ -226,6 +228,11 @@ export function toTileList(value: unknown): TilePoint[] {
     throw new TypeError('Expected a list of tiles');
   }
   return value.map(toTilePoint);
+}
+
+export function toTimeOfDayChoice(value: unknown): TimeOfDayChoice {
+  if (value === 'automatic' || value === 'dawn' || value === 'day' || value === 'dusk' || value === 'night') return value;
+  throw new TypeError('Expected a time of day choice');
 }
 
 const WEATHER_CHOICES: readonly WeatherChoice[] = ['automatic', 'clear', 'cloudy', 'rain', 'storm', 'fog'];
