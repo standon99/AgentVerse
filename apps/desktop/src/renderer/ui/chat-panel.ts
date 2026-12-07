@@ -2,6 +2,7 @@ import type { VillagerActivity, VillagerId } from '@agentverse/protocol';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { VillageState } from '../game/village-state.js';
+import { contextChipText } from './conversation-bubble.js';
 import { ConversationView, conversationContent } from './conversation-view.js';
 import { button, el } from './dom.js';
 import type { MatchRange } from './search-model.js';
@@ -25,6 +26,8 @@ export class ChatPanel {
   private readonly prompt: HTMLTextAreaElement;
   private readonly send: HTMLButtonElement;
   private readonly stop: HTMLButtonElement;
+  private readonly context: HTMLDivElement;
+  private readonly contextText: HTMLSpanElement;
   private villagerId: VillagerId | undefined;
 
   constructor(
@@ -44,9 +47,16 @@ export class ChatPanel {
     this.send = button('Send', () => this.submit(), 'button primary');
     this.stop = button('Stop', () => this.runOnVillager('villager.interrupt'), 'button danger');
     this.stop.title = 'Interrupt the current task';
+    this.contextText = el('span', { className: 'cb-context-text' });
+    const discard = button('×', () => this.runOnVillager('villager.discardContext'), 'cb-context-discard');
+    discard.setAttribute('aria-label', 'Discard shared context');
+    discard.title = 'Discard shared context';
+    this.context = el('div', { className: 'cb-context chat-context' }, this.contextText, discard);
+    this.context.hidden = true;
     const composer = el(
       'div',
       { className: 'chat-composer' },
+      this.context,
       this.prompt,
       el('div', { className: 'chat-actions' }, el('span', { className: 'muted small', text: 'Enter to send · Shift+Enter for a new line' }), this.stop, this.send),
     );
@@ -119,6 +129,8 @@ export class ChatPanel {
     const alert = view.activity === 'waiting-approval' || view.activity === 'has-result';
     this.panel.setSubtitle(ACTIVITY_TEXT[view.activity], alert ? 'alert' : 'normal');
     this.conversation.update(conversationContent(this.state, view));
+    this.context.hidden = view.contextFrom === undefined;
+    this.contextText.textContent = view.contextFrom ? contextChipText(view.contextFrom) : '';
     const busy = view.activity === 'working' || view.activity === 'waiting-approval';
     this.send.disabled = busy;
     this.send.title = busy ? `${view.profile.name} is busy. Stop it or wait for it to finish.` : '';
@@ -138,7 +150,7 @@ export class ChatPanel {
     }
   }
 
-  private runOnVillager(command: 'villager.interrupt' | 'villager.allow' | 'villager.deny'): void {
+  private runOnVillager(command: 'villager.interrupt' | 'villager.allow' | 'villager.deny' | 'villager.discardContext'): void {
     if (this.villagerId) {
       this.commands.execute(command, { villagerId: this.villagerId });
     }

@@ -4,7 +4,7 @@ import { describeIntent, type DirectorEvent, type LimitKind, type UsageSnapshot 
 /** The slice of the director the view is built from. `Director` satisfies it. */
 export interface DirectorReadout {
   status(): { readonly state: DirectorView['state']; readonly playing: boolean; readonly model: string; readonly nextCheckAt: number | null; readonly limit: LimitKind | null };
-  settings(): { readonly cadenceMs: number };
+  settings(): { readonly cadenceMs: number | null };
   getTheme(): string;
   instructions(): readonly { readonly id: string; readonly text: string; readonly createdAt: number; readonly progress: Readonly<Record<string, number>> }[];
   usage(): UsageSnapshot;

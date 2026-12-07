@@ -74,6 +74,51 @@ describe('DirectorService', () => {
     expect(second.service.view()).toMatchObject({ playing: false, theme: 'a quiet hamlet', instructions: [{ text: 'plant saplings' }] });
   });
 
+  it('saves and restores Never (off) cadence, and an old document without it still loads', async () => {
+    const first = setup();
+    await first.service.start(World.generate({ seed: 3, villagerCount: 4 }));
+    first.service.command({ type: 'set-cadence', cadenceMs: null });
+    first.service.command({ type: 'play' });
+    first.service.command({ type: 'instruct', text: 'wait quietly' });
+    expect(first.service.view()).toMatchObject({ state: 'off', playing: true, cadenceMs: null });
+    await first.service.stop();
+    expect(first.store.saved).toMatchObject({ director: { settings: { cadenceMs: null }, playing: true } });
+
+    const second = setup(first.store);
+    await second.service.start(World.generate({ seed: 3, villagerCount: 4 }));
+    expect(second.service.view()).toMatchObject({ state: 'off', playing: false, cadenceMs: null, instructions: [{ text: 'wait quietly' }] });
+    await second.service.stop();
+
+    const legacy = setup();
+    const raw = {
+      format: 'agent-village/director-host',
+      version: 1,
+      brain: { kind: 'scripted' },
+      director: {
+        format: 'agent-village-director',
+        version: 1,
+        playing: false,
+        theme: '',
+        settings: { cadenceMs: 60_000, followUpGapMs: 10_000, maxCallsPerHour: 90, dailyTokenBudget: 1_000_000 },
+        instructions: [],
+        nextInstruction: 1,
+        meter: {
+          calls: 0,
+          usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+          costUsd: 0,
+          unpriced: false,
+          day: '2026-12-07',
+          dayTokens: 0,
+          recentCalls: [],
+        },
+      },
+    };
+    await legacy.store.save(raw);
+    await legacy.service.start(World.generate({ seed: 3, villagerCount: 2 }));
+    expect(legacy.service.view().cadenceMs).toBe(60_000);
+    expect(legacy.service.view().state).toBe('paused');
+  });
+
   it('switches brains, and explains that the preview cannot use Claude', async () => {
     const { service, time } = setup();
     await service.start(World.generate({ seed: 3, villagerCount: 4 }));

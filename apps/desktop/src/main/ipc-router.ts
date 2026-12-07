@@ -12,12 +12,14 @@ import {
   type GameMode,
   type ImportRequest,
   type PlaceableCatalogue,
+  type HostUsageSample,
   type PerformanceBridge,
   type PerformanceMachine,
   type PermissionDecision,
   type ProviderId,
   type TilePoint,
   type TrustLevel,
+  type UsageBridge,
   type VillagerPatch,
   type TimeOfDayChoice,
   type WeatherChoice,
@@ -25,6 +27,7 @@ import {
   type WorldTarget,
   type WorldUpdate,
 } from '@agentverse/protocol';
+import type { UsageSampler } from './usage/usage-sampler.js';
 
 /** The slice of Electron's `ipcMain` the router uses. */
 export interface IpcRegistrar {
@@ -33,7 +36,7 @@ export interface IpcRegistrar {
 }
 
 /** Anything the main process pushes to the view. */
-export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine;
+export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine | HostUsageSample;
 
 /** Where pushed messages go: the village window, if it is open. */
 export interface RendererSink {
@@ -54,15 +57,24 @@ export class IpcRouter {
 
   constructor(
     private readonly ipc: IpcRegistrar,
-    private readonly service: Omit<AppBridge, keyof PerformanceBridge>,
+    private readonly service: Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge>,
     private readonly sink: RendererSink,
     private readonly performance: PerformanceBridge,
+    private readonly usage: UsageSampler,
   ) {}
 
   register(): void {
     this.handle(IPC.getPerformanceMachine, (...args) => {
       if (args.length !== 0) throw new Error('Expected no arguments');
       return this.performance.getPerformanceMachine();
+    });
+    this.handle(IPC.startUsage, async (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      this.usage.start((sample) => this.sink.send(IPC.usageSample, sample));
+    });
+    this.handle(IPC.stopUsage, async (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      this.usage.stop();
     });
     this.handle(IPC.getSnapshot, () => this.service.getSnapshot());
     this.handle(IPC.sendPrompt, (id, text) => this.service.sendPrompt(str(id), str(text)));
@@ -136,6 +148,7 @@ export class IpcRouter {
   }
 
   dispose(): void {
+    this.usage.stop();
     for (const channel of this.channels) {
       this.ipc.removeHandler(channel);
     }
@@ -318,6 +331,8 @@ export function toDirectorCommand(value: unknown): DirectorCommand {
       return { type: 'set-theme', text: str(r['text']).slice(0, 2000) };
     case 'set-cadence': {
       const cadenceMs = r['cadenceMs'];
+      // Null is Never: the orchestrator is off. A number is a pace, clamped later by the director.
+      if (cadenceMs === null) return { type: 'set-cadence', cadenceMs: null };
       if (typeof cadenceMs !== 'number' || !Number.isFinite(cadenceMs)) {
         throw new TypeError('Expected a cadence in milliseconds');
       }

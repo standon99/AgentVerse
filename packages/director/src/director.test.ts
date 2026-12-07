@@ -117,6 +117,50 @@ describe('play, pause and cadence', () => {
     expect(model.requests).toHaveLength(3);
     expect(ofType('planRequested').at(-1)?.trigger).toBe('visible');
   });
+
+  it('makes no model call while Never (off), keeps instructions, and resumes in the remembered play state', async () => {
+    director.play();
+    await run(1000);
+    expect(model.requests).toHaveLength(1);
+
+    director.updateSettings({ cadenceMs: null });
+    expect(director.status()).toMatchObject({ state: 'off', playing: true, nextCheckAt: null });
+    expect(director.settings().cadenceMs).toBeNull();
+    director.instruct('dam the stream');
+    world.addVillager('extra', 'Extra');
+    await run(10 * 60_000);
+    expect(model.requests).toHaveLength(1);
+    expect(director.instructions()).toHaveLength(1);
+    expect(time.pending).toBe(0);
+
+    director.updateSettings({ cadenceMs: 30_000 });
+    expect(director.status().state).not.toBe('off');
+    expect(director.status().playing).toBe(true);
+    await run(1000);
+    expect(model.requests).toHaveLength(2);
+
+    director.updateSettings({ cadenceMs: null });
+    director.pause();
+    expect(director.status()).toMatchObject({ state: 'off', playing: false });
+    director.updateSettings({ cadenceMs: 60_000 });
+    await run(60_000);
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('restores a Never cadence and the remembered playing flag without calling the model', async () => {
+    director.updateSettings({ cadenceMs: null });
+    director.play();
+    director.instruct('plant saplings');
+    const snap = JSON.parse(JSON.stringify(director.snapshot())) as unknown;
+    expect((snap as { settings: { cadenceMs: unknown } }).settings.cadenceMs).toBeNull();
+
+    const other = new Director({ world, model, clock: time, scheduler: time });
+    expect(other.restore(snap)).toBe(true);
+    expect(other.settings().cadenceMs).toBeNull();
+    expect(other.status()).toMatchObject({ state: 'off', playing: true });
+    await run(10 * 60_000);
+    expect(model.requests).toHaveLength(0);
+  });
 });
 
 describe('instructions', () => {

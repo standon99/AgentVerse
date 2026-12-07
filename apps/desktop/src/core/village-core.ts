@@ -3,6 +3,7 @@ import type {
   AnimalDropReply,
   AppBridge,
   PerformanceBridge,
+  UsageBridge,
   AppSnapshot,
   ClaudeCodeListing,
   CredentialStatus,
@@ -65,7 +66,7 @@ export interface VillageCoreDeps {
  * profiles (one per inhabitant), then the link from conversation state to the world, then the
  * director, which plans over the finished world.
  */
-export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
+export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge> {
   private viewVisible = true;
   private hostVisible = true;
   private unsubscribeLink: (() => void) | undefined;

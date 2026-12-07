@@ -2,6 +2,7 @@ import type {
   AgentEventListener,
   AnimalDropReply,
   AppBridge,
+  HostUsageSample,
   PerformanceMachine,
   AppSnapshot,
   ClaudeCodeListing,
@@ -52,6 +53,7 @@ import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
 import { buildCity } from './city-scenario.js';
 import { buildTown } from './town-scenario.js';
 import { buildStarter } from './starter-scenario.js';
+import { PreviewUsage } from './preview-usage.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
 /** Notable starting states for the browser preview, chosen with `?scenario=<name>`. */
@@ -154,6 +156,7 @@ type PreviewNavigator = Navigator & {
 export class SimulatedBridge implements AppBridge {
   private readonly battery = (globalThis.navigator as PreviewNavigator | undefined)?.getBattery?.()
     .catch(() => undefined);
+  private readonly previewUsage = new PreviewUsage();
 
   async getPerformanceMachine(): Promise<PerformanceMachine> {
     const battery = await this.battery;
@@ -181,6 +184,18 @@ export class SimulatedBridge implements AppBridge {
       subscribed = false;
       void this.battery?.then((battery) => battery?.removeEventListener('chargingchange', report));
     };
+  }
+
+  async startUsage(): Promise<void> {
+    this.previewUsage.start();
+  }
+
+  async stopUsage(): Promise<void> {
+    this.previewUsage.stop();
+  }
+
+  onUsageSample(listener: (sample: HostUsageSample) => void): () => void {
+    return this.previewUsage.subscribe(listener);
   }
 
   readonly seed: number;

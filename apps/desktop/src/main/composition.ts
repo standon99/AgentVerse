@@ -19,6 +19,7 @@ import { DiskWorkspaceProvisioner } from './disk-workspace-provisioner.js';
 import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
 import { IpcRouter } from './ipc-router.js';
 import { performanceMachine } from './performance-machine.js';
+import { createElectronUsageSampler } from './usage/electron-usage.js';
 import { JsonFileDocumentStore } from './json-document-store.js';
 import { JsonFileVillageStore, safeSegment } from './json-file-village-store.js';
 import { EncryptedFileSecretStore } from './secret-store.js';
@@ -125,14 +126,16 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
 
   const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' } });
 
+  const usage = createElectronUsageSampler(options.platform);
   const window = new VillageWindow({
     preloadPath: join(options.mainDir, '../preload/index.cjs'),
     rendererDir: join(options.mainDir, '../renderer'),
     devServerUrl: options.devServerUrl,
     onVisibilityChange: (visible) => core.setHostVisible(visible),
+    onClosed: () => usage.stop(),
   });
 
-  const router = new IpcRouter(ipcMain, core, window, performanceMachine);
+  const router = new IpcRouter(ipcMain, core, window, performanceMachine, usage);
   router.register();
   await core.start();
   window.open();

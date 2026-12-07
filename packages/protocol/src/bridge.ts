@@ -152,6 +152,27 @@ export interface PerformanceBridge {
   onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void;
 }
 
+/**
+ * One reading of this app's own resource use. Null means the host cannot say.
+ * `gpuKnown` is false until the host has decided, so the view can show that it is still measuring.
+ */
+export interface HostUsageSample {
+  readonly cpuPercent: number | null;
+  readonly memoryMb: number | null;
+  readonly gpuPercent: number | null;
+  readonly gpuKnown: boolean;
+}
+
+/**
+ * Resource samples for the performance menu. Nothing is read until `startUsage`, and `stopUsage`
+ * ends the timer and any helper process.
+ */
+export interface UsageBridge {
+  startUsage(): Promise<void>;
+  stopUsage(): Promise<void>;
+  onUsageSample(listener: (sample: HostUsageSample) => void): () => void;
+}
+
 /** What became of adding or removing a villager in the town register. */
 export type VillagerChangeReply =
   | { readonly ok: true; readonly villagerId: VillagerId; readonly summary: string }
@@ -169,12 +190,15 @@ export interface RegisterBridge {
 }
 
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, RegisterBridge, ImportBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
   getPerformanceMachine: 'village:get-performance-machine',
   performanceMachine: 'village:performance-machine',
+  startUsage: 'village:start-usage',
+  stopUsage: 'village:stop-usage',
+  usageSample: 'village:usage-sample',
   getSnapshot: 'village:get-snapshot',
   sendPrompt: 'village:send-prompt',
   resolvePermission: 'village:resolve-permission',
@@ -227,4 +251,4 @@ export const IPC = {
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;
+export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.usageSample, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;

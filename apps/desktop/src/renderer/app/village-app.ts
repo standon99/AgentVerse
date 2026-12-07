@@ -40,6 +40,7 @@ import type { InlineConfirm } from '../ui/inline-confirm.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import type { ShareBubble } from '../ui/share-bubble.js';
 import { shareChoices } from '../ui/share-choices.js';
+import { runShareContext, sharePairs } from './share-context.js';
 import { SearchBar } from '../ui/search-bar.js';
 import type { SearchResult } from '../ui/search-model.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
@@ -1203,18 +1204,20 @@ export class VillageApp implements HitTester {
     commands.register('villager.update', { run: ({ villagerId, patch }) => bridge.updateVillager(villagerId, patch) });
     commands.register('villager.discardContext', { run: ({ villagerId }) => bridge.discardContext(villagerId) });
     commands.register('villager.shareContext', {
-      run: async ({ carriedId, targetId, direction }) => {
-        const pairs: readonly (readonly [VillagerId, VillagerId])[] =
-          direction === 'carried-tells-target' ? [[carriedId, targetId]] : direction === 'target-tells-carried' ? [[targetId, carriedId]] : [[carriedId, targetId], [targetId, carriedId]];
-        for (const [from, to] of pairs) {
-          const reply = await bridge.shareContext(from, to);
-          if (reply.ok) {
-            this.deps.toasts.show(`${view(from)?.profile.name ?? 'A villager'} shared their context with ${view(to)?.profile.name ?? 'another villager'}.`, 'info');
-          } else {
-            this.deps.toasts.show(reply.reason, 'refusal');
-          }
-        }
-      },
+      run: ({ carriedId, targetId, direction }) =>
+        runShareContext(
+          {
+            shareContext: (from, to) => bridge.shareContext(from, to),
+            nameOf: (id) => view(id)?.profile.name,
+            toast: (text, tone) => this.deps.toasts.show(text, tone),
+            // Show the "Has context from" note at once in the listener's conversation.
+            showReceived: (listenerId) => {
+              this.closeTransientUi();
+              this.deps.conversation.open(listenerId);
+            },
+          },
+          sharePairs(direction, carriedId, targetId),
+        ),
     });
     commands.register('credentials.save', { run: async ({ key }) => void (await bridge.setApiKey(key)) });
     commands.register('credentials.clear', { run: async () => void (await bridge.clearApiKey()) });

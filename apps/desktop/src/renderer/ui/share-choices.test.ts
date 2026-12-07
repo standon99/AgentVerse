@@ -33,3 +33,16 @@ describe('shareChoices', () => {
     expect(choices.map((c) => c.label)).toEqual(['Mia tells Bram', 'Bram tells Mia', 'Both ways']);
   });
 });
+
+describe('shareChoices never leaves a greyed choice without a reason', () => {
+  it('gives every disabled choice a plain reason, and no reason to an enabled one', () => {
+    for (const carriedSpoke of [true, false]) {
+      for (const targetSpoke of [true, false]) {
+        const choices = shareChoices({ name: 'Mia', hasConversation: carriedSpoke }, { name: 'Bram', hasConversation: targetSpoke });
+        for (const choice of choices) {
+          expect(Boolean(choice.reason)).toBe(!choice.enabled);
+        }
+      }
+    }
+  });
+});

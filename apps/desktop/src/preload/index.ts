@@ -6,6 +6,7 @@ import {
   type AppBridge,
   type AppSnapshot,
   type DirectorView,
+  type HostUsageSample,
   type PlaceableCatalogue,
   type WorldUpdate,
 } from '@agentverse/protocol';
@@ -25,6 +26,9 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 const bridge: AppBridge = {
   getPerformanceMachine: () => ipcRenderer.invoke(IPC.getPerformanceMachine),
   onPerformanceMachine: (listener) => subscribe(IPC.performanceMachine, listener),
+  startUsage: () => ipcRenderer.invoke(IPC.startUsage),
+  stopUsage: () => ipcRenderer.invoke(IPC.stopUsage),
+  onUsageSample: (listener) => subscribe<HostUsageSample>(IPC.usageSample, listener),
 
   getSnapshot: () => ipcRenderer.invoke(IPC.getSnapshot),
   sendPrompt: (villagerId, text) => ipcRenderer.invoke(IPC.sendPrompt, villagerId, text),

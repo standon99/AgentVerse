@@ -50,8 +50,8 @@ const REFUSAL_MEMORY_MS = 3 * 60_000;
  * villager intents by asking a `DirectorModel` for a plan, submits the plan through the world's
  * single validated entry point, and feeds the results back into the next prompt.
  *
- * It spends nothing when there is nothing to do: no call while paused or hidden, with no free
- * villager, or when nothing relevant changed since the last plan; and it stops at an hourly call
+ * It spends nothing when there is nothing to do: no call while off (`cadenceMs` null), paused or
+ * hidden, with no free villager, or when nothing relevant changed since the last plan; and it stops at an hourly call
  * limit and a daily token budget, leaving villagers to the sim's scripted life. One request runs
  * at a time; anything that asks for a plan meanwhile is queued behind it. Nothing it does throws
  * into the host: failures become `error` events.
@@ -112,6 +112,7 @@ export class Director {
   // ---- Play, pause, visibility, settings ----------------------------------------------------
 
   play(): void {
+    // Off still remembers play: the panel button is disabled, but restore and a later pace need the flag.
     if (this.playing) return;
     this.playing = true;
     this.armAt(this.soonest(), 'play');
@@ -149,10 +150,18 @@ export class Director {
     return this.settingsValue;
   }
 
-  /** Changes settings; values outside their bounds are clamped. */
+  /** Changes settings; values outside their bounds are clamped. Null cadence turns the loop off. */
   updateSettings(change: Partial<DirectorSettings>): DirectorSettings {
+    const wasOff = this.settingsValue.cadenceMs === null;
     this.settingsValue = clampSettings(this.settingsValue, change);
-    if (this.active()) {
+    const nowOff = this.settingsValue.cadenceMs === null;
+    if (nowOff) {
+      // Drop anything waiting to call the model. The playing flag is left as it was.
+      this.queued = null;
+      this.disarm();
+    } else if (wasOff) {
+      if (this.playing && this.visible) this.armAt(this.soonest(), 'cadence');
+    } else if (this.active()) {
       this.disarm();
       this.armCadence();
     }
@@ -204,6 +213,8 @@ export class Director {
     this.book.push(instruction);
     this.dirty = true;
     this.emit({ type: 'instructionAdded', at: now, instruction });
+    // Off keeps the instruction on the list and does not ask the model. A later pace acts on it.
+    if (this.settingsValue.cadenceMs === null) return instruction;
     if (!this.playing) this.skip('paused', 'Instruction saved. The director will act on it when you press play.');
     else if (!this.visible) this.skip('hidden', 'Instruction saved. The director will act on it when the village is shown again.');
     else if (this.inFlight !== null) this.queued = 'instruction';
@@ -283,7 +294,7 @@ export class Director {
   // ---- Scheduling ---------------------------------------------------------------------------
 
   private active(): boolean {
-    return this.playing && this.visible;
+    return this.settingsValue.cadenceMs !== null && this.playing && this.visible;
   }
 
   /** Now, or when the follow-up gap since the last call has passed. */
@@ -297,8 +308,10 @@ export class Director {
    * pushes the next one a full cadence out rather than re-firing at once.
    */
   private armCadence(): void {
+    const cadence = this.settingsValue.cadenceMs;
+    if (cadence === null) return;
     const now = this.clock.now();
-    this.armAt(Math.max(now, (this.lastLookAt ?? now) + this.settingsValue.cadenceMs), 'cadence');
+    this.armAt(Math.max(now, (this.lastLookAt ?? now) + cadence), 'cadence');
   }
 
   /** Arms the single timer for `at`, unless it is already armed for something sooner. */
@@ -329,7 +342,8 @@ export class Director {
   }
 
   private async considerUnsafe(trigger: PlanTrigger): Promise<void> {
-    if (!this.active()) return;
+    // Off never reaches the model, even if a timer or a queued trigger was already in hand.
+    if (this.settingsValue.cadenceMs === null || !this.active()) return;
     if (this.inFlight !== null) {
       this.queued ??= trigger;
       return;
@@ -591,6 +605,7 @@ export class Director {
   }
 
   private state(): DirectorState {
+    if (this.settingsValue.cadenceMs === null) return 'off';
     if (!this.playing) return 'paused';
     if (!this.visible) return 'hidden';
     if (this.inFlight !== null) return 'planning';

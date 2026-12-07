@@ -47,6 +47,7 @@ import { WakePopup } from './ui/wake-popup.js';
  * pointer source and the text entry.
  */
 async function main(): Promise<void> {
+  const root = requireElement('village-root');
   const stage = requireElement('stage');
   const overlay = requireElement('overlay');
   const panels = requireElement('panels');
@@ -80,8 +81,13 @@ async function main(): Promise<void> {
   const director = new DirectorState(bridge);
   const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect()]);
 
-  const commands = new CommandRegistry<VillageCommands>((command, error) => console.error(`Command ${command} failed`, error));
-  const toasts = new Toasts(overlay);
+  // Toasts sit on the root so an open side panel cannot cover them.
+  const toasts = new Toasts(root);
+  const commands = new CommandRegistry<VillageCommands>((command, error) => {
+    console.error(`Command ${command} failed`, error);
+    const detail = error instanceof Error ? error.message : String(error);
+    toasts.show(detail || `Something went wrong (${command}).`, 'refusal');
+  });
   const editor = new EditorController({ bridge, world, notify: (text, tone) => toasts.show(text, tone) });
   await editor.connect();
   const scene = await VillageScene.create(stage, art, world);
@@ -100,7 +106,11 @@ async function main(): Promise<void> {
     preference.save(selected);
     choice = selected;
     applyPerformance();
-  }, choice, machine);
+  }, choice, machine, {
+    start: () => void bridge.startUsage().catch((error: unknown) => console.error('Could not start usage sampling', error)),
+    stop: () => void bridge.stopUsage().catch((error: unknown) => console.error('Could not stop usage sampling', error)),
+    onSample: (listener) => bridge.onUsageSample(listener),
+  });
   const sounds = soundPreference(window.localStorage);
   let soundOn = sounds.load();
   const audio = new VillageAudio({ performanceLevel: () => level, muted: !soundOn });
@@ -206,9 +216,10 @@ async function main(): Promise<void> {
   audio.setHidden(visibility.isHidden());
   const loop = new RenderLoop(
     {
-      frame: (deltaMs) => {
+      frame: (deltaMs, timeMs) => {
         bindings.refreshHover();
         app.frame(deltaMs);
+        performanceButton.noteFrame(timeMs);
       },
       isActive: () => app.isActive(),
     },

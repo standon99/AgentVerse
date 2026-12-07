@@ -1,6 +1,9 @@
 export interface DirectorSettings {
-  /** How often the director may look at the world on its own, in real milliseconds. */
-  readonly cadenceMs: number;
+  /**
+   * How often the director may look at the world on its own, in real milliseconds.
+   * Null means off: no timer, no model call, no assignments and no cost.
+   */
+  readonly cadenceMs: number | null;
   /**
    * The shortest gap between calls set off by progress on a standing instruction (a villager the
    * director sent finished or failed). Lets multi-step goals move on without waiting a full
@@ -27,16 +30,30 @@ export const SETTING_BOUNDS: { readonly [K in keyof DirectorSettings]: readonly 
   dailyTokenBudget: [1_000, 100_000_000],
 };
 
-/** Merges a change into settings, clamping every value into its bounds. */
+const NUMERIC_SETTINGS = ['followUpGapMs', 'maxCallsPerHour', 'dailyTokenBudget'] as const;
+
+/**
+ * Merges a change into settings, clamping every number into its bounds.
+ * `cadenceMs: null` is kept as off; a missing cadence leaves the previous one, so an old document
+ * that only has a number loads as that number.
+ */
 export function clampSettings(base: DirectorSettings, change: Partial<DirectorSettings>): DirectorSettings {
-  const out: Record<keyof DirectorSettings, number> = { ...base };
-  for (const key of Object.keys(SETTING_BOUNDS) as (keyof DirectorSettings)[]) {
+  const out: { -readonly [K in keyof DirectorSettings]: DirectorSettings[K] } = { ...base, cadenceMs: clampCadence(base.cadenceMs, change.cadenceMs) };
+  for (const key of NUMERIC_SETTINGS) {
     const v = change[key];
     if (typeof v !== 'number' || !Number.isFinite(v)) continue;
     const [lo, hi] = SETTING_BOUNDS[key];
     out[key] = Math.round(Math.min(hi, Math.max(lo, v)));
   }
-  // A follow-up may come sooner than the cadence, never later.
-  out.followUpGapMs = Math.min(out.followUpGapMs, out.cadenceMs);
+  // A follow-up may come sooner than the cadence, never later. Off has no cadence to fit under.
+  if (out.cadenceMs !== null) out.followUpGapMs = Math.min(out.followUpGapMs, out.cadenceMs);
   return out;
+}
+
+function clampCadence(current: number | null, next: number | null | undefined): number | null {
+  if (next === undefined) return current;
+  if (next === null) return null;
+  if (typeof next !== 'number' || !Number.isFinite(next)) return current;
+  const [lo, hi] = SETTING_BOUNDS.cadenceMs;
+  return Math.round(Math.min(hi, Math.max(lo, next)));
 }

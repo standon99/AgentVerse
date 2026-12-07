@@ -74,16 +74,16 @@ describe('bird scheduler', () => {
     expect(collectBirds(3, 12, 1, 4, 0)).toEqual([]);
   });
 
-  it('keeps chirps short, inside 2.5 to 6 kHz, in phrases of 2 to 5, with gaps of 2 to 8 seconds', () => {
+  it('keeps chirps short, inside 1.5 to 3.6 kHz, in phrases of 2 to 5, with gaps of 2 to 8 seconds', () => {
     const notes = collectBirds(11, 40, 1, 4, 0.55);
     expect(notes.length).toBeGreaterThan(8);
     for (const note of notes) {
       expect(note.duration).toBeGreaterThanOrEqual(0.04);
       expect(note.duration).toBeLessThan(CHIRP_MAX_SEC);
-      expect(note.fromHz).toBeGreaterThanOrEqual(2500);
-      expect(note.fromHz).toBeLessThanOrEqual(6000);
-      expect(note.toHz).toBeGreaterThanOrEqual(2500);
-      expect(note.toHz).toBeLessThanOrEqual(6000);
+      expect(note.fromHz).toBeGreaterThanOrEqual(1500);
+      expect(note.fromHz).toBeLessThanOrEqual(3600);
+      expect(note.toHz).toBeGreaterThanOrEqual(1500);
+      expect(note.toHz).toBeLessThanOrEqual(3600);
       expect(note.pan).toBe(BIRD_BANDS[note.bird]?.pan);
       expect(note.gain).toBeGreaterThan(0);
       expect(note.gain).toBeLessThanOrEqual(CHIRP_GAIN * 0.55 * 1.25);
@@ -114,14 +114,14 @@ describe('bird scheduler', () => {
 });
 
 describe('cricket scheduler', () => {
-  it('pulses near 4 to 5 kHz for half a second, with a short rest, and is exact for a seed', () => {
+  it('pulses between 2.4 and 3 kHz for half a second, with a short rest, and is exact for a seed', () => {
     const notes = collectCrickets(9, 20, 3, 0.8);
     expect(notes).toEqual(collectCrickets(9, 20, 3, 0.8));
     expect(collectCrickets(9, 10, 3, 0)).toEqual([]);
     expect(notes.length).toBeGreaterThan(6);
     for (const note of notes) {
-      expect(note.freqHz).toBeGreaterThanOrEqual(4000);
-      expect(note.freqHz).toBeLessThanOrEqual(5000);
+      expect(note.freqHz).toBeGreaterThanOrEqual(2400);
+      expect(note.freqHz).toBeLessThanOrEqual(3000);
       expect(note.pulseHz).toBeGreaterThanOrEqual(30);
       expect(note.pulseHz).toBeLessThanOrEqual(50);
       expect(note.duration).toBe(CRICKET_BURST_SEC);

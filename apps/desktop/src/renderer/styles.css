@@ -255,6 +255,25 @@ p {
   cursor: default;
 }
 
+.performance-usage-detail {
+  margin-top: var(--u2);
+  padding: var(--u2) var(--u3);
+  background: var(--c-slot);
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-slot-lo);
+}
+
+.performance-usage-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.performance-usage-line {
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  color: var(--c-slot-text);
+}
+
 /* A menu of choices: a mark in front of the current one, and room for it in front of the rest. */
 /* ---- Notice banner and preview tag ---- */
 .notice-banner {
@@ -1048,9 +1067,11 @@ p {
   align-items: center;
   gap: var(--u3);
   pointer-events: none;
+  z-index: 50;
 }
 
-#overlay > .toasts {
+#overlay > .toasts,
+#village-root > .toasts {
   pointer-events: none;
 }
 
@@ -1850,6 +1871,23 @@ p {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: var(--u2);
+}
+
+.share-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u1);
+}
+
+.share-choice .button {
+  width: 100%;
+}
+
+.share-choice-reason {
+  margin: 0;
+  padding: 0 var(--u2);
 }
 
 .cb-context {

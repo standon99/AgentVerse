@@ -42,19 +42,19 @@ export interface CricketBurst {
   cricket: number;
 }
 
-/** Pitch band and stereo seat of one bird. Every band sits inside 2.5 to 6 kHz. */
+/** Pitch band and stereo seat of one bird. Every band sits inside 1.5 to 3.6 kHz: higher than that the chirps turn piercing. */
 export const BIRD_BANDS: readonly { readonly lo: number; readonly hi: number; readonly pan: number }[] = [
-  { lo: 2500, hi: 4200, pan: -0.45 },
-  { lo: 3100, hi: 5100, pan: -0.15 },
-  { lo: 2700, hi: 4600, pan: 0.2 },
-  { lo: 3800, hi: 6000, pan: 0.5 },
+  { lo: 1500, hi: 2500, pan: -0.45 },
+  { lo: 1900, hi: 3000, pan: -0.15 },
+  { lo: 1650, hi: 2750, pan: 0.2 },
+  { lo: 2300, hi: 3600, pan: 0.5 },
 ];
 
-/** Two or three crickets, a few hundred hertz apart and panned apart, all near 4 to 5 kHz. */
+/** Two or three crickets, a few hundred hertz apart and panned apart, all between 2.4 and 3 kHz. */
 export const CRICKETS: readonly { readonly freq: number; readonly pan: number }[] = [
-  { freq: 4180, pan: -0.48 },
-  { freq: 4540, pan: 0.06 },
-  { freq: 4910, pan: 0.52 },
+  { freq: 2450, pan: -0.48 },
+  { freq: 2680, pan: 0.06 },
+  { freq: 2920, pan: 0.52 },
 ];
 
 /** Peak gain of one chirp before the birds' ambient level scales it. Kept low: a garden, not an alarm. */

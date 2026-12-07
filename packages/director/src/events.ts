@@ -21,14 +21,14 @@ export type SkipReason = 'paused' | 'hidden' | 'no_free_villagers' | 'nothing_ch
 
 export type LimitKind = 'calls_per_hour' | 'daily_tokens';
 
-export type DirectorState = 'paused' | 'hidden' | 'limited' | 'planning' | 'waiting';
+export type DirectorState = 'off' | 'paused' | 'hidden' | 'limited' | 'planning' | 'waiting';
 
 export interface DirectorStatus {
   readonly state: DirectorState;
   readonly playing: boolean;
   readonly visible: boolean;
   readonly model: string;
-  /** When the director next looks at the world on its own; null while paused or hidden. */
+  /** When the director next looks at the world on its own; null while off, paused or hidden. */
   readonly nextCheckAt: number | null;
   readonly limit: LimitKind | null;
 }
