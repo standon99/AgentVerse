@@ -97,6 +97,7 @@ npm run package
 | `T` | Open or close the town hall |
 | `B` | Open or close the map editor |
 | `Ctrl+F` (`Cmd+F` on a Mac) | Put the cursor in the search bar |
+| `M` | Turn the sound on or off |
 
 ## Learn more
 
