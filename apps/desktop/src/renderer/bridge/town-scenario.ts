@@ -44,6 +44,8 @@ export function buildTownLayout(world: World): { world: World; main: readonly Po
   world.completeConstructionNow();
 
   // Sow both fields in rows of different ages, as a week of farming would leave them.
+  const mode = world.mode;
+  world.setMode('creative');
   const stages = ['crop_seedling', 'crop_growing', 'crop_ripe'] as const;
   for (const [plot, w, h] of [[field, 6, 4], [yard, 4, 3]] as const) {
     if (!plot) continue;
@@ -55,8 +57,10 @@ export function buildTownLayout(world: World): { world: World; main: readonly Po
     }
   }
 
+  world.setMode(mode);
+
   // One building site in progress: a hut, materials all in and the work well under way.
-  const site = place({ placeable: 'hut', near: mainAt(-16) });
+  const site = world.place({ placeable: 'hut', near: mainAt(-16), source: 'director' });
   return { world: site.accepted ? withSiteProgress(world, 0.45) : world, main, nodes };
 }
 

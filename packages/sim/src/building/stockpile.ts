@@ -1,3 +1,4 @@
+import { isMaterial } from './game-mode.js';
 import type { EventBus } from '../core/event-bus.js';
 import { formatPoint, octile, type Point } from '../core/geometry.js';
 import type { SimEvent } from '../events.js';
@@ -29,7 +30,7 @@ export class Stockpile {
   constructor(deps: StockpileDeps, ledger: StockLedger = {}) {
     this.d = deps;
     for (const [id, items] of Object.entries(ledger)) {
-      const kept = Object.fromEntries(Object.entries(items).filter(([, n]) => n > 0));
+      const kept = clean(items);
       if (Object.keys(kept).length > 0) this.held.set(id, kept);
     }
   }
@@ -144,7 +145,7 @@ function clean(items: Readonly<Record<string, number>>): Record<string, number> 
   return Object.fromEntries(Object.entries(items).filter(([, n]) => n > 0));
 }
 
-/** "8 wood and 3 stone", "5 wood", "2 wood, 3 stone and 1 seeds". */
+/** "8 wood and 3 stone", "5 wood". */
 function describe(items: Readonly<Record<string, number>>): string {
   const parts = Object.entries(items).map(([k, n]) => `${n} ${k}`);
   return parts.length <= 1 ? (parts[0] ?? 'nothing') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;

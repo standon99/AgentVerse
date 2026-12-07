@@ -16,7 +16,7 @@ const YARD: SketchOptions = {
 
 describe('construction', () => {
   it('construct: brings what the villager carries, then works the site until it becomes the real thing', () => {
-    const world = withInventory(sketchWorld(YARD), { mia: { wood: 6, stone: 2 } });
+    const world = withInventory(sketchWorld({ ...YARD, mode: 'survival' }), { mia: { wood: 6, stone: 2 } });
     const r = world.place({ placeable: 'hut', at: { x: 9, y: 1 }, source: 'user' });
     expect(r.accepted).toBe(true);
     const events: SimEvent[] = [];
@@ -38,7 +38,7 @@ describe('construction', () => {
   });
 
   it('construct is refused to a villager carrying nothing a site lacks', () => {
-    const world = sketchWorld(YARD);
+    const world = sketchWorld({ ...YARD, mode: 'survival' });
     world.place({ placeable: 'well', at: { x: 9, y: 1 }, source: 'user' });
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition', reason: expect.stringContaining('4 stone') });
   });
@@ -72,7 +72,7 @@ describe('construction', () => {
 
 describe('the town hall', () => {
   it('is a stock 4 by 3 housing kind that costs more and takes longer than the storehouse', () => {
-    const world = sketchWorld({ rows: Array.from({ length: 8 }, () => '............'), villagers: { mia: [0, 7] } });
+    const world = sketchWorld({ mode: 'survival', rows: Array.from({ length: 8 }, () => '............'), villagers: { mia: [0, 7] } });
     const hall = world.placeables.get('town_hall');
     const store = world.placeables.get('storehouse');
     expect(hall).toMatchObject({ category: 'housing', footprint: { w: 4, h: 3 }, becomes: { feature: 'town_hall' }, custom: false });
@@ -87,29 +87,25 @@ describe('the town hall', () => {
 });
 
 describe('farming', () => {
-  it('sow, grow through three stages, harvest food and seeds, eat the food', () => {
-    const world = withInventory(sketchWorld(YARD), { mia: { seeds: 1 } });
+  it('sow, grow through three stages, harvest without using or yielding inventory', () => {
+    const world = sketchWorld(YARD);
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'sow', target: { type: 'tile', x: 1, y: 6 }, source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
     expect(world.map.featureAt(1, 6)?.kind).toBe('crop_seedling');
-    expect(world.villager('mia')?.inventory['seeds']).toBeUndefined();
-    expect(world.submitIntent({ villagerId: 'mia', actionId: 'sow', target: { type: 'tile', x: 2, y: 6 }, source: 'user' })).toMatchObject({ accepted: false, code: 'missing_resources' });
+    expect(world.villager('mia')?.inventory).toEqual({});
     expect(world.submitIntent({ villagerId: 'otto', actionId: 'sow', target: { type: 'tile', x: 6, y: 6 }, source: 'user' })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
     world.setWeather('clear', 60 * 60_000);
     runUntil(world, () => world.map.featureAt(1, 6)?.kind === 'crop_growing', 4 * 60_000);
     runUntil(world, () => world.map.featureAt(1, 6)?.kind === 'crop_ripe', 5 * 60_000);
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'harvest', source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
-    expect(world.villager('mia')?.inventory).toMatchObject({ food: 3, seeds: 2 });
+    expect(world.villager('mia')?.inventory).toEqual({});
     expect(world.map.featureAt(1, 6)).toBeUndefined();
-    world.submitIntent({ villagerId: 'mia', actionId: 'eat', source: 'user' });
-    runUntil(world, () => world.villager('mia')?.task === null);
-    expect(world.villager('mia')?.inventory['food']).toBe(2);
   });
 
   it('rain makes crops grow faster', () => {
     const timed = (weather: 'clear' | 'rain'): number => {
-      const world = withInventory(sketchWorld(YARD), { mia: { seeds: 1 } });
+      const world = sketchWorld(YARD);
       world.setWeather(weather, 60 * 60_000);
       world.submitIntent({ villagerId: 'mia', actionId: 'sow', target: { type: 'tile', x: 1, y: 6 }, source: 'user' });
       runUntil(world, () => world.map.featureAt(1, 6)?.kind === 'crop_seedling');
@@ -181,4 +177,59 @@ describe('a town mid-build saves and restores exactly', () => {
     expect(JSON.stringify(restored.snapshot())).toBe(JSON.stringify(world.snapshot()));
     expect(restored.digest()).toBe(world.digest());
   });
+});
+
+it('eight villagers supply and build a mine and keep in a fresh Survival world', () => {
+  const world = World.generate({ seed: 3, villagerCount: 8 });
+  const start = world.timeMs;
+  const centre = world.snapshot().start;
+  const gathered = { wood: 0, stone: 0 };
+  const finished = new Map<string, number>();
+  world.on((event) => {
+    if (event.type === 'siteCompleted') finished.set(event.placeable, event.timeMs - start);
+    if (event.type !== 'actionFinished') return;
+    for (const material of ['wood', 'stone'] as const) {
+      const amount = event.summary.match(new RegExp('\\+(\\d+) ' + material))?.[1];
+      if (amount) gathered[material] += Number(amount);
+    }
+  });
+  expect(world.mode).toBe('survival');
+  expect(world.resources()).toEqual({ wood: 0, stone: 0 });
+  for (const placeable of ['mine', 'stone_keep']) {
+    const preview = world.previewPlacement({ placeable, near: centre, source: 'user' });
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) throw new Error(preview.reason);
+    expect(world.place({ placeable, at: preview.tiles[0]!, source: 'user' })).toMatchObject({ accepted: true });
+  }
+
+  const idleSince = new Map<string, number>();
+  let longestIdle = 0;
+  while (world.sites().length > 0 && world.timeMs - start < 15 * 60_000) {
+    world.step(250);
+    const needs = world.sites().flatMap((site) => Object.entries(site.site?.needs ?? {}).filter(([item, amount]) => amount > (site.site?.delivered[item] ?? 0)));
+    const held = world.resources();
+    const kinds = new Set(world.features().map((feature) => feature.kind));
+    const obtainable = needs.some(([item]) => item === 'wood'
+      ? held.wood > 0 || kinds.has('tree') || kinds.has('young_tree')
+      : held.stone > 0 || kinds.has('mine') || kinds.has('quarry') || kinds.has('rock'));
+    for (const villager of world.villagers()) {
+      if (!obtainable || villager.busy || villager.task) {
+        idleSince.delete(villager.id);
+        continue;
+      }
+      const idle = idleSince.get(villager.id) ?? world.timeMs - 250;
+      idleSince.set(villager.id, idle);
+      longestIdle = Math.max(longestIdle, world.timeMs - idle);
+    }
+  }
+  expect(world.sites()).toHaveLength(0);
+  expect([...finished.keys()]).toEqual(['mine', 'stone_keep']);
+  // A villager between two jobs waits for the next planning round; with a sapling to plant after each
+  // tree felled, the longest such wait on this seed is just under 13 seconds.
+  expect(longestIdle).toBeLessThanOrEqual(15_000);
+  expect(gathered.wood).toBeGreaterThanOrEqual(18 + world.resources().wood);
+  expect(gathered.stone).toBe(30 + world.resources().stone);
+  // Seed 3 took 34 s for the mine and 3 min 37 s for the keep.
+  expect(finished.get('mine')).toBeLessThan(2 * 60_000);
+  expect(finished.get('stone_keep')).toBeLessThan(15 * 60_000);
 });

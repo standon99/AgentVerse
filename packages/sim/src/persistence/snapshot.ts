@@ -2,6 +2,7 @@ import type { AnimalState } from '../animals/animal.js';
 import type { AutonomyState } from '../autonomy/autonomy-planner.js';
 import type { StockLedger } from '../building/stockpile.js';
 import type { CustomKindDefinition, PlaceableUsage } from '../building/placeables.js';
+import type { GameMode } from '../building/game-mode.js';
 import { WILD_MEADOW, type WorldTheme } from '../generation/theme.js';
 import type { Point } from '../core/geometry.js';
 import type { VillagerState } from '../villagers/villager.js';
@@ -59,10 +60,12 @@ export interface WorldSnapshot {
   readonly animals: readonly AnimalState[];
   /** What each storehouse holds, by feature id. */
   readonly stock: StockLedger;
+  /** Survival or creative. Missing in worlds saved before modes existed; those load as creative. */
+  readonly mode?: GameMode;
 }
 
 /** The shape version 2 wrote: everything but what version 3 added. */
-type SnapshotV2 = Omit<WorldSnapshot, 'version' | 'rockTarget' | 'animals' | 'stock'> & { readonly version: 2 };
+type SnapshotV2 = Omit<WorldSnapshot, 'version' | 'rockTarget' | 'animals' | 'stock' | 'mode'> & { readonly version: 2 };
 
 /**
  * Checks a parsed JSON value is a snapshot this version can read, migrating older versions
@@ -102,7 +105,7 @@ function migrateV2(v2: SnapshotV2): WorldSnapshot {
 
 /**
  * Version 1 to 2: every feature was one tile; there was no weather (start clear, for ten
- * minutes); no custom kinds; and themes lacked weather odds and starting seeds (taken from the
+ * minutes); no custom kinds; and themes lacked weather odds (taken from the
  * built-in theme). Villagers saved standing in shallow water, which v1 let them wade, are moved
  * to dry land by the world on its first tick.
  */
@@ -113,7 +116,7 @@ function migrateV1(v1: Record<string, unknown>): SnapshotV2 {
   return {
     ...(v1 as unknown as SnapshotV2),
     version: 2,
-    theme: { ...WILD_MEADOW, ...theme, weather: theme.weather ?? WILD_MEADOW.weather, startingSeeds: theme.startingSeeds ?? 0 } as WorldTheme,
+    theme: { ...WILD_MEADOW, ...theme, weather: theme.weather ?? WILD_MEADOW.weather } as WorldTheme,
     features: features as unknown as FeatureView[],
     weather: { kind: 'clear', sinceMs: clock.timeMs, untilMs: clock.timeMs + 10 * 60_000 },
     customKinds: [],

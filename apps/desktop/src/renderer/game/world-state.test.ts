@@ -12,6 +12,9 @@ const view: WorldView = {
   timeMs: 1000,
   dayPhase: 'day',
   weather: 'clear',
+  weatherHeld: false,
+  mode: 'creative',
+  resources: { wood: 0, stone: 0 },
   ground: Array.from({ length: 100 }, () => 'grass'),
   water: Array.from({ length: 100 }, () => 0),
   features: [hall, site],
@@ -40,6 +43,21 @@ describe('WorldState sky', () => {
     expect(calls).toBe(3);
     expect(state.weather).toBe('rain');
     expect(state.dayPhase).toBe('night');
+  });
+
+  it('knows whether the weather is held, from a load and from changes, and tells listeners', () => {
+    const state = new WorldState(() => 0);
+    let calls = 0;
+    state.subscribe({ sky: () => calls++ });
+    state.load({ ...view, weather: 'fog', weatherHeld: true });
+    expect(state.weatherHeld).toBe(true);
+    state.apply({ timeMs: 1100, changes: [{ type: 'weather-hold', held: false }] });
+    expect(state.weatherHeld).toBe(false);
+    state.apply({ timeMs: 1200, changes: [{ type: 'weather', weather: 'rain' }, { type: 'weather-hold', held: true }] });
+    expect(state).toMatchObject({ weather: 'rain', weatherHeld: true });
+    expect(calls).toBe(3);
+    state.load(view);
+    expect(state.weatherHeld).toBe(false);
   });
 });
 
@@ -110,4 +128,22 @@ describe('WorldState for the map editor', () => {
     state.learnKinds([{ id: 'custom:flag', label: 'changed', tags: [], blocksMovement: true }]);
     expect(state.kind('custom:flag')).toMatchObject({ label: 'flag', blocksMovement: false });
   });
+});
+
+it('applies live mode, resource and site-status updates together', () => {
+  const state = new WorldState(() => 0);
+  state.load(view);
+  let updates = 0;
+  state.subscribe({ game: () => updates++ });
+  state.apply({ timeMs: 1200, changes: [
+    { type: 'mode', mode: 'survival' },
+    { type: 'resources', resources: { wood: 4, stone: 0 } },
+    { type: 'site-status', featureId: 'site', status: 'needs stone: place a mine' },
+  ] });
+  expect(state.gameMode).toBe('survival');
+  expect(state.resources).toEqual({ wood: 4, stone: 0 });
+  expect(state.siteStatus('site')).toBe('needs stone: place a mine');
+  expect(updates).toBe(1);
+  state.apply({ timeMs: 1300, changes: [{ type: 'site-status', featureId: 'site', status: null }] });
+  expect(state.siteStatus('site')).toBeNull();
 });

@@ -24,6 +24,22 @@ describe('town events as view changes', () => {
     expect(view.weather).toBe(world.weather.kind);
   });
 
+  it('tells a dam tile apart from its spillway, and which way the dam runs', () => {
+    const world = World.generate({ seed: 1, villagerCount: 2, mode: 'creative' });
+    let at = { x: 1, y: 1 };
+    for (let y = 1; y < world.map.height - 1 && at.x === 1; y++) {
+      for (let x = 1; x < world.map.width - 1; x++) {
+        if (world.map.waterAt(x, y) > 0 && world.map.featureAt(x, y) === undefined) {
+          at = { x, y };
+          break;
+        }
+      }
+    }
+    expect(world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: 'dam' })).toMatchObject({ ok: true });
+    const dam = buildWorldView(world, { x: 0, y: 0 }).features.find((f) => f.kind === 'dam');
+    expect(dam?.dam).toEqual({ spillway: true, axis: 'row' });
+  });
+
   it('counts materials as the first half of a site and work as the second', () => {
     const needs = { wood: 10, stone: 10 };
     expect(siteProgress({ needs, delivered: {}, workLeftMs: 100, workTotalMs: 100 })).toBe(0);
@@ -45,6 +61,16 @@ describe('town events as view changes', () => {
     expect(translateEvent({ type: 'weatherChanged', timeMs: 1, from: 'clear', to: 'rain', untilMs: 5 }, never)).toEqual([{ type: 'weather', weather: 'rain' }]);
     expect(translateEvent({ type: 'weatherChanged', timeMs: 1, from: 'rain', to: 'rain', untilMs: 5 }, never)).toEqual([]);
     expect(translateEvent({ type: 'siteCancelled', timeMs: 1, featureId: 'f', placementId: 'p', placeable: 'hut', by: 'user', reason: 'x' }, never)).toEqual([]);
+  });
+
+  it('says whether the weather is held, in the whole view and as a change', () => {
+    const world = town();
+    expect(buildWorldView(world, { x: 0, y: 0 }).weatherHeld).toBe(false);
+    world.setMode('creative');
+    world.applyUserEdit({ type: 'holdWeather', weather: 'fog' });
+    expect(buildWorldView(world, { x: 0, y: 0 })).toMatchObject({ weather: 'fog', weatherHeld: true });
+    expect(translateEvent({ type: 'weatherHoldChanged', timeMs: 1, held: true, kind: 'fog' }, never)).toEqual([{ type: 'weather-hold', held: true }]);
+    expect(translateEvent({ type: 'weatherHoldChanged', timeMs: 2, held: false, kind: 'fog' }, never)).toEqual([{ type: 'weather-hold', held: false }]);
   });
 
   it('carries a finished build as a feature change at its top-left tile with the footprint', () => {

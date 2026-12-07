@@ -9,7 +9,7 @@ const repo = resolve(import.meta.dirname, '../../../../..');
 const manifest = readManifest(JSON.parse(readFileSync(resolve(repo, 'assets/manifest.json'), 'utf8')));
 const theme = manifest.themes['medieval']!;
 
-const NEW_KINDS = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'quarry', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'cart', 'wagon', 'rowboat'];
+const NEW_KINDS = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'quarry', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow', 'cart', 'wagon', 'rowboat'];
 const ALONE: Surroundings = { kindAt: () => null, idAt: () => null, waterAt: () => 0 };
 const footprintOf = (id: string): { w: number; h: number } => STOCK_PLACEABLES.find((p) => p.id === id)?.footprint ?? { w: 1, h: 1 };
 

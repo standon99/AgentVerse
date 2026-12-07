@@ -1,5 +1,5 @@
-import type { BuildMode, PlaceableInfo, PlacementMode } from '@agent-village/protocol';
-import { formatAdvice, groupEntries, formatCost, formatFootprint } from '../editor/editor-format.js';
+import type { PlaceableInfo, PlacementMode } from '@agent-village/protocol';
+import { CREATIVE_ONLY_NOTE, cannotCover, formatAdvice, groupEntries, groupOf, formatCost, formatFootprint, isCreativeOnly, shortfallText, type GroupId } from '../editor/editor-format.js';
 import type { EditorController, EditorSnapshot, EditorTool } from '../editor/editor-controller.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
@@ -15,26 +15,23 @@ const TOOLS: readonly { readonly id: EditorTool; readonly label: string; readonl
 
 const SHAPE_LABELS: Readonly<Record<PlacementMode, string>> = { single: 'One', water: 'On water', line: 'Line', rectangle: 'Area', perimeter: 'Ring' };
 
-const BUILD_CHOICES: readonly { readonly id: BuildMode; readonly label: string; readonly hint: string }[] = [
-  { id: 'instantly', label: 'Build instantly', hint: 'It appears at once' },
-  { id: 'by-villagers', label: 'Have villagers build it', hint: 'It becomes a construction site that villagers supply and build' },
-];
-
 /** The shortcut for undo as the platform writes it. */
 function undoKey(): string {
   return /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 }
 
 /**
- * The map editor pane: tools, how things are built, a status line that says what the tool will do
- * here, the palette of everything that can be placed, and undo. It slides in like the other
- * panels and leaves the map visible beside it. It only shows what the controller says and sends
- * its choices as commands.
+ * The map editor pane: tools, a status line that says what the tool will do here, the palette of
+ * everything that can be placed, undo and Done. How things are built follows the world's game
+ * mode. It slides in like the other panels and leaves the map visible beside it. It only shows
+ * what the controller says and sends its choices as commands.
  */
 export class EditorPanel {
   private readonly panel: SidePanel;
   private readonly toolButtons = new Map<EditorTool, HTMLButtonElement>();
-  private readonly buildButtons = new Map<BuildMode, HTMLButtonElement>();
+  private readonly groups = new Map<GroupId, HTMLElement>();
+  private readonly entries = new Map<string, PlaceableInfo>();
+  private readonly doneButton: HTMLButtonElement;
   private readonly shapeRow: HTMLDivElement;
   private readonly shapeButtons: HTMLDivElement;
   private readonly status: HTMLParagraphElement;
@@ -66,14 +63,6 @@ export class EditorPanel {
       tools.append(toolButton);
     }
 
-    const build = el('div', { className: 'editor-row', attrs: { role: 'group', 'aria-label': 'How things are built' } });
-    for (const choice of BUILD_CHOICES) {
-      const buildButton = button(choice.label, () => this.commands.execute('editor.setBuildMode', { mode: choice.id }), 'button small');
-      buildButton.title = choice.hint;
-      this.buildButtons.set(choice.id, buildButton);
-      build.append(buildButton);
-    }
-
     this.shapeButtons = el('div', { className: 'editor-row', attrs: { role: 'group', 'aria-label': 'Shape' } });
     this.shapeRow = el('div', { className: 'editor-field' }, el('span', { className: 'label', text: 'Shape' }), this.shapeButtons);
     this.shapeRow.hidden = true;
@@ -85,8 +74,11 @@ export class EditorPanel {
     this.palette = el('div', { className: 'editor-palette', attrs: { tabindex: '-1' } });
     this.undoButton = button('Undo', () => this.commands.execute('editor.undo', {}), 'button small');
     this.undoButton.append(' ', el('kbd', { text: undoKey() }));
-    this.finishButton = button('Finish building', () => this.commands.execute('editor.finishNow', {}), 'button small');
-    this.finishButton.title = 'Finish every construction site at once';
+    this.finishButton = button('Complete all building', () => this.commands.execute('editor.finishNow', {}), 'button small');
+    this.finishButton.title = 'Finish every construction site at once, materials and work included';
+    // Done closes the editor exactly as its close control and the B key do.
+    this.doneButton = button('Done', () => this.commands.execute('editor.toggle', {}), 'button primary');
+    this.doneButton.title = 'Close the map editor (B)';
 
     this.panel.body.classList.add('editor-body');
     this.panel.body.append(
@@ -94,12 +86,11 @@ export class EditorPanel {
         'div',
         { className: 'editor-controls' },
         el('div', { className: 'editor-field' }, el('span', { className: 'label', text: 'Tool' }), tools),
-        el('div', { className: 'editor-field' }, el('span', { className: 'label', text: 'Building' }), build),
         this.shapeRow,
         this.status,
       ),
       this.palette,
-      el('div', { className: 'editor-footer' }, this.undoButton, this.finishButton),
+      el('div', { className: 'editor-footer' }, this.undoButton, this.finishButton, this.doneButton),
     );
     // Escape puts the chosen thing away before it closes the pane; the pane's own handler would close it first.
     this.panel.element.addEventListener(
@@ -140,7 +131,6 @@ export class EditorPanel {
   private render(): void {
     const s = this.editor.snapshot();
     this.renderTools(s);
-    for (const choice of BUILD_CHOICES) setPressed(this.buildButtons.get(choice.id), s.build === choice.id);
     this.renderShape(s);
     this.statusText.textContent = s.status;
     const advice = formatAdvice(s.advice);
@@ -152,11 +142,30 @@ export class EditorPanel {
       this.paletteFor = s.catalogue;
       this.renderPalette(s.catalogue);
     }
-    for (const [id, tile] of this.tiles) tile.setAttribute('aria-pressed', String(id === s.entryId));
+    this.renderModeMarks(s);
     this.undoButton.disabled = s.undoDepth === 0;
     this.undoButton.title = s.undoNext ? `Undo ${s.undoNext}` : 'Nothing to undo';
-    this.finishButton.disabled = s.openSites === 0;
-    this.finishButton.textContent = s.openSites > 0 ? `Finish building (${s.openSites})` : 'Finish building';
+    // Only in creative, and only while something is being built.
+    this.finishButton.hidden = s.gameMode !== 'creative' || s.openSites === 0;
+    this.finishButton.textContent = `Complete all building (${s.openSites})`;
+  }
+
+  /** Survival dims the creative-only groups and marks what the village cannot cover right now. */
+  private renderModeMarks(s: EditorSnapshot): void {
+    for (const [id, section] of this.groups) {
+      const off = isCreativeOnly(id, s.gameMode);
+      section.classList.toggle('is-creative-only', off);
+      const note = section.querySelector<HTMLElement>('.palette-mode-note');
+      if (note) note.hidden = !off;
+    }
+    for (const [id, tile] of this.tiles) {
+      tile.setAttribute('aria-pressed', String(id === s.entryId));
+      const entry = this.entries.get(id);
+      tile.disabled = entry !== undefined && isCreativeOnly(groupOf(entry), s.gameMode);
+      const short = entry !== undefined && cannotCover(entry, s.gameMode, s.resources);
+      tile.classList.toggle('is-short', short);
+      tile.title = entry === undefined ? '' : short ? `${entry.description} ${shortfallText(entry.cost, s.resources) ?? ''}.` : entry.description;
+    }
   }
 
   private renderTools(s: EditorSnapshot): void {
@@ -188,6 +197,8 @@ export class EditorPanel {
 
   private renderPalette(catalogue: readonly PlaceableInfo[]): void {
     this.tiles.clear();
+    this.entries.clear();
+    this.groups.clear();
     const sections = groupEntries(catalogue)
       .filter((group) => group.entries.length > 0 || group.id === 'custom')
       .map((group) => {
@@ -202,13 +213,18 @@ export class EditorPanel {
         }
         const grid = el('div', { className: 'palette-grid' });
         for (const entry of group.entries) grid.append(this.tile(entry));
-        return el('section', { className: 'palette-group' }, heading, grid);
+        const note = el('p', { className: 'palette-mode-note', text: CREATIVE_ONLY_NOTE });
+        note.hidden = true;
+        const section = el('section', { className: 'palette-group' }, heading, note, grid);
+        this.groups.set(group.id, section);
+        return section;
       });
     this.palette.replaceChildren(...sections);
   }
 
   private tile(entry: PlaceableInfo): HTMLButtonElement {
-    const meta = [formatFootprint(entry), ...(entry.natural ? [] : [formatCost(entry.cost)])].join(' · ');
+    // Painting has no footprint or cost to show.
+    const meta = entry.category === 'ground' ? 'paint' : [formatFootprint(entry), ...(entry.natural ? [] : [formatCost(entry.cost)])].join(' · ');
     const tile = el(
       'button',
       { className: 'palette-tile', attrs: { type: 'button', 'aria-pressed': 'false', title: entry.description } },
@@ -218,6 +234,7 @@ export class EditorPanel {
     );
     tile.addEventListener('click', () => this.commands.execute('editor.chooseEntry', { placeableId: entry.id }));
     this.tiles.set(entry.id, tile);
+    this.entries.set(entry.id, entry);
     return tile;
   }
 }

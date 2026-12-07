@@ -1,3 +1,4 @@
+import { particleCount, PERFORMANCE_LEVELS, type Ambience } from './performance.js';
 import { seededRandom } from './weather-model.js';
 
 /** What a drop is drawing as: the falling streak, or one of two frames of the splash where it landed. */
@@ -32,10 +33,11 @@ export interface RainView {
 }
 
 /** How many drops to show: scaled to the visible area and the pixel size, and capped. */
-export function rainCount(level: number, width: number, height: number, scale: number, still: boolean): number {
+export function rainCount(level: number, width: number, height: number, scale: number, still: boolean, fraction: Ambience['weatherParticles'] = PERFORMANCE_LEVELS.full.weatherParticles): number {
   const cells = (width * height) / (scale * scale * DROP_CELL);
   const count = Math.ceil(level * cells);
-  return still ? Math.min(RAIN_STATIC_CAP, Math.ceil(count / 3)) : Math.min(RAIN_CAP, count);
+  const capped = still ? Math.min(RAIN_STATIC_CAP, Math.ceil(count / 3)) : Math.min(RAIN_CAP, count);
+  return particleCount(capped, fraction);
 }
 
 /**

@@ -10,6 +10,8 @@ export interface HitTester {
   villagerAt(point: ScreenPoint): VillagerId | undefined;
   /** The animal drawn under a screen point, when no villager is. */
   animalAt?(point: ScreenPoint): string | undefined;
+  /** The villager whose subagent ghost is under a screen point. A click there counts as a click on that villager; a drag does not lift it. */
+  ghostOwnerAt?(point: ScreenPoint): VillagerId | undefined;
   /**
    * With the map editor open: what a main-button press at the point starts (drawing a run, lifting
    * a feature), or nothing, when the press means what it always did.
@@ -51,7 +53,7 @@ export class DomKeySource implements KeySource {
   }
 }
 
-function isEditable(target: EventTarget | null): boolean {
+export function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
@@ -251,7 +253,7 @@ export class StandaloneBindings {
       else this.commands.execute('editor.dropEntry', {});
       return;
     }
-    const villagerId = this.hits.villagerAt(point);
+    const villagerId = this.hits.villagerAt(point) ?? this.hits.ghostOwnerAt?.(point);
     const animalId = villagerId === undefined ? this.hits.animalAt?.(point) : undefined;
     // A plain click on an animal does nothing; a right-click offers to tend it.
     if (animalId !== undefined) {

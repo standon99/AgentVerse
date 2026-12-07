@@ -6,7 +6,6 @@ import type {
   AgentEventListener,
   AgentRuntimeApi,
   AgentRuntimeOptions,
-  CreateAgentRuntime,
   PermissionDecision,
   PermissionRequestId,
   ProviderId,
@@ -122,7 +121,12 @@ export class AgentRuntime implements AgentRuntimeApi {
       existing !== undefined &&
       existing.providerId === profile.providerId &&
       existing.model === profile.model &&
-      existing.workspaceDir === profile.workspaceDir
+      existing.workspaceDir === profile.workspaceDir &&
+      (profile.providerId !== 'local' || (
+        existing.profile.local?.baseUrl === profile.local?.baseUrl &&
+        existing.profile.name === profile.name &&
+        profile.sessionId === this.knownSessions.get(profile.id)?.sessionId
+      ))
     ) {
       return existing;
     }
@@ -132,7 +136,8 @@ export class AgentRuntime implements AgentRuntimeApi {
     if (provider === undefined) throw new Error(`No agent provider is registered for "${profile.providerId}".`);
 
     const known = this.knownSessions.get(profile.id);
-    const resumeSessionId = known !== undefined && known.providerId === profile.providerId ? known.sessionId : profile.sessionId;
+    // Changing provider clears the local resume id in the saved profile.
+    const resumeSessionId = profile.providerId !== 'local' && known?.providerId === profile.providerId ? known.sessionId : profile.sessionId;
 
     // The villager record is created before the session so the broker can read its current trust.
     const holder: { villager?: LiveVillager } = {};
@@ -192,7 +197,7 @@ export class AgentRuntime implements AgentRuntimeApi {
 }
 
 /** Default wiring: simulated and Claude providers, real timers, the real SDK. */
-export const createAgentRuntime: CreateAgentRuntime = (options: AgentRuntimeOptions) => {
+export const createAgentRuntime = (options: AgentRuntimeOptions, additionalProviders: readonly AgentProvider[] = []): AgentRuntimeApi => {
   const homeDir = os.homedir();
   return new AgentRuntime({
     providers: [
@@ -202,6 +207,7 @@ export const createAgentRuntime: CreateAgentRuntime = (options: AgentRuntimeOpti
         getApiKey: () => options.getApiKey(),
         ...(options.claudeExecutablePath !== undefined ? { executablePath: options.claudeExecutablePath } : {}),
       }),
+      ...additionalProviders,
     ],
     policy: new TrustPolicy(PathResolver.forCurrentPlatform(homeDir)),
     protectedDirs: defaultProtectedDirs(options.dataDir, homeDir),

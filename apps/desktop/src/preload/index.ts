@@ -23,6 +23,9 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 }
 
 const bridge: AppBridge = {
+  getPerformanceMachine: () => ipcRenderer.invoke(IPC.getPerformanceMachine),
+  onPerformanceMachine: (listener) => subscribe(IPC.performanceMachine, listener),
+
   getSnapshot: () => ipcRenderer.invoke(IPC.getSnapshot),
   sendPrompt: (villagerId, text) => ipcRenderer.invoke(IPC.sendPrompt, villagerId, text),
   resolvePermission: (villagerId, requestId, decision) =>
@@ -31,6 +34,8 @@ const bridge: AppBridge = {
   wake: (villagerId) => ipcRenderer.invoke(IPC.wake, villagerId),
   markResultSeen: (villagerId) => ipcRenderer.invoke(IPC.markResultSeen, villagerId),
   updateVillager: (villagerId, patch) => ipcRenderer.invoke(IPC.updateVillager, villagerId, patch),
+  shareContext: (fromId, toId) => ipcRenderer.invoke(IPC.shareContext, fromId, toId),
+  discardContext: (villagerId) => ipcRenderer.invoke(IPC.discardContext, villagerId),
   setApiKey: (key) => ipcRenderer.invoke(IPC.setApiKey, key),
   clearApiKey: () => ipcRenderer.invoke(IPC.clearApiKey),
   onAgentEvent: (listener: AgentEventListener) => subscribe<AgentEvent>(IPC.agentEvent, listener),
@@ -46,6 +51,8 @@ const bridge: AppBridge = {
   dropAnimal: (animalId, tile) => ipcRenderer.invoke(IPC.dropAnimal, animalId, tile),
   availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
+  setWeather: (choice) => ipcRenderer.invoke(IPC.setWeather, choice),
+  setGameMode: (mode) => ipcRenderer.invoke(IPC.setGameMode, mode),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),
   directorCommand: (command) => ipcRenderer.invoke(IPC.directorCommand, command),
@@ -54,8 +61,8 @@ const bridge: AppBridge = {
   getPlaceables: () => ipcRenderer.invoke(IPC.getPlaceables),
   onPlaceablesChanged: (listener: (catalogue: PlaceableCatalogue) => void) => subscribe<PlaceableCatalogue>(IPC.placeablesChanged, listener),
   previewPlacement: (request) => ipcRenderer.invoke(IPC.previewPlacement, request),
-  placeThing: (request, build) => ipcRenderer.invoke(IPC.placeThing, request, build),
-  placeNatural: (kind, at) => ipcRenderer.invoke(IPC.placeNatural, kind, at),
+  placeThing: (request) => ipcRenderer.invoke(IPC.placeThing, request),
+  placeNatural: (kind, at, variant) => ipcRenderer.invoke(IPC.placeNatural, kind, at, variant),
   cancelPlacement: (id) => ipcRenderer.invoke(IPC.cancelPlacement, id),
   previewMove: (from, to) => ipcRenderer.invoke(IPC.previewMove, from, to),
   moveFeature: (from, to) => ipcRenderer.invoke(IPC.moveFeature, from, to),
@@ -64,6 +71,15 @@ const bridge: AppBridge = {
   finishNow: (placementId) => ipcRenderer.invoke(IPC.finishNow, placementId),
   undoEdit: () => ipcRenderer.invoke(IPC.undoEdit),
   getUndoState: () => ipcRenderer.invoke(IPC.getUndoState),
+  previewGround: (ground, at) => ipcRenderer.invoke(IPC.previewGround, ground, at),
+  paintGround: (ground, tiles, continuing) => ipcRenderer.invoke(IPC.paintGround, ground, tiles, continuing),
+
+  addVillager: () => ipcRenderer.invoke(IPC.addVillager),
+  removeVillager: (villagerId) => ipcRenderer.invoke(IPC.removeVillager, villagerId),
+
+  listClaudeCodeSessions: () => ipcRenderer.invoke(IPC.listClaudeCodeSessions),
+  pickClaudeExport: () => ipcRenderer.invoke(IPC.pickClaudeExport),
+  importChat: (request) => ipcRenderer.invoke(IPC.importChat, request),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

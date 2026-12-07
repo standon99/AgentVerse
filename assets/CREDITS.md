@@ -1,6 +1,6 @@
 # Credits
 
-Every image in this folder is third-party art used under an attribution-only licence (CC0, OGA-BY or CC-BY).
+Third-party images in this folder are used under CC0, OGA-BY or CC-BY. The manifest identifies original project art.
 The art is not covered by the project's code licence. Per-file details (every source file, all licence options offered,
 the option used, URLs, notes) are in `manifest.json` under `files`.
 
@@ -16,13 +16,15 @@ Modifications: character sheets were re-packed (animations cut and rearranged in
 world sprites were cropped from their sheets; the east-west bridge was split into back and front layers. Colours are unchanged in the files;
 the game recolours at run time with the palettes in the manifest.
 
+Project props: `barrel`, `crate`, `sacks`, `woodpile`, `flower_planter`, `scarecrow`. See their per-file credits in the manifest.
+
 ## By author
 
 ### Agent Village project (made with AI assistance)
 
 - Licence(s) used: CC0
 - Sources: 
-- Work used in: characters/props, custom-art/examples, world/animals, world/building-animations, world/city, world/effects, world/nature, world/terrain, world/town
+- Work used in: characters/props, custom-art/examples, world/animals, world/building-animations, world/city, world/dam, world/effects, world/nature, world/terrain, world/town
 
 ### Ahmad3366
 

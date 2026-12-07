@@ -122,7 +122,13 @@ interface TurnState {
   errorReported: boolean;
   /** Text streamed since the last completed message, to keep `message` equal to its deltas. */
   streamed: string;
+  /** Helper agents still running, by the id of the tool call that started them; true once backgrounded. */
+  readonly subagents: Map<string, boolean>;
 }
+
+/** Claude Code's tool for starting a helper agent: `Agent` today, `Task` in older versions. */
+const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
+const MAX_SUBAGENT_TITLE = 80;
 
 interface LiveProcess {
   readonly handle: QueryHandle;
@@ -175,7 +181,7 @@ class ClaudeSession implements AgentSession {
     }
 
     return new Promise<void>((resolve) => {
-      const turn: TurnState = { resolve, owner: undefined, interrupted: false, errorReported: false, streamed: '' };
+      const turn: TurnState = { resolve, owner: undefined, interrupted: false, errorReported: false, streamed: '', subagents: new Map() };
       this.turn = turn;
       try {
         const live = this.ensureProcess(apiKey);
@@ -362,7 +368,23 @@ class ClaudeSession implements AgentSession {
           if (turn !== undefined) turn.streamed = '';
           return;
         }
-        if (turn !== undefined) this.onAssistantContent(turn, message.message.content, message.parent_tool_use_id === null);
+        if (turn === undefined) return;
+        const parent = message.parent_tool_use_id;
+        if (parent === null) this.onAssistantContent(turn, message.message.content);
+        else if (turn.subagents.has(parent)) this.onSubagentContent(turn, parent, message.message.content);
+        return;
+      }
+      case 'user': {
+        if (turn !== undefined) this.onToolResults(turn, message);
+        return;
+      }
+      case 'system': {
+        // A backgrounded helper's real end: its tool result only said it had been launched.
+        const notice = asRecord(message);
+        const id = notice['tool_use_id'];
+        if (turn !== undefined && notice['subtype'] === 'task_notification' && typeof id === 'string' && turn.subagents.has(id)) {
+          this.finishSubagent(turn, id);
+        }
         return;
       }
       case 'auth_status': {
@@ -377,7 +399,7 @@ class ClaudeSession implements AgentSession {
     }
   }
 
-  private onAssistantContent(turn: TurnState, content: readonly unknown[], mainThread: boolean): void {
+  private onAssistantContent(turn: TurnState, content: readonly unknown[]): void {
     const emit = this.deps.emit;
     const texts: string[] = [];
     for (const raw of content) {
@@ -388,7 +410,8 @@ class ClaudeSession implements AgentSession {
       } else if (block['type'] === 'tool_use' && typeof block['name'] === 'string') {
         const judgement = this.deps.permissions.judge({ toolName: block['name'], input: asRecord(block['input']) });
         emit({ type: 'status', villagerId: this.villagerId, kind: 'tool', text: judgement.activity });
-      } else if (block['type'] === 'text' && typeof block['text'] === 'string' && mainThread) {
+        if (SUBAGENT_TOOLS.has(block['name'])) this.startSubagent(turn, block);
+      } else if (block['type'] === 'text' && typeof block['text'] === 'string') {
         texts.push(block['text']);
       }
     }
@@ -401,6 +424,49 @@ class ClaudeSession implements AgentSession {
     }
     turn.streamed = '';
     emit({ type: 'message', villagerId: this.villagerId, text });
+  }
+
+  /** A helper's own tool calls become its activity lines; its thinking and text stay private to it. */
+  private onSubagentContent(turn: TurnState, subagentId: string, content: readonly unknown[]): void {
+    for (const raw of content) {
+      const block = asRecord(raw);
+      if (block['type'] !== 'tool_use' || typeof block['name'] !== 'string') continue;
+      const judgement = this.deps.permissions.judge({ toolName: block['name'], input: asRecord(block['input']) });
+      this.deps.emit({ type: 'subagent-activity', villagerId: this.villagerId, subagentId, text: judgement.activity });
+      if (SUBAGENT_TOOLS.has(block['name'])) this.startSubagent(turn, block);
+    }
+  }
+
+  /** A tool result for a helper's starting call ends it, unless the result only says it went to the background. */
+  private onToolResults(turn: TurnState, message: Extract<SDKMessage, { type: 'user' }>): void {
+    const parent = message.parent_tool_use_id;
+    if (parent !== null && !turn.subagents.has(parent)) return;
+    const content = asRecord(message.message)['content'];
+    if (!Array.isArray(content)) return;
+    const launched = asRecord(asRecord(message)['tool_use_result'])['status'] === 'async_launched';
+    for (const raw of content) {
+      const block = asRecord(raw);
+      const id = block['tool_use_id'];
+      if (block['type'] !== 'tool_result' || typeof id !== 'string' || !turn.subagents.has(id)) continue;
+      if (launched) turn.subagents.set(id, true);
+      else this.finishSubagent(turn, id);
+    }
+  }
+
+  private startSubagent(turn: TurnState, block: Record<string, unknown>): void {
+    const id = block['id'];
+    if (typeof id !== 'string' || id === '' || turn.subagents.has(id)) return;
+    const input = asRecord(block['input']);
+    const description = typeof input['description'] === 'string' ? input['description'].replace(/\s+/g, ' ').trim() : '';
+    const title = description === '' ? 'A helper' : description.length > MAX_SUBAGENT_TITLE ? `${description.slice(0, MAX_SUBAGENT_TITLE - 1)}…` : description;
+    const type = typeof input['subagent_type'] === 'string' && input['subagent_type'].trim() !== '' ? input['subagent_type'].trim() : undefined;
+    turn.subagents.set(id, false);
+    this.deps.emit({ type: 'subagent-started', villagerId: this.villagerId, subagentId: id, title, ...(type !== undefined ? { subagentType: type } : {}) });
+  }
+
+  private finishSubagent(turn: TurnState, subagentId: string): void {
+    if (!turn.subagents.delete(subagentId)) return;
+    this.deps.emit({ type: 'subagent-finished', villagerId: this.villagerId, subagentId });
   }
 
   private finishFromResult(turn: TurnState, result: SDKResultMessage, live: LiveProcess): void {
@@ -430,6 +496,8 @@ class ClaudeSession implements AgentSession {
     const turn = this.turn;
     if (turn === undefined) return;
     this.turn = undefined;
+    // Helpers end with their turn, however it ended; a backgrounded one is no longer followed.
+    for (const id of [...turn.subagents.keys()]) this.finishSubagent(turn, id);
     this.deps.emit({ type: 'turn-finished', villagerId: this.villagerId, result });
     turn.resolve();
   }

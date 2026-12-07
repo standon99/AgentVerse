@@ -2,19 +2,24 @@ import type { IpcMainInvokeEvent } from 'electron';
 import {
   IPC,
   PUSH_CHANNELS,
+  SESSION_ID_PATTERN,
   type AgentEvent,
   type AppBridge,
   type AppSnapshot,
-  type BuildMode,
   type DirectorCommand,
   type DirectorView,
   type EditorPlacement,
+  type GameMode,
+  type ImportRequest,
   type PlaceableCatalogue,
+  type PerformanceBridge,
+  type PerformanceMachine,
   type PermissionDecision,
   type ProviderId,
   type TilePoint,
   type TrustLevel,
   type VillagerPatch,
+  type WeatherChoice,
   type WorldIntentRequest,
   type WorldTarget,
   type WorldUpdate,
@@ -27,7 +32,7 @@ export interface IpcRegistrar {
 }
 
 /** Anything the main process pushes to the view. */
-export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue;
+export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine;
 
 /** Where pushed messages go: the village window, if it is open. */
 export interface RendererSink {
@@ -48,11 +53,16 @@ export class IpcRouter {
 
   constructor(
     private readonly ipc: IpcRegistrar,
-    private readonly service: AppBridge,
+    private readonly service: Omit<AppBridge, keyof PerformanceBridge>,
     private readonly sink: RendererSink,
+    private readonly performance: PerformanceBridge,
   ) {}
 
   register(): void {
+    this.handle(IPC.getPerformanceMachine, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.performance.getPerformanceMachine();
+    });
     this.handle(IPC.getSnapshot, () => this.service.getSnapshot());
     this.handle(IPC.sendPrompt, (id, text) => this.service.sendPrompt(str(id), str(text)));
     this.handle(IPC.resolvePermission, (id, requestId, decision) =>
@@ -62,6 +72,8 @@ export class IpcRouter {
     this.handle(IPC.wake, (id) => this.service.wake(str(id)));
     this.handle(IPC.markResultSeen, (id) => this.service.markResultSeen(str(id)));
     this.handle(IPC.updateVillager, (id, patch) => this.service.updateVillager(str(id), toPatch(patch)));
+    this.handle(IPC.shareContext, (fromId, toId) => this.service.shareContext(id(fromId), id(toId)));
+    this.handle(IPC.discardContext, (villagerId) => this.service.discardContext(id(villagerId)));
     this.handle(IPC.setApiKey, (key) => this.service.setApiKey(str(key)));
     this.handle(IPC.clearApiKey, () => this.service.clearApiKey());
     this.handle(IPC.getWorld, () => this.service.getWorld());
@@ -73,13 +85,15 @@ export class IpcRouter {
     this.handle(IPC.dropAnimal, (animalId, at) => this.service.dropAnimal(id(animalId), toTileOrNull(at)));
     this.handle(IPC.availableActions, (villagerId, actionIds) => this.service.availableActions(id(villagerId), ids(actionIds)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
+    this.handle(IPC.setWeather, (choice) => this.service.setWeather(toWeatherChoice(choice)));
+    this.handle(IPC.setGameMode, (mode) => this.service.setGameMode(toGameMode(mode)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
 
     this.handle(IPC.getPlaceables, () => this.service.getPlaceables());
     this.handle(IPC.previewPlacement, (request) => this.service.previewPlacement(toPlacement(request)));
-    this.handle(IPC.placeThing, (request, build) => this.service.placeThing(toPlacement(request), toBuildMode(build)));
-    this.handle(IPC.placeNatural, (kind, at) => this.service.placeNatural(id(kind), toTilePoint(at)));
+    this.handle(IPC.placeThing, (request) => this.service.placeThing(toPlacement(request)));
+    this.handle(IPC.placeNatural, (kind, at, variant) => this.service.placeNatural(id(kind), toTilePoint(at), variant as number | undefined));
     this.handle(IPC.cancelPlacement, (target) => this.service.cancelPlacement(id(target)));
     this.handle(IPC.previewMove, (from, to) => this.service.previewMove(toTilePoint(from), toTilePoint(to)));
     this.handle(IPC.moveFeature, (from, to) => this.service.moveFeature(toTilePoint(from), toTilePoint(to)));
@@ -88,8 +102,29 @@ export class IpcRouter {
     this.handle(IPC.finishNow, (placementId) => this.service.finishNow(placementId === undefined ? undefined : id(placementId)));
     this.handle(IPC.undoEdit, () => this.service.undoEdit());
     this.handle(IPC.getUndoState, () => this.service.getUndoState());
+    this.handle(IPC.previewGround, (ground, at) => this.service.previewGround(id(ground), toTilePoint(at)));
+    this.handle(IPC.paintGround, (ground, tiles, continuing) => this.service.paintGround(id(ground), toTileList(tiles), bool(continuing)));
+
+    this.handle(IPC.addVillager, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.addVillager();
+    });
+    this.handle(IPC.removeVillager, (villagerId) => this.service.removeVillager(id(villagerId)));
+    this.handle(IPC.listClaudeCodeSessions, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.listClaudeCodeSessions();
+    });
+    this.handle(IPC.pickClaudeExport, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.pickClaudeExport();
+    });
+    this.handle(IPC.importChat, (...args) => {
+      if (args.length !== 1) throw new Error('Expected one import request');
+      return this.service.importChat(toImportRequest(args[0]));
+    });
 
     this.unsubscribers.push(
+      this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
       this.service.onAgentEvent((event) => this.sink.send(IPC.agentEvent, event)),
       this.service.onSnapshot((snapshot) => this.sink.send(IPC.snapshot, snapshot)),
       this.service.onWorldUpdate((update) => this.sink.send(IPC.worldUpdate, update)),
@@ -118,7 +153,7 @@ export class IpcRouter {
   }
 }
 
-const PROVIDERS: readonly ProviderId[] = ['simulated', 'claude'];
+const PROVIDERS: readonly ProviderId[] = ['simulated', 'claude', 'local'];
 const TRUST_LEVELS: readonly TrustLevel[] = ['ask-always', 'ask-risky', 'free-rein'];
 const MAX_TEXT = 100_000;
 
@@ -182,6 +217,25 @@ export function toTilePoint(value: unknown): TilePoint {
   return { x: tile(r['x']), y: tile(r['y']) };
 }
 
+/** The most tiles one paint call may carry: a long fast drag between two samples, not a whole map. */
+const MAX_PAINT_TILES = 2000;
+
+/** The tiles of one paint call, each checked like any tile the editor points at. */
+export function toTileList(value: unknown): TilePoint[] {
+  if (!Array.isArray(value) || value.length > MAX_PAINT_TILES) {
+    throw new TypeError('Expected a list of tiles');
+  }
+  return value.map(toTilePoint);
+}
+
+const WEATHER_CHOICES: readonly WeatherChoice[] = ['automatic', 'clear', 'cloudy', 'rain', 'storm', 'fog'];
+
+/** The sky menu's choice: one of the known weathers, or `automatic`. */
+export function toWeatherChoice(value: unknown): WeatherChoice {
+  if (typeof value === 'string' && (WEATHER_CHOICES as readonly string[]).includes(value)) return value as WeatherChoice;
+  throw new TypeError('Expected a weather choice');
+}
+
 /** The most tiles a placement may span in any direction; the simulation limits it further. */
 const MAX_SPAN_TILES = 200;
 
@@ -210,9 +264,9 @@ export function toPlacement(value: unknown): EditorPlacement {
   return out;
 }
 
-export function toBuildMode(value: unknown): BuildMode {
-  if (value === 'instantly' || value === 'by-villagers') return value;
-  throw new TypeError('Expected a build mode');
+export function toGameMode(value: unknown): GameMode {
+  if (value === 'survival' || value === 'creative') return value;
+  throw new TypeError('Expected a game mode');
 }
 
 /** Rebuilds the request from checked fields only; the simulation validates the rest. */
@@ -290,7 +344,30 @@ function toDecision(value: unknown): PermissionDecision {
   throw new TypeError('Expected a permission decision');
 }
 
-function toPatch(value: unknown): VillagerPatch {
+/**
+ * Rebuilds an import request from checked fields only. It names a listed item by its id and
+ * never carries a path: the main process finds the item in its own latest listing.
+ */
+export function toImportRequest(value: unknown): ImportRequest {
+  const r = record(value, 'an import request');
+  if (r['source'] === 'claude-code') {
+    const sessionId = r['sessionId'];
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) throw new TypeError('Expected a Claude Code session id');
+    const workspace = r['workspace'];
+    if (workspace !== 'session-folder' && workspace !== 'village') throw new TypeError('Expected where the villager works');
+    return { source: 'claude-code', sessionId, workspace };
+  }
+  if (r['source'] === 'claude-ai') return { source: 'claude-ai', conversationId: id(r['conversationId']) };
+  throw new TypeError('Expected an import source');
+}
+
+/** Look presets are short lowercase ids; the core checks the preset is one it knows. */
+const LOOK_PRESET = /^[a-z0-9_]{1,64}$/;
+/** Longer chat titles are cut by the core anyway; this only bounds what crosses. */
+const MAX_CHAT_TITLE = 500;
+
+/** Rebuilds a villager patch from checked fields only; anything malformed is left out. */
+export function toPatch(value: unknown): VillagerPatch {
   if (typeof value !== 'object' || value === null) {
     throw new TypeError('Expected a villager patch');
   }
@@ -302,6 +379,10 @@ function toPatch(value: unknown): VillagerPatch {
   if (typeof record['model'] === 'string') {
     patch.model = record['model'];
   }
+  const local = record['local'];
+  if (typeof local === 'object' && local !== null && 'baseUrl' in local && typeof local.baseUrl === 'string') {
+    patch.local = { baseUrl: local.baseUrl };
+  }
   const provider = record['providerId'];
   if (typeof provider === 'string' && (PROVIDERS as readonly string[]).includes(provider)) {
     patch.providerId = provider as ProviderId;
@@ -309,6 +390,17 @@ function toPatch(value: unknown): VillagerPatch {
   const trust = record['trust'];
   if (typeof trust === 'string' && (TRUST_LEVELS as readonly string[]).includes(trust)) {
     patch.trust = trust as TrustLevel;
+  }
+  const look = record['look'];
+  if (typeof look === 'object' && look !== null) {
+    const preset = (look as Record<string, unknown>)['preset'];
+    if (typeof preset === 'string' && LOOK_PRESET.test(preset)) {
+      patch.look = { preset };
+    }
+  }
+  const chatTitle = record['chatTitle'];
+  if (typeof chatTitle === 'string') {
+    patch.chatTitle = chatTitle.slice(0, MAX_CHAT_TITLE);
   }
   return patch;
 }

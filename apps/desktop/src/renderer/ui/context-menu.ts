@@ -4,8 +4,12 @@ import { el } from './dom.js';
 export interface MenuItem {
   readonly label: string;
   readonly enabled: boolean;
+  /** A line of smaller text under the label. */
+  readonly description?: Text;
   /** Starts a new group: a groove is drawn above the item. */
   readonly separatorBefore?: boolean;
+  /** For a menu of choices: true marks the current one, false leaves room for the mark. Left out in ordinary menus. */
+  readonly checked?: boolean;
   run(): void;
 }
 
@@ -29,7 +33,12 @@ export class ContextMenu {
   /** @param title an optional line above the items, saying what they act on. */
   open(at: ScreenPoint, items: readonly MenuItem[], title?: string): void {
     const entries = items.map((item) => {
-      const entry = el('li', { className: item.separatorBefore ? 'separated' : '', attrs: { role: 'menuitem' } }, el('button', { text: item.label, attrs: { type: 'button' } }));
+      const entry = el('li', { className: item.separatorBefore ? 'separated' : '', attrs: { role: item.checked === undefined ? 'menuitem' : 'none' } },
+        el('button', { text: item.label, attrs: item.checked === undefined
+          ? { type: 'button' }
+          : { type: 'button', role: 'menuitemradio', 'aria-checked': String(item.checked) } },
+        item.description && el('span', { className: 'context-menu-description' }, item.description)),
+      );
       const control = entry.firstElementChild as HTMLButtonElement;
       control.disabled = !item.enabled;
       control.addEventListener('click', () => {

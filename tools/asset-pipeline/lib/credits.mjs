@@ -19,7 +19,7 @@ export function writeCredits(manifest, out) {
   }
   const L = [];
   L.push('# Credits', '');
-  L.push('Every image in this folder is third-party art used under an attribution-only licence (CC0, OGA-BY or CC-BY).');
+  L.push('Third-party images in this folder are used under CC0, OGA-BY or CC-BY. The manifest identifies original project art.');
   L.push('The art is not covered by the project\'s code licence. Per-file details (every source file, all licence options offered,');
   L.push('the option used, URLs, notes) are in `manifest.json` under `files`.', '');
   L.push('Sources:', '');
@@ -30,6 +30,8 @@ export function writeCredits(manifest, out) {
   L.push('Modifications: character sheets were re-packed (animations cut and rearranged into one sheet per layer);');
   L.push('world sprites were cropped from their sheets; the east-west bridge was split into back and front layers. Colours are unchanged in the files;');
   L.push('the game recolours at run time with the palettes in the manifest.', '');
+  const projectProps = Object.entries(manifest.props).filter(([, prop]) => prop.origin === 'project');
+  if (projectProps.length) L.push(`Project props: ${projectProps.map(([id]) => '`' + id + '`').join(', ')}. See their per-file credits in the manifest.`, '');
   L.push('## By author', '');
   const authors = [...byAuthor.keys()].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
   for (const a of authors) {

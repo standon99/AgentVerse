@@ -1,13 +1,16 @@
 import { ORTHOGONAL } from '../core/geometry.js';
 import { MinHeap } from '../core/min-heap.js';
 
-/** What the water system needs to know about the map, and nothing else. */
+/**
+ * What the water system needs to know about the map, and nothing else.
+ * A dam is not a hole: the terrain reports the crest (and the spillway, one level under it)
+ * as the elevation of those tiles, so fill-and-spill ponds the valley and lets the water out.
+ */
 export interface WaterTerrain {
   readonly width: number;
   readonly height: number;
+  /** Ground, or higher where a finished dam raises the tile to its crest or spillway. */
   elevationAt(index: number): number;
-  /** A dam: water can neither stand on nor pass through the tile. */
-  blocksWaterAt(index: number): boolean;
   isSpringAt(index: number): boolean;
 }
 
@@ -42,17 +45,18 @@ const MAX_DEPTH = 255;
  *    Tiles are visited lowest first; each newly reached tile records the tile it was reached
  *    from (its `downstream`) and a filled height `max(own elevation, downstream's filled height)`.
  *    The result is a drainage tree in which every tile drains, never uphill, to the edge, and
- *    every pit is filled exactly to its lowest spill point. Dams are skipped, so water must find
- *    a way around them.
+ *    every pit is filled exactly to its lowest spill point. A dam is raised ground: its crest
+ *    is the elevation the flood sees, and one spillway tile sits one level under the crest.
  * 2. From each spring, follow the drainage tree to the edge. Tiles on that course where the
  *    filled height equals the ground are a stream (depth 1). Where the filled height is above
  *    the ground the course crosses a filled pit: the whole flat pool at that level becomes a
  *    lake, depth = filled height - ground.
  *
- * Damming a stream therefore turns the tiles behind the dam into a pit, which fills to its lowest
- * rim and continues from there: a new course. The old bed below the dam is on no spring's course
- * any more and dries out. Removing the dam restores the old tree and so the old course, exactly,
- * because the result is a pure function of the terrain.
+ * A dam long and tall enough makes the spillway the valley's lowest way out, so the lake stands
+ * at the spillway's level and the stream runs on over that one tile. A gap in the dam, or an end
+ * that does not reach high ground, is a lower way out and the lake drains there. Removing the
+ * dam restores the old tree and so the old course, exactly, because the result is a pure function
+ * of the terrain.
  *
  * Every step visits each tile at most once, so it always terminates (O(n log n) for n tiles),
  * and water only ever appears on a spring's course or in a pool that course fills.
@@ -71,7 +75,7 @@ export class WaterSystem {
       const x = i % width;
       const y = (i - x) / width;
       const onEdge = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-      if (!onEdge || terrain.blocksWaterAt(i)) continue;
+      if (!onEdge) continue;
       filled[i] = terrain.elevationAt(i);
       downstream[i] = OFF_MAP;
       visited[i] = 1;
@@ -86,7 +90,7 @@ export class WaterSystem {
         const ny = cy + o.dy;
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const ni = ny * width + nx;
-        if (visited[ni] === 1 || terrain.blocksWaterAt(ni)) continue;
+        if (visited[ni] === 1) continue;
         visited[ni] = 1;
         filled[ni] = Math.max(terrain.elevationAt(ni), filled[c] as number);
         downstream[ni] = c;
@@ -100,12 +104,8 @@ export class WaterSystem {
     const onCourse = new Uint8Array(n);
 
     for (let s = 0; s < n; s++) {
-      if (!terrain.isSpringAt(s) || terrain.blocksWaterAt(s)) continue;
-      if (downstream[s] === NO_FLOW) {
-        // Never reached from the edge: walled in by dams.
-        if (standing[s] === 0) this.fillEnclosure(terrain, s, depth, standing);
-        continue;
-      }
+      if (!terrain.isSpringAt(s)) continue;
+      if (downstream[s] === NO_FLOW) continue;
       // Follow the drainage tree. It is a tree rooted off the map, so this ends; joining a
       // course another spring already traced ends it sooner.
       for (let c = s; c !== OFF_MAP && c !== NO_FLOW; c = downstream[c] as number) {
@@ -149,7 +149,7 @@ export class WaterSystem {
         const ny = cy + o.dy;
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const ni = ny * width + nx;
-        if (standing[ni] === 1 || terrain.blocksWaterAt(ni)) continue;
+        if (standing[ni] === 1) continue;
         if (filled[ni] !== level || level <= terrain.elevationAt(ni)) continue;
         standing[ni] = 1;
         stack.push(ni);
@@ -157,38 +157,6 @@ export class WaterSystem {
     }
   }
 
-  /**
-   * A spring walled in entirely by dams has no way to the edge. Dams are treated as watertight
-   * and tall, so the enclosure fills to the brim: one tile deeper than its highest ground.
-   */
-  private fillEnclosure(terrain: WaterTerrain, start: number, depth: Uint8Array, standing: Uint8Array): void {
-    const { width, height } = terrain;
-    const region: number[] = [];
-    const stack = [start];
-    const seen = new Uint8Array(width * height);
-    seen[start] = 1;
-    let top = -Infinity;
-    while (stack.length > 0) {
-      const c = stack.pop() as number;
-      region.push(c);
-      top = Math.max(top, terrain.elevationAt(c));
-      const cx = c % width;
-      const cy = (c - cx) / width;
-      for (const o of ORTHOGONAL) {
-        const nx = cx + o.dx;
-        const ny = cy + o.dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const ni = ny * width + nx;
-        if (seen[ni] === 1 || terrain.blocksWaterAt(ni)) continue;
-        seen[ni] = 1;
-        stack.push(ni);
-      }
-    }
-    for (const c of region) {
-      depth[c] = Math.min(MAX_DEPTH, top + 1 - terrain.elevationAt(c));
-      standing[c] = 1;
-    }
-  }
 }
 
 /** Lists the tiles whose depth differs between two fields, in tile order. */

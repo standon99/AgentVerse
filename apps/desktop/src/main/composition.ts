@@ -1,21 +1,26 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ipcMain } from 'electron';
-import { createAgentRuntime } from '@agent-village/agents';
+import { createAgentRuntime, LocalAgentProvider } from '@agent-village/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
 import { DirectorService } from '../core/director/director-service.js';
 import { systemClock, timerScheduler } from '../core/ports.js';
 import { VillageController } from '../core/village-controller.js';
 import { VillageCore } from '../core/village-core.js';
 import { WorldService } from '../core/world/world-service.js';
+import { ClaudeCodeSessionSource, ClaudeConfigFolder, claudeConfigDir, isExistingFolder } from './chat-import/claude-code-sessions.js';
+import { ClaudeExportFiles } from './chat-import/claude-export-files.js';
+import { nodeAppFileWriter, nodeReadOnlyFiles } from './chat-import/read-only-files.js';
 import { findUnpackedClaudeExecutable } from './claude-executable.js';
 import { DiskWorkspaceProvisioner } from './disk-workspace-provisioner.js';
 import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
 import { IpcRouter } from './ipc-router.js';
+import { performanceMachine } from './performance-machine.js';
 import { JsonFileDocumentStore } from './json-document-store.js';
-import { JsonFileVillageStore } from './json-file-village-store.js';
+import { JsonFileVillageStore, safeSegment } from './json-file-village-store.js';
 import { EncryptedFileSecretStore } from './secret-store.js';
 import { VillageWindow } from './village-window.js';
 
@@ -59,14 +64,18 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     log(`Claude Code: ${claudeExecutablePath}`);
   }
 
+  const agentsDir = join(options.userDataDir, 'agents');
   const runtime = createAgentRuntime({
-    dataDir: join(options.userDataDir, 'agents'),
+    dataDir: agentsDir,
     // The key file, villager list, world and journals all live here. Workspaces do too, and the
     // runtime exempts each villager's own workspace.
     protectedDirs: [options.userDataDir],
     getApiKey,
     ...(claudeExecutablePath !== undefined ? { claudeExecutablePath } : {}),
-  });
+  }, [new LocalAgentProvider({
+    fetch: globalThis.fetch,
+    storeFor: (id) => document(join('villagers', safeSegment(id), 'local-conversation.json')),
+  })]);
 
   const controller = new VillageController({
     store: new JsonFileVillageStore(options.userDataDir),
@@ -95,7 +104,26 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     reportError,
   });
 
-  const core = new VillageCore({ controller, world, director });
+  // Importing chats reads only session transcripts in the user's Claude Code folder (see
+  // ClaudeConfigFolder) and the export file the user picks; it needs no key and reads none.
+  const userClaudeConfig = claudeConfigDir(process.env, homedir());
+  const claudeCode = new ClaudeCodeSessionSource({
+    folder: new ClaudeConfigFolder(nodeReadOnlyFiles, userClaudeConfig),
+    isFolder: isExistingFolder,
+    protectedDirs: [userClaudeConfig, options.userDataDir],
+    // Where the Claude provider's own Claude Code keeps sessions (its config folder), so a copy there can be resumed.
+    appConfigDir: join(agentsDir, 'claude-config'),
+    writer: nodeAppFileWriter,
+  });
+  const exports = new ClaudeExportFiles({
+    choose: () => window.chooseFile('Choose conversations.json from your claude.ai export', [
+      { name: 'claude.ai export (conversations.json)', extensions: ['json', 'zip'] },
+      { name: 'All files', extensions: ['*'] },
+    ]),
+    refuseInside: [userClaudeConfig],
+  });
+
+  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' } });
 
   const window = new VillageWindow({
     preloadPath: join(options.mainDir, '../preload/index.cjs'),
@@ -104,7 +132,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     onVisibilityChange: (visible) => core.setHostVisible(visible),
   });
 
-  const router = new IpcRouter(ipcMain, core, window);
+  const router = new IpcRouter(ipcMain, core, window, performanceMachine);
   router.register();
   await core.start();
   window.open();

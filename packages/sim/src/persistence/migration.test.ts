@@ -6,7 +6,7 @@ import { readSnapshot, SNAPSHOT_VERSION } from './snapshot.js';
 function asVersion1(world: World): unknown {
   const s = JSON.parse(JSON.stringify(world.snapshot())) as Record<string, unknown> & { features: Record<string, unknown>[]; theme: Record<string, unknown> };
   const { weather: _w, customKinds: _c, placeableUsage: _u, animals: _a, stock: _s, rockTarget: _r, ...rest } = s;
-  const { weather: _tw, startingSeeds: _ts, ...theme } = s.theme;
+  const { weather: _tw, ...theme } = s.theme;
   const { regrowAfterMs: _rg, ...rocks } = s.theme['rocks'] as Record<string, unknown>;
   return {
     ...rest,
@@ -59,7 +59,7 @@ function asVersion2(world: World): Record<string, unknown> {
 
 describe('snapshot version 2 to 3', () => {
   it('reads a version 2 world: no animals, empty storehouses, a rock count from what stands, the regrowth delay filled in', () => {
-    const world = World.generate({ seed: 12, villagerCount: 5 });
+    const world = World.generate({ mode: 'creative', seed: 12, villagerCount: 5 });
     world.step(2 * 60_000);
     const v2 = asVersion2(world);
     const s = readSnapshot(v2);
@@ -83,7 +83,7 @@ describe('snapshot version 2 to 3', () => {
   });
 
   it('a version 2 world continues exactly as the same world would have: nothing it did before changes', () => {
-    const a = World.generate({ seed: 12, villagerCount: 5 });
+    const a = World.generate({ mode: 'creative', seed: 12, villagerCount: 5 });
     a.step(3 * 60_000);
     const b = World.restore(asVersion2(a));
     a.step(5 * 60_000);
@@ -93,7 +93,7 @@ describe('snapshot version 2 to 3', () => {
   });
 
   it('refuses a version it does not know', () => {
-    const s = JSON.parse(JSON.stringify(World.generate({ seed: 1, villagerCount: 2 }).snapshot())) as Record<string, unknown>;
+    const s = JSON.parse(JSON.stringify(World.generate({ mode: 'creative', seed: 1, villagerCount: 2 }).snapshot())) as Record<string, unknown>;
     expect(() => readSnapshot({ ...s, version: 4 })).toThrow(/versions 1 to 3/);
   });
 });

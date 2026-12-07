@@ -1,7 +1,10 @@
+import type { ImportOrigin } from './chat-import.js';
+import type { SharedContextNote } from './shared-context.js';
+
 export type VillagerId = string;
 
 /** Which agent implementation backs a villager. */
-export type ProviderId = 'simulated' | 'claude';
+export type ProviderId = 'simulated' | 'claude' | 'local';
 
 /**
  * How much a villager may do without asking.
@@ -22,12 +25,23 @@ export interface VillagerLook {
   readonly preset: string;
 }
 
+/**
+ * A short line saying what a villager's conversation is about. `automatic` titles come from the
+ * first prompt; a `manual` one was typed by the user and is never replaced automatically.
+ */
+export interface ChatTitle {
+  readonly text: string;
+  readonly source: 'automatic' | 'manual';
+}
+
 export interface VillagerProfile {
   readonly id: VillagerId;
   name: string;
   providerId: ProviderId;
   /** Model identifier passed to the provider. Ignored by the simulated provider. */
   model: string;
+  /** OpenAI-compatible endpoint for the local provider. */
+  local?: { readonly baseUrl: string };
   trust: TrustLevel;
   /**
    * Optional only so profiles written before looks existed still load; the core assigns one to
@@ -38,6 +52,12 @@ export interface VillagerProfile {
   workspaceDir: string;
   /** Provider session to resume. Undefined until the first turn has started. */
   sessionId?: string;
+  /** What the conversation is about, for the town register. Undefined until the first prompt. */
+  chatTitle?: ChatTitle;
+  /** Briefing notes other villagers shared that the next prompt will carry, oldest first, at most three. Absent when there are none. */
+  pendingContext?: readonly SharedContextNote[];
+  /** The conversation this villager was imported from, so it is never imported twice. Absent for everyone else. */
+  importedFrom?: ImportOrigin;
   /** ISO 8601 timestamps. */
   createdAt: string;
   lastActiveAt: string;

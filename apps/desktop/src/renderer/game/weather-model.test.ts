@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DAY_RAMP_MS,
-  LIGHTNING_MAX_GAP_MS,
-  LIGHTNING_MIN_GAP_MS,
   LightningClock,
   MAX_VEIL,
   SKY_STEPS,
@@ -10,12 +8,15 @@ import {
   WEATHER_RAMP_MS,
   composeVeil,
   emptyLevels,
+  flashBrightness,
   fogBandX,
+  fogOnScreen,
   isNeutral,
   parseColour,
   skyTarget,
   skyVeil,
   streakOffsets,
+  strikePattern,
   type SkyColours,
 } from './weather-model.js';
 
@@ -103,7 +104,7 @@ describe('lightning', () => {
       const s = clock.step(25, stormy);
       // A double flash is one strike: a flash soon after the last one is part of it.
       const last = events[events.length - 1];
-      if (s > 0 && was === 0 && (!last || t - last.at > 400)) events.push({ at: t, strength: s });
+      if (s > 0 && was === 0 && (!last || t - last.at > 850)) events.push({ at: t, strength: s });
       was = s;
     }
     return events;
@@ -114,15 +115,51 @@ describe('lightning', () => {
     expect(run(7, 120_000)).not.toEqual(run(8, 120_000));
   });
 
-  it('strikes several seconds apart', () => {
-    const events = run(3, 200_000);
-    expect(events.length).toBeGreaterThan(5);
-    expect(events[0]?.at).toBeGreaterThanOrEqual(LIGHTNING_MIN_GAP_MS - 25);
-    for (let i = 1; i < events.length; i++) {
-      const gap = (events[i]?.at ?? 0) - (events[i - 1]?.at ?? 0);
-      expect(gap).toBeGreaterThanOrEqual(LIGHTNING_MIN_GAP_MS - 300);
-      expect(gap).toBeLessThanOrEqual(LIGHTNING_MAX_GAP_MS + 500);
+  it('mostly waits 6 to 30 seconds, with clusters and occasional quiet minutes', () => {
+    const events = run(3, 12_000_000);
+    const gaps = events.slice(1).map(({ at }, i) => at - events[i]!.at);
+    expect(gaps.filter((gap) => gap >= 6000 && gap <= 30_050).length).toBeGreaterThan(gaps.length * 0.6);
+    expect(gaps.some((gap, i) => gap < 2500 && gaps[i + 1]! < 2500)).toBe(true);
+    expect(gaps.some((gap) => gap > 60_000)).toBe(true);
+  });
+
+  it('draws reproducible flickers with an early peak and about one third distant', () => {
+    expect(strikePattern(7)).toEqual(strikePattern(7));
+    expect(strikePattern(7)).not.toEqual(strikePattern(8));
+    let distant = 0;
+    for (let seed = 0; seed < 600; seed++) {
+      const pattern = strikePattern(seed);
+      expect(pattern.durationMs).toBeGreaterThanOrEqual(150);
+      expect(pattern.durationMs).toBeLessThanOrEqual(600);
+      expect(pattern.flickers.length).toBeGreaterThanOrEqual(1);
+      expect(pattern.flickers.length).toBeLessThanOrEqual(4);
+      expect(pattern.flickers[0]?.timeMs).toBe(0);
+      const peak = Math.max(...pattern.flickers.map((flicker) => flicker.brightness));
+      expect(pattern.flickers.slice(0, 2).some((flicker) => flicker.brightness === peak)).toBe(true);
+      let previousEnd = 0;
+      for (const flicker of pattern.flickers) {
+        expect(flicker.timeMs).toBeGreaterThanOrEqual(previousEnd);
+        expect(flicker.widthMs).toBeGreaterThan(0);
+        previousEnd = flicker.timeMs + flicker.widthMs;
+      }
+      expect(previousEnd).toBeCloseTo(pattern.durationMs);
+      if (pattern.distant) {
+        distant++;
+        expect(pattern.flickers).toHaveLength(1);
+        expect(peak).toBeLessThanOrEqual(0.3);
+        expect(pattern.durationMs).toBeGreaterThanOrEqual(280);
+      }
+      for (let at = 0; at <= 900; at += 10) {
+        const brightness = flashBrightness(pattern, at);
+        expect(brightness).toBeGreaterThanOrEqual(0);
+        expect(brightness).toBeLessThanOrEqual(1);
+      }
+      expect(flashBrightness(pattern, -1)).toBe(0);
+      expect(flashBrightness(pattern, pattern.durationMs + 125)).toBeGreaterThan(0);
+      expect(flashBrightness(pattern, pattern.durationMs + 250)).toBe(0);
     }
+    expect(distant / 600).toBeGreaterThan(0.28);
+    expect(distant / 600).toBeLessThan(0.39);
   });
 
   it('never flashes outside a storm', () => {
@@ -131,15 +168,27 @@ describe('lightning', () => {
 });
 
 describe('fog and rain shapes', () => {
-  it('moves fog steadily and wraps it off screen', () => {
-    const a = fogBandX(0.2, 20, 0, 0, 1000, 300);
-    const b = fogBandX(0.2, 20, 1000, 0, 1000, 300);
-    expect(b - a).toBeCloseTo(20, 9);
-    for (let t = 0; t < 200_000; t += 1000) {
-      const x = fogBandX(0.9, 20, t, -137, 1000, 300);
-      expect(x).toBeGreaterThanOrEqual(-300);
-      expect(x).toBeLessThan(700);
-    }
+  it('moves fog steadily in world space and wraps at the map edges', () => {
+    expect(fogBandX(0.2, 20, 1000, 1000, 300) - fogBandX(0.2, 20, 0, 1000, 300)).toBeCloseTo(20);
+    expect(fogBandX(0, 20, 65_000, 1000, 300)).toBe(-300);
+    expect(fogBandX(0, -20, 500, 1000, 300)).toBe(990);
+  });
+
+  it('projects fog and keeps it over the same point when zooming about it', () => {
+    const view = { width: 800, height: 600, zoom: 2, offsetX: -300 };
+    const before = fogOnScreen(200, 100, 80, 40, view, -50);
+    expect(before).toEqual({ x: 100, y: 150 });
+    expect(fogOnScreen(200, 100, 80, 40, { ...view, zoom: 3, offsetX: -500 }, -150)).toEqual(before);
+    expect(fogOnScreen(200, 100, 80, 40, { ...view, offsetX: -330 }, -70)).toEqual({ x: 70, y: 130 });
+  });
+
+  it('culls bands fully off screen and keeps an intersecting band', () => {
+    const view = { width: 800, height: 600, zoom: 2, offsetX: 0 };
+    expect(fogOnScreen(-40, 0, 40, 30, view, 0)).toBeUndefined();
+    expect(fogOnScreen(400, 0, 40, 30, view, 0)).toBeUndefined();
+    expect(fogOnScreen(0, -30, 40, 30, view, 0)).toBeUndefined();
+    expect(fogOnScreen(0, 300, 40, 30, view, 0)).toBeUndefined();
+    expect(fogOnScreen(-39, 299, 40, 30, view, 0)).toEqual({ x: -78, y: 598 });
   });
 
   it('leans a streak by its slant, ending on the tip', () => {

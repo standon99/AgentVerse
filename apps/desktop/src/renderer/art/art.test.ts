@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { World } from '@agent-village/sim';
+import { toFeature } from '../../core/world/world-translation.js';
 import { C_NE, C_SW, cellHash, cornerMask, dualOps, maskOf } from './autotile.js';
 import { featureArt, treeShadowId } from './feature-art.js';
 import { colorMapFor, drawCalls, stripLayout, withTool } from './look-layout.js';
@@ -195,6 +197,40 @@ describe('villager composition', () => {
 });
 
 describe('feature art', () => {
+  it('uses the same family as a tree grows and selects other natural pictures by variant', () => {
+    const theme = manifest.themes['medieval']!;
+    const stages = { sapling: 'sapling', young_tree: 'young', tree: 'mature' } as const;
+    const families = theme.growthFamilies!;
+    for (const [kind, stage] of Object.entries(stages)) {
+      for (const [index, family] of families.entries()) {
+        expect(featureArt(manifest, theme, kind, 1, 2, index)).toMatchObject({ id: family[stage] });
+        expect(featureArt(manifest, theme, kind, 9, 14, index)).toMatchObject({ id: family[stage] });
+      }
+    }
+    for (const kind of ['rock', 'flowers', 'bush']) {
+      const pictures = theme.features[kind]!;
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const [index, id] of pictures.entries()) {
+        expect(featureArt(manifest, theme, kind, 1, 2, index)).toMatchObject({ id });
+        expect(featureArt(manifest, theme, kind, 9, 14, index)).toMatchObject({ id });
+      }
+    }
+  });
+
+  it('draws an older save with the original tile hash', () => {
+    const theme = manifest.themes['medieval']!;
+    const snapshot = World.generate({ seed: 'legacy-art', villagerCount: 0 }).snapshot();
+    const legacy = { ...snapshot, features: snapshot.features.map(({ variant: _variant, ...feature }) => feature) };
+    const world = World.restore(JSON.parse(JSON.stringify(legacy)));
+    for (const kind of ['tree', 'rock', 'flowers', 'bush']) {
+      const feature = toFeature(world.features().find((item) => item.kind === kind)!);
+      expect(feature).not.toHaveProperty('variant');
+      const pictures = kind === 'tree' ? theme.growthFamilies!.map((family) => family.mature) : theme.features[kind]!;
+      const index = Math.floor(cellHash(feature.x, feature.y, 11) * pictures.length);
+      expect(featureArt(manifest, theme, kind, feature.x, feature.y, feature.variant)).toMatchObject({ id: pictures[index] });
+    }
+  });
+
   it('uses every new mature tree across the village', () => {
     const theme = manifest.themes['medieval']!;
     const expected = Object.entries(manifest.features)

@@ -12,7 +12,7 @@ export interface NatureConfig {
   readonly growthEveryMs: number;
   /** How often mature trees get a chance to seed. */
   readonly spreadEveryMs: number;
-  /** Seeding stops while the tree count is at or above this. */
+  /** Seeding and natural regrowth stop at the starting tree count. */
   readonly maxTrees: number;
   /** Pebbles stop settling back into rocks while the rock count is at or above this (what the world was made with). */
   readonly maxRocks: number;
@@ -22,8 +22,8 @@ export interface NatureConfig {
  * Slow natural change: saplings grow up, stumps sprout or rot, bushes bear fruit again, pebbles
  * settle back into rocks (while there are fewer rocks than the world began with), and mature trees
  * seed saplings nearby while the woods are below their cap. Runs at a coarse
- * cadence, since nothing here needs to be smoother than a second. Anything the user placed or
- * protected is left exactly as it is.
+ * cadence, since nothing here needs to be smoother than a second. Growth can continue on protected
+ * tiles, and stumps left by felling resolve on time.
  */
 export class NatureSystem {
   private readonly sim: SimServices;
@@ -63,6 +63,19 @@ export class NatureSystem {
     return this.countTagged('rock');
   }
 
+  /** Reserve room for planting already underway so natural regrowth cannot take its place. */
+  hasRoomForPlanting(): boolean {
+    return this.treeCount() + this.pendingPlantings() < this.config.maxTrees;
+  }
+
+  private pendingPlantings(): number {
+    let pending = 0;
+    for (const villager of this.sim.villagers.values()) {
+      if (villager.task?.actionId === 'plant_sapling') pending++;
+    }
+    return pending;
+  }
+
   private countTagged(tag: string): number {
     let n = 0;
     for (const f of this.sim.grid.allFeatures()) {
@@ -75,7 +88,6 @@ export class NatureSystem {
   private grow(at: number): void {
     const { grid, kinds, rng, protection, editor } = this.sim;
     const view = treeRoomView(grid, kinds);
-    // Kinds with a tag below grow back only while the world holds fewer than its cap of them.
     const caps = [
       { tag: 'tree', max: this.config.maxTrees },
       { tag: 'rock', max: this.config.maxRocks },
@@ -84,7 +96,7 @@ export class NatureSystem {
     const count = (tag: string): number => {
       let n = counts.get(tag);
       if (n === undefined) {
-        n = this.countTagged(tag);
+        n = this.countTagged(tag) + (tag === 'tree' ? this.pendingPlantings() : 0);
         counts.set(tag, n);
       }
       return n;
@@ -101,10 +113,18 @@ export class NatureSystem {
         f.changeAtMs = null;
         continue;
       }
-      // Growth carries on everywhere; decay waits while the thing is the user's, protected, or in use.
-      const held = transition.growth !== true && protection.isProtected(f.x, f.y, 'world');
-      if (held || this.isBeingWorked(f.id)) {
-        // Try again later rather than never: protection may be lifted, work may finish.
+      // A stump left by felling resolves on time. Hand-placed stumps and other protected features keep their protection.
+      const stump = hasTag(kind, 'stump');
+      const held = transition.growth !== true && (stump ? f.placedBy === 'user' : protection.isProtected(f.x, f.y, 'world'));
+      if (held) {
+        // Try again later rather than never: protection may be lifted.
+        f.changeAtMs = at + transition.afterMs;
+        continue;
+      }
+      // A stump's few minutes are a promise, so someone walking over to clear it does not hold it
+      // up (their task just ends when it has sprouted or rotted). Anything else waits for the work.
+      if (!stump && this.isBeingWorked(f.id)) {
+        // Try again later once the work has finished.
         f.changeAtMs = at + transition.afterMs;
         continue;
       }
@@ -113,7 +133,10 @@ export class NatureSystem {
       const allowed = transition.into.filter((o) => {
         if (o.kind === null) return true;
         const into = kinds.features.require(o.kind);
-        if (hasTag(into, 'tree') && !hasTag(kind, 'tree') && whatTreeWouldCover(view, f.x, f.y) !== null) return false;
+        if (hasTag(into, 'tree') && !hasTag(kind, 'tree')) {
+          if (grid.waterAt(f.x, f.y) > 0 || kinds.ground.get(grid.groundAt(f.x, f.y))?.fertile !== true) return false;
+          if (whatTreeWouldCover(view, f.x, f.y) !== null) return false;
+        }
         return !caps.some((c) => hasTag(into, c.tag) && !hasTag(kind, c.tag) && count(c.tag) >= c.max);
       });
       const outcome = rng.weighted(allowed, (o) => o.weight);
@@ -132,8 +155,9 @@ export class NatureSystem {
 
   private spread(): void {
     const { grid, kinds, rng, protection, editor } = this.sim;
-    let trees = this.treeCount();
-    if (trees >= this.config.maxTrees) return;
+    let trees = this.treeCount() + this.pendingPlantings();
+    const limit = this.config.maxTrees;
+    if (trees >= limit) return;
     const view = treeRoomView(grid, kinds);
     const minutes = this.config.spreadEveryMs / 60_000;
     for (const f of grid.allFeatures()) {
@@ -145,7 +169,7 @@ export class NatureSystem {
       if (kinds.ground.get(grid.groundAt(x, y))?.fertile !== true || protection.isProtected(x, y, 'world')) continue;
       if (whatTreeWouldCover(view, x, y) !== null) continue;
       editor.placeFeature(x, y, spec.kind, 'world');
-      if (++trees >= this.config.maxTrees) return;
+      if (++trees >= limit) return;
     }
   }
 

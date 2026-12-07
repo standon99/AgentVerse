@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
 import { parseCredits } from './revised.mjs';
+import { buildGhost } from './ghost.mjs';
 import { buildWaterShimmer } from './water-shimmer.mjs';
 import { normaliseLicence } from '../runtime/licences.mjs';
 
@@ -175,8 +176,6 @@ export function buildWorld(revRoot, outDir, files, palette) {
   sprite('plant.cattail', plants, PLANT, [448, 64, 32, 32], { kind: 'decoration', placeOn: 'water', footprint: [] });
   sprite('plant.lily_pad', plants, PLANT, [384, 64, 32, 32], { kind: 'decoration', placeOn: 'water', footprint: [] });
   sprite('plant.lily_pad_small', plants, PLANT, [384, 96, 32, 32], { kind: 'decoration', placeOn: 'water', footprint: [] });
-  sprite('dam.planks', 'Structure/Bridges/Wood Bridge A - No Rails.png', 'Wood Bridge A (rails, no rails)', [32, 32, 32, 32],
-    { kind: 'dam', placeOn: 'water', footprint: [[0, 0]], anchor: [16, 30], standIn: 'a 32x32 cut of the flat plank bridge deck; no dam sprite exists. Walkable like the sim dam.' });
 
   // ---------- effects ----------
   const effects = {};
@@ -196,6 +195,7 @@ export function buildWorld(revRoot, outDir, files, palette) {
   strip('splash', 'FX/Splash.png', 'Splash', 384, 32, 6, 'splash, front part; 6 frames of 64x32');
   strip('splash_back', 'FX/Splash_Back.png', 'Splash', 384, 32, 6, 'splash, back part; 6 frames of 64x32');
   Object.assign(effects, buildWaterShimmer(outDir, files, palette));
+  effects.subagent_ghost = buildGhost(outDir, files, palette);
   features['spring'] = { kind: 'spring', effect: 'water_ripple', placeOn: 'water', footprint: [[0, 0]], standIn: 'no spring sprite: play the water_ripple effect on a water tile' };
 
   // ---------- buildings ----------

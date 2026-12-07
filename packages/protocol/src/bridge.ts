@@ -1,8 +1,10 @@
+import type { ImportBridge } from './chat-import.js';
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
-import type { EditorBridge } from './editor.js';
+import type { EditReply, EditorBridge } from './editor.js';
+import type { ShareContextReply } from './shared-context.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { AnimalDropReply, DropReply, PickUpReply, TilePoint, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -33,14 +35,36 @@ export interface VillagerView {
   readonly activity: VillagerActivity;
   readonly pendingPermission?: PermissionRequest;
   readonly journal: readonly JournalEntry[];
+  /** Helper agents running in the current turn, oldest first. Absent when there are none; never saved. */
+  readonly subagents?: readonly SubagentView[];
+  /** Names of the villagers whose shared context this one holds for its next prompt, oldest first. Absent when there is none. */
+  readonly contextFrom?: readonly string[];
 }
+
+/** A helper agent started by a villager's agent, as the view shows it (a ghost beside the villager). */
+export interface SubagentView {
+  /** The id of the tool call that started it. */
+  readonly id: string;
+  readonly title: string;
+  readonly subagentType?: string;
+  /** ISO 8601. */
+  readonly startedAt: string;
+  /** Its latest activity lines, newest last, at most `SUBAGENT_ACTIVITY_LINES`. */
+  readonly activity: readonly string[];
+}
+
+/** How many activity lines a subagent keeps. */
+export const SUBAGENT_ACTIVITY_LINES = 5;
 
 export interface AppSnapshot {
   readonly villagers: readonly VillagerView[];
   readonly credentials: CredentialStatus;
 }
 
-export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'trust'>>;
+export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look'>> & {
+  /** The user's own chat title. Empty text returns the villager to its automatic title. */
+  readonly chatTitle?: string;
+};
 
 /**
  * The view's only door to the rest of the app. In Electron it is implemented over IPC and
@@ -57,6 +81,14 @@ export interface VillageBridge {
   /** has-result to idle. */
   markResultSeen(villagerId: VillagerId): Promise<void>;
   updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void>;
+  /**
+   * The first villager tells the second what its conversation knows: a briefing note made from its
+   * journal, kept until the second one's next prompt. Calls no model. Refused with a reason, among
+   * others, while the listener is mid-turn.
+   */
+  shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply>;
+  /** Throws away the shared context a villager is holding. */
+  discardContext(villagerId: VillagerId): Promise<void>;
   /** The key goes straight to secure storage in the main process and is never returned. */
   setApiKey(key: string): Promise<CredentialStatus>;
   clearApiKey(): Promise<CredentialStatus>;
@@ -93,6 +125,10 @@ export interface WorldBridge {
    * the director makes no calls.
    */
   setViewVisible(visible: boolean): Promise<void>;
+  /** Holds the weather on one kind at once, or (`automatic`) lets it change by itself again from where it is. The hold is saved with the world. */
+  setWeather(choice: WeatherChoice): Promise<EditReply>;
+  /** Switches between survival and creative at once; saved with the world. */
+  setGameMode(mode: GameMode): Promise<EditReply>;
 }
 
 /** The orchestrator panel's door to the director in the core. */
@@ -103,11 +139,41 @@ export interface DirectorBridge {
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void;
 }
 
+/** Hardware and power inputs used by the view to pick its render budget. */
+export interface PerformanceMachine {
+  readonly onBattery?: boolean;
+  readonly processors?: number;
+  readonly memoryGb?: number;
+}
+
+export interface PerformanceBridge {
+  getPerformanceMachine(): Promise<PerformanceMachine>;
+  onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void;
+}
+
+/** What became of adding or removing a villager in the town register. */
+export type VillagerChangeReply =
+  | { readonly ok: true; readonly villagerId: VillagerId; readonly summary: string }
+  | { readonly ok: false; readonly reason: string };
+
+/** The town register's door: who lives in the village. The world decides; the villagers' profiles follow. */
+export interface RegisterBridge {
+  /** Someone new moves in with the next unused name, on the simulated agent. Refused when the village is full. */
+  addVillager(): Promise<VillagerChangeReply>;
+  /**
+   * The villager leaves the village and its profile and journal are archived, not deleted.
+   * Refused while its agent is mid-turn, and for the last villager.
+   */
+  removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply>;
+}
+
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, RegisterBridge, ImportBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
+  getPerformanceMachine: 'village:get-performance-machine',
+  performanceMachine: 'village:performance-machine',
   getSnapshot: 'village:get-snapshot',
   sendPrompt: 'village:send-prompt',
   resolvePermission: 'village:resolve-permission',
@@ -115,6 +181,8 @@ export const IPC = {
   wake: 'village:wake',
   markResultSeen: 'village:mark-result-seen',
   updateVillager: 'village:update-villager',
+  shareContext: 'village:share-context',
+  discardContext: 'village:discard-context',
   setApiKey: 'village:set-api-key',
   clearApiKey: 'village:clear-api-key',
   getWorld: 'village:get-world',
@@ -126,6 +194,8 @@ export const IPC = {
   dropAnimal: 'village:drop-animal',
   availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
+  setWeather: 'village:set-weather',
+  setGameMode: 'village:set-game-mode',
   getDirector: 'village:get-director',
   directorCommand: 'village:director-command',
   getPlaceables: 'village:get-placeables',
@@ -140,6 +210,13 @@ export const IPC = {
   finishNow: 'village:finish-now',
   undoEdit: 'village:undo-edit',
   getUndoState: 'village:get-undo-state',
+  previewGround: 'village:preview-ground',
+  paintGround: 'village:paint-ground',
+  addVillager: 'village:add-villager',
+  removeVillager: 'village:remove-villager',
+  listClaudeCodeSessions: 'village:list-claude-code-sessions',
+  pickClaudeExport: 'village:pick-claude-export',
+  importChat: 'village:import-chat',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',
@@ -148,4 +225,4 @@ export const IPC = {
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;
+export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;

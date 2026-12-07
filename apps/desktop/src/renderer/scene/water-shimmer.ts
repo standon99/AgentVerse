@@ -1,4 +1,5 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
+import type { Ambience } from '../game/performance.js';
 import { isOpenWater, shimmerCalm, shimmerFrame, shimmerKind, shimmerOffset, type ShimmerKind } from '../game/water-shimmer.js';
 import { TILE_PX } from '../game/world-geometry.js';
 import type { WorldState } from '../game/world-state.js';
@@ -31,9 +32,9 @@ export class WaterShimmer {
     this.bounds = undefined;
   }
 
-  update(view: ViewBounds, timeMs: number, weather: string, reducedMotion: boolean): void {
-    if (this.container.visible === reducedMotion) this.container.visible = !reducedMotion;
-    if (reducedMotion) return;
+  update(view: ViewBounds, timeMs: number, weather: string, ambience: Ambience): void {
+    this.container.visible = !ambience.reducedMotion && ambience.shimmerCalm > 0;
+    if (!this.container.visible) return;
 
     const left = Math.floor(view.left / TILE_PX);
     const top = Math.floor(view.top / TILE_PX);
@@ -48,7 +49,7 @@ export class WaterShimmer {
     const now = performance.now();
     if (now - this.lastUpdate < UPDATE_INTERVAL_MS) return;
     this.lastUpdate = now;
-    const calm = shimmerCalm(weather);
+    const calm = shimmerCalm(weather) * ambience.shimmerCalm;
     for (const { x, y, kind, sprite } of this.visibleTiles) {
       const texture = this.textures[kind][shimmerFrame(timeMs, x, y, kind, calm)];
       if (texture && sprite.texture !== texture) sprite.texture = texture;

@@ -11,6 +11,8 @@ import type { WorldEditor } from '../world/world-editor.js';
 import type { ActionDefinition } from './action-types.js';
 import type { AnimalSystem } from '../animals/animal-system.js';
 import type { ConstructionService } from '../building/construction.js';
+import type { PlacementRequest } from '../building/placement-planner.js';
+import type { PlacementPreview } from '../world.js';
 import type { Stockpile } from '../building/stockpile.js';
 import type { WeatherSystem } from '../world/weather.js';
 
@@ -30,6 +32,9 @@ export interface SimServices {
   readonly weather: WeatherSystem;
   readonly stock: Stockpile;
   readonly animals: AnimalSystem;
+  /** Lays a planned piece through sites. Used by the dam action, which is a run rather than one tile. */
+  place(request: PlacementRequest): { readonly ok: boolean; readonly reason?: string };
+  previewPlacement(request: PlacementRequest): PlacementPreview;
 }
 
 /** Everything a condition or effect may look at. */

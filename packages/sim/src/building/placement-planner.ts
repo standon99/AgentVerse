@@ -8,13 +8,17 @@ import type { Villager } from '../villagers/villager.js';
 import { footprintOf, hasTag, type FeatureKind, type KindRegistries } from '../world/kinds.js';
 import type { LandmarkIndex } from '../world/landmarks.js';
 import type { ProtectionPolicy } from '../world/protection.js';
-import { footprintTiles, type TileGrid } from '../world/tile-grid.js';
+import { footprintTiles, type DamAxis, type TileGrid } from '../world/tile-grid.js';
 import type { WorldEditor } from '../world/world-editor.js';
 import { assessSiting, isOnDoorstep, isRoadOrBridge, sitingSentence, sitingView } from './siting.js';
+import { DAM_NOT_STRAIGHT, planDam, type DamObjection } from './dam-planner.js';
 import type { PlaceableCatalog, PlaceableDefinition, PlacementForm } from './placeables.js';
 
 /** A place named by a landmark id, a villager id, or a tile. */
 export type PlaceRef = string | Point;
+
+/** Stable placement reference for the starting centre, before the village has a town landmark. */
+export const VILLAGE_CENTRE_REF = '@village-centre';
 
 /** "Put a hut near the well", "a road from A to B": what is asked, not the exact tiles. */
 export interface PlacementRequest {
@@ -37,6 +41,9 @@ export interface PlannedPiece {
   readonly h: number;
   /** The placeable this piece is built as; a road may contain bridge pieces, a wall gate pieces. */
   readonly placeable: string;
+  /** Set on each tile of a dam: the crest it shares, and whether this tile is the spillway. */
+  readonly absorbed?: true;
+  readonly dam?: { readonly crest: number; readonly spillway: boolean; readonly axis: DamAxis };
 }
 
 export interface PlacementPlan {
@@ -110,9 +117,97 @@ export class PlacementPlanner {
     const form: PlacementForm = given[0] ? 'near' : given[1] ? 'at' : given[2] ? 'from_to' : 'around';
     if (!def.forms.includes(form)) return fail('bad_request', `a ${def.title.toLowerCase()} is placed ${def.forms.map(formHint).join(' or ')}, not ${formHint(form)}`);
 
+    if (def.id === 'dam' || def.id === 'great_dam') return this.planDam(def, form, req);
     const result = this.dispatch(def, form, req);
     if (!result.ok) return result;
     return { ok: true, plan: this.finish(def, form, result.pieces, result.note, result.advice) };
+  }
+
+  /**
+   * A dam is a straight run across a valley. The drag says the line; a single tile is laid across
+   * the flow there. The dam planner extends it into high ground and says what the lake will do.
+   */
+  private planDam(def: PlaceableDefinition, form: PlacementForm, req: PlacementRequest): PlanOutcome {
+    const field = this.d.editor.waterField;
+    if (field === null) return fail('no_room', 'the water has not been worked out yet');
+    let where: { line?: Point[]; at?: Point };
+    if (form === 'from_to') {
+      if (req.from === undefined || req.to === undefined) return fail('bad_request', 'a route needs both "from" and "to"');
+      const from = this.resolve(req.from);
+      const to = this.resolve(req.to);
+      if (typeof from === 'string') return fail('bad_request', from);
+      if (typeof to === 'string') return fail('bad_request', to);
+      if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || !Number.isInteger(to.x) || !Number.isInteger(to.y)) return fail('bad_request', 'a dam runs from tile to tile');
+      if (from.x !== to.x && from.y !== to.y) return fail('bad_request', DAM_NOT_STRAIGHT);
+      where = { line: straightTiles(from, to) };
+    } else {
+      const at = req.at;
+      if (at === undefined || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return fail('bad_request', 'say where with "at" a tile');
+      where = { at };
+    }
+    const draft = planDam(
+      this.d.grid,
+      field,
+      def.id,
+      where,
+      (x, y, absorbed) => this.damBlocked(x, y, req.source, absorbed),
+      (x, y) => this.damDrown(x, y),
+      (x, y) => this.damTree(x, y),
+      (raised) => this.d.editor.previewWater(new Map(), raised),
+    );
+    if (!draft.ok) return draft;
+    const finished = this.finish(def, form, draft.pieces, '', draft.advice);
+    // tileKinds is the feature the ghost draws. Both dams become the one dam kind.
+    return { ok: true, plan: { ...finished, summary: draft.summary, tileKinds: finished.tiles.map(() => 'dam') } };
+  }
+
+  /** A built thing, a road, a farm plot or protected ground: the dam line may not pass through it. */
+  private damBlocked(x: number, y: number, source: PlacementSource, absorbed: boolean): DamObjection | null {
+    const g = this.d.grid;
+    const where = formatPoint({ x, y });
+    const feature = g.featureAt(x, y);
+    if (feature !== undefined) {
+      const kind = this.d.kinds.features.get(feature.kind);
+      const built = kind !== undefined && (hasTag(kind, 'built') || hasTag(kind, 'site') || hasTag(kind, 'crop') || kind.emitsWater || kind.blocksWater || kind.crossesWater === true);
+      if (built && !absorbed) return { code: 'no_room', reason: `the line would pass through something built (a ${kind?.label ?? feature.kind} at ${where})` };
+    }
+    const ground = g.groundAt(x, y);
+    if (ground === 'road') return { code: 'no_room', reason: `the line would pass through something built (a road at ${where})` };
+    if (this.d.kinds.ground.get(ground)?.farmland === true) return { code: 'no_room', reason: `the line would pass through something built (a farm plot at ${where})` };
+    const why = this.d.protection.reasonIfProtected(x, y, source);
+    if (why !== null) return { code: 'protected', reason: why };
+    return null;
+  }
+
+  /** What the new lake must not cover. Wild trees are not in this list; they are lost when it fills. */
+  private damDrown(x: number, y: number): DamObjection | null {
+    const g = this.d.grid;
+    const where = formatPoint({ x, y });
+    const feature = g.featureAt(x, y);
+    if (feature !== undefined) {
+      const kind = this.d.kinds.features.get(feature.kind);
+      // Any tile of a building counts, not only its anchor: a corner under the lake drowns the whole thing.
+      if (kind !== undefined && (hasTag(kind, 'building') || hasTag(kind, 'home') || hasTag(kind, 'built') || hasTag(kind, 'crop'))) {
+        return { code: 'no_room', reason: `it would drown a ${kind.label} at ${formatPoint(feature)}` };
+      }
+      if (feature.placedBy === 'user') return { code: 'protected', reason: `it would drown the ${kind?.label ?? feature.kind} at ${where}, which the user placed` };
+    }
+    if (g.groundAt(x, y) === 'road') return { code: 'no_room', reason: `it would drown a road at ${where}` };
+    if (this.d.kinds.ground.get(g.groundAt(x, y))?.farmland === true) return { code: 'no_room', reason: `it would drown a farm plot at ${where}` };
+    for (const villager of this.d.villagers.values()) {
+      if (villager.x === x && villager.y === y) return { code: 'no_room', reason: `it would drown the tile ${villager.name} stands on at ${where}` };
+    }
+    if (g.isUserTile(x, y)) return { code: 'protected', reason: `it would drown tile ${where}, which the user shaped` };
+    const zone = this.d.protection.zoneAt(x, y);
+    if (zone !== undefined) return { code: 'protected', reason: `it would drown tile ${where} inside the protected zone "${zone.label}"` };
+    return null;
+  }
+
+  private damTree(x: number, y: number): boolean {
+    const feature = this.d.grid.featureAt(x, y);
+    if (feature === undefined || feature.x !== x || feature.y !== y) return false;
+    const kind = this.d.kinds.features.get(feature.kind);
+    return kind !== undefined && hasTag(kind, 'tree');
   }
 
   private dispatch(def: PlaceableDefinition, form: PlacementForm, req: PlacementRequest): Pieces {
@@ -142,6 +237,7 @@ export class PlacementPlanner {
 
   private resolve(ref: PlaceRef): Point | string {
     if (typeof ref !== 'string') return ref;
+    if (ref === VILLAGE_CENTRE_REF) return this.d.start;
     const landmark = this.d.landmarks.get(ref);
     if (landmark !== undefined) return landmark.center;
     const v = this.d.villagers.get(ref);
@@ -681,8 +777,10 @@ export class PlacementPlanner {
     const tileKinds: string[] = [];
     for (const p of pieces) {
       const pd = this.d.catalog.get(p.placeable) ?? def;
-      for (const [item, n] of Object.entries(pd.cost)) cost[item] = (cost[item] ?? 0) + n;
-      workMs += pd.workMs;
+      if (!p.absorbed) {
+        for (const [item, n] of Object.entries(pd.cost)) cost[item] = (cost[item] ?? 0) + n;
+        workMs += pd.workMs;
+      }
       for (let dy = 0; dy < p.h; dy++) {
         for (let dx = 0; dx < p.w; dx++) {
           tiles.push({ x: p.x + dx, y: p.y + dy });
@@ -715,6 +813,18 @@ function isRoadClearable(kind: FeatureKind): boolean {
 }
 
 type Pieces = { readonly ok: true; readonly pieces: PlannedPiece[]; readonly note: string; readonly advice?: readonly string[] } | { readonly ok: false; readonly code: PlacementRejection; readonly reason: string };
+
+/** Every tile from `from` to `to` inclusive. They share a row or a column. */
+function straightTiles(from: Point, to: Point): Point[] {
+  const tiles: Point[] = [];
+  const dx = Math.sign(to.x - from.x);
+  const dy = Math.sign(to.y - from.y);
+  for (let x = from.x, y = from.y; ; x += dx, y += dy) {
+    tiles.push({ x, y });
+    if (x === to.x && y === to.y) break;
+  }
+  return tiles;
+}
 
 function fail(code: PlacementRejection, reason: string): { ok: false; code: PlacementRejection; reason: string } {
   return { ok: false, code, reason };

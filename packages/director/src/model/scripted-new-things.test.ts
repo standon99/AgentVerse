@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { VILLAGE_CENTRE_REF, World } from '@agent-village/sim';
 import { Director } from '../director.js';
 import type { DirectorPlan } from '../plan.js';
 import { buildPrompt } from '../prompt/prompt-builder.js';
@@ -30,7 +30,7 @@ async function plan(text: string, progress: Record<string, number> = {}, s: Plan
 
 describe('the director\'s catalogue carries the new things', () => {
   const placeables = world.describePlaceables();
-  const NEW = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'cart', 'wagon', 'rowboat', 'quarry', 'chicken', 'sheep', 'cow', 'dog', 'cat', 'duck'];
+  const NEW = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow', 'cart', 'wagon', 'rowboat', 'quarry', 'mine', 'chicken', 'sheep', 'cow', 'dog', 'cat', 'duck'];
 
   it('lists every one, with the animals category, in the text and the schema sent to the model', () => {
     const ids = placeables.placeables.map((p) => p.id);
@@ -65,14 +65,43 @@ describe('the scripted planner reads the new words', () => {
     ['put a bench here', 'bench'],
     ['add a signpost', 'signpost'],
     ['put a hay bale out', 'hay_bale'],
+    ['put out a barrel', 'barrel'],
+    ['add a crate', 'crate'],
+    ['put out grain sacks', 'sacks'],
+    ['add a woodpile', 'woodpile'],
+    ['place a flower planter', 'flower_planter'],
+    ['put up a scarecrow', 'scarecrow'],
     ['build a cart', 'cart'],
     ['add a wagon', 'wagon'],
     ['put a rowboat on the water', 'rowboat'],
     ['build a quarry', 'quarry'],
   ])('"%s" places one %s', async (text, kind) => {
     const p = await plan(text);
-    expect(p.placements).toEqual([{ place: kind, near: first }]);
+    expect(p.placements).toEqual([{ place: kind, near: kind === 'stone_keep' ? VILLAGE_CENTRE_REF : first }]);
     expect(p.intents).toEqual([]);
+  });
+
+  it.each([['build a mine'], ['let\'s build a mine'], ['make a mine']])('"%s" places a mine', async (text) => {
+    const p = await plan(text);
+    expect(p.placements).toEqual([{ place: 'mine', near: first }]);
+    expect(p.intents).toEqual([]);
+  });
+
+  it('"mine some stone" is still gathering, not a placement', async () => {
+    const p = await plan('mine some stone');
+    expect(p.placements).toEqual([]);
+    expect(p.intents.map((i) => i.action)).toContain('gather_stone');
+  });
+
+  it.each([['build a castle'], ['let\'s build a castle'], ['build a fort'], ['raise a fortress']])('"%s" places a stone keep near the village centre', async (text) => {
+    const withTown = situation([{ id: 'i1', text, progress: {} }], [...situation([]).landmarks, { id: 'town_9', kind: 'town', center: { x: 20, y: 20 } }]);
+    expect((await plan('', {}, withTown)).placements).toEqual([{ place: 'stone_keep', near: 'town_9' }]);
+    const freshPlan = await plan(text);
+    expect(freshPlan.placements).toEqual([{ place: 'stone_keep', near: VILLAGE_CENTRE_REF }]);
+    const fresh = World.generate({ seed: 3, villagerCount: 6 });
+    const centrePlacement = fresh.previewPlacement({ placeable: 'stone_keep', near: fresh.snapshot().start, source: 'director' });
+    expect(centrePlacement.ok).toBe(true);
+    expect(fresh.submitDirectorPlan(freshPlan).placements).toEqual([expect.objectContaining({ accepted: true, tiles: centrePlacement.ok ? centrePlacement.tiles : [] })]);
   });
 
   it('"a watchtower near the bridge" is a watchtower, by the stream, not another bridge', async () => {

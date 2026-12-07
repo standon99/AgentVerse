@@ -50,11 +50,16 @@ export interface WeatherState {
   readonly sinceMs: number;
   /** When this spell ends and the next kind is drawn. */
   readonly untilMs: number;
+  /**
+   * Set while the user holds the weather: the kind never changes by itself until the hold is
+   * released. Left out of saves made before holding existed, which load as "not held".
+   */
+  readonly held?: WeatherKind;
 }
 
 /**
  * The sky over the village. Changes only through simulated time and the world's seeded generator
- * (or an explicit `set`), so a replay sees the same weather at the same moments.
+ * (or an explicit `set` or `hold`), so a replay sees the same weather at the same moments.
  */
 export class WeatherSystem {
   private readonly table: WeatherTable;
@@ -64,7 +69,7 @@ export class WeatherSystem {
   constructor(table: WeatherTable, rng: SeededRandom, state: WeatherState) {
     this.table = table;
     this.rng = rng;
-    this.current = state;
+    this.current = cleanState(state);
   }
 
   /** The first spell for a new world: clear, for a drawn length. */
@@ -84,8 +89,14 @@ export class WeatherSystem {
     return WEATHER_EFFECTS[this.current.kind];
   }
 
-  /** Moves to the next spell when this one is over. Returns the change, if any. */
+  /** The kind the user is holding, or null when the weather runs by itself. */
+  get held(): WeatherKind | null {
+    return this.current.held ?? null;
+  }
+
+  /** Moves to the next spell when this one is over. Returns the change, if any. Changes nothing while held. */
   update(now: number): { from: WeatherKind; to: WeatherKind } | null {
+    if (this.current.held !== undefined) return null;
     if (now < this.current.untilMs) return null;
     const from = this.current.kind;
     const others = WEATHER_KINDS.filter((k) => k !== from);
@@ -94,12 +105,33 @@ export class WeatherSystem {
     return { from, to };
   }
 
-  /** Forces a kind for a while (the user's debug control); the usual draw resumes after. */
+  /** Forces a kind for a while (the user's debug control); the usual draw resumes after. Ends any hold. */
   set(kind: WeatherKind, now: number, durationMs: number): { from: WeatherKind; to: WeatherKind } {
     const from = this.current.kind;
     this.current = { kind, sinceMs: now, untilMs: now + Math.max(1000, durationMs) };
     return { from, to: kind };
   }
+
+  /** Shows this kind and keeps it, however long it takes, until `release`. Returns the change (`from` equals `to` when nothing changed). */
+  hold(kind: WeatherKind, now: number): { from: WeatherKind; to: WeatherKind } {
+    const from = this.current.kind;
+    // The spell's end is ignored while held, so it is left as it was.
+    this.current = { kind, sinceMs: from === kind ? this.current.sinceMs : now, untilMs: this.current.untilMs, held: kind };
+    return { from, to: kind };
+  }
+
+  /** Lets the weather change by itself again, from the kind it shows now, after a spell drawn for it. */
+  release(now: number): void {
+    if (this.current.held === undefined) return;
+    const kind = this.current.kind;
+    this.current = { kind, sinceMs: now, untilMs: now + spell(this.table[kind], this.rng) };
+  }
+}
+
+/** A state as the system keeps it: a held kind that is not a weather is dropped, and a held one is the one shown. */
+function cleanState(state: WeatherState): WeatherState {
+  const { held, ...rest } = state;
+  return isWeatherKind(held) ? { ...rest, kind: held, held } : rest;
 }
 
 function spell(odds: WeatherOdds, rng: SeededRandom): number {

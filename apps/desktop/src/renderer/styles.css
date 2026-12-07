@@ -172,6 +172,46 @@ p {
   margin-top: var(--u4);
 }
 
+/* ---- Ghost card: a passive bubble over a subagent's ghost, above the villagers' own bubbles ---- */
+.bubble.ghost-card {
+  /* Above every villager bubble, and steady: its running time changes each second, which must not replay the pop-in. */
+  z-index: 20;
+  min-width: 180px;
+  animation: none;
+}
+
+.ghost-card .bubble-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghost-card-meta {
+  color: var(--c-muted);
+  font-size: var(--text-small);
+}
+
+.ghost-card-lines {
+  margin: var(--u2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+}
+
+.ghost-card-lines li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghost-card-lines li:last-child {
+  color: var(--c-ink);
+}
+
+.ghost-card-lines li:not(:last-child) {
+  color: var(--c-ink-soft);
+}
+
 /* ---- Context menu: a dark slot list ---- */
 .context-menu {
   position: absolute;
@@ -215,10 +255,11 @@ p {
   cursor: default;
 }
 
+/* A menu of choices: a mark in front of the current one, and room for it in front of the rest. */
 /* ---- Notice banner and preview tag ---- */
 .notice-banner {
   position: absolute;
-  top: var(--u6);
+  top: var(--search-bottom, var(--u6));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1055,6 +1096,36 @@ p {
   box-shadow: var(--bevel-sunken-paper);
 }
 
+.performance-button .performance-gauge {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+}
+
+.performance-gauge span {
+  width: 4px;
+  height: 6px;
+  background: currentColor;
+}
+
+.performance-gauge span:nth-child(2) { height: 11px; }
+.performance-gauge span:nth-child(3) { height: 16px; }
+
+.context-menu button[aria-checked='true'] {
+  color: var(--c-gold-hi);
+}
+
+.context-menu button[aria-checked='true']::before {
+  content: '✓ ';
+}
+
+.context-menu-description {
+  display: block;
+  margin-top: var(--u1);
+  font-size: var(--text-display-small);
+}
+
 /* The weather and time of day, beside the corner buttons: a small dark plaque holding a pixel icon. */
 .sky-indicator {
   display: inline-flex;
@@ -1063,12 +1134,189 @@ p {
   padding: var(--u2);
   background: var(--c-slot);
   box-shadow: var(--frame-slot);
-  cursor: default;
+  border: none;
+  cursor: pointer;
+}
+
+.sky-indicator:hover,
+.sky-indicator:focus-visible {
+  outline: none;
+  background: var(--c-slot-select);
+  box-shadow: var(--frame-slot), 0 0 0 var(--u1) var(--c-gold);
 }
 
 .sky-indicator canvas {
   display: block;
   image-rendering: pixelated;
+}
+
+/* ---- Village search ---- */
+#overlay > .village-search {
+  position: absolute;
+  z-index: 25;
+}
+
+.village-search .button {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  height: var(--search-height, 32px);
+  width: 100%;
+  margin: var(--u1) 0;
+}
+
+.village-search .village-search-toggle {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.village-search-field:focus-within {
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: var(--u1);
+}
+
+.pixel-ui .village-search-field input {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.village-search-field input::placeholder {
+  color: var(--c-muted);
+}
+
+.village-search-glyph {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  clip-path: polygon(2px 0, 8px 0, 8px 2px, 10px 2px, 10px 8px, 13px 11px, 13px 13px,
+    11px 13px, 8px 10px, 2px 10px, 2px 8px, 0 8px, 0 2px, 2px 2px,
+    2px 8px, 8px 8px, 8px 2px, 2px 2px);
+}
+
+.village-search-results {
+  position: absolute;
+  top: calc(100% + var(--u2));
+  right: 0;
+  width: max(100%, 260px);
+  max-height: min(480px, 68vh);
+  overflow-y: auto;
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+}
+
+.village-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-bottom: var(--u1) solid var(--c-paper-deep);
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.village-search-row[aria-selected='true'] {
+  background: var(--c-paper-deep);
+  box-shadow: inset var(--u2) 0 var(--c-accent);
+}
+
+.village-search-portrait {
+  padding: var(--u1);
+}
+
+.village-search-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+}
+
+.village-search-name {
+  font-family: var(--font-display);
+}
+
+.village-search-name,
+.village-search-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.village-search-chat {
+  display: flex;
+  gap: var(--u2);
+  white-space: nowrap;
+}
+
+.village-search-empty {
+  padding: var(--u4);
+}
+
+.search-match {
+  background: var(--c-gold-hi);
+  color: var(--c-ink);
+  font-weight: bold;
+}
+
+/* ---- Game mode and resources ---- */
+.resource-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u4);
+  padding: var(--u2) var(--u4);
+  background: var(--c-slot);
+  box-shadow: var(--frame-slot);
+  color: var(--c-paper-hi);
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+}
+
+.resource-bar.is-dim {
+  opacity: 0.55;
+}
+
+.resource {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+}
+
+.resource canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.resource-count {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.palette-group.is-creative-only .palette-grid {
+  opacity: 0.45;
+}
+
+.palette-mode-note {
+  margin: 0 0 var(--u2);
+  font-size: var(--text-small);
+  font-style: italic;
+}
+
+.palette-tile.is-short .palette-meta {
+  color: var(--c-danger);
 }
 
 /* ---- Town hall panel ---- */
@@ -1143,6 +1391,220 @@ p {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-mono);
+}
+
+/* ---- Town register: who lives in the village, at the top of the town hall ---- */
+.register {
+  --register-row: calc(var(--px) * 22);
+}
+
+/* About six rows; more scroll inside the list, so the orchestrator stays on screen. */
+.register-list {
+  max-height: calc(var(--register-row) * 6);
+  margin: 0 0 var(--u3);
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--c-paper-deep);
+  box-shadow: var(--frame-field);
+}
+
+.register-row {
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
+  height: var(--register-row);
+  padding: 0 var(--u3) 0 var(--u2);
+  cursor: pointer;
+}
+
+.register-row + .register-row {
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-paper-lo);
+}
+
+.register-row:hover {
+  background: var(--c-paper);
+}
+
+.register-portrait {
+  padding: var(--u1);
+  border: none;
+  cursor: pointer;
+}
+
+.register-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.register-line {
+  display: flex;
+  gap: var(--u3);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.register-name,
+.register-title {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.register-name {
+  font-family: var(--font-display);
+  font-size: var(--text-display-small);
+  text-transform: uppercase;
+}
+
+.register-title {
+  width: 100%;
+  font-size: var(--text-small);
+  cursor: text;
+}
+
+.register-title.muted {
+  font-style: italic;
+}
+
+.register-title:hover,
+.register-title:focus-visible {
+  text-decoration: underline;
+}
+
+.register-title-input {
+  width: 100%;
+  font-size: var(--text-small);
+}
+
+.register-state {
+  flex: none;
+  font-size: var(--text-small);
+  color: var(--c-ink-soft);
+}
+
+/* A villager that needs the user is marked as its bubble over the village is. */
+.register-row.attention .register-state {
+  color: var(--c-danger);
+  font-weight: 600;
+}
+
+.register-row.attention .register-state::before {
+  content: '! ';
+}
+
+/* ---- Import chats: shown in the register's place ---- */
+.import-header {
+  display: flex;
+  gap: var(--u4);
+  align-items: center;
+}
+
+.import-tabs {
+  display: flex;
+  gap: var(--u2);
+  margin: var(--u2) 0 var(--u3);
+}
+
+.import-tab {
+  flex: 1;
+  padding: var(--u2) var(--u3);
+  border: none;
+  background: var(--c-paper-deep);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+  box-shadow: var(--outline-1);
+}
+
+.import-tab.selected {
+  background: var(--c-paper);
+  font-weight: 600;
+}
+
+.import-toolbar {
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--u3);
+}
+
+.import-search {
+  width: calc(100% - var(--u2));
+  margin-bottom: var(--u3);
+}
+
+.import-list {
+  max-height: calc(var(--register-row) * 9);
+}
+
+.import-row {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  min-height: var(--register-row);
+  padding: var(--u2) var(--u3);
+}
+
+.import-row .register-text {
+  cursor: pointer;
+}
+
+.import-row.here {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.import-row.here .register-text {
+  cursor: default;
+}
+
+.import-title,
+.import-details {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-confirm {
+  margin-top: var(--u3);
+  cursor: default;
+}
+
+.import-choices {
+  margin: 0 0 var(--u3);
+  padding: 0;
+  border: none;
+}
+
+.import-choice {
+  display: flex;
+  gap: var(--u3);
+  align-items: flex-start;
+  margin-top: var(--u2);
+}
+
+.import-choice.unavailable {
+  color: var(--c-ink-soft);
+}
+
+/* Menus and questions opened from a side panel show over it. */
+#overlay > .context-menu,
+#overlay > .inline-confirm {
+  z-index: 30;
 }
 
 /* ---- Map editor pane ---- */
@@ -1341,6 +1803,68 @@ p {
   flex-wrap: wrap;
   gap: var(--u3);
   justify-content: flex-end;
+}
+
+/* ---- Sharing context: the choice between two villagers, and the chip over a prompt field ---- */
+.share-bubble {
+  position: absolute;
+  width: max-content;
+  max-width: min(320px, 90vw);
+  padding: var(--u3) var(--u4);
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+  animation: px-pop-in var(--step-pop);
+}
+
+.share-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u4);
+  margin-bottom: var(--u3);
+}
+
+.share-title {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+}
+
+.share-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.cb-context {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  margin-top: var(--u3);
+  padding: var(--u1) var(--u3);
+  font-size: var(--text-small);
+  background: var(--c-paper-deep);
+  box-shadow: var(--bevel-sunken-paper);
+}
+
+.cb-context-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cb-context-discard {
+  padding: 0 var(--u2);
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: 1;
+  border: none;
+  background: none;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+
+.cb-context-discard:hover {
+  color: var(--c-danger);
 }
 
 .gallery-second-row {

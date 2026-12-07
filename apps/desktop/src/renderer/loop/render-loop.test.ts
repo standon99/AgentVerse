@@ -68,6 +68,47 @@ describe('RenderLoop', () => {
     expect(scheduler.pending?.delay).toBeCloseTo(50 - 1000 / 60);
   });
 
+  it('changes the active rate while running and skips early display frames', () => {
+    const { loop, scheduler, frames } = setup(true);
+    loop.start();
+    scheduler.fire(0);
+    loop.setRates(30, 12);
+    expect(scheduler.pending?.delay).toBe(0);
+    scheduler.fire(16);
+    expect(scheduler.pending?.delay).toBeCloseTo(1000 / 30 - 1000 / 60);
+    scheduler.fire(32);
+    expect(frames).toEqual([0, 16]);
+    scheduler.fire(49);
+    expect(frames).toEqual([0, 16, 33]);
+    loop.setRates(60, 20);
+    scheduler.fire(66);
+    expect(scheduler.pending?.delay).toBe(0);
+  });
+
+  it('replaces the pending ambient wait when its rate changes', () => {
+    const { loop, scheduler, frames } = setup();
+    loop.start();
+    scheduler.fire(0);
+    const previous = scheduler.pending;
+    loop.setRates(20, 6);
+    expect(scheduler.pending).not.toBe(previous);
+    expect(scheduler.pending?.delay).toBe(0);
+    scheduler.fire(16);
+    expect(scheduler.pending?.delay).toBeCloseTo(1000 / 6 - 1000 / 60);
+    scheduler.fire(183);
+    expect(frames).toEqual([0, 16, 100]);
+  });
+
+  it('keeps the requested cadence when it does not divide the display refresh rate', () => {
+    const { loop, scheduler, frames } = setup(true);
+    loop.setRates(20, 6);
+    loop.start();
+    for (let refresh = 0; refresh <= 144; refresh++) {
+      scheduler.fire(refresh * 1000 / 144);
+    }
+    expect(frames).toHaveLength(21);
+  });
+
   it('nudge skips the ambient wait', () => {
     const { loop, scheduler } = setup(false);
     loop.start();

@@ -1,12 +1,18 @@
-import type {
-  AgentEvent,
-  JournalEntry,
-  PermissionDecision,
-  VillagerActivity,
-  VillagerPatch,
-  VillagerProfile,
-  VillagerView,
+import {
+  SUBAGENT_ACTIVITY_LINES,
+  type AgentEvent,
+  type ChatTitle,
+  type JournalEntry,
+  type PermissionDecision,
+  type SharedContextNote,
+  type SubagentView,
+  type VillagerActivity,
+  type VillagerPatch,
+  type VillagerProfile,
+  type VillagerView,
 } from '@agent-village/protocol';
+import { automaticChatTitle } from './chat-title.js';
+import { contextFromField, withNote } from './pending-context.js';
 
 /** Things the user did that change a villager, as opposed to things its agent reported. */
 export type VillagerUserAction =
@@ -15,7 +21,13 @@ export type VillagerUserAction =
   | { readonly type: 'result-seen' }
   | { readonly type: 'profile-patched'; readonly patch: VillagerPatch }
   /** A line from the app itself, for example why a prompt could not be sent. */
-  | { readonly type: 'system-note'; readonly text: string };
+  | { readonly type: 'system-note'; readonly text: string }
+  /** Another villager's briefing note arrived; `line` is the quiet journal line saying so. */
+  | { readonly type: 'context-received'; readonly note: SharedContextNote; readonly line: string }
+  /** The next prompt carried the pending notes; `line` is the quiet journal line saying so. */
+  | { readonly type: 'context-used'; readonly line: string }
+  /** The user threw the pending notes away. */
+  | { readonly type: 'context-discarded' };
 
 export type VillagerInput =
   | { readonly source: 'agent'; readonly event: AgentEvent }
@@ -59,6 +71,8 @@ class ReductionBuilder {
   private profile: VillagerProfile;
   private pendingPermission: VillagerView['pendingPermission'];
   private pendingChanged = false;
+  private subagents: readonly SubagentView[];
+  private subagentsChanged = false;
   private readonly entries: JournalEntry[] = [];
   private profileChanged = false;
   private activityChanged = false;
@@ -70,6 +84,25 @@ class ReductionBuilder {
     this.activity = original.activity;
     this.profile = original.profile;
     this.pendingPermission = original.pendingPermission;
+    this.subagents = original.subagents ?? [];
+  }
+
+  /** ISO 8601 time of this input. */
+  get now(): string {
+    return this.context.now;
+  }
+
+  get currentSubagents(): readonly SubagentView[] {
+    return this.subagents;
+  }
+
+  /** Subagents are view state only: changing them never touches the journal or the profile. */
+  setSubagents(subagents: readonly SubagentView[]): void {
+    if (subagents === this.subagents || (subagents.length === 0 && this.subagents.length === 0)) {
+      return;
+    }
+    this.subagents = subagents;
+    this.subagentsChanged = true;
   }
 
   get currentActivity(): VillagerActivity {
@@ -104,12 +137,45 @@ class ReductionBuilder {
       return;
     }
     const cleaned = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const switchingLocal = patch.providerId !== undefined && patch.providerId !== this.profile.providerId &&
+      (patch.providerId === 'local' || this.profile.providerId === 'local');
     this.profile = { ...this.profile, ...cleaned };
+    if (switchingLocal) delete this.profile.sessionId;
     this.profileChanged = true;
   }
 
   touch(): void {
     this.patchProfile({ lastActiveAt: this.context.now });
+  }
+
+  /** The journal as it will be after this input. */
+  get journalSoFar(): readonly JournalEntry[] {
+    return this.entries.length > 0 ? [...this.original.journal, ...this.entries] : this.original.journal;
+  }
+
+  /** Sets or (undefined) clears the chat title; `patchProfile` cannot remove a key. */
+  setChatTitle(title: ChatTitle | undefined): void {
+    const current = this.profile.chatTitle;
+    if (current?.text === title?.text && current?.source === title?.source) {
+      return;
+    }
+    const profile: VillagerProfile = { ...this.profile };
+    if (title) profile.chatTitle = title;
+    else delete profile.chatTitle;
+    this.profile = profile;
+    this.profileChanged = true;
+  }
+
+  /** Replaces the pending context; with no notes the field is removed, so a profile without any looks like one saved before. */
+  setPendingContext(notes: readonly SharedContextNote[]): void {
+    const next = { ...this.profile };
+    if (notes.length > 0) {
+      next.pendingContext = notes;
+    } else {
+      delete next.pendingContext;
+    }
+    this.profile = next;
+    this.profileChanged = true;
   }
 
   /** 'status' is excluded: it remains in the protocol only so journals from older versions load. */
@@ -122,7 +188,7 @@ class ReductionBuilder {
   }
 
   build(): Reduction {
-    const changed = this.activityChanged || this.pendingChanged || this.profileChanged || this.entries.length > 0;
+    const changed = this.activityChanged || this.pendingChanged || this.profileChanged || this.subagentsChanged || this.entries.length > 0;
     if (!changed) {
       return { view: this.original, appended: [], profileChanged: false };
     }
@@ -132,6 +198,8 @@ class ReductionBuilder {
       journal: this.entries.length > 0 ? [...this.original.journal, ...this.entries] : this.original.journal,
       // Omit the key entirely when there is no request, matching the optional property.
       ...(this.pendingPermission ? { pendingPermission: this.pendingPermission } : {}),
+      ...(this.subagents.length > 0 ? { subagents: this.subagents } : {}),
+      ...contextFromField(this.profile),
     };
     return { view, appended: this.entries, profileChanged: this.profileChanged };
   }
@@ -142,7 +210,32 @@ function applyAgentEvent(next: ReductionBuilder, event: AgentEvent): void {
     case 'turn-started':
       next.setActivity('working');
       next.setPending(undefined);
+      next.setSubagents([]);
       next.touch();
+      return;
+    case 'subagent-started': {
+      if (next.currentSubagents.some((s) => s.id === event.subagentId)) return;
+      const started: SubagentView = {
+        id: event.subagentId,
+        title: event.title,
+        ...(event.subagentType !== undefined ? { subagentType: event.subagentType } : {}),
+        startedAt: next.now,
+        activity: [],
+      };
+      next.setSubagents([...next.currentSubagents, started]);
+      return;
+    }
+    case 'subagent-activity':
+      if (!next.currentSubagents.some((s) => s.id === event.subagentId)) return;
+      next.setSubagents(
+        next.currentSubagents.map((s) =>
+          s.id === event.subagentId ? { ...s, activity: [...s.activity, event.text].slice(-SUBAGENT_ACTIVITY_LINES) } : s,
+        ),
+      );
+      return;
+    case 'subagent-finished':
+      if (!next.currentSubagents.some((s) => s.id === event.subagentId)) return;
+      next.setSubagents(next.currentSubagents.filter((s) => s.id !== event.subagentId));
       return;
     case 'status':
       // Status lines are transient: the view shows the latest one while the turn runs. Storing
@@ -180,6 +273,8 @@ function applyAgentEvent(next: ReductionBuilder, event: AgentEvent): void {
       return;
     case 'turn-finished':
       next.setPending(undefined);
+      // Every helper ends with its turn, even if the provider never said so.
+      next.setSubagents([]);
       next.touch();
       if (event.result.status === 'interrupted') {
         next.setActivity('idle');
@@ -207,6 +302,10 @@ function applyUserAction(next: ReductionBuilder, action: VillagerUserAction): vo
         next.setActivity('idle');
       }
       next.touch();
+      // Only the first prompt names the conversation; a title the user typed is never replaced.
+      if (!next.currentProfile.chatTitle) {
+        next.setChatTitle(automaticChatTitle(next.journalSoFar));
+      }
       return;
     case 'wake':
       if (next.currentActivity === 'dormant') {
@@ -218,11 +317,30 @@ function applyUserAction(next: ReductionBuilder, action: VillagerUserAction): vo
         next.setActivity('idle');
       }
       return;
-    case 'profile-patched':
-      next.patchProfile(action.patch);
+    case 'profile-patched': {
+      const { chatTitle, ...rest } = action.patch;
+      next.patchProfile(rest);
+      if (chatTitle !== undefined) {
+        // Empty text hands the title back to the first prompt.
+        next.setChatTitle(chatTitle.length > 0 ? { text: chatTitle, source: 'manual' } : automaticChatTitle(next.journalSoFar));
+      }
       return;
+    }
     case 'system-note':
       next.journal('system', action.text);
+      return;
+    case 'context-received':
+      next.setPendingContext(withNote(next.currentProfile.pendingContext ?? [], action.note));
+      next.journal('system', action.line);
+      return;
+    case 'context-used':
+      next.setPendingContext([]);
+      next.journal('system', action.line);
+      return;
+    case 'context-discarded':
+      if ((next.currentProfile.pendingContext ?? []).length > 0) {
+        next.setPendingContext([]);
+      }
       return;
   }
 }

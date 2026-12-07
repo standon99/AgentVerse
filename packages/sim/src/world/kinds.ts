@@ -11,6 +11,8 @@ export interface GroundKind {
   readonly fertile: boolean;
   /** Prepared for crops: seeds can be sown here. */
   readonly farmland?: boolean;
+  /** Not offered for painting in the map editor: it comes from building something (a road) or is not a ground to choose. */
+  readonly unpaintable?: boolean;
 }
 
 /** What harvesting a feature gives, and what it leaves behind once used up. */
@@ -112,8 +114,8 @@ export const DEFAULT_GROUND_KINDS: readonly GroundKind[] = [
   { id: 'sand', label: 'sand', walkCost: 1.2, fertile: false },
   { id: 'stone', label: 'stone', walkCost: 1.3, fertile: false },
   // Roads halve the cost of a step, so the pathfinder prefers them.
-  { id: 'road', label: 'road', walkCost: 0.5, fertile: false },
-  { id: 'tilled_soil', label: 'tilled soil', walkCost: 1.1, fertile: false, farmland: true },
+  { id: 'road', label: 'road', walkCost: 0.5, fertile: false, unpaintable: true },
+  { id: 'tilled_soil', label: 'tilled soil', walkCost: 1.1, fertile: false, farmland: true, unpaintable: true },
 ];
 
 
@@ -127,19 +129,19 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    transition: { afterMs: 6 * MINUTE, jitterMs: 4 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }], growth: true },
+    // A sapling becomes a full tree in 6 to 9.75 simulated minutes (2.25 to 3.75 here, 3.75 to 6 as a young tree).
+    transition: { afterMs: 2.25 * MINUTE, jitterMs: 1.5 * MINUTE, into: [{ kind: 'young_tree', weight: 1 }], growth: true },
   },
   {
     id: 'young_tree',
     label: 'young tree',
-    tags: ['tree', 'choppable'],
+    tags: ['tree'],
     stage: 'young',
     blocksMovement: true,
     blocksWater: false,
     emitsWater: false,
     placeableOnWater: false,
-    harvest: { item: 'wood', amount: 1, uses: 1, leaves: 'stump' },
-    transition: { afterMs: 10 * MINUTE, jitterMs: 6 * MINUTE, into: [{ kind: 'tree', weight: 1 }], growth: true },
+    transition: { afterMs: 3.75 * MINUTE, jitterMs: 2.25 * MINUTE, into: [{ kind: 'tree', weight: 1 }], growth: true },
   },
   {
     id: 'tree',
@@ -163,12 +165,14 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     emitsWater: false,
     placeableOnWater: false,
     harvest: { item: 'wood', amount: 1, uses: 1, leaves: null },
-    // A stump either sprouts again or rots away; both keep the woods changing slowly.
+    // A stump sprouts again (four times in five, where a tree may stand) or rots away, within one
+    // to three minutes. The jitter stops a second short of two minutes so that, with the world's
+    // one-second growth step, the change always lands inside the three.
     transition: {
-      afterMs: 8 * MINUTE,
-      jitterMs: 8 * MINUTE,
+      afterMs: MINUTE,
+      jitterMs: 2 * MINUTE - 1000,
       into: [
-        { kind: 'sapling', weight: 2 },
+        { kind: 'sapling', weight: 4 },
         { kind: null, weight: 1 },
       ],
     },
@@ -228,7 +232,8 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     id: 'dam',
     label: 'dam',
     tags: ['dam', 'built'],
-    // Walkable: a dam doubles as a footbridge, which makes damming a useful thing to do.
+    // Walkable, spillway included. The flag is no longer a hole in the water map: the crest is
+    // raised ground. It still lets a walker cross the shallow spillway, and marks the tile as a dam.
     blocksMovement: false,
     blocksWater: true,
     emitsWater: false,
@@ -299,6 +304,9 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   { ...built('shop', 'shop', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('tavern', 'tavern', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 3 } },
   { ...built('townhouse', 'townhouse', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 2, h: 2 } },
+  { ...built('cottage', 'cottage', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('house', 'house', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('courtyard_house', 'courtyard house', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 4, h: 3 } },
   { ...built('workshop', 'workshop', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('watchtower', 'watchtower', ['building', 'shelter', 'built'], true), footprint: { w: 2, h: 2 } },
   { ...built('stone_keep', 'stone keep', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 4 } },
@@ -308,6 +316,12 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   // Something to read, not to bump into: walkers pass over it.
   built('signpost', 'signpost', ['built', 'sign'], false),
   built('hay_bale', 'hay bale', ['built', 'farm_prop'], true),
+  built('barrel', 'barrel', ['built', 'yard_prop'], true),
+  built('crate', 'crate', ['built', 'yard_prop'], true),
+  built('sacks', 'sacks', ['built', 'farm_prop'], true),
+  built('woodpile', 'woodpile', ['built', 'yard_prop'], true),
+  built('flower_planter', 'flower planter', ['built', 'yard_prop'], true),
+  built('scarecrow', 'scarecrow', ['built', 'farm_prop'], true),
   { ...built('cart', 'cart', ['built', 'vehicle'], true), footprint: { w: 2, h: 1 } },
   { ...built('wagon', 'wagon', ['built', 'vehicle'], true), footprint: { w: 2, h: 1 } },
   // Floats: only on water, and the water flows on around it.
@@ -317,6 +331,12 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
     ...built('quarry', 'quarry', ['quarryable', 'quarry', 'built'], true),
     footprint: { w: 2, h: 2 },
     harvest: { item: 'stone', amount: 1, uses: 1, leaves: null, endless: true, workMs: 12 * MINUTE / 60 },
+  },
+  // A mine: a hole dug into any dry ground, stone for the asking, 10 s a load, never exhausted.
+  {
+    ...built('mine', 'mine', ['quarryable', 'quarry', 'mine', 'built'], true),
+    footprint: { w: 2, h: 2 },
+    harvest: { item: 'stone', amount: 1, uses: 1, leaves: null, endless: true, workMs: 10 * MINUTE / 60 },
   },
   built('well', 'well', ['building', 'water_point', 'built'], true),
   { ...built('market_stall', 'market stall', ['building', 'market', 'built'], true), footprint: { w: 2, h: 1 } },

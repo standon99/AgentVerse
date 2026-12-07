@@ -157,6 +157,8 @@ if (site === null) {
   out(result.accepted ? `Intent accepted: ${result.summary}` : `Intent rejected: ${result.reason}`);
   if (result.accepted) {
     waitFor(builder.id, 'build_dam');
+    const placementId = world.sites().find((s) => s.site?.partOf === 'dam')?.site?.placementId;
+    if (placementId !== undefined) world.completeConstructionNow(placementId);
     const after = ascii.render(world.map);
     out();
     out(`${' '.repeat(3)}BEFORE${' '.repeat(world.map.width - 3)}AFTER (D is the dam)`);
@@ -200,10 +202,6 @@ out(`Digest size: ${digest.length} characters, roughly ${Math.round(digest.lengt
 
 // ---- helpers --------------------------------------------------------------------------------
 
-/**
- * The stream tile where one dam reroutes the most: it dries the most old bed and opens the longest
- * new running course (a pool alone does not count), preferring new courses far from the old one.
- */
 /** A dry, empty w by h rectangle nearest the first villager, or null. */
 function clearRect(w: number, h: number): { x0: number; y0: number; x1: number; y1: number } | null {
   const map = world.map;
@@ -231,45 +229,21 @@ function bestDamSite(): { x: number; y: number; dried: number; wetted: number } 
   const map = world.map;
   const standing = world.water?.standing;
   let best: { x: number; y: number; dried: number; wetted: number; score: number } | null = null;
-  for (let y = 1; y < map.height - 1; y++) {
-    for (let x = 1; x < map.width - 1; x++) {
+  let looked = 0;
+  for (let y = 1; y < map.height - 1 && looked < 40; y += 2) {
+    for (let x = 1; x < map.width - 1 && looked < 40; x += 2) {
       if (map.waterAt(x, y) !== 1 || standing?.[y * map.width + x] === 1 || map.featureAt(x, y) !== undefined) continue;
-      const preview = world.previewWater([{ x, y, kind: 'dam' }]);
-      let dried = 0;
-      let wetted = 0;
-      let newCourse = 0;
-      for (let i = 0; i < preview.depth.length; i++) {
-        const was = map.waterAt(i % map.width, Math.floor(i / map.width));
-        if (was > 0 && preview.depth[i] === 0) dried++;
-        if (was === 0 && (preview.depth[i] as number) > 0) {
-          wetted++;
-          if (preview.standing[i] === 0) newCourse++;
-        }
-      }
-      if (dried < 3 || wetted < 3) continue;
-      // Prefer dams that send the water far from its old bed, not one row over.
-      let far = 0;
-      for (let i = 0; i < preview.depth.length; i++) {
-        if (preview.depth[i] === 0 || map.waterAt(i % map.width, Math.floor(i / map.width)) > 0) continue;
-        far = Math.max(far, distanceToOldWater(i % map.width, Math.floor(i / map.width)));
-      }
-      const score = Math.min(dried, newCourse) * 10 + far;
-      if (best === null || score > best.score) best = { x, y, dried, wetted, score };
+      looked++;
+      const preview = world.previewPlacement({ placeable: 'dam', at: { x, y }, source: 'user' });
+      if (!preview.ok) continue;
+      const lake = Number(/lake of (\d+)/.exec(preview.summary)?.[1] ?? 0);
+      if (lake < 1) continue;
+      const overSpillway = preview.advice.length === 0;
+      const score = lake + (overSpillway ? 1000 : 0);
+      if (best === null || score > best.score) best = { x, y, dried: 0, wetted: lake, score };
     }
   }
   return best;
-}
-
-function distanceToOldWater(x: number, y: number): number {
-  const map = world.map;
-  for (let r = 1; r < 12; r++) {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && map.inBounds(x + dx, y + dy) && map.waterAt(x + dx, y + dy) > 0) return r;
-      }
-    }
-  }
-  return 12;
 }
 
 function nearestFreeVillager(p: { x: number; y: number }): VillagerView {

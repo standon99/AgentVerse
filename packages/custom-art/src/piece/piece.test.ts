@@ -115,7 +115,7 @@ describe('a custom piece', () => {
     const flag = flagMade.piece;
     expect(toCustomKind(flag)).toEqual({ id: 'custom:flag', title: 'Flag', description: 'A bright flag.', category: 'decoration', footprint: { w: 1, h: 1 }, blocksMovement: false, build: { instant: true } });
 
-    const world = World.fromParts({ seed: 7, grid: new TileGrid(16, 12, 'grass'), villagers: [{ id: 'mia', name: 'Mia', at: { x: 2, y: 2 } }] });
+    const world = World.fromParts({ mode: 'survival', seed: 7, grid: new TileGrid(16, 12, 'grass'), villagers: [{ id: 'mia', name: 'Mia', at: { x: 2, y: 2 } }] });
     expect(world.registerCustomKind(toCustomKind(p))).toEqual({ ok: true });
     expect(world.registerCustomKind(toCustomKind(flag))).toEqual({ ok: true });
     expect(world.place({ placeable: p.id, near: 'mia', source: 'user' })).toMatchObject({ accepted: true, cost: { stone: 6 } });

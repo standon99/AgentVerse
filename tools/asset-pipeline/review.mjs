@@ -126,7 +126,10 @@ const INK = [40, 32, 38, 255];
   const place = (entry, tx, ty) => {
     const ax = entry.anchor[0], ay = entry.anchor[1];
     const x = tx * T + 16 - ax, y = ty * T + 32 - ay;
-    if (entry.file) items.push({ file: entry.file, x, y, sort: y + entry.sortY });
+    if (entry.file) {
+      const sprite = loadImg(entry.file).img;
+      items.push({ img: entry.frameSize ? sprite.crop(0, 0, ...entry.frameSize) : sprite, x, y, sort: y + entry.sortY });
+    }
     for (const [dx, dy] of entry.footprint || []) footprints.push([tx + dx, ty + dy]);
     return { x, y };
   };
@@ -149,7 +152,7 @@ const INK = [40, 32, 38, 255];
     ['plant.reeds', 19, 9], ['plant.reeds', 15, 13], ['plant.cattail', 10, 21], ['plant.lily_pad', 12, 25], ['plant.lily_pad_small', 15, 21], ['plant.lily_pad', 17, 23],
   ].forEach(([id, x, y]) => place(F[id], x, y));
   // dam on the east arm (the sim's dam is walkable)
-  place(F['dam.planks'], 33, 20); place(F['dam.planks'], 33, 21);
+  place(F['dam.row.lone'], 33, 20); place(F['dam.row.lone'], 33, 21);
   // work yard props
   [['lamp_post', 21, 10], ['barrel', 39, 15], ['barrels', 41, 15], ['crate', 40, 17], ['sawhorse', 28, 15], ['lumber_stack', 26, 15], ['plank', 28, 16],
     ['workbench_carpentry', 31, 16], ['workbench_smith', 26, 9], ['anvil', 28, 9]].forEach(([id, x, y]) => place(P[id], x, y));

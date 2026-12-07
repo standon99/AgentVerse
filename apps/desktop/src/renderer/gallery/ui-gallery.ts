@@ -6,6 +6,7 @@ import type {
   AppSnapshot,
   CredentialStatus,
   JournalEntry,
+  ShareContextReply,
   VillageBridge,
   VillagerProfile,
   VillagerView,
@@ -119,6 +120,10 @@ class StaticBridge implements VillageBridge {
   async wake(): Promise<void> {}
   async markResultSeen(): Promise<void> {}
   async updateVillager(): Promise<void> {}
+  async shareContext(): Promise<ShareContextReply> {
+    return { ok: true };
+  }
+  async discardContext(): Promise<void> {}
   async setApiKey(): Promise<CredentialStatus> {
     return this.snapshot.credentials;
   }

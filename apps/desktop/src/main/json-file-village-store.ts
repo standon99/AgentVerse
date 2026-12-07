@@ -1,20 +1,25 @@
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { JournalEntry, VillagerId, VillagerProfile } from '@agent-village/protocol';
-import type { VillageStore } from '../core/village-store.js';
+import type { ArchivedVillager, VillageStore } from '../core/village-store.js';
 
 /**
  * Layout under the data directory:
- *   villagers.json                  every profile, rewritten atomically on change
- *   villagers/<id>/journal.jsonl    one JSON entry per line, append-only
+ *   villagers.json                          every profile, rewritten atomically on change
+ *   villagers/<id>/journal.jsonl            one JSON entry per line, append-only
+ *   archived/villagers.json                 villagers who left the village, with when they left
+ *   archived/villagers/<id>/journal.jsonl   their journals, moved here unchanged
  *
+ * A villager's workspace (`villagers/<id>/workspace`) is never moved or deleted.
  * Simple on purpose: this is replaced by the SQLite persistence package later.
  */
 export class JsonFileVillageStore implements VillageStore {
   private readonly profilesPath: string;
+  private readonly archivedProfilesPath: string;
 
   constructor(private readonly dataDir: string) {
     this.profilesPath = join(dataDir, 'villagers.json');
+    this.archivedProfilesPath = join(dataDir, 'archived', 'villagers.json');
   }
 
   async loadProfiles(): Promise<VillagerProfile[]> {
@@ -34,30 +39,11 @@ export class JsonFileVillageStore implements VillageStore {
     } else {
       profiles[index] = profile;
     }
-    await mkdir(this.dataDir, { recursive: true });
-    // Write then rename, so a crash mid-write never leaves a truncated file.
-    const temporary = `${this.profilesPath}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(profiles, null, 2)}\n`, 'utf8');
-    await rename(temporary, this.profilesPath);
+    await writeJsonAtomically(this.profilesPath, profiles);
   }
 
   async loadJournal(villagerId: VillagerId): Promise<JournalEntry[]> {
-    const text = await readTextIfExists(this.journalPath(villagerId));
-    if (text === undefined) {
-      return [];
-    }
-    const entries: JournalEntry[] = [];
-    for (const line of text.split('\n')) {
-      if (line.trim().length === 0) {
-        continue;
-      }
-      try {
-        entries.push(JSON.parse(line) as JournalEntry);
-      } catch {
-        // A torn last line after a crash loses one entry, not the whole journal.
-      }
-    }
-    return entries;
+    return parseJournal(await readTextIfExists(this.journalPath(villagerId)));
   }
 
   async appendJournal(villagerId: VillagerId, entries: readonly JournalEntry[]): Promise<void> {
@@ -69,12 +55,54 @@ export class JsonFileVillageStore implements VillageStore {
     await appendFile(this.journalPath(villagerId), lines, 'utf8');
   }
 
+  /**
+   * Copies into the archive first and only then takes out of the village, so a crash part-way
+   * leaves the villager in both places, never in neither.
+   */
+  async archiveVillager(villagerId: VillagerId, archivedAt: string): Promise<void> {
+    const profiles = await this.loadProfiles();
+    const profile = profiles.find((p) => p.id === villagerId);
+    if (profile) {
+      const archived = await this.loadArchivedVillagers();
+      archived.push({ profile, archivedAt });
+      await writeJsonAtomically(this.archivedProfilesPath, archived);
+    }
+    const journal = await readTextIfExists(this.journalPath(villagerId));
+    if (journal !== undefined) {
+      const target = this.archivedJournalPath(villagerId);
+      await mkdir(dirname(target), { recursive: true });
+      // Appended rather than renamed over, so an earlier archive under the same id is kept too.
+      await appendFile(target, journal, 'utf8');
+      await rm(this.journalPath(villagerId));
+    }
+    if (profile) {
+      await writeJsonAtomically(this.profilesPath, profiles.filter((p) => p.id !== villagerId));
+    }
+  }
+
+  async loadArchivedVillagers(): Promise<ArchivedVillager[]> {
+    const text = await readTextIfExists(this.archivedProfilesPath);
+    if (text === undefined) {
+      return [];
+    }
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) ? (parsed as ArchivedVillager[]) : [];
+  }
+
+  async loadArchivedJournal(villagerId: VillagerId): Promise<JournalEntry[]> {
+    return parseJournal(await readTextIfExists(this.archivedJournalPath(villagerId)));
+  }
+
   private villagerDir(villagerId: VillagerId): string {
     return join(this.dataDir, 'villagers', safeSegment(villagerId));
   }
 
   private journalPath(villagerId: VillagerId): string {
     return join(this.villagerDir(villagerId), 'journal.jsonl');
+  }
+
+  private archivedJournalPath(villagerId: VillagerId): string {
+    return join(this.dataDir, 'archived', 'villagers', safeSegment(villagerId), 'journal.jsonl');
   }
 }
 
@@ -84,6 +112,29 @@ export function safeSegment(id: string): string {
     throw new Error(`Invalid villager id: ${id}`);
   }
   return id;
+}
+
+/** Write then rename, so a crash mid-write never leaves a truncated file. */
+async function writeJsonAtomically(path: string, value: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = `${path}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  await rename(temporary, path);
+}
+
+function parseJournal(text: string | undefined): JournalEntry[] {
+  const entries: JournalEntry[] = [];
+  for (const line of text?.split('\n') ?? []) {
+    if (line.trim().length === 0) {
+      continue;
+    }
+    try {
+      entries.push(JSON.parse(line) as JournalEntry);
+    } catch {
+      // A torn last line after a crash loses one entry, not the whole journal.
+    }
+  }
+  return entries;
 }
 
 async function readTextIfExists(path: string): Promise<string | undefined> {

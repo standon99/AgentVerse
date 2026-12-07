@@ -36,16 +36,16 @@ describe('the store action', () => {
   it('brings the surplus (all but 4 of each item) to a storehouse and says so', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 9, 1);
-    const world = withState(base, { inventory: { mia: { wood: 10, stone: 3, berries: 5 } } });
+    const world = withState(base, { inventory: { mia: { wood: 10, stone: 6, berries: 5 } } });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
-    expect(world.villager('mia')?.inventory).toEqual({ wood: 4, stone: 3, berries: 4 });
-    expect(world.storehouses()).toEqual([{ id, at: { x: 9, y: 1 }, stock: { wood: 6, berries: 1 } }]);
+    expect(world.villager('mia')?.inventory).toEqual({ wood: 4, stone: 4 });
+    expect(world.storehouses()).toEqual([{ id, at: { x: 9, y: 1 }, stock: { wood: 6, stone: 2 } }]);
     const stored = events.find((e) => e.type === 'stockChanged');
-    expect(stored).toMatchObject({ change: 'stored', featureId: id, items: { wood: 6, berries: 1 }, stock: { wood: 6, berries: 1 }, summary: expect.stringContaining('stored at the storehouse at 9,1') });
-    expect(events).toContainEqual(expect.objectContaining({ type: 'actionFinished', actionId: 'store', summary: expect.stringContaining('stored 6 wood, 1 berries') }));
+    expect(stored).toMatchObject({ change: 'stored', featureId: id, items: { wood: 6, stone: 2 }, stock: { wood: 6, stone: 2 }, summary: expect.stringContaining('stored at the storehouse at 9,1') });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'actionFinished', actionId: 'store', summary: expect.stringContaining('stored 6 wood, 2 stone') }));
   });
 
   it('is refused to a villager with nothing over 4, and where there is no storehouse', () => {
@@ -87,7 +87,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { wood: 8, stone: 4 } } });
-    expect(world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'user' })).toMatchObject({ accepted: true });
+    expect(world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' })).toMatchObject({ accepted: true });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
     const r = world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });
@@ -113,7 +113,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { inventory: { mia: { wood: 4 } }, stock: { [id]: { wood: 20, stone: 20 } } });
-    world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'user' });
+    world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' });
     world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });
     runUntil(world, () => world.villager('mia')?.task === null);
     // The hut needs 6 wood and 2 stone: 4 wood were already in her arms, so 2 wood and 2 stone come out.
@@ -125,7 +125,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld({ ...YARD, rows: YARD.rows.map((r) => r.replace(/[To]/g, '.')) });
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { wood: 10, stone: 30 } } });
-    expect(world.place({ placeable: 'stone_keep', at: { x: 2, y: 3 }, source: 'user' })).toMatchObject({ accepted: true });
+    expect(world.place({ placeable: 'stone_keep', at: { x: 2, y: 3 }, source: 'director' })).toMatchObject({ accepted: true });
     for (let i = 0; i < 40 && world.sites().length > 0; i++) {
       world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });
       runUntil(world, () => world.villager('mia')?.task === null, 600_000);
@@ -140,7 +140,7 @@ describe('supplying a construction site from a storehouse', () => {
     const world = withState(base, { stock: { [id]: { wood: 10, stone: 6 } } });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
-    world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'user' });
+    world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' });
     runUntil(world, () => world.sites().length === 0, 10 * 60_000);
     expect(world.features().some((f) => f.kind === 'hut')).toBe(true);
     expect(finished(events, 'chop_tree')).toBe(0);
@@ -154,7 +154,7 @@ describe('supplying a construction site from a storehouse', () => {
     const world = withState(base, { stock: { [id]: { wood: 3 } } });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
-    world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'user' });
+    world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' });
     runUntil(world, () => world.sites().length === 0, 30 * 60_000);
     expect(world.features().some((f) => f.kind === 'hut')).toBe(true);
     expect(world.storehouses()[0]?.stock['wood']).toBeUndefined();
@@ -165,7 +165,7 @@ describe('supplying a construction site from a storehouse', () => {
 
   it('with no storehouse nothing changes: a site still needs carried materials', () => {
     const world = sketchWorld(YARD);
-    world.place({ placeable: 'well', at: { x: 9, y: 1 }, source: 'user' });
+    world.place({ placeable: 'well', at: { x: 9, y: 1 }, source: 'director' });
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition', reason: expect.stringContaining('4 stone') });
   });
 
@@ -173,7 +173,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { seeds: 9 } } });
-    world.place({ placeable: 'well', at: { x: 9, y: 4 }, source: 'user' });
+    world.place({ placeable: 'well', at: { x: 9, y: 4 }, source: 'director' });
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition' });
   });
 });
@@ -195,7 +195,7 @@ describe('what a storehouse holds', () => {
   it('an empty storehouse is a short line too, and a site is not a storehouse yet', () => {
     const world = sketchWorld(YARD);
     expect(world.digest()).not.toContain('Storehouse');
-    world.place({ placeable: 'storehouse', at: { x: 9, y: 1 }, source: 'user' });
+    world.place({ placeable: 'storehouse', at: { x: 9, y: 1 }, source: 'director' });
     expect(world.digest()).not.toContain('Storehouse f');
     world.completeConstructionNow();
     expect(world.digest()).toMatch(/Storehouse f\d+@9,1: empty/);

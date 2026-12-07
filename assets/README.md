@@ -45,7 +45,7 @@ Run the tests with `node --test tools/asset-pipeline/runtime/ tools/asset-pipeli
 | `features` | trees (by growth stage), stumps, rocks, bushes, flowers, water plants, dam, spring, crops, and every town piece (walls, fences, gates, bridge pieces, construction tiles) |
 | `buildings`, `props`, `effects` | sprites with anchors and footprints; effects are animation strips |
 | `animals` | animal sprite sheets: frame size, anchor, directions, animations, colour variants, ground shadow |
-| `connectors` | walls, fences, gates, bridges, construction sites: which piece to draw from the neighbours |
+| `connectors` | walls, fences, gates, bridges, dams, construction sites: which piece to draw from the neighbours |
 | `growth` | sapling / young / mature sprite per tree family |
 | `customArt` | master palette, drawing conventions and worked examples for user-made pieces |
 | `themes` | maps the simulation's kinds to art ids (one theme now: `medieval`) |
@@ -274,6 +274,8 @@ wrong). Centre a frame on the point of impact: draw it at `(x - 32, y - 16)`.
 - `water_glint` has six 12x6 frames at 200 ms per frame.
 - `water_wave` has six 20x5 frames at 240 ms per frame.
 
+- `subagent_ghost` is a project-drawn sheet ghost with four 16x16 frames at 220 ms per frame (`lib/ghost.mjs`).
+
 ### Water shimmer
 
 Shimmer appears on empty water tiles with water on at least two sides, so along one-tile rivers too (about one in three gets a glint, one in eight a wave). A tile hash
@@ -289,6 +291,10 @@ The file is a horizontal strip. Use `animationFrame(animation, timeMs)` and
 to choose the looping frame and its source rectangle. Draw the base building,
 then draw each frame at `(left + x, top + y)` in the building's depth-sort pass.
 Offsets are in pixels from the base image's top-left and can be negative.
+
+The workshop's `forge_fire` loops eight opaque 49 × 18 firebox frames at
+120 ms per frame, offset by `[15, 88]`. Frame 0 shows a lit furnace in the
+still view. Run `node tools/asset-pipeline/review-forge-fire.mjs` to preview it.
 
 The nature set in `world/nature/` adds weighted broadleaf and conifer
 variants, a berry bush and its picked form, a stump, and a mossy rock. The
@@ -327,6 +333,13 @@ link: walls link to walls and gates, fences to fences and gates.
   posts and beams, so the pieces tile to any rectangle from 1x1 up (4x3 and
   beyond) or any other shape. `construction.pile` (lumber and a crate) goes on
   one tile beside or inside the site.
+
+The dam connector uses runtime/dam.mjs to choose a piece along the dam's row
+or column. The group links tiles from the same run. A lone tile uses the weir
+piece. Spillways and weirs have four frames at 160 ms per frame. Row pieces
+are 32x48 px and column pieces are 32x32 px per frame. The row face overhangs
+the south edge of the tile. The sort line sits just behind the walkway centre.
+
 
 ### Gates
 
@@ -384,11 +397,31 @@ front of the door, `sortY` = the footprint's front edge):
 |---|---|---|
 | `shop` | 3x2 | pale blue siding, blue-grey hipped roof, widened lit display window with produce, striped awning (white and red awning canvas), potion sign board, basket |
 | `tavern` | 3x3 | stone ground floor, jettied timber-framed upper floor and gable (plaster and LPC timber), dark gable roof, red chimney, lit windows, "INN" hanging sign on an iron bracket |
+| `hut` | 2x2 | brown shingled rubble-stone cottage, shutter, plank door, step and smoking stone chimney |
+| `cottage` | 3x2 | straw thatch, warm rubble stone, flower boxes and smoking stone chimney |
+| `house` | 3x2 | slate gable, stone ground floor, jettied timber and plaster upper floor, door lantern |
+| `courtyard_house` | 4x3 | flat sand-coloured roofs, whitewashed wings, paved courtyard and south gateway |
 | `townhouse` | 2x2 | two storeys of red brick, steep red gable, lit gable window, flower box, blue door |
 | `workshop` | 3x2 | open-fronted smithy: roof on posts, shaded back wall, furnace with burning logs, anvil, tools on the wall, stone chimney with smoke |
 | `watchtower` | 2x2 | blue-grey stone tower with a corbelled, crenellated parapet, arrow slits, a lit window, arched door, blue flag |
 | `stone_keep` | 4x4 | donjon with a roof hut and flag behind a crenellated curtain wall between two corner towers; arched gate (downscaled LPC arched doors), torches, red banners |
 | `quarry` | 2x2 | grey rock with cut benches, dressed blocks, rubble and a timber hoist; `workFrom` says where the miner stands |
+| `mine` | 2x2 | 64×64 open stone pit with a timber-braced far wall, descending ladder, ore cart on southbound rails and a low spoil heap. Anchor `[16, 64]`, sort row `63`, door `[36, 64]`. |
+
+The mine master is listed in `tools/asset-pipeline/masters/town/pieces.json`.
+It was made for Agent Village with an image model, reduced to the set's pixel grid and palette, and released under CC0.
+From the repository root, convert the original and bottom-align the result in the 64×64 tile canvas:
+
+```powershell
+node tools/asset-pipeline/convert-generated.mjs art-renders/mine-original.png tools/asset-pipeline/masters/town/mine.png --block 18 --outline '#2b2511' --loose
+node --input-type=module -e "import {Img} from './tools/asset-pipeline/lib/img.mjs'; const file = process.argv[1]; const mine = Img.load(file); const canvas = new Img(64, 64); canvas.drawAll(mine, 0, 64 - mine.h); canvas.save(file)" tools/asset-pipeline/masters/town/mine.png
+```
+
+After building, run `node tools/asset-pipeline/review-mine.mjs` to write
+`art-renders/mine.png` with the mine, a villager, the previous mine, and a hut at 6× on grass.
+
+The four home sprites are assembled from credited LPC Revised art in `lib/build-homes.mjs`.
+Run `node tools/asset-pipeline/review-homes.mjs` for the 2× and 4× grass comparison, including the archived hut.
 
 `tavern` and `townhouse` roofs overhang their footprint by 4px each side, so their anchor is
 `[20, ...]` (the image starts 4px left of the footprint).
@@ -398,6 +431,13 @@ Props (`props`): `fountain` (2x2, a strip of 3 frames: `frames`, `frameSize`, `f
 `signpost` (1x1), `hay_bale` (1x1), `cart` and `wagon` (2x1, drawn facing east; mirror the
 image for west and keep the same left edge: the footprint does not move), `rowboat` (2x1,
 `placeOn: water`, its foam ring is the waterline, bow east; mirror for west).
+
+The six 1x1 yard and field props are `barrel`, `crate`, `sacks`, `woodpile`,
+`flower_planter` and `scarecrow`. They are Agent Village project art drawn in
+`lib/build-props.mjs` on the master palette. Each is anchored at the centre of
+its tile's front edge. The scarecrow rises above its tile. Run
+`node tools/asset-pipeline/review-props.mjs` for the comparison and village scene
+in `art-renders/props.png`.
 
 ## Animals (`animals`)
 
@@ -484,7 +524,7 @@ build fails if a theme names something that does not exist.
 - Young trees are the mature round tree and pine downscaled (derived), not
   hand-drawn growth art. The older shrub stand-ins (`tree.sapling`,
   `tree.young_cypress`, ...) remain in `features` but the theme no longer uses them.
-- Dam: a cut of the plank bridge deck. Spring: the ripple effect. Berry bush: a
+- Spring: the ripple effect. Berry bush: a
   red rose bush (bare bush = its unflowered version).
 - No outdoor stone ground, meadow tile, dry stream bed or fallen log in the
   sources. The town hall and construction stages are project-made or assembled.

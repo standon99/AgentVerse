@@ -1,6 +1,6 @@
 // The village world simulation. Pure logic: no screen, no I/O, no wall clock, no Math.random.
 
-export { World, NEARBY_TILES, MAX_NAME_LENGTH, MAX_CUSTOM_LISTED, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult, type PlacementResult, type PlacementPreview, type AnimalPlaceResult } from './world.js';
+export { World, NEARBY_TILES, MAX_NAME_LENGTH, MAX_VILLAGERS, MAX_CUSTOM_LISTED, type AddInhabitantResult, type WorldOptions, type WorldParts, type WorldExtensions, type UserEdit, type EditResult, type PlaceResult, type PlacementResult, type PlacementPreview, type AnimalPlaceResult } from './world.js';
 export type { SimEvent, SimEventType, IntentSource, PlannedStep, RejectionCode, PlacementSource, PlacementRejection } from './events.js';
 
 export {
@@ -17,10 +17,12 @@ export {
   type CustomKindDefinition,
   type PlaceableUsage,
 } from './building/placeables.js';
-export { PlacementPlanner, MAX_SPAN, type PlacementRequest, type PlacementPlan, type PlannedPiece, type PlaceRef } from './building/placement-planner.js';
+export { PlacementPlanner, MAX_SPAN, VILLAGE_CENTRE_REF, type PlacementRequest, type PlacementPlan, type PlannedPiece, type PlaceRef } from './building/placement-planner.js';
 export { assessSiting, isRoadNode, isRoadOrBridge, sitingSentence, sitingView, type SitingView, type SitingRule, type SitingStrength, type SitingRequirement, type SitingReport } from './building/siting.js';
 export { ConstructionService } from './building/construction.js';
 export { Stockpile, STORE_TAG, type StockLedger } from './building/stockpile.js';
+export { GAME_MODES, MATERIALS, countResources, isGameMode, isMaterial, shortfallOf, type GameMode, type Material, type ResourceCounts } from './building/game-mode.js';
+export { allocateSiteWork, blockedReason, workOrder, BUILDERS_PER_SITE, type Job, type WorkInput, type WorkSite, type Worker } from './autonomy/site-work.js';
 export { STOCK_SPECIES, MAX_ANIMALS, type SpeciesDefinition } from './animals/species.js';
 export { ANIMAL_ANIMATIONS, type AnimalMode, type AnimalState, type AnimalView } from './animals/animal.js';
 export { PlaceableDescriber, type PlaceableDescription, type PlaceableSummary } from './llm/placeable-describer.js';
@@ -57,6 +59,7 @@ export { createDefaultKinds, DEFAULT_FEATURE_KINDS, DEFAULT_GROUND_KINDS, DEFAUL
 export { defaultLandmarkDetectors, LandmarkIndex, type Landmark, type LandmarkDetector, type LandmarkSource } from './world/landmarks.js';
 export type { MapView } from './world/map-view.js';
 export type { ProtectedZone } from './world/protection.js';
+export { FEATURE_VARIANT_LIMIT, isFeatureVariant } from './world/feature-variant.js';
 export { CROWN, crownTiles, treeRoomView, treeAdvice, treeSpotsCoveringTile, whatTreeWouldCover, type TreeRoomView } from './world/tree-room.js';
 export { SimClock, DEFAULT_CLOCK, type ClockConfig, type DayPhase } from './world/sim-clock.js';
 export { TileGrid, copyFeature, footprintTiles, type Feature, type FeatureView, type Placer, type SiteState } from './world/tile-grid.js';
@@ -65,3 +68,5 @@ export type { Point, Rect, Direction } from './core/geometry.js';
 export { SeededRandom } from './core/random.js';
 export { Registry } from './core/registry.js';
 export { IdSource } from './core/id-source.js';
+export { clearVillage } from './demo/clear-village.js';
+export { buildStarterVillage, type StarterVillageReport } from './demo/starter-village.js';

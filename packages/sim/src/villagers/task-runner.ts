@@ -21,6 +21,8 @@ export interface TaskRunnerDeps {
   readonly ids: IdSource;
   /** Records notable one-line happenings for the digest. */
   readonly note: (line: string) => void;
+  /** Called once a villager has finished an action, free again, so the world may start what should follow it. */
+  readonly afterFinished?: (villager: Villager, action: ActionDefinition, task: Task) => void;
 }
 
 /**
@@ -282,6 +284,7 @@ export class TaskRunner {
         this.deps.bus.emit({ type: 'actionFinished', timeMs: now, villagerId: partner.id, actionId: partnerTask.actionId, source: partnerTask.source, summary: `${partner.name} listened to ${villager.name}` });
       }
     }
+    this.deps.afterFinished?.(villager, action, task);
   }
 
   private context(villager: Villager, action: ActionDefinition, task: Task): ActionContext {

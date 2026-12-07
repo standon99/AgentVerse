@@ -14,6 +14,7 @@ import {
 } from './director-format.js';
 import { button, el, formatClock } from './dom.js';
 import { SidePanel } from './side-panel.js';
+import type { TownRegister } from './town-register.js';
 
 /** Common local servers and their usual addresses (as in the director package's LOCAL_PRESETS). */
 const LOCAL_SERVERS: readonly { readonly label: string; readonly baseUrl: string }[] = [
@@ -27,9 +28,9 @@ const DEFAULT_LOCAL_MODEL = 'qwen3.5:4b';
 const OUTCOME_MARK: Record<'accepted' | 'rejected' | 'repeat', string> = { accepted: '✓', rejected: '✗', repeat: '↺' };
 
 /**
- * The town hall: the orchestrator's panel. Give it instructions, see what stands and what it last
- * planned, set the theme, how often it acts and which brain it uses, play or pause it, and watch
- * what it costs. Everything goes through commands; the director itself lives in the core.
+ * The town hall: the register of who lives in the village, then the orchestrator's controls.
+ * Give it instructions, see what stands and what it last planned, set the theme, how often it
+ * acts and which brain it uses, play or pause it, and watch what it costs. Everything goes through commands; the director itself lives in the core.
  */
 export class DirectorPanel {
   private readonly panel: SidePanel;
@@ -58,6 +59,8 @@ export class DirectorPanel {
     private readonly director: DirectorState,
     private readonly village: VillageState,
     private readonly commands: CommandRegistry<VillageCommands>,
+    /** Everyone who lives in the village, shown above the orchestrator. */
+    private readonly register: TownRegister,
   ) {
     this.panel = new SidePanel(layer, 'director-panel');
     this.panel.setTitle('Town hall');
@@ -111,6 +114,7 @@ export class DirectorPanel {
     this.prices = el('p', { className: 'muted small' });
 
     this.panel.body.append(
+      register.element,
       el('section', { className: 'settings-section' }, el('div', { className: 'director-controls' }, this.playButton, this.cadence), this.message),
       el(
         'section',
@@ -143,9 +147,15 @@ export class DirectorPanel {
       el('section', { className: 'settings-section' }, el('h3', { text: 'Usage' }), this.usage, this.prices),
     );
 
-    this.panel.onClose(() => this.stopTicker());
+    this.panel.onClose(() => {
+      this.stopTicker();
+      register.close();
+    });
     director.subscribe(() => this.render());
-    village.subscribe(() => this.updateKeyHint());
+    village.subscribe(() => {
+      this.updateKeyHint();
+      if (this.panel.isOpen) register.render();
+    });
   }
 
   get isOpen(): boolean {
@@ -159,6 +169,7 @@ export class DirectorPanel {
   open(): void {
     this.panel.open();
     this.fillForms();
+    this.register.render();
     this.render();
     this.instruction.focus();
     this.stopTicker();

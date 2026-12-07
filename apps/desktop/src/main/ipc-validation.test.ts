@@ -1,8 +1,8 @@
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IPC, PUSH_CHANNELS, type AppBridge } from '@agent-village/protocol';
+import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agent-village/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toBuildMode, toDirectorCommand, toIntentRequest, toPlacement, toTilePoint } from './ipc-router.js';
+import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -14,6 +14,7 @@ describe('IpcRouter', () => {
       { handle: (channel) => handled.push(channel), removeHandler: () => undefined },
       service,
       { send: (channel) => pushed.push(channel), isTrusted: () => true },
+      service,
     );
     router.register();
     const invokes = Object.values(IPC).filter((channel) => !(PUSH_CHANNELS as readonly string[]).includes(channel));
@@ -26,6 +27,39 @@ describe('IpcRouter', () => {
 });
 
 describe('IPC argument checks', () => {
+  it('accepts the machine report request only from the trusted frame and with no arguments', async () => {
+    const handlers = new Map<string, (...args: never[]) => unknown>();
+    const service = new Proxy({}, { get: () => () => () => undefined }) as unknown as AppBridge;
+    const machine = { onBattery: false, processors: 8, memoryGb: 16 };
+    let trusted = false;
+    const pushed: unknown[] = [];
+    let report: ((value: PerformanceMachine) => void) | undefined;
+    const router = new IpcRouter(
+      { handle: (channel, listener) => { handlers.set(channel, listener); }, removeHandler: () => undefined },
+      service,
+      { send: (channel, payload) => { pushed.push({ channel, payload }); }, isTrusted: () => trusted },
+      {
+        getPerformanceMachine: async () => machine,
+        onPerformanceMachine: (listener) => {
+          report = listener;
+          return () => { report = undefined; };
+        },
+      },
+    );
+    router.register();
+    const invoke = handlers.get(IPC.getPerformanceMachine)!;
+    const event = {} as never;
+    expect(() => invoke(event)).toThrow('untrusted frame');
+    trusted = true;
+    expect(() => invoke(event, undefined as never)).toThrow('Expected no arguments');
+    await expect(invoke(event)).resolves.toEqual(machine);
+    const onBattery = { ...machine, onBattery: true };
+    report?.(onBattery);
+    expect(pushed).toEqual([{ channel: IPC.performanceMachine, payload: onBattery }]);
+    router.dispose();
+    expect(report).toBeUndefined();
+  });
+
   it('rebuilds world intents from checked fields only', () => {
     expect(toIntentRequest({ actionId: 'chop_tree', target: { type: 'feature', featureId: 'f3' }, extra: 'x' })).toEqual({
       actionId: 'chop_tree',
@@ -49,13 +83,245 @@ describe('IPC argument checks', () => {
     expect(() => toPlacement([])).toThrow();
   });
 
-  it('accepts only known build modes and whole-number tiles', () => {
-    expect(toBuildMode('instantly')).toBe('instantly');
-    expect(toBuildMode('by-villagers')).toBe('by-villagers');
-    expect(() => toBuildMode('now')).toThrow();
+  it('accepts only the two game modes', () => {
+    expect(toGameMode('survival')).toBe('survival');
+    expect(toGameMode('creative')).toBe('creative');
+    for (const bad of ['instantly', 'by-villagers', 'Survival', '', 1, null, undefined, { mode: 'creative' }]) expect(() => toGameMode(bad)).toThrow();
+  });
+
+  it('accepts only whole-number tiles', () => {
     expect(toTilePoint({ x: 4, y: 9, extra: 1 })).toEqual({ x: 4, y: 9 });
     expect(() => toTilePoint({ x: 4 })).toThrow();
     expect(() => toTilePoint('4,9')).toThrow();
+  });
+
+  it('accepts only the known weather choices', () => {
+    for (const choice of ['automatic', 'clear', 'cloudy', 'rain', 'storm', 'fog']) expect(toWeatherChoice(choice)).toBe(choice);
+    for (const bad of ['hail', '', 'Rain', 'automatic ', 4, null, undefined, { weather: 'rain' }]) expect(() => toWeatherChoice(bad)).toThrow();
+  });
+
+  it('rebuilds a list of paint tiles from checked tiles only, and caps its length', () => {
+    expect(toTileList([{ x: 1, y: 2, extra: 1 }, { x: 3, y: 4 }])).toEqual([{ x: 1, y: 2 }, { x: 3, y: 4 }]);
+    expect(toTileList([])).toEqual([]);
+    expect(() => toTileList([{ x: 1, y: 2 }, { x: -1, y: 0 }])).toThrow();
+    expect(() => toTileList([{ x: 1.5, y: 2 }])).toThrow();
+    expect(() => toTileList([{ x: 1 }])).toThrow();
+    expect(() => toTileList('1,2')).toThrow();
+    expect(() => toTileList({ length: 1 })).toThrow();
+    expect(() => toTileList(Array.from({ length: 2001 }, () => ({ x: 0, y: 0 })))).toThrow();
+    expect(toTileList(Array.from({ length: 2000 }, () => ({ x: 0, y: 0 })))).toHaveLength(2000);
+  });
+
+  it('checks the arguments of the new weather and ground calls before they reach the service', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    // Methods record their call; the `on...` listeners hand back an unsubscribe function.
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: true, summary: '' });
+              },
+      },
+    ) as unknown as AppBridge;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => true },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+    await call(IPC.setWeather, 'storm');
+    await call(IPC.previewGround, 'sand', { x: 1, y: 2, extra: 1 });
+    await call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], true);
+    await call(IPC.setGameMode, 'creative');
+    await call(IPC.placeThing, { placeable: 'mine', at: { x: 3, y: 4 } }, 'instantly');
+    expect(calls).toEqual([
+      { name: 'setWeather', args: ['storm'] },
+      { name: 'previewGround', args: ['sand', { x: 1, y: 2 }] },
+      { name: 'paintGround', args: ['sand', [{ x: 1, y: 2 }], true] },
+      { name: 'setGameMode', args: ['creative'] },
+      // A leftover build-mode argument from an old view is not passed on: the world's mode decides.
+      { name: 'placeThing', args: [{ placeable: 'mine', at: { x: 3, y: 4 } }] },
+    ]);
+    expect(() => call(IPC.setGameMode, 'peaceful')).toThrow();
+    calls.splice(3);
+    expect(() => call(IPC.setWeather, 'hail')).toThrow();
+    expect(() => call(IPC.previewGround, '', { x: 1, y: 2 })).toThrow();
+    expect(() => call(IPC.previewGround, 'sand', { x: -1, y: 2 })).toThrow();
+    expect(() => call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], 'yes')).toThrow();
+    expect(() => call(IPC.paintGround, 'sand', [{ x: 'a', y: 2 }], false)).toThrow();
+    expect(calls).toHaveLength(3);
+    router.dispose();
+  });
+
+  it('checks the arguments of the share and discard context calls before they reach the service', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: true });
+              },
+      },
+    ) as unknown as AppBridge;
+    let trusted = true;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => trusted },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+
+    await call(IPC.shareContext, 'mia', 'bram');
+    await call(IPC.discardContext, 'bram');
+    expect(calls).toEqual([
+      { name: 'shareContext', args: ['mia', 'bram'] },
+      { name: 'discardContext', args: ['bram'] },
+    ]);
+
+    for (const bad of [undefined, null, 4, '', {}, ['mia'], 'x'.repeat(201)]) {
+      expect(() => call(IPC.shareContext, bad, 'bram')).toThrow();
+      expect(() => call(IPC.shareContext, 'mia', bad)).toThrow();
+      expect(() => call(IPC.discardContext, bad)).toThrow();
+    }
+    expect(() => call(IPC.shareContext, 'mia')).toThrow();
+    trusted = false;
+    expect(() => call(IPC.shareContext, 'mia', 'bram')).toThrow('untrusted frame');
+    expect(() => call(IPC.discardContext, 'bram')).toThrow('untrusted frame');
+    expect(calls).toHaveLength(2);
+    router.dispose();
+  });
+
+  it('checks the arguments of the town register calls before they reach the service', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: true, villagerId: 'v', summary: '' });
+              },
+      },
+    ) as unknown as AppBridge;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => true },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+    await call(IPC.addVillager);
+    await call(IPC.removeVillager, 'mia');
+    expect(calls).toEqual([
+      { name: 'addVillager', args: [] },
+      { name: 'removeVillager', args: ['mia'] },
+    ]);
+    expect(() => call(IPC.addVillager, 'Mia')).toThrow('Expected no arguments');
+    expect(() => call(IPC.removeVillager, '')).toThrow();
+    expect(() => call(IPC.removeVillager, 42)).toThrow();
+    expect(() => call(IPC.removeVillager, 'x'.repeat(201))).toThrow();
+    expect(calls).toHaveLength(2);
+    router.dispose();
+  });
+
+  it('checks the arguments of the import calls before they reach the service, and never passes a path', async () => {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const service = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          String(name).startsWith('on')
+            ? () => () => undefined
+            : (...args: unknown[]) => {
+                calls.push({ name: String(name), args });
+                return Promise.resolve({ ok: false, reason: '' });
+              },
+      },
+    ) as unknown as AppBridge;
+    let trusted = true;
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const router = new IpcRouter(
+      { handle: (channel, listener) => handlers.set(channel, listener), removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => trusted },
+      service,
+    );
+    router.register();
+    const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
+    const session = '6f1c2a10-3b7e-4c55-9d2e-1a8f0b9c4d21';
+
+    await call(IPC.listClaudeCodeSessions);
+    await call(IPC.pickClaudeExport);
+    await call(IPC.importChat, { source: 'claude-code', sessionId: session, workspace: 'session-folder', path: '/etc/passwd' });
+    await call(IPC.importChat, { source: 'claude-ai', conversationId: 'conv-1', file: 'C:\\secret.json' });
+    expect(calls).toEqual([
+      { name: 'listClaudeCodeSessions', args: [] },
+      { name: 'pickClaudeExport', args: [] },
+      { name: 'importChat', args: [{ source: 'claude-code', sessionId: session, workspace: 'session-folder' }] },
+      { name: 'importChat', args: [{ source: 'claude-ai', conversationId: 'conv-1' }] },
+    ]);
+
+    expect(() => call(IPC.listClaudeCodeSessions, '/home/you/.claude')).toThrow('Expected no arguments');
+    expect(() => call(IPC.pickClaudeExport, '/downloads/conversations.json')).toThrow('Expected no arguments');
+    expect(() => call(IPC.importChat)).toThrow();
+    expect(() => call(IPC.importChat, { source: 'claude-ai', conversationId: 'c' }, 'extra')).toThrow();
+    for (const bad of [
+      null,
+      'claude-code',
+      [],
+      { source: 'files', path: '/etc/passwd' },
+      { source: 'claude-code', sessionId: '../../.credentials', workspace: 'village' },
+      { source: 'claude-code', sessionId: `${session}.jsonl`, workspace: 'village' },
+      { source: 'claude-code', sessionId: session },
+      { source: 'claude-code', sessionId: session, workspace: '/home/you' },
+      { source: 'claude-ai', conversationId: '' },
+      { source: 'claude-ai', conversationId: 7 },
+      { source: 'claude-ai', conversationId: 'x'.repeat(201) },
+    ]) {
+      expect(() => call(IPC.importChat, bad), JSON.stringify(bad)).toThrow();
+    }
+    trusted = false;
+    expect(() => call(IPC.listClaudeCodeSessions)).toThrow('untrusted frame');
+    expect(() => call(IPC.pickClaudeExport)).toThrow('untrusted frame');
+    expect(() => call(IPC.importChat, { source: 'claude-ai', conversationId: 'conv-1' })).toThrow('untrusted frame');
+    expect(calls).toHaveLength(4);
+    router.dispose();
+  });
+
+  it('rebuilds an import request from checked fields only', () => {
+    const session = '6F1C2A10-3B7E-4C55-9D2E-1A8F0B9C4D21';
+    expect(toImportRequest({ source: 'claude-code', sessionId: session, workspace: 'village', extra: 1 })).toEqual({ source: 'claude-code', sessionId: session, workspace: 'village' });
+    expect(toImportRequest({ source: 'claude-ai', conversationId: 'abc', sessionId: session })).toEqual({ source: 'claude-ai', conversationId: 'abc' });
+    expect(() => toImportRequest(undefined)).toThrow();
+  });
+
+  it('rebuilds a villager patch with a look and a chat title from checked fields only', () => {
+    expect(toPatch({ look: { preset: 'wizard', parts: ['hat'] }, chatTitle: 'The big refactor', extra: 1 })).toEqual({ look: { preset: 'wizard' }, chatTitle: 'The big refactor' });
+    expect(toPatch({ chatTitle: '' })).toEqual({ chatTitle: '' });
+    expect(toPatch({ chatTitle: 'y'.repeat(10_000) }).chatTitle).toHaveLength(500);
+    for (const look of [{ preset: '../wizard' }, { preset: 'Wizard Hat' }, { preset: '' }, { preset: 7 }, 'wizard', null]) {
+      expect(toPatch({ look })).toEqual({});
+    }
+    expect(toPatch({ chatTitle: 12, providerId: 'mystery', trust: 'all' })).toEqual({});
+    expect(() => toPatch(null)).toThrow();
   });
 
   it('accepts only known director commands', () => {

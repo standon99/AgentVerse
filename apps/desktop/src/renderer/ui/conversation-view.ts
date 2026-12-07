@@ -1,7 +1,8 @@
 import type { JournalEntry, PermissionRequest, VillagerId, VillagerView } from '@agent-village/protocol';
 import type { VillageState } from '../game/village-state.js';
 import { chatMessages, isAtEnd, type ChatMessage } from './conversation-model.js';
-import { button, el, formatClock, formatTime, truncate } from './dom.js';
+import type { MatchRange } from './search-model.js';
+import { button, el, formatClock, formatTime, markMatch, truncate } from './dom.js';
 
 /** Everything a conversation shows, read from VillageState by its owner. */
 export interface ConversationContent {
@@ -59,6 +60,7 @@ export class ConversationView {
   private readonly jump: HTMLButtonElement;
   private villagerId: VillagerId | undefined;
   private renderedEntries = 0;
+  private markedMessage: HTMLElement | undefined;
   private approvalId: string | undefined;
   /** Whether new content should scroll into view: true until the user scrolls away from the end. */
   private following = true;
@@ -124,8 +126,27 @@ export class ConversationView {
     this.jump.hidden = true;
   }
 
+  revealMatch(messageId: string, range: MatchRange): void {
+    this.clearMatch();
+    const message = this.list.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"] .msg-text`);
+    if (!message) return;
+    markMatch(message, message.textContent ?? '', range);
+    this.markedMessage = message;
+    const target = message.querySelector('mark') ?? message;
+    this.scroller.scrollTop += target.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top - this.scroller.clientHeight / 3;
+    this.following = isAtEnd(this.scroller);
+    this.jump.hidden = this.following;
+  }
+
+  clearMatch(): void {
+    if (!this.markedMessage) return;
+    this.markedMessage.textContent = this.markedMessage.textContent;
+    this.markedMessage = undefined;
+  }
+
   private reset(villagerId: VillagerId): void {
     this.villagerId = villagerId;
+    this.markedMessage = undefined;
     this.list.replaceChildren();
     this.renderedEntries = 0;
     this.approvalId = undefined;
@@ -147,6 +168,7 @@ export class ConversationView {
   private renderMessage(message: ChatMessage): HTMLLIElement {
     const classes = `msg msg-${message.author}${message.tone === 'error' ? ' msg-error' : ''}`;
     const item = el('li', { className: classes }, el('div', { className: 'msg-text', text: message.text }));
+    if (this.options.variant === 'chat') item.dataset.messageId = message.id;
     if (this.options.variant === 'chat' && message.author !== 'note') {
       item.append(el('time', { className: 'msg-time', text: formatClock(message.at), attrs: { datetime: message.at, title: formatTime(message.at) } }));
     }

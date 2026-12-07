@@ -20,8 +20,7 @@ export const SHALLOW_WATER_COST = 2.5;
 
 /**
  * Walking costs read from the live world. Blocking features stop villagers, and so does water of
- * any depth: only a feature that crosses water (a bridge) or holds it back (a dam, whose tile is
- * dry) gets them across.
+ * any depth: only a bridge, or a dam (its dry crest and its shallow spillway), gets them across.
  */
 export class WorldWalkability implements Walkability {
   readonly width: number;
@@ -48,9 +47,10 @@ export class WorldWalkability implements Walkability {
     const kind = feature === undefined ? undefined : this.kinds.features.get(feature.kind);
     if (kind?.blocksMovement === true) return Infinity;
     if (this.grid.waterAt(x, y) > 0) {
-      if (kind?.crossesWater !== true) return Infinity;
-      // A bridge's planks walk like a road.
-      return this.minCost;
+      if (kind?.crossesWater === true) return this.minCost;
+      // The spillway is shallow water over the opening; the rest of the dam is dry and never gets here.
+      if (kind?.blocksWater === true) return this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;
+      return Infinity;
     }
     return this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;
   }

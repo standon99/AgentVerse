@@ -1,3 +1,5 @@
+import type { MatchRange } from './search-model.js';
+
 type Child = Node | string | undefined | false;
 
 interface ElementOptions {
@@ -29,6 +31,15 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     if (child) {
       element.append(child);
     }
+  }
+  return element;
+}
+
+export function markMatch(element: HTMLElement, text: string, range?: MatchRange): HTMLElement {
+  if (range) {
+    element.replaceChildren(text.slice(0, range.start), el('mark', { className: 'search-match', text: text.slice(range.start, range.end) }), text.slice(range.end));
+  } else {
+    element.textContent = text;
   }
   return element;
 }

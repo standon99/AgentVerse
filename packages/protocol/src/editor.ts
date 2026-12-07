@@ -7,7 +7,7 @@ import type { TilePoint } from './world.js';
  */
 
 /** Groups in the palette. `nature` is things placed straight onto the map (trees, rocks); the rest come from the simulation. */
-export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'animals' | 'nature';
+export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | 'decoration' | 'animals' | 'nature' | 'ground';
 
 /**
  * How a thing is put down:
@@ -50,9 +50,21 @@ export interface PlaceableInfo {
   readonly natural: boolean;
 }
 
+/** A kind of ground the simulation knows. The view decides which of them to offer for painting. */
+export interface GroundInfo {
+  readonly id: string;
+  readonly label: string;
+  /** Prepared for crops (tilled soil): made by a farm plot, not painted. */
+  readonly farmland: boolean;
+  /** The theme marks it as not for painting. */
+  readonly unpaintable: boolean;
+}
+
 /** Everything that can be placed right now, stock and custom, in palette order. */
 export interface PlaceableCatalogue {
   readonly placeables: readonly PlaceableInfo[];
+  /** Every ground kind, for the palette's Ground group. */
+  readonly grounds: readonly GroundInfo[];
 }
 
 /**
@@ -80,6 +92,7 @@ export type PlacementPreviewReply =
        * shows its gates and a road its bridge pieces; null where it becomes ground (a road tile).
        */
       readonly tileKinds: readonly (string | null)[];
+      readonly dam?: { readonly axis: 'row' | 'column'; readonly spillway: TilePoint };
       readonly cost: Readonly<Record<string, number>>;
       /** Work in seconds once the materials are there; 0 for things that appear at once. */
       readonly workSeconds: number;
@@ -87,9 +100,6 @@ export type PlacementPreviewReply =
       readonly advice?: readonly string[];
     }
   | { readonly ok: false; readonly reason: string };
-
-/** Whether things appear at once or become construction sites for villagers. */
-export type BuildMode = 'instantly' | 'by-villagers';
 
 export type PlaceReply =
   | {
@@ -124,10 +134,10 @@ export interface EditorBridge {
   onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void;
   /** Works out a placement (tiles, cost) without building anything. */
   previewPlacement(request: EditorPlacement): Promise<PlacementPreviewReply>;
-  /** Places it: at once, or as construction sites that villagers supply and build. */
-  placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply>;
+  /** Places it as the world's mode says: at once in creative, as construction sites villagers build in survival. */
+  placeThing(request: EditorPlacement): Promise<PlaceReply>;
   /** Puts a tree, rock, bush or flowers straight on a tile (a natural feature never needs building). */
-  placeNatural(kind: string, at: TilePoint): Promise<PlaceReply>;
+  placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply>;
   /** Cancels a construction site by its feature id, or every site of one placement by its placement id. */
   cancelPlacement(id: string): Promise<EditReply>;
   /** Whether a feature (any tile of it) could move so its top-left tile is `to`, and why not. */
@@ -138,9 +148,17 @@ export interface EditorBridge {
   removeFeature(at: TilePoint): Promise<EditReply>;
   /** Takes an animal out of the world. */
   removeAnimal(animalId: string): Promise<EditReply>;
-  /** Finishes construction at once, materials and work included: one placement, or every open site. */
+  /** Finishes construction at once, materials and work included: one placement, or every open site. Creative only. */
   finishNow(placementId?: string): Promise<EditReply>;
   /** Undoes the last place, move or remove, as far as the simulation allows. */
   undoEdit(): Promise<UndoReply>;
   getUndoState(): Promise<UndoState>;
+  /** Whether this ground could be painted on the tile, by the simulation's own dry run, with its reason when not. */
+  previewGround(ground: string, at: TilePoint): Promise<EditReply>;
+  /**
+   * Paints tiles with a ground, each as the simulation allows (the refused ones are skipped). One
+   * stroke is one undo step: the first call of a stroke has `continuing` false, the rest true.
+   * It is refused only when nothing at all could be painted, with the first reason.
+   */
+  paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply>;
 }

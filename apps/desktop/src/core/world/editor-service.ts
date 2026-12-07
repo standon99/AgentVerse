@@ -1,5 +1,4 @@
 import type {
-  BuildMode,
   EditReply,
   EditorPlacement,
   PlaceableCatalogue,
@@ -16,6 +15,9 @@ import type { WorldService } from './world-service.js';
 
 /** The kinds the palette offers under "nature", in order. Only those the world knows are listed. */
 export const NATURE_KINDS: readonly string[] = ['tree', 'young_tree', 'sapling', 'rock', 'bush', 'flowers', 'pebbles'];
+
+/** Placeables the simulation still knows (for old saves and the director) but the palette no longer offers: the mine replaced the quarry. */
+export const RETIRED_PLACEABLES: readonly string[] = ['quarry'];
 
 /** How many edits are remembered for undo. */
 export const UNDO_LIMIT = 50;
@@ -42,6 +44,8 @@ type UndoEntry =
     }
   | { readonly kind: 'move'; readonly label: string; readonly featureId: string; readonly back: TilePoint }
   | { readonly kind: 'remove'; readonly label: string; readonly feature: FeatureView }
+  /** One paint stroke: every tile it changed, with the ground each had before. Undo gives them all back. */
+  | { readonly kind: 'paint'; readonly label: string; readonly ground: string; readonly tiles: { readonly x: number; readonly y: number; readonly before: string }[] }
   /** An animal taken out: undo adds one of the same species where it stood. */
   | { readonly kind: 'remove-animal'; readonly label: string; readonly species: string; readonly at: TilePoint }
   /** Something the simulation has no inverse for: undo says so and moves on. */
@@ -57,6 +61,8 @@ export class EditorService {
   private readonly undoStack: UndoEntry[] = [];
   private readonly catalogueListeners = new Set<(catalogue: PlaceableCatalogue) => void>();
   private recording: SimEvent[] | undefined;
+  /** The undo step of the paint stroke under way, so the rest of the stroke joins it. */
+  private strokeEntry: Extract<UndoEntry, { kind: 'paint' }> | undefined;
 
   constructor(private readonly worlds: WorldService) {
     worlds.onSimEvent((event) => {
@@ -76,12 +82,13 @@ export class EditorService {
 
   catalogue(): PlaceableCatalogue {
     const world = this.world;
-    const stock = world.placeables.all().map((def) => describePlaceable(def, world));
+    const stock = world.placeables.all().filter((def) => !RETIRED_PLACEABLES.includes(def.id)).map((def) => describePlaceable(def, world));
     const nature = NATURE_KINDS.flatMap((id) => {
       const kind = world.kinds.features.get(id);
       return kind ? [describeNature(kind)] : [];
     });
-    return { placeables: [...stock, ...nature] };
+    const grounds = world.kinds.ground.all().map((kind) => ({ id: kind.id, label: kind.label, farmland: kind.farmland === true, unpaintable: kind.unpaintable === true }));
+    return { placeables: [...stock, ...nature], grounds };
   }
 
   onPlaceablesChanged(listener: (catalogue: PlaceableCatalogue) => void): () => void {
@@ -114,20 +121,23 @@ export class EditorService {
     if (typeof simRequest === 'string') return { ok: false, reason: simRequest };
     const preview = this.world.previewPlacement(simRequest);
     if (!preview.ok) return { ok: false, reason: capitalise(preview.reason) };
-    const instant = this.world.placeables.get(request.placeable)?.instant === true;
+    // In creative everything stands at once and costs nothing.
+    const creative = this.world.mode === 'creative';
+    const instant = creative || this.world.placeables.get(request.placeable)?.instant === true;
     return {
       ok: true,
       tiles: preview.tiles.map(point),
       // What each tile really becomes: the gate in a wall run, the bridge in a road, as the simulation worked it out.
       tileKinds: preview.tileKinds.map((id) => this.featureOfPlaceable(id)),
-      cost: { ...preview.cost },
+      ...(preview.dam === undefined ? {} : { dam: preview.dam }),
+      cost: creative ? {} : { ...preview.cost },
       workSeconds: instant ? 0 : Math.round(preview.workMs / 1000),
-      summary: capitalise(preview.summary),
+      summary: capitalise(creative ? preview.summary.replace(/; needs .*$/, '; appears at once') : preview.summary),
       advice: preview.advice,
     };
   }
 
-  place(request: EditorPlacement, build: BuildMode): PlaceReply {
+  place(request: EditorPlacement): PlaceReply {
     const natural = this.naturalKind(request.placeable);
     if (natural) return request.at ? this.placeNatural(natural.id, request.at) : { ok: false, reason: 'Say which tile.' };
     const simRequest = this.toSimRequest(request);
@@ -137,18 +147,16 @@ export class EditorService {
     const planned = world.previewPlacement(simRequest);
     // Ground the placement will change, noted now because the change itself reports no "before".
     const ground = planned.ok ? planned.tiles.map((t) => ({ x: t.x, y: t.y, before: world.map.groundAt(t.x, t.y) })) : [];
-    const { result, changes, animalsAdded } = this.record(() => {
-      const placed = world.place(simRequest);
-      if (placed.accepted && build === 'instantly') world.completeConstructionNow(placed.placementId);
-      return placed;
-    });
+    // The world's mode decides: creative stands at once, survival makes sites for villagers.
+    const { result, changes, animalsAdded } = this.record(() => world.place(simRequest));
     if (!result.accepted) return { ok: false, reason: capitalise(result.reason) };
     this.worlds.flushNow();
+    const built = result.siteIds.length === 0;
     const label = `the ${def?.title.toLowerCase() ?? request.placeable} you placed`;
     this.remember({
       kind: 'place',
       label,
-      placementId: build === 'instantly' ? null : result.placementId,
+      placementId: built ? null : result.placementId,
       changes,
       ground,
       groundTarget: def && 'ground' in def.becomes ? def.becomes.ground : null,
@@ -156,17 +164,17 @@ export class EditorService {
     });
     return {
       ok: true,
-      placementId: build === 'instantly' || result.siteIds.length === 0 ? null : result.placementId,
+      placementId: built ? null : result.placementId,
       tiles: result.tiles.map(point),
-      summary: capitalise(build === 'instantly' ? `Built ${result.summary}` : `Placed ${result.summary}`),
+      summary: capitalise(`${built ? 'Built' : 'Placed'} ${result.summary}`),
     };
   }
 
-  placeNatural(kindId: string, at: TilePoint): PlaceReply {
+  placeNatural(kindId: string, at: TilePoint, variant?: number): PlaceReply {
     const kind = this.naturalKind(kindId);
     if (!kind) return { ok: false, reason: 'That cannot be placed on the map by hand.' };
     // The simulation checks the edit itself; its refusal is what the user reads.
-    const { result, changes } = this.record(() => this.world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: kind.id }));
+    const { result, changes } = this.record(() => this.world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: kind.id, ...(variant !== undefined ? { variant } : {}) }));
     if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
     this.worlds.flushNow();
     this.remember({ kind: 'place', label: `the ${kind.label} you planted`, placementId: null, changes, ground: [], groundTarget: null, animals: [] });
@@ -182,9 +190,54 @@ export class EditorService {
   }
 
   finishNow(placementId?: string): EditReply {
-    const count = this.world.completeConstructionNow(placementId);
+    const result = this.world.finishUserConstruction(placementId);
+    if (!result.ok) return result;
     this.worlds.flushNow();
-    return count === 0 ? { ok: false, reason: 'There is nothing being built.' } : { ok: true, summary: count === 1 ? 'Finished the building at once.' : `Finished ${count} pieces at once.` };
+    return { ok: true, summary: result.count === 1 ? 'Finished the building at once.' : `Finished ${result.count} pieces at once.` };
+  }
+
+  // ---- Painting ground -----------------------------------------------------------------------
+
+  /** The simulation's own dry run of painting this tile, with the reason it would give. */
+  previewGround(ground: string, at: TilePoint): EditReply {
+    const dry = this.world.previewUserEdit({ type: 'setGround', x: at.x, y: at.y, ground });
+    return dry.ok ? { ok: true, summary: 'It can be painted.' } : { ok: false, reason: capitalise(dry.reason) };
+  }
+
+  /**
+   * Paints tiles, each by the simulation's own `setGround` edit; tiles it refuses are skipped.
+   * A stroke is one undo step: the first call of a stroke starts it (`continuing` false) and the
+   * calls after it add their tiles to it. Painting is always at once; there is nothing to build.
+   */
+  paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): EditReply {
+    const world = this.world;
+    if (!continuing) this.strokeEntry = undefined;
+    const changed: { x: number; y: number; before: string }[] = [];
+    let firstRefusal: string | undefined;
+    for (const tile of tiles) {
+      const before = world.map.inBounds(tile.x, tile.y) ? world.map.groundAt(tile.x, tile.y) : undefined;
+      const result = world.applyUserEdit({ type: 'setGround', x: tile.x, y: tile.y, ground });
+      if (!result.ok) {
+        firstRefusal ??= result.reason;
+        continue;
+      }
+      // Painting the ground a tile already has is the simulation's silent no-op: nothing to undo.
+      if (before !== undefined && before !== ground) changed.push({ x: tile.x, y: tile.y, before });
+    }
+    const label = world.kinds.ground.get(ground)?.label ?? ground;
+    if (changed.length === 0) {
+      return firstRefusal !== undefined ? { ok: false, reason: capitalise(firstRefusal) } : { ok: true, summary: `Already ${label}.` };
+    }
+    this.worlds.flushNow();
+    const open = this.strokeEntry;
+    if (continuing && open !== undefined && this.undoStack[this.undoStack.length - 1] === open) {
+      open.tiles.push(...changed);
+    } else {
+      const entry = { kind: 'paint' as const, label: `the ${label} you painted`, ground, tiles: changed };
+      this.strokeEntry = entry;
+      this.remember(entry);
+    }
+    return { ok: true, summary: `Painted ${changed.length} ${changed.length === 1 ? 'tile' : 'tiles'} of ${label}.` };
   }
 
   // ---- Moving and removing -------------------------------------------------------------------
@@ -276,7 +329,25 @@ export class EditorService {
       }
       case 'place':
         return this.undoPlace(entry, remaining);
+      case 'paint':
+        return this.undoPaint(entry, remaining);
     }
+  }
+
+  /** Gives every tile of a stroke its earlier ground back, as the simulation allows; tiles painted again or built over since are left. */
+  private undoPaint(entry: Extract<UndoEntry, { kind: 'paint' }>, remaining: () => number): UndoReply {
+    const world = this.world;
+    let left = 0;
+    for (const tile of entry.tiles) {
+      if (world.map.groundAt(tile.x, tile.y) !== entry.ground) {
+        left++;
+        continue;
+      }
+      if (!world.applyUserEdit({ type: 'setGround', x: tile.x, y: tile.y, ground: tile.before }).ok) left++;
+    }
+    this.worlds.flushNow();
+    const partial = left > 0 ? `${left} ${left === 1 ? 'tile' : 'tiles'} had been changed again or built over and ${left === 1 ? 'was' : 'were'} left.` : undefined;
+    return { ok: true, summary: `Undid ${entry.label}.`, ...(partial ? { partial } : {}), remaining: remaining() };
   }
 
   private undoRemove(entry: Extract<UndoEntry, { kind: 'remove' }>, remaining: () => number): UndoReply {
@@ -287,7 +358,7 @@ export class EditorService {
       const placed = world.place({ placeable: feature.site.placeable, at: { x: feature.x, y: feature.y }, source: 'user' });
       this.worlds.flushNow();
       return placed.accepted
-        ? { ok: true, summary: `Put ${entry.label} back as a new site.`, partial: 'Its progress starts over.', remaining: remaining() }
+        ? { ok: true, summary: placed.siteIds.length > 0 ? `Put ${entry.label} back as a new site.` : `Rebuilt ${entry.label}.`, ...(placed.siteIds.length > 0 ? { partial: 'Its progress starts over.' } : {}), remaining: remaining() }
         : { ok: false, reason: `Could not put ${entry.label} back: ${capitalise(placed.reason)}`, remaining: remaining() };
     }
     const result = world.applyUserEdit({ type: 'placeFeature', x: feature.x, y: feature.y, kind: feature.kind });
@@ -307,6 +378,14 @@ export class EditorService {
     }
     for (const change of entry.changes) {
       if (!change.after) continue;
+      if (change.before?.id === change.after.id && change.before.dam && change.after.dam) {
+        const result = world.applyUserEdit({
+          type: 'restoreDam', x: change.x, y: change.y, id: change.before.id,
+          group: change.after.pendingDam?.group ?? change.after.dam.group, dam: change.before.dam,
+        });
+        if (!result.ok) problems.push(result.reason);
+        continue;
+      }
       const current = world.map.featureAt(change.x, change.y);
       if (current && current.id === change.after.id) world.applyUserEdit({ type: 'removeFeature', x: change.x, y: change.y });
       else if (!current && change.after.kind !== 'construction_site') problems.push('something it made was already gone');
@@ -315,7 +394,8 @@ export class EditorService {
       let kept = 0;
       for (const tile of entry.ground) {
         const now = world.map.groundAt(tile.x, tile.y);
-        if (now === entry.groundTarget && now !== tile.before) world.applyUserEdit({ type: 'setGround', x: tile.x, y: tile.y, ground: tile.before });
+        // Restoring, not painting: the ground under a road may be given back though painting it is refused.
+        if (now === entry.groundTarget && now !== tile.before) world.applyUserEdit({ type: 'restoreGround', x: tile.x, y: tile.y, ground: tile.before });
         else if (now !== tile.before) kept++;
       }
       if (kept > 0) problems.push(`${kept} tiles of ground had been changed again and were left`);
@@ -359,7 +439,8 @@ export class EditorService {
       else byTile.set(key, { x: event.x, y: event.y, before: event.before, after: event.after });
     }
     const animalsAdded = events.flatMap((event) => (event.type === 'animalAdded' ? [event.animalId] : []));
-    return { result, changes: [...byTile.values()].filter((c) => c.before?.id !== c.after?.id || c.before?.kind !== c.after?.kind), animalsAdded };
+    return { result, changes: [...byTile.values()].filter((c) => c.before?.id !== c.after?.id || c.before?.kind !== c.after?.kind ||
+      c.before?.dam?.group !== c.after?.dam?.group || c.before?.pendingDam?.group !== c.after?.pendingDam?.group), animalsAdded };
   }
 
   private naturalKind(id: string): FeatureKind | undefined {

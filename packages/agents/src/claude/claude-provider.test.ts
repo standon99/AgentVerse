@@ -21,6 +21,12 @@ const delta = (text: string): SDKMessage =>
   sdk({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
 const assistant = (content: unknown[], extra: Record<string, unknown> = {}): SDKMessage =>
   sdk({ type: 'assistant', parent_tool_use_id: null, message: { content }, ...extra });
+const fromSubagent = (parent: string, content: unknown[]): SDKMessage =>
+  sdk({ type: 'assistant', parent_tool_use_id: parent, message: { content } });
+const toolResult = (toolUseId: string, parent: string | null = null, extra: Record<string, unknown> = {}): SDKMessage =>
+  sdk({ type: 'user', parent_tool_use_id: parent, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content: 'report' }] }, ...extra });
+const startHelper = (id: string, description: string, subagentType?: string): SDKMessage =>
+  assistant([{ type: 'tool_use', id, name: 'Agent', input: { description, prompt: 'Do the thing in detail.', ...(subagentType ? { subagent_type: subagentType } : {}) } }]);
 const result = (totalCost: number, extra: Record<string, unknown> = {}): SDKMessage =>
   sdk({
     type: 'result',
@@ -495,6 +501,113 @@ describe('ClaudeAgentProvider', () => {
     await h.runtime.sendPrompt(profile(), 'two');
     await h.next('turn-finished', mark);
     expect(h.queries[1]?.options.resume).toBe(SESSION);
+    await h.runtime.dispose();
+  });
+
+  it('follows a subagent from its tool call to its tool result', async () => {
+    const h = harness((_p, q) => {
+      q.emit(
+        init(),
+        startHelper('a1', 'Survey the code', 'Explore'),
+        fromSubagent('a1', [{ type: 'thinking', thinking: 'private musing' }]),
+        fromSubagent('a1', [{ type: 'tool_use', id: 's1', name: 'Read', input: { file_path: path.join(workspaceDir, 'src', 'app.ts') } }]),
+        fromSubagent('a1', [{ type: 'text', text: 'Helper text stays out of the chat.' }, { type: 'tool_use', id: 's2', name: 'Bash', input: { command: 'npm test' } }]),
+        toolResult('s2', 'a1'),
+        toolResult('a1'),
+        assistant([{ type: 'text', text: 'Done.' }]),
+        result(0.05),
+      );
+    });
+    await h.runtime.sendPrompt(profile('free-rein'), 'survey');
+    await h.next('turn-finished');
+    const subagentEvents = h.events.filter((e) => e.type.startsWith('subagent-'));
+    expect(subagentEvents).toEqual([
+      { type: 'subagent-started', villagerId: 'v1', subagentId: 'a1', title: 'Survey the code', subagentType: 'Explore' },
+      { type: 'subagent-activity', villagerId: 'v1', subagentId: 'a1', text: 'Reading src/app.ts' },
+      { type: 'subagent-activity', villagerId: 'v1', subagentId: 'a1', text: 'Running: npm test' },
+      { type: 'subagent-finished', villagerId: 'v1', subagentId: 'a1' },
+    ]);
+    // The helper's own calls go to its ghost, not the villager's bubble; its text never reaches the chat.
+    expect(h.of('status').map((s) => s.text)).toEqual(['Delegating: Survey the code']);
+    expect(h.of('message').map((m) => m.text)).toEqual(['Done.']);
+    expect(h.events.findIndex((e) => e.type === 'subagent-finished')).toBeLessThan(h.events.findIndex((e) => e.type === 'message'));
+    await h.runtime.dispose();
+  });
+
+  it('shows a nested subagent as another subagent of the same villager', async () => {
+    const h = harness((_p, q) => {
+      q.emit(
+        init(),
+        startHelper('a1', 'Plan the work'),
+        fromSubagent('a1', [{ type: 'tool_use', id: 'a2', name: 'Task', input: { description: 'Check the tests', prompt: 'p' } }]),
+        fromSubagent('a2', [{ type: 'tool_use', id: 's1', name: 'Grep', input: { pattern: 'TODO' } }]),
+        toolResult('a2', 'a1'),
+        toolResult('a1'),
+        result(0.01),
+      );
+    });
+    await h.runtime.sendPrompt(profile('free-rein'), 'plan');
+    await h.next('turn-finished');
+    expect(h.events.filter((e) => e.type.startsWith('subagent-')).map((e) => [e.type, 'subagentId' in e ? e.subagentId : '', 'text' in e ? e.text : ''])).toEqual([
+      ['subagent-started', 'a1', ''],
+      ['subagent-activity', 'a1', 'Delegating: Check the tests'],
+      ['subagent-started', 'a2', ''],
+      ['subagent-activity', 'a2', 'Searching for TODO'],
+      ['subagent-finished', 'a2', ''],
+      ['subagent-finished', 'a1', ''],
+    ]);
+    await h.runtime.dispose();
+  });
+
+  it('finishes every open subagent when the turn is interrupted', async () => {
+    const h = harness((_p, q) => {
+      q.emit(init(), startHelper('a1', 'One'), startHelper('a2', 'Two'), fromSubagent('a1', [{ type: 'tool_use', id: 's1', name: 'Glob', input: { pattern: '*.ts' } }]));
+      q.onInterrupt = () => q.emit(result(0.02, { subtype: 'error_during_execution', is_error: true, errors: ['interrupted'] }));
+    });
+    await h.runtime.sendPrompt(profile(), 'two helpers');
+    await h.next('subagent-activity');
+    await h.runtime.interrupt('v1');
+    const finished = await h.next('turn-finished');
+    expect(finished.result.status).toBe('interrupted');
+    expect(h.of('subagent-finished').map((e) => e.subagentId).sort()).toEqual(['a1', 'a2']);
+    expect(h.events.at(-1)?.type).toBe('turn-finished');
+    await h.runtime.dispose();
+  });
+
+  it('ignores messages from an unknown subagent without error', async () => {
+    const h = harness((_p, q) => {
+      q.emit(
+        init(),
+        fromSubagent('nobody', [{ type: 'tool_use', id: 's1', name: 'Read', input: { file_path: path.join(workspaceDir, 'a.ts') } }]),
+        toolResult('s1', 'nobody'),
+        toolResult('also-nobody'),
+        assistant([{ type: 'text', text: 'ok' }]),
+        result(0.01),
+      );
+    });
+    await h.runtime.sendPrompt(profile(), 'hi');
+    const finished = await h.next('turn-finished');
+    expect(finished.result.status).toBe('completed');
+    expect(h.events.filter((e) => e.type.startsWith('subagent-'))).toEqual([]);
+    expect(h.of('status')).toEqual([]);
+    expect(h.of('error')).toEqual([]);
+    await h.runtime.dispose();
+  });
+
+  it('keeps a backgrounded subagent until its task notification', async () => {
+    const h = harness((_p, q) => {
+      q.emit(
+        init(),
+        startHelper('a1', 'In the background'),
+        toolResult('a1', null, { tool_use_result: { status: 'async_launched', agentId: 'x' } }),
+        fromSubagent('a1', [{ type: 'tool_use', id: 's1', name: 'Read', input: { file_path: path.join(workspaceDir, 'b.ts') } }]),
+        sdk({ type: 'system', subtype: 'task_notification', task_id: 't', tool_use_id: 'a1', status: 'completed', output_file: '', summary: '' }),
+        result(0.01),
+      );
+    });
+    await h.runtime.sendPrompt(profile(), 'bg');
+    await h.next('turn-finished');
+    expect(h.events.filter((e) => e.type.startsWith('subagent-')).map((e) => e.type)).toEqual(['subagent-started', 'subagent-activity', 'subagent-finished']);
     await h.runtime.dispose();
   });
 

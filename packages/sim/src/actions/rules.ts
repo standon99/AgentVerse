@@ -1,3 +1,4 @@
+import { isMaterial } from '../building/game-mode.js';
 import { formatPoint, type Point } from '../core/geometry.js';
 import { Registry } from '../core/registry.js';
 import { NEED_IDS, type NeedId, type TaskTarget } from '../villagers/villager.js';
@@ -73,7 +74,7 @@ function itemList(params: RuleParams | undefined): string[] {
 /** Items carried beyond `keep`, with how many extra. */
 export function surplusOf(inventory: Readonly<Record<string, number>>, keep: number): [string, number][] {
   return Object.entries(inventory)
-    .filter(([, n]) => n > keep)
+    .filter(([item, n]) => isMaterial(item) && n > keep)
     .map(([item, n]): [string, number] => [item, n - keep]);
 }
 
@@ -152,16 +153,26 @@ const CONDITIONS: readonly ConditionRule[] = [
     check: (ctx) => (ctx.sim.weather.effects.firesAllowed ? null : `no fire will light in the ${ctx.sim.weather.kind}`),
   },
   {
-    // Damming or undamming moves water far from the dam. Refuse if that would wet or dry a tile
-    // the user protected; the user's own commands may still do it.
+    // Taking a dam down moves water. Refuse if that would wet or dry a tile the user protected;
+    // the user's own commands may still do it. A dam is one structure, so the preview removes every tile of it.
     id: 'waterSparesProtected',
     describe: () => 'the change in water must not reach anything the user protected',
     check: (ctx, p) => {
       if (ctx.source === 'user' || ctx.target.focus === null) return null;
       const { grid, editor, protection } = ctx.sim;
-      const at = grid.index(ctx.target.focus.x, ctx.target.focus.y);
+      const focus = ctx.target.focus;
       const becomes = str(p, 'becomes');
-      const preview = editor.previewWater(new Map([[at, becomes === '' ? null : becomes]]));
+      const overrides = new Map<number, string | null>();
+      if (becomes === '') {
+        const feature = grid.featureAt(focus.x, focus.y);
+        const group = feature?.dam?.group;
+        const tiles = group === undefined ? (feature === undefined ? [] : [feature]) : grid.allFeatures().filter((other) => other.dam?.group === group);
+        for (const tile of tiles) overrides.set(grid.index(tile.x, tile.y), null);
+        if (overrides.size === 0) overrides.set(grid.index(focus.x, focus.y), null);
+      } else {
+        overrides.set(grid.index(focus.x, focus.y), becomes);
+      }
+      const preview = editor.previewWater(overrides);
       const now = grid.waterArray();
       for (let i = 0; i < grid.size; i++) {
         if ((preview.depth[i] as number) === (now[i] as number)) continue;
@@ -170,6 +181,16 @@ const CONDITIONS: readonly ConditionRule[] = [
         if (why !== null) return `it would change the water at ${formatPoint(q)}, and ${why}`;
       }
       return null;
+    },
+  },
+  {
+    id: 'damCanBeBuilt',
+    describe: () => 'a stone dam can be laid across the water here',
+    check: (ctx) => {
+      if (ctx.target.focus === null) return 'nowhere to put a dam';
+      const source = ctx.source === 'autonomy' ? 'director' : ctx.source;
+      const preview = ctx.sim.previewPlacement({ placeable: 'dam', at: ctx.target.focus, source });
+      return preview.ok ? null : preview.reason;
     },
   },
 ];
@@ -192,23 +213,26 @@ const EFFECTS: readonly EffectRule[] = [
   },
   {
     id: 'harvestTarget',
-    apply: (ctx) => {
+    apply: (ctx, params) => {
       const f = targetFeature(ctx);
       const harvest = f === undefined ? undefined : ctx.sim.kinds.features.get(f.kind)?.harvest;
       if (f === undefined || harvest === undefined) return null;
-      const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
-      const got = ctx.villager.adjust(harvest.item, harvest.amount, limit);
-      const notes = [`+${got} ${harvest.item}`];
-      for (const extra of harvest.extra ?? []) {
-        const more = ctx.villager.adjust(extra.item, extra.amount, ctx.sim.kinds.items.get(extra.item)?.carryLimit ?? Infinity);
-        if (more > 0) notes.push(`+${more} ${extra.item}`);
+      const notes: string[] = [];
+      if (params.discard !== true) {
+        const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
+        const got = ctx.villager.adjust(harvest.item, harvest.amount, limit);
+        notes.push(`+${got} ${harvest.item}`);
+        for (const extra of harvest.extra ?? []) {
+          const more = ctx.villager.adjust(extra.item, extra.amount, ctx.sim.kinds.items.get(extra.item)?.carryLimit ?? Infinity);
+          if (more > 0) notes.push(`+${more} ${extra.item}`);
+        }
       }
       // A quarry is never used up; everything else counts down towards what it leaves behind.
-      if (harvest.endless === true) return notes.join(', ');
+      if (harvest.endless === true) return notes.length === 0 ? null : notes.join(', ');
       f.usesLeft -= 1;
       if (f.usesLeft <= 0) ctx.sim.editor.changeFeature(f, harvest.leaves, ctx.source);
       else ctx.sim.editor.noteUsed(f, ctx.source);
-      return notes.join(', ');
+      return notes.length === 0 ? null : notes.join(', ');
     },
   },
   {
@@ -249,6 +273,34 @@ const EFFECTS: readonly EffectRule[] = [
       const f = targetFeature(ctx);
       if (f !== undefined) ctx.sim.editor.changeFeature(f, null, ctx.source);
       return null;
+    },
+  },
+  {
+    id: 'placeDam',
+    apply: (ctx) => {
+      if (ctx.target.focus === null) return 'nowhere to put a dam';
+      const source = ctx.source === 'autonomy' ? 'director' : ctx.source;
+      const result = ctx.sim.place({ placeable: 'dam', at: ctx.target.focus, source });
+      return result.ok ? null : (result.reason ?? 'the dam could not be laid');
+    },
+  },
+  {
+    // One tile names the whole dam. The wood comes back one per tile, up to what the villager can carry.
+    id: 'removeDam',
+    apply: (ctx) => {
+      const focus = ctx.target.focus;
+      if (focus === null) return null;
+      const { grid, editor, kinds } = ctx.sim;
+      const feature = grid.featureAt(focus.x, focus.y);
+      if (feature === undefined) return null;
+      const group = feature.dam?.group;
+      const doomed = [...(group === undefined ? [feature] : grid.allFeatures().filter((other) => other.dam?.group === group))];
+      const by = ctx.source === 'autonomy' ? 'director' : ctx.source;
+      for (const tile of doomed) editor.changeFeature(tile, null, by);
+      const item = 'wood';
+      const limit = kinds.items.get(item)?.carryLimit ?? Infinity;
+      const got = ctx.villager.adjust(item, doomed.length, limit);
+      return got > 0 ? `+${got} wood` : null;
     },
   },
   {
@@ -309,11 +361,12 @@ const TILE_RULES: readonly TileRule[] = [
   },
   {
     id: 'damable',
-    describe: 'an empty tile with water',
+    describe: 'a water tile for a dam',
     check: (sim, x, y) => {
       const where = formatPoint({ x, y });
       if (sim.grid.waterAt(x, y) === 0) return `there is no water to dam at ${where}`;
-      if (sim.grid.featureAt(x, y) !== undefined) return `tile ${where} is already occupied`;
+      const feature = sim.grid.featureAt(x, y);
+      if (feature !== undefined && feature.kind !== 'dam') return `tile ${where} is already occupied`;
       return null;
     },
   },
@@ -325,14 +378,14 @@ function onBridge(sim: SimServices, at: Point): boolean {
   return f !== undefined && sim.kinds.features.get(f.kind)?.crossesWater === true;
 }
 
-/** Dry, walkable and not a bridge or a dam: a bank. */
+/** Dry, walkable and not a bridge: a bank. A dam's dry crest counts; that is where the work is done from. */
 function bankProblem(sim: SimServices, at: Point): string | null {
   const where = formatPoint(at);
   if (!sim.walk.isWalkable(at.x, at.y)) return `${where} cannot be stood on`;
   if (sim.grid.waterAt(at.x, at.y) > 0) return `${where} is under water`;
   const f = sim.grid.featureAt(at.x, at.y);
   const kind = f === undefined ? undefined : sim.kinds.features.get(f.kind);
-  if (kind !== undefined && (kind.crossesWater === true || kind.blocksWater)) return `${where} is a ${kind.label}, not a bank`;
+  if (kind?.crossesWater === true) return `${where} is a ${kind.label}, not a bank`;
   return null;
 }
 

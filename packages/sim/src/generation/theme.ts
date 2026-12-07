@@ -67,8 +67,6 @@ export interface WorldTheme {
   readonly villagerNames: readonly string[];
   /** How often each kind of weather comes and how long it lasts. */
   readonly weather: WeatherTable;
-  /** Seeds each villager starts with, so farming can begin. */
-  readonly startingSeeds: number;
 }
 
 export const WILD_MEADOW: WorldTheme = {
@@ -104,7 +102,6 @@ export const WILD_MEADOW: WorldTheme = {
     'Saga', 'Ezra', 'Lotte', 'Milo', 'Nora', 'Oskar', 'Pia', 'Quinn', 'Ruth', 'Sami',
   ],
   weather: DEFAULT_WEATHER_TABLE,
-  startingSeeds: 3,
 };
 
 export const BUILT_IN_THEMES: readonly WorldTheme[] = [WILD_MEADOW];

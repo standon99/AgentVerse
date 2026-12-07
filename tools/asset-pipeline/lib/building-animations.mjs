@@ -49,3 +49,88 @@ export function chimneySmoke(outDir, files, pal) {
   });
   return saveStrip(outDir, files, 'chimney_smoke', frames, 220, [-6, -32]);
 }
+
+export function forgeFire(outDir, files, pal, offset, width, height) {
+  const soot = pal('cloth_warm', 0);
+  const mortar = pal('roof_red', 0);
+  const shadow = pal('wood', 1);
+  const brick = pal('brick', 0);
+  const char = pal('wood', 0);
+  const coal = pal('roof_red', 1);
+  const heat = [
+    pal('cloth_warm', 2), pal('cloth_warm', 3), pal('sand', 0),
+    pal('sand', 1), pal('highlight', 1),
+  ];
+  const center = Math.floor(width / 2);
+  const base = height - 4;
+  const tongues = [
+    { x: -7, radius: 5, phase: 0, reaches: [9, 10, 9, 8, 7, 7, 8, 8] },
+    { x: -1, radius: 6, phase: 2, reaches: [11, 12, 13, 12, 10, 10, 10, 11] },
+    { x: 5, radius: 6, phase: 5, reaches: [8, 8, 9, 10, 12, 11, 10, 9] },
+  ];
+  const count = 8;
+  const frames = Array.from({ length: count }, (_, index) => {
+    const frame = new Img(width, height).fill(...soot);
+    // Stagger the brick joints and let the hearth light reach the lower courses.
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        const distance = Math.abs(x - center);
+        const course = Math.floor((y - 2) / 4);
+        const joint = y % 4 === 1 || (x + 4 * course) % 9 === 0;
+        const lit = y >= 7 + Math.floor(distance / 5);
+        const face = lit ? (y >= 10 ? brick : shadow) : char;
+        frame.set(x, y, ...(joint ? (lit ? mortar : soot) : face));
+      }
+    }
+    frame.fillRect(1, height - 3, width - 2, 2, ...shadow);
+
+    // Broken rows give each charred log an irregular top edge and a dark underside.
+    for (const [x, y, length] of [[-19, -1, 17], [3, -1, 16], [-10, 1, 24]]) {
+      frame.fillRect(center + x + 1, base + y - 1, length - 3, 1, ...shadow);
+      frame.fillRect(center + x, base + y, length, 1, ...char);
+      frame.fillRect(center + x + 2, base + y + 1, length - 3, 1, ...soot);
+      for (let grain = 3; grain < length - 2; grain += 5) {
+        frame.fillRect(center + x + grain, base + y - 1, 2, 1, ...coal);
+      }
+    }
+    const embers = [[-16, 0], [-13, 1], [-11, 1], [-6, 2], [-3, 1],
+      [1, 2], [5, 2], [8, 1], [12, 0], [14, 1], [17, 0]];
+    embers.forEach(([x, y], ember) => {
+      const pulse = (index + 3 * ember) % count;
+      frame.set(center + x, base + y, ...(pulse < 2 ? heat[1] : pulse < 6 ? heat[0] : coal));
+    });
+
+    // Merge overlapping tongues by keeping the hottest colour at each pixel.
+    const flame = new Uint8Array(width * height);
+    for (const { x, radius, phase, reaches } of tongues) {
+      const length = reaches[index];
+      const wave = (index + phase) * 2 * Math.PI / count;
+      for (let rise = 0; rise < length; rise++) {
+        const t = rise / (length - 1);
+        const bend = Math.round(t * (2 * Math.sin(wave) + 2 * t * Math.cos(wave - 3 * t)));
+        const half = Math.round(radius * (1 - t) ** 1.3);
+        for (let across = -half; across <= half; across++) {
+          const depth = half - Math.abs(across);
+          const colour = 1 + Math.min(depth, rise < 6 ? 3 : 1);
+          const pixel = (base - rise) * width + center + x + bend + across;
+          flame[pixel] = Math.max(flame[pixel], colour);
+        }
+      }
+    }
+    flame.forEach((colour, pixel) => {
+      if (colour) frame.set(pixel % width, Math.floor(pixel / width), ...heat[colour - 1]);
+    });
+    for (const [x, rise] of [[-5, 1], [-4, 1], [0, 2], [4, 1], [5, 1]]) {
+      frame.set(center + x, base - rise, ...heat[4]);
+    }
+
+    // A curled tip pinches off on the falling beat. The last pixel cools as it rises.
+    if (index === 3) frame.fillRect(center - 4, 2, 2, 1, ...heat[1]);
+    if (index === 4) frame.set(center - 5, 1, ...heat[0]);
+    if (index >= 5 && index <= 6) {
+      frame.set(center + 10 + (index - 5), 5 - (index - 5), ...heat[6 - index]);
+    }
+    return frame;
+  });
+  return saveStrip(outDir, files, 'forge_fire', frames, 120, offset);
+}

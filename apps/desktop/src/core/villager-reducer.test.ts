@@ -251,3 +251,52 @@ describe('villagerReducer: user actions', () => {
     expect(result.appended[0]?.role).toBe('system');
   });
 });
+
+describe('villagerReducer: chat titles', () => {
+  it('names the conversation after the first prompt, and saves it', () => {
+    const result = user(makeView(), { type: 'prompt-sent', text: 'Fix the login bug. Then the tests.' });
+    expect(result.view.profile.chatTitle).toEqual({ text: 'Fix the login bug', source: 'automatic' });
+    expect(result.profileChanged).toBe(true);
+  });
+
+  it('keeps the automatic title when later prompts arrive', () => {
+    const first = user(makeView(), { type: 'prompt-sent', text: 'Fix the login bug' }).view;
+    const second = user(first, { type: 'prompt-sent', text: 'Now write the release notes' }).view;
+    expect(second.profile.chatTitle).toEqual({ text: 'Fix the login bug', source: 'automatic' });
+  });
+
+  it('takes an older first prompt over the new one for a conversation that has no title yet', () => {
+    const view = makeView({ journal: [{ id: 'old', at: EARLIER, role: 'user', text: 'Tidy the notes' }] });
+    const result = user(view, { type: 'prompt-sent', text: 'And now the tests' });
+    expect(result.view.profile.chatTitle?.text).toBe('Tidy the notes');
+  });
+
+  it('never writes over a title the user typed', () => {
+    const view = makeView({ profile: { ...makeView().profile, chatTitle: { text: 'The big refactor', source: 'manual' } } });
+    const result = user(view, { type: 'prompt-sent', text: 'Fix the login bug' });
+    expect(result.view.profile.chatTitle).toEqual({ text: 'The big refactor', source: 'manual' });
+  });
+
+  it('sets a manual title from a patch, and empty text hands it back to the first prompt', () => {
+    const prompted = user(makeView(), { type: 'prompt-sent', text: 'Fix the login bug' }).view;
+    const renamed = user(prompted, { type: 'profile-patched', patch: { chatTitle: 'Login work' } });
+    expect(renamed.view.profile.chatTitle).toEqual({ text: 'Login work', source: 'manual' });
+    expect(renamed.profileChanged).toBe(true);
+    const back = user(renamed.view, { type: 'profile-patched', patch: { chatTitle: '' } });
+    expect(back.view.profile.chatTitle).toEqual({ text: 'Fix the login bug', source: 'automatic' });
+  });
+
+  it('clears a manual title to none when nobody has written yet', () => {
+    const named = user(makeView(), { type: 'profile-patched', patch: { chatTitle: 'Plans' } }).view;
+    const cleared = user(named, { type: 'profile-patched', patch: { chatTitle: '' } });
+    expect(cleared.view.profile.chatTitle).toBeUndefined();
+    expect('chatTitle' in cleared.view.profile).toBe(false);
+    expect(cleared.profileChanged).toBe(true);
+  });
+
+  it('changes the look through the same profile patch', () => {
+    const result = user(makeView(), { type: 'profile-patched', patch: { look: { preset: 'wizard' } } });
+    expect(result.view.profile.look).toEqual({ preset: 'wizard' });
+    expect(result.profileChanged).toBe(true);
+  });
+});

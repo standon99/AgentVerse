@@ -195,67 +195,119 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-/** One lightning flash: how bright (0 to 1) for how long, in order. */
-const FLASH_SINGLE: readonly (readonly [number, number])[] = [[70, 1]];
-const FLASH_DOUBLE: readonly (readonly [number, number])[] = [[70, 1], [60, 0], [70, 0.6]];
-/** Strikes come this far apart, in milliseconds. */
-export const LIGHTNING_MIN_GAP_MS = 5000;
-export const LIGHTNING_MAX_GAP_MS = 14000;
+export interface StrikePattern {
+  readonly distant: boolean;
+  readonly durationMs: number;
+  readonly flickers: readonly { timeMs: number; widthMs: number; brightness: number }[];
+}
 
-/**
- * When lightning flashes: seeded gaps of several seconds, and a flash is one short brightening or
- * two. It only counts down while a storm is on, and reduced motion never calls it.
- */
+const AFTERGLOW_MS = 250;
+
+/** A strike's flickers, before the afterglow. */
+export function strikePattern(seed: number): StrikePattern {
+  const random = seededRandom(seed);
+  if (random() < 1 / 3) {
+    const durationMs = 280 + random() * 200;
+    return { distant: true, durationMs, flickers: [{ timeMs: 0, widthMs: durationMs, brightness: 0.12 + random() * 0.18 }] };
+  }
+  const count = 1 + Math.floor(random() * 4);
+  const durationMs = 150 + (count - 1) * 90 + random() * (450 - (count - 1) * 90);
+  const slot = durationMs / count;
+  const peak = random() < 0.7 ? 0 : Math.min(1, count - 1);
+  const flickers = Array.from({ length: count }, (_, index) => {
+    const timeMs = index === 0 ? 0 : slot * (index + random() * 0.2);
+    return {
+      timeMs,
+      widthMs: index === count - 1 ? durationMs - timeMs : slot * (0.55 + random() * 0.2),
+      brightness: index === peak ? 0.8 + random() * 0.2 : 0.25 + random() * 0.46,
+    };
+  });
+  return { distant: false, durationMs, flickers };
+}
+
+export function flashBrightness(pattern: StrikePattern, msSinceStrike: number): number {
+  if (msSinceStrike < 0 || msSinceStrike >= pattern.durationMs + AFTERGLOW_MS) return 0;
+  const last = pattern.flickers[pattern.flickers.length - 1]!;
+  if (msSinceStrike >= pattern.durationMs) {
+    return last.brightness * 0.15 * (1 - (msSinceStrike - pattern.durationMs) / AFTERGLOW_MS);
+  }
+  for (const { timeMs, widthMs, brightness } of pattern.flickers) {
+    const progress = (msSinceStrike - timeMs) / widthMs;
+    if (progress < 0 || progress >= 1) continue;
+    return brightness * (pattern.distant
+      ? Math.min(1, progress * 4, 0.15 + (1 - progress) * 1.5)
+      : Math.min(1, 0.15 + (1 - progress) * 2));
+  }
+  return 0;
+}
+
+/** A seeded schedule with ordinary gaps, short clusters, and a long quiet tail. */
 export class LightningClock {
   private readonly random: () => number;
   private untilNext: number;
-  private flash: readonly (readonly [number, number])[] | undefined;
-  private index = 0;
-  private left = 0;
+  private followUps = 0;
+  private strike: StrikePattern | undefined;
+  private age = 0;
 
   constructor(seed: number) {
     this.random = seededRandom(seed);
     this.untilNext = this.gap();
   }
 
-  /** Brightness of the flash now, 0 when there is none. */
+  /** Brightness now. Only storm time counts toward the next strike. */
   step(deltaMs: number, stormy: boolean): number {
     if (!stormy) {
-      this.flash = undefined;
+      this.strike = undefined;
       return 0;
     }
-    let remaining = deltaMs;
-    if (!this.flash) {
-      this.untilNext -= remaining;
-      if (this.untilNext > 0) return 0;
-      remaining = -this.untilNext;
-      this.flash = this.random() < 0.5 ? FLASH_SINGLE : FLASH_DOUBLE;
-      this.index = 0;
-      this.left = (this.flash[0] as readonly [number, number])[0];
+    this.untilNext -= deltaMs;
+    this.age += deltaMs;
+    while (this.untilNext <= 0) {
+      this.strike = strikePattern(Math.floor(this.random() * 2 ** 32));
+      this.age = -this.untilNext;
+      this.untilNext += this.gap();
     }
-    this.left -= remaining;
-    while (this.left <= 0) {
-      this.index++;
-      const next = this.flash[this.index];
-      if (!next) {
-        this.flash = undefined;
-        this.untilNext = this.gap();
-        return 0;
-      }
-      this.left += next[0];
+    if (!this.strike) return 0;
+    if (this.age >= this.strike.durationMs + AFTERGLOW_MS) {
+      this.strike = undefined;
+      return 0;
     }
-    return (this.flash[this.index] as readonly [number, number])[1];
+    return flashBrightness(this.strike, this.age);
   }
 
   private gap(): number {
-    return LIGHTNING_MIN_GAP_MS + this.random() * (LIGHTNING_MAX_GAP_MS - LIGHTNING_MIN_GAP_MS);
+    if (this.followUps > 0) {
+      this.followUps--;
+      return 1100 + this.random() * 1300;
+    }
+    const kind = this.random();
+    if (kind < 0.18) {
+      this.followUps = this.random() < 0.65 ? 0 : 1;
+      return 1100 + this.random() * 1300;
+    }
+    const draw = this.random();
+    if (kind < 0.28) return 30_000 + Math.min(75_000, -Math.log1p(-draw) * 26_000);
+    return 6000 + draw ** 1.5 * 24_000;
   }
 }
 
-/** Where a fog band is on the horizontal axis: it drifts at `speed` and wraps just off screen. */
-export function fogBandX(phase: number, speed: number, elapsedMs: number, shift: number, period: number, bandWidth: number): number {
-  const raw = phase * period + (elapsedMs / 1000) * speed + shift;
-  return ((raw % period) + period) % period - bandWidth;
+/** A band drifts until its left edge leaves the map, then enters from the other side. */
+export function fogBandX(phase: number, speed: number, elapsedMs: number, mapWidth: number, bandWidth: number): number {
+  const period = mapWidth + bandWidth;
+  const position = phase * period + (elapsedMs / 1000) * speed;
+  return ((position % period) + period) % period - bandWidth;
+}
+
+/** Projects a world-space band and skips it when its rectangle misses the viewport. */
+export function fogOnScreen(
+  x: number, y: number, width: number, height: number,
+  view: { width: number; height: number; zoom: number; offsetX: number },
+  offsetY: number,
+): { x: number; y: number } | undefined {
+  const left = x * view.zoom + view.offsetX;
+  const top = y * view.zoom + offsetY;
+  if (left >= view.width || top >= view.height || left + width * view.zoom <= 0 || top + height * view.zoom <= 0) return undefined;
+  return { x: left, y: top };
 }
 
 /** The x offsets (from the tip, 0 or less) of each row of a rain streak, top to bottom. */

@@ -31,19 +31,26 @@ export function siteProgress(site: { readonly needs: Readonly<Record<string, num
   return Math.round(Math.max(0, Math.min(1, 0.5 * (have / needed) + 0.5 * work)) * 100) / 100;
 }
 
-/** A feature as the view needs it; footprint and site are left out when they say nothing. */
-export function toFeature(feature: FeatureView): WorldFeature {
+/** A feature as the view needs it; footprint and site are left out when they say nothing. `status` names the materials a site still needs. */
+export function toFeature(feature: FeatureView, status: string | null = null): WorldFeature {
   const site: WorldSite | undefined = feature.site
-    ? { feature: 'feature' in feature.site.becomes ? feature.site.becomes.feature : null, progress: siteProgress(feature.site), placementId: feature.site.placementId }
+    ? {
+        feature: 'feature' in feature.site.becomes ? feature.site.becomes.feature : null,
+        progress: siteProgress(feature.site),
+        placementId: feature.site.placementId,
+        ...(status !== null ? { status } : {}),
+      }
     : undefined;
   return {
     id: feature.id,
     kind: feature.kind,
     x: feature.x,
     y: feature.y,
+    ...(feature.variant !== undefined ? { variant: feature.variant } : {}),
     ...(feature.w > 1 ? { w: feature.w } : {}),
     ...(feature.h > 1 ? { h: feature.h } : {}),
     ...(site ? { site } : {}),
+    ...(feature.kind === 'dam' && feature.dam !== undefined ? { dam: { spillway: feature.dam.spillway, axis: feature.dam.axis }, damGroup: feature.dam.group } : {}),
   };
 }
 
@@ -65,14 +72,33 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     timeMs: world.timeMs,
     dayPhase: world.clock.phase,
     weather: world.weather.kind,
+    weatherHeld: world.weather.held !== undefined,
     ground,
     water,
-    features: world.features().map(toFeature),
+    features: features(world),
     villagers: worldVillagers(world),
     animals: worldAnimals(world),
     featureKinds: world.kinds.features.all().map((kind) => ({ id: kind.id, label: kind.label, tags: [...kind.tags], blocksMovement: kind.blocksMovement })),
     centre: { x: centre.x, y: centre.y },
+    mode: world.mode,
+    resources: { ...world.resources() },
   };
+}
+
+function features(world: World): WorldFeature[] {
+  const statuses = world.siteStatuses();
+  return world.features().map((f) => toFeature(f, statuses.get(f.id) ?? null));
+}
+
+/**
+ * Status changes between two readings of the sites' statuses: a change for each site whose
+ * status appeared, changed or cleared. Sites that are gone simply drop out.
+ */
+export function statusChanges(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>, exists: (featureId: string) => boolean): WorldChange[] {
+  const out: WorldChange[] = [];
+  for (const [featureId, status] of after) if (before.get(featureId) !== status) out.push({ type: 'site-status', featureId, status });
+  for (const featureId of before.keys()) if (!after.has(featureId) && exists(featureId)) out.push({ type: 'site-status', featureId, status: null });
+  return out;
 }
 
 /** The rest of a walk as timed steps, from where the walker stands. */
@@ -230,6 +256,8 @@ export function translateEvent(
       return [{ type: 'displaced', villagerId: event.villagerId, to: { x: event.to.x, y: event.to.y } }];
     case 'weatherChanged':
       return event.from === event.to ? [] : [{ type: 'weather', weather: event.to }];
+    case 'weatherHoldChanged':
+      return [{ type: 'weather-hold', held: event.held }];
     case 'animalAdded': {
       const animal = animalLookup(event.animalId);
       return animal ? [{ type: 'animal-added', animal: { ...animal, sinceMs: event.timeMs } }] : [];
@@ -246,6 +274,8 @@ export function translateEvent(
       return [{ type: 'animal-held', animalId: event.animalId, held: event.held, at: { x: event.at.x, y: event.at.y } }];
     case 'animalPlaced':
       return [{ type: 'animal-placed', animalId: event.animalId, at: { x: event.at.x, y: event.at.y } }];
+    case 'gameModeChanged':
+      return [{ type: 'mode', mode: event.mode }];
     // Nothing to draw: sites and their ground arrive as feature and ground changes, and the rest is for logs.
     case 'intentRejected':
     case 'zoneChanged':
@@ -254,7 +284,7 @@ export function translateEvent(
     case 'siteCompleted':
     case 'siteCancelled':
     case 'customKindChanged':
-    // What a storehouse holds is not drawn.
+    // What a storehouse holds is not drawn; the resource totals are compared after each tick instead.
     case 'stockChanged':
       return [];
   }

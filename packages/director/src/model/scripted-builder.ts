@@ -1,4 +1,4 @@
-import type { Point } from '@agent-village/sim';
+import { VILLAGE_CENTRE_REF, type Point } from '@agent-village/sim';
 import { describePlacement, type PlanPlacement } from '../plan.js';
 import type { InstructionView, PlanSituation } from './director-model.js';
 
@@ -19,7 +19,7 @@ type Where =
   | { readonly around: Anchor };
 
 /** A landmark named outright, or the nearest landmark of a kind to the instruction's anchor, or a villager. */
-type Anchor = { readonly landmark: string } | { readonly kind: string } | { readonly villager: true };
+type Anchor = { readonly landmark: string } | { readonly kind: string } | { readonly villager: true } | { readonly centre: true };
 
 /** Words to placeable ids; first match wins. Data, so new stock kinds are one line. */
 const NOUNS: readonly (readonly [RegExp, string])[] = [
@@ -29,22 +29,32 @@ const NOUNS: readonly (readonly [RegExp, string])[] = [
   [/\bfences?\b/, 'fence'],
   [/\bgates?\b/, 'gate'],
   [/\b(farms?|fields?|plots?)\b/, 'farm_plot'],
-  [/\b(huts?|houses?|homes?|cottages?)\b/, 'hut'],
+  [/\bcourtyard houses?\b/, 'courtyard_house'],
+  [/\btown ?houses?\b/, 'townhouse'],
+  [/\bcottages?\b/, 'cottage'],
+  [/\bhouses?\b/, 'house'],
+  [/\b(huts?|homes?)\b/, 'hut'],
   [/\bstorehouses?\b|\bstores?\b|\bgranar(y|ies)\b/, 'storehouse'],
   [/\bwells?\b/, 'well'],
   [/\bmarkets?( stalls?)?\b|\bstalls?\b/, 'market_stall'],
   [/\b(lamps?|lamp posts?|lights?)\b/, 'lamp_post'],
   [/\bquarr(y|ies)\b/, 'quarry'],
+  [/\bmines?\b/, 'mine'],
   [/\bshops?\b/, 'shop'],
   [/\b(taverns?|inns?|pubs?)\b/, 'tavern'],
-  [/\btown ?houses?\b/, 'townhouse'],
   [/\bworkshops?\b/, 'workshop'],
   [/\b(watch ?towers?|lookouts?)\b/, 'watchtower'],
-  [/\b(stone keeps?|keeps?)\b/, 'stone_keep'],
+  [/\b(stone keeps?|keeps?|castles?|forts?|fortress(es)?)\b/, 'stone_keep'],
   [/\bfountains?\b/, 'fountain'],
   [/\bstatues?\b/, 'statue'],
   [/\bbench(es)?\b/, 'bench'],
   [/\b(sign ?posts?|signs?)\b/, 'signpost'],
+  [/\bbarrels?\b/, 'barrel'],
+  [/\bcrates?\b/, 'crate'],
+  [/\b(?:grain )?sacks?\b/, 'sacks'],
+  [/\bwood ?piles?\b/, 'woodpile'],
+  [/\b(?:flower )?planters?\b/, 'flower_planter'],
+  [/\bscare ?crows?\b/, 'scarecrow'],
   [/\bhay ?(bales?|stacks?)\b/, 'hay_bale'],
   [/\b(carts?|handcarts?)\b/, 'cart'],
   [/\bwagons?\b/, 'wagon'],
@@ -116,6 +126,8 @@ export function readBuildInstruction(text: string, s: PlanSituation): BuildStep[
     return [{ place, count: 1, where: [{ from: { kind: 'town' }, to: site ?? { kind: 'forest' } }, { from: { villager: true }, to: site ?? { kind: 'forest' } }] }];
   }
   if (place === 'bridge') return [{ place, count, where: [{ near: kindOr(placeIn(lower, s), 'stream') }] }];
+  // A castle stands at the heart of the village unless a place is named.
+  if (place === 'stone_keep') return [{ place, count, where: [{ near: placeIn(lower, s) ?? { kind: 'town' } }, { near: { centre: true } }] }];
   const site = placeIn(lower, s) ?? { villager: true as const };
   return [{ place, count, where: [{ near: site }, { near: { villager: true } }] }];
 }
@@ -160,6 +172,7 @@ function resolve(place: string, where: Where, s: PlanSituation): PlanPlacement |
   const ref = (a: Anchor, from?: Point): string | null => {
     if ('landmark' in a) return s.landmarks.some((l) => l.id === a.landmark) ? a.landmark : null;
     if ('villager' in a) return freeVillager(s);
+    if ('centre' in a) return VILLAGE_CENTRE_REF;
     const anchor = from ?? s.villagers[0] ?? null;
     const of = s.landmarks.filter((l) => l.kind === a.kind);
     if (of.length === 0) return null;

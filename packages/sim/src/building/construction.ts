@@ -43,13 +43,18 @@ export class ConstructionService {
   }
 
   /** Makes the sites for a plan (or the finished things, for instant kinds). */
-  commit(plan: PlacementPlan, source: PlacementSource): { placementId: string; siteIds: string[] } {
+  commit(plan: PlacementPlan, source: PlacementSource, immediate = false): { placementId: string; siteIds: string[] } {
     const placementId = this.d.ids.next('p');
     const siteIds: string[] = [];
     this.d.catalog.noteUsed(plan.placeable, this.d.clock.timeMs);
     for (const piece of plan.pieces) {
       const def = this.d.catalog.get(piece.placeable);
       if (def === undefined) continue;
+      if (piece.absorbed && piece.dam !== undefined) {
+        const feature = this.d.grid.featureAt(piece.x, piece.y)!;
+        this.d.editor.planDamExtension(feature, { ...piece.dam, group: placementId }, source);
+        continue;
+      }
       // An animal stands among whatever is there; nothing is cleared for it.
       if ('animal' in def.becomes) {
         this.d.animals.add(def.becomes.animal, { x: piece.x, y: piece.y });
@@ -60,15 +65,34 @@ export class ConstructionService {
         const f = this.d.grid.featureAtIndex(i);
         if (f !== undefined) this.d.editor.changeFeature(f, null, source);
       }
-      if (def.instant) {
-        this.finishInto(piece, def.becomes, source);
+      if (immediate || (def.instant && Object.values(def.cost).every((amount) => amount === 0))) {
+        if (piece.dam !== undefined) {
+          this.d.editor.placeFeature(piece.x, piece.y, 'dam', source, { dam: { ...piece.dam, group: placementId, holding: false } });
+        } else {
+          this.finishInto(piece, def.becomes, source);
+        }
         continue;
       }
       const site = this.d.editor.placeFeature(piece.x, piece.y, 'construction_site', source, {
         size: { w: piece.w, h: piece.h },
-        site: { placementId, placeable: def.id, partOf: plan.placeable, becomes: def.becomes, needs: { ...def.cost }, delivered: {}, workLeftMs: def.workMs, workTotalMs: def.workMs },
+        site: {
+          placementId,
+          placeable: def.id,
+          partOf: plan.placeable,
+          becomes: def.becomes,
+          needs: { ...def.cost },
+          delivered: {},
+          workLeftMs: def.workMs,
+          workTotalMs: def.workMs,
+          // The crest and spillway travel with the site, and become the feature when the tile is done.
+          ...(piece.dam !== undefined ? { dam: { group: placementId, crest: piece.dam.crest, spillway: piece.dam.spillway, axis: piece.dam.axis } } : {}),
+        },
       });
       siteIds.push(site.id);
+    }
+    if (siteIds.length === 0 && plan.pieces.some((piece) => piece.dam !== undefined)) {
+      this.d.editor.holdDamIfComplete(placementId, source);
+      this.d.editor.recomputeWater();
     }
     return { placementId, siteIds };
   }
@@ -193,6 +217,15 @@ export class ConstructionService {
   cancel(f: Feature, by: PlacementSource, reason: string): void {
     const site = f.site;
     if (site === undefined) return;
+    const group = site.dam?.group;
+    if (group !== undefined && this.d.editor.cancelDamExtension(group, by)) {
+      // An extension with a missing tile must leave the old dam holding.
+      for (const other of this.openSites()) {
+        if (other.id === f.id || other.site?.dam?.group !== group) continue;
+        this.d.endTasksOn(other.id, reason);
+        this.cancel(other, by, reason);
+      }
+    }
     const near = [...this.d.villagers.values()].sort((a, b) => Math.max(Math.abs(a.x - f.x), Math.abs(a.y - f.y)) - Math.max(Math.abs(b.x - f.x), Math.abs(b.y - f.y)) || (a.id < b.id ? -1 : 1));
     for (const [item, n] of Object.entries(site.delivered)) {
       let left = n;

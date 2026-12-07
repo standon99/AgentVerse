@@ -22311,33 +22311,6 @@
    "kind": "decoration",
    "placeOn": "water"
   },
-  "dam.planks": {
-   "file": "world/features/dam.planks.png",
-   "size": [
-    32,
-    32
-   ],
-   "anchor": [
-    16,
-    30
-   ],
-   "sortY": 30,
-   "footprint": [
-    [
-     0,
-     0
-    ]
-   ],
-   "sourceRect": [
-    32,
-    32,
-    32,
-    32
-   ],
-   "kind": "dam",
-   "placeOn": "water",
-   "standIn": "a 32x32 cut of the flat plank bridge deck; no dam sprite exists. Walkable like the sim dam."
-  },
   "spring": {
    "kind": "spring",
    "effect": "water_ripple",
@@ -22649,6 +22622,220 @@
    "sortY": 20,
    "footprint": [],
    "kind": "shadow"
+  },
+  "dam.row.middle": {
+   "file": "world/dam/row.middle.png",
+   "kind": "dam",
+   "size": [
+    32,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.row.start": {
+   "file": "world/dam/row.start.png",
+   "kind": "dam",
+   "size": [
+    32,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.row.end": {
+   "file": "world/dam/row.end.png",
+   "kind": "dam",
+   "size": [
+    32,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.row.lone": {
+   "file": "world/dam/row.lone.png",
+   "kind": "dam",
+   "size": [
+    128,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    48
+   ],
+   "frameMs": 160
+  },
+  "dam.row.spillway": {
+   "file": "world/dam/row.spillway.png",
+   "kind": "dam",
+   "size": [
+    128,
+    48
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    48
+   ],
+   "frameMs": 160
+  },
+  "dam.column.middle": {
+   "file": "world/dam/column.middle.png",
+   "kind": "dam",
+   "size": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.column.start": {
+   "file": "world/dam/column.start.png",
+   "kind": "dam",
+   "size": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.column.end": {
+   "file": "world/dam/column.end.png",
+   "kind": "dam",
+   "size": [
+    32,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "dam.column.lone": {
+   "file": "world/dam/column.lone.png",
+   "kind": "dam",
+   "size": [
+    128,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    32
+   ],
+   "frameMs": 160
+  },
+  "dam.column.spillway": {
+   "file": "world/dam/column.spillway.png",
+   "kind": "dam",
+   "size": [
+    128,
+    32
+   ],
+   "anchor": [
+    16,
+    32
+   ],
+   "sortY": 15,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "frames": 4,
+   "frameSize": [
+    32,
+    32
+   ],
+   "frameMs": 160
   },
   "fence.0": {
    "file": "world/town/fence.0.png",
@@ -24684,57 +24871,6 @@
     ]
    ]
   },
-  "hut": {
-   "file": "world/town/hut.png",
-   "size": [
-    72,
-    99
-   ],
-   "origin": "derived",
-   "kind": "hut",
-   "footprintSize": [
-    2,
-    2
-   ],
-   "anchor": [
-    20,
-    99
-   ],
-   "sortY": 98,
-   "footprint": [
-    [
-     0,
-     0
-    ],
-    [
-     1,
-     0
-    ],
-    [
-     0,
-     -1
-    ],
-    [
-     1,
-     -1
-    ]
-   ],
-   "door": [
-    36,
-    99
-   ],
-   "entrance": [
-    [
-     0,
-     1
-    ],
-    [
-     1,
-     1
-    ]
-   ],
-   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
-  },
   "storehouse": {
    "file": "world/town/storehouse.png",
    "size": [
@@ -25350,6 +25486,20 @@
       25,
       -31
      ]
+    },
+    {
+     "id": "forge_fire",
+     "file": "world/building-animations/forge_fire.png",
+     "frames": 8,
+     "frameSize": [
+      49,
+      18
+     ],
+     "frameMs": 120,
+     "offset": [
+      15,
+      88
+     ]
     }
    ],
    "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
@@ -25467,6 +25617,324 @@
     ]
    ],
    "workFrom": "a miner stands on an entrance tile facing north and plays tool_axe with tool.pickaxe"
+  },
+  "mine": {
+   "file": "world/city/mine.png",
+   "size": [
+    64,
+    64
+   ],
+   "origin": "project",
+   "kind": "mine",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    16,
+    64
+   ],
+   "sortY": 63,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "door": [
+    36,
+    64
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  "hut": {
+   "file": "world/town/hut.png",
+   "size": [
+    74,
+    145
+   ],
+   "origin": "derived",
+   "kind": "hut",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    21,
+    145
+   ],
+   "sortY": 144,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "door": [
+    24,
+    145
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ]
+   ],
+   "animations": [
+    {
+     "id": "chimney_smoke",
+     "file": "world/building-animations/chimney_smoke.png",
+     "frames": 6,
+     "frameSize": [
+      16,
+      32
+     ],
+     "frameMs": 220,
+     "offset": [
+      51,
+      -20
+     ]
+    }
+   ]
+  },
+  "cottage": {
+   "file": "world/town/cottage.png",
+   "size": [
+    106,
+    121
+   ],
+   "origin": "derived",
+   "kind": "cottage",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    21,
+    121
+   ],
+   "sortY": 120,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    42,
+    121
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ],
+   "animations": [
+    {
+     "id": "chimney_smoke",
+     "file": "world/building-animations/chimney_smoke.png",
+     "frames": 6,
+     "frameSize": [
+      16,
+      32
+     ],
+     "frameMs": 220,
+     "offset": [
+      15,
+      -18
+     ]
+    }
+   ]
+  },
+  "house": {
+   "file": "world/town/house.png",
+   "size": [
+    106,
+    210
+   ],
+   "origin": "derived",
+   "kind": "house",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    21,
+    210
+   ],
+   "sortY": 209,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    53,
+    210
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  "courtyard_house": {
+   "file": "world/town/courtyard_house.png",
+   "size": [
+    128,
+    162
+   ],
+   "origin": "derived",
+   "kind": "courtyard_house",
+   "footprintSize": [
+    4,
+    3
+   ],
+   "anchor": [
+    16,
+    162
+   ],
+   "sortY": 161,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     3,
+     -1
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     2,
+     -2
+    ],
+    [
+     3,
+     -2
+    ]
+   ],
+   "door": [
+    64,
+    162
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ]
   }
  },
  "connectors": {
@@ -25650,6 +26118,25 @@
     }
    },
    "pile": "construction.pile"
+  },
+  "dam": {
+   "kind": "dam",
+   "pieces": {
+    "row": {
+     "middle": "dam.row.middle",
+     "start": "dam.row.start",
+     "end": "dam.row.end",
+     "lone": "dam.row.lone",
+     "spillway": "dam.row.spillway"
+    },
+    "column": {
+     "middle": "dam.column.middle",
+     "start": "dam.column.start",
+     "end": "dam.column.end",
+     "lone": "dam.column.lone",
+     "spillway": "dam.column.spillway"
+    }
+   }
   }
  },
  "growth": {
@@ -25684,21 +26171,23 @@
    ]
   },
   "barrel": {
-   "file": "world/props/barrel.png",
+   "file": "world/city/barrel.png",
    "size": [
-    28,
-    37
+    18,
+    24
    ],
-   "sortY": 35,
+   "origin": "project",
+   "kind": "barrel",
+   "anchor": [
+    9,
+    24
+   ],
+   "sortY": 23,
    "footprint": [
     [
      0,
      0
     ]
-   ],
-   "anchor": [
-    14,
-    35
    ]
   },
   "barrels": {
@@ -25724,21 +26213,23 @@
    ]
   },
   "crate": {
-   "file": "world/props/crate.png",
+   "file": "world/city/crate.png",
    "size": [
     24,
-    32
+    26
    ],
-   "sortY": 30,
+   "origin": "project",
+   "kind": "crate",
+   "anchor": [
+    12,
+    26
+   ],
+   "sortY": 25,
    "footprint": [
     [
      0,
      0
     ]
-   ],
-   "anchor": [
-    12,
-    30
    ]
   },
   "sawhorse": {
@@ -26260,6 +26751,86 @@
    "facing": "e",
    "flipForWest": true,
    "note": "sits on water: the foam ring is the waterline; no ground shadow"
+  },
+  "sacks": {
+   "file": "world/city/sacks.png",
+   "size": [
+    26,
+    20
+   ],
+   "origin": "project",
+   "kind": "sacks",
+   "anchor": [
+    13,
+    20
+   ],
+   "sortY": 19,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "woodpile": {
+   "file": "world/city/woodpile.png",
+   "size": [
+    30,
+    22
+   ],
+   "origin": "project",
+   "kind": "woodpile",
+   "anchor": [
+    15,
+    22
+   ],
+   "sortY": 21,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "flower_planter": {
+   "file": "world/city/flower_planter.png",
+   "size": [
+    22,
+    20
+   ],
+   "origin": "project",
+   "kind": "flower_planter",
+   "anchor": [
+    11,
+    20
+   ],
+   "sortY": 19,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "scarecrow": {
+   "file": "world/city/scarecrow.png",
+   "size": [
+    26,
+    44
+   ],
+   "origin": "project",
+   "kind": "scarecrow",
+   "anchor": [
+    13,
+    44
+   ],
+   "sortY": 43,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ]
   }
  },
  "animals": {
@@ -27547,6 +28118,15 @@
    ],
    "frames": 6,
    "frameMs": 240
+  },
+  "subagent_ghost": {
+   "file": "world/effects/subagent_ghost.png",
+   "frameSize": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "frameMs": 220
   }
  },
  "themes": {
@@ -27637,6 +28217,15 @@
     "hut": [
      "hut"
     ],
+    "cottage": [
+     "cottage"
+    ],
+    "house": [
+     "house"
+    ],
+    "courtyard_house": [
+     "courtyard_house"
+    ],
     "storehouse": [
      "storehouse"
     ],
@@ -27682,7 +28271,7 @@
      "flowers.5"
     ],
     "dam": [
-     "dam.planks"
+     "dam.row.lone"
     ],
     "spring": [
      "spring"
@@ -27708,6 +28297,9 @@
     "quarry": [
      "quarry"
     ],
+    "mine": [
+     "mine"
+    ],
     "fountain": [
      "fountain"
     ],
@@ -27722,6 +28314,24 @@
     ],
     "hay_bale": [
      "hay_bale"
+    ],
+    "barrel": [
+     "barrel"
+    ],
+    "crate": [
+     "crate"
+    ],
+    "sacks": [
+     "sacks"
+    ],
+    "woodpile": [
+     "woodpile"
+    ],
+    "flower_planter": [
+     "flower_planter"
+    ],
+    "scarecrow": [
+     "scarecrow"
     ],
     "cart": [
      "cart"
@@ -27738,6 +28348,7 @@
     "fence": "fence_wood",
     "gate": "gate_wood",
     "bridge": "bridge_wood",
+    "dam": "dam",
     "construction_site": "construction"
    },
    "growthFamilies": [
@@ -37956,29 +38567,6 @@
     }
    ]
   },
-  "world/features/dam.planks.png": {
-   "kind": "feature",
-   "credits": [
-    {
-     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt"
-    }
-   ]
-  },
   "world/effects/water_ripple.png": {
    "kind": "effect",
    "credits": [
@@ -38105,6 +38693,29 @@
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/water-shimmer.mjs (water_wave)"
+     ]
+    }
+   ]
+  },
+  "world/effects/subagent_ghost.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/ghost.mjs (subagent_ghost)"
      ]
     }
    ]
@@ -41068,83 +41679,6 @@
     }
    ]
   },
-  "world/town/hut.png": {
-   "kind": "building",
-   "origin": "derived",
-   "credits": [
-    {
-     "source": "lpc-revised/Structure/Walls/Brick Wall Block Edging.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: beige panel cut to a 64px wall and gable infill"
-    },
-    {
-     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
-     "authors": [
-      "Lanea Zimmerman (aka Sharm)",
-      "Eliza Wyatt"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: brown shallow gable cut to 72px"
-    },
-    {
-     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/lpc-animated-doors",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: closed door frame"
-    },
-    {
-     "authors": [
-      "Agent Village project (made with AI assistance)"
-     ],
-     "licensesOffered": [
-      "CC0"
-     ],
-     "usedUnder": [
-      "CC0"
-     ],
-     "urls": [],
-     "projectMade": true,
-     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
-     "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (loft opening and sill)"
-     ]
-    }
-   ]
-  },
   "world/town/storehouse.png": {
    "kind": "building",
    "origin": "derived",
@@ -43025,6 +43559,236 @@
     }
    ]
   },
+  "world/dam/row.middle.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.start.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.end.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.lone.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/row.spillway.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.middle.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.start.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.end.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.lone.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
+  "world/dam/column.spillway.png": {
+   "kind": "feature",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-dam.mjs"
+     ]
+    }
+   ]
+  },
   "custom-art/examples/flag_pole.png": {
    "kind": "custom-art-example",
    "credits": [
@@ -43810,6 +44574,29 @@
       "https://github.com/ElizaWy/LPC"
      ],
      "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: stone course along the foot of the wall"
+    }
+   ]
+  },
+  "world/building-animations/forge_fire.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (forge_fire)"
+     ]
     }
    ]
   },
@@ -44979,6 +45766,490 @@
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut benches, blocks, hoist frame, rope and chisel marks)"
+     ]
+    }
+   ]
+  },
+  "world/city/mine.png": {
+   "kind": "building",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
+     "sources": [
+      "tools/asset-pipeline/masters/town/mine.png"
+     ]
+    }
+   ]
+  },
+  "world/city/barrel.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (barrel)"
+     ]
+    }
+   ]
+  },
+  "world/city/crate.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (crate)"
+     ]
+    }
+   ]
+  },
+  "world/city/sacks.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (sacks)"
+     ]
+    }
+   ]
+  },
+  "world/city/woodpile.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (woodpile)"
+     ]
+    }
+   ]
+  },
+  "world/city/flower_planter.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (flower_planter)"
+     ]
+    }
+   ]
+  },
+  "world/city/scarecrow.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-props.mjs (scarecrow)"
+     ]
+    }
+   ]
+  },
+  "world/town/hut.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: steep brown shingles"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: warm rubble walls and dark foundation and chimney"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: cut-down casement with wooden shutters"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (hut layout and details)"
+     ]
+    }
+   ]
+  },
+  "world/town/cottage.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: shallow gable recoloured in straw tones and finished with a thatch fringe"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: warm rubble and chimney masonry"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: plaster in the gable"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: two casements with flower boxes"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (cottage layout and details)"
+     ]
+    }
+   ]
+  },
+  "world/town/house.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: steep slate shingles"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: stone ground floor and dark foundation"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: plaster between the jetty timbers"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: mullioned casements"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-animated-doors",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: closed blue door"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (house layout and details)"
+     ]
+    }
+   ]
+  },
+  "world/town/courtyard_house.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: recoloured flagstones, foundation and chimney masonry"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (courtyard_house layout and details)"
      ]
     }
    ]

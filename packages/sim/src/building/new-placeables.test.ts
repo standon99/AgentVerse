@@ -28,6 +28,12 @@ const TABLE: readonly Row[] = [
   { id: 'bench', category: 'decoration', w: 1, h: 1, cost: { wood: 2 }, seconds: 8 },
   { id: 'signpost', category: 'decoration', w: 1, h: 1, cost: { wood: 1 }, seconds: 5, walkable: true },
   { id: 'hay_bale', category: 'farming', w: 1, h: 1, cost: {}, seconds: 0, instant: true },
+  { id: 'barrel', category: 'decoration', w: 1, h: 1, cost: { wood: 2 }, seconds: 6 },
+  { id: 'crate', category: 'decoration', w: 1, h: 1, cost: { wood: 3 }, seconds: 8 },
+  { id: 'sacks', category: 'farming', w: 1, h: 1, cost: { wood: 1 }, seconds: 5 },
+  { id: 'woodpile', category: 'decoration', w: 1, h: 1, cost: { wood: 3 }, seconds: 8 },
+  { id: 'flower_planter', category: 'decoration', w: 1, h: 1, cost: { wood: 2 }, seconds: 6 },
+  { id: 'scarecrow', category: 'farming', w: 1, h: 1, cost: { wood: 2 }, seconds: 8 },
   { id: 'cart', category: 'decoration', w: 2, h: 1, cost: { wood: 4 }, seconds: 20 },
   { id: 'wagon', category: 'decoration', w: 2, h: 1, cost: { wood: 6 }, seconds: 30 },
   { id: 'rowboat', category: 'decoration', w: 2, h: 1, cost: { wood: 4 }, seconds: 25, onWater: true },
@@ -96,7 +102,7 @@ describe('more things for a bustling town: catalogue data', () => {
 
 describe('every new placeable is placed and built', () => {
   it.each(TABLE.filter((r) => r.onWater !== true))('$id is placed as a construction site (or at once) and finishes as one feature', (row) => {
-    const world = sketchWorld(FIELD);
+    const world = sketchWorld({ ...FIELD, mode: 'survival' });
     const r = world.place({ placeable: row.id, at: { x: 8, y: 5 }, source: 'user' });
     expect(r).toMatchObject({ accepted: true, cost: row.cost });
     if (!r.accepted) return;
@@ -159,7 +165,7 @@ describe('villagers build them, from their own materials', () => {
       '....................',
       '....................',
     ];
-    const world = sketchWorld({ rows, villagers: { mia: [10, 5], otto: [12, 6], ada: [8, 6] }, autonomy: true });
+    const world = sketchWorld({ rows, villagers: { mia: [10, 5], otto: [12, 6], ada: [8, 6] }, autonomy: true, mode: 'survival' });
     const wanted = ['bench', 'cart', 'statue', 'townhouse'];
     wanted.forEach((id, i) => expect(world.place({ placeable: id, at: { x: 4 + i * 3, y: 4 }, source: 'user' })).toMatchObject({ accepted: true }));
     runUntil(world, () => world.sites().length === 0, 60 * 60_000);

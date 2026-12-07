@@ -2,13 +2,19 @@ import type {
   AgentEventListener,
   AnimalDropReply,
   AppBridge,
+  PerformanceBridge,
   AppSnapshot,
-  BuildMode,
+  ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
+  ExportListing,
+  ImportReply,
+  ImportRequest,
+  ProviderId,
   DropReply,
   EditReply,
   EditorPlacement,
+  GameMode,
   PickUpReply,
   PlaceableCatalogue,
   PlaceReply,
@@ -19,13 +25,17 @@ import type {
   DirectorView,
   PermissionDecision,
   PermissionRequestId,
+  ShareContextReply,
+  VillagerChangeReply,
   VillagerId,
   VillagerPatch,
+  WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
   WorldUpdate,
   WorldView,
 } from '@agent-village/protocol';
+import { ChatImportService, type ClaudeCodeSessions, type ExportFiles } from './chat-import/chat-import-service.js';
 import type { DirectorService } from './director/director-service.js';
 import type { VillageController } from './village-controller.js';
 import { AgentWorldLink } from './world/agent-world-link.js';
@@ -36,6 +46,13 @@ export interface VillageCoreDeps {
   readonly controller: VillageController;
   readonly world: WorldService;
   readonly director: DirectorService;
+  /** Where conversations can be imported from. Without it the import view says there is nothing to import here. */
+  readonly imports?: {
+    readonly claudeCode?: ClaudeCodeSessions;
+    readonly exports?: ExportFiles;
+    /** The agent imported villagers run on. Defaults to Claude. */
+    readonly provider?: ProviderId;
+  };
 }
 
 /**
@@ -47,15 +64,23 @@ export interface VillageCoreDeps {
  * profiles (one per inhabitant), then the link from conversation state to the world, then the
  * director, which plans over the finished world.
  */
-export class VillageCore implements AppBridge {
+export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge> {
   private viewVisible = true;
   private hostVisible = true;
   private unsubscribeLink: (() => void) | undefined;
   private link: AgentWorldLink | undefined;
   private readonly editor: EditorService;
+  private readonly imports: ChatImportService;
 
   constructor(private readonly deps: VillageCoreDeps) {
     this.editor = new EditorService(deps.world);
+    this.imports = new ChatImportService({
+      controller: deps.controller,
+      addVillager: () => this.addVillager(),
+      claudeCode: deps.imports?.claudeCode,
+      exports: deps.imports?.exports,
+      provider: deps.imports?.provider ?? 'claude',
+    });
   }
 
   async start(): Promise<void> {
@@ -122,6 +147,14 @@ export class VillageCore implements AppBridge {
     }
   }
 
+  shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply> {
+    return this.deps.controller.shareContext(fromId, toId);
+  }
+
+  discardContext(villagerId: VillagerId): Promise<void> {
+    return this.deps.controller.discardContext(villagerId);
+  }
+
   setApiKey(key: string): Promise<CredentialStatus> {
     return this.deps.controller.setApiKey(key);
   }
@@ -136,6 +169,42 @@ export class VillageCore implements AppBridge {
 
   onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void {
     return this.deps.controller.onSnapshot(listener);
+  }
+
+  // ---- Town register -----------------------------------------------------------------------
+
+  /** The world takes the newcomer in first (it owns who lives there); then the villager gets a profile. */
+  async addVillager(): Promise<VillagerChangeReply> {
+    const { controller, world } = this.deps;
+    const added = world.addInhabitant(controller.newVillagerId());
+    if (!added.ok) return added;
+    await controller.welcome(added.inhabitant);
+    return { ok: true, villagerId: added.inhabitant.id, summary: `${added.inhabitant.name} moved into the village.` };
+  }
+
+  /** Refused mid-turn and for the last villager; otherwise it leaves the world, then its profile and journal are archived. */
+  async removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply> {
+    const { controller, world } = this.deps;
+    const refusal = controller.removalRefusal(villagerId);
+    if (refusal !== undefined) return { ok: false, reason: refusal };
+    world.removeInhabitant(villagerId);
+    const profile = await controller.archive(villagerId);
+    return { ok: true, villagerId, summary: `${profile.name} left the village. The conversation is archived.` };
+  }
+
+  // ---- Importing chats from elsewhere ------------------------------------------------------
+
+  listClaudeCodeSessions(): Promise<ClaudeCodeListing> {
+    return this.imports.listClaudeCodeSessions();
+  }
+
+  pickClaudeExport(): Promise<ExportListing> {
+    return this.imports.pickClaudeExport();
+  }
+
+  /** Moves a listed conversation in as a new villager, through the same path as "New villager". */
+  importChat(request: ImportRequest): Promise<ImportReply> {
+    return this.imports.importChat(request);
   }
 
   // ---- World -------------------------------------------------------------------------------
@@ -183,6 +252,14 @@ export class VillageCore implements AppBridge {
     this.applyVisibility();
   }
 
+  async setWeather(choice: WeatherChoice): Promise<EditReply> {
+    return this.deps.world.setWeather(choice);
+  }
+
+  async setGameMode(mode: GameMode): Promise<EditReply> {
+    return this.deps.world.setGameMode(mode);
+  }
+
   // ---- Map editor --------------------------------------------------------------------------
 
   async getPlaceables(): Promise<PlaceableCatalogue> {
@@ -197,12 +274,12 @@ export class VillageCore implements AppBridge {
     return this.editor.preview(request);
   }
 
-  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
-    return this.editor.place(request, build);
+  async placeThing(request: EditorPlacement): Promise<PlaceReply> {
+    return this.editor.place(request);
   }
 
-  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
-    return this.editor.placeNatural(kind, at);
+  async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {
+    return this.editor.placeNatural(kind, at, variant);
   }
 
   async cancelPlacement(id: string): Promise<EditReply> {
@@ -235,6 +312,14 @@ export class VillageCore implements AppBridge {
 
   async getUndoState(): Promise<UndoState> {
     return this.editor.undoState();
+  }
+
+  async previewGround(ground: string, at: TilePoint): Promise<EditReply> {
+    return this.editor.previewGround(ground, at);
+  }
+
+  async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
+    return this.editor.paintGround(ground, tiles, continuing);
   }
 
   // ---- Director ----------------------------------------------------------------------------

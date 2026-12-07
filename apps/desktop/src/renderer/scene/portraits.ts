@@ -1,10 +1,26 @@
 import type { VillagerView } from '@agent-village/protocol';
 import type { LookComposer } from '../art/look-composer.js';
 
-/** The part of a 64-pixel frame the body fills, from just above the tallest hat to the feet. */
-const CROP = { x: 12, y: 6, width: 40, height: 58 } as const;
-/** Art pixels are drawn this many canvas pixels wide in UI portraits. */
-const PORTRAIT_SCALE = 2;
+/** A part of a 64-pixel frame. */
+export interface PortraitCrop {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface PortraitOptions {
+  readonly crop: PortraitCrop;
+  /** Art pixels are drawn this many canvas pixels wide. */
+  readonly scale: number;
+  /** Sits when dormant. Off for a small head crop, which sitting would push out of frame. */
+  readonly sitWhenAsleep: boolean;
+}
+
+/** The whole body, from just above the tallest hat to the feet, at twice size: the wake pop-up. */
+export const BODY_PORTRAIT: PortraitOptions = { crop: { x: 12, y: 6, width: 40, height: 58 }, scale: 2, sitWhenAsleep: true };
+/** Head and shoulders at art size: a row of the town register. */
+export const HEAD_PORTRAIT: PortraitOptions = { crop: { x: 16, y: 8, width: 32, height: 32 }, scale: 1, sitWhenAsleep: false };
 
 /**
  * Paints a villager's portrait: its composed look, sitting if dormant, facing the viewer. Returns
@@ -12,12 +28,13 @@ const PORTRAIT_SCALE = 2;
  * immediate once the village has composed it. Scaled here with smoothing off rather than by CSS,
  * so it stays crisp even where `image-rendering: pixelated` is not honoured.
  */
-export function portraitPainter(looks: LookComposer): (view: VillagerView) => HTMLCanvasElement {
+export function portraitPainter(looks: LookComposer, options: PortraitOptions = BODY_PORTRAIT): (view: VillagerView) => HTMLCanvasElement {
+  const { crop, scale } = options;
   return (view) => {
     const canvas = document.createElement('canvas');
-    canvas.width = CROP.width * PORTRAIT_SCALE;
-    canvas.height = CROP.height * PORTRAIT_SCALE;
-    const asleep = view.activity === 'dormant';
+    canvas.width = crop.width * scale;
+    canvas.height = crop.height * scale;
+    const asleep = options.sitWhenAsleep && view.activity === 'dormant';
     looks
       .sheet(view.profile.look?.preset ?? 'villager')
       .then((sheet) => {
@@ -28,10 +45,10 @@ export function portraitPainter(looks: LookComposer): (view: VillagerView) => HT
         const offset = (frame.size - 64) / 2;
         context.drawImage(
           frame.canvas,
-          frame.x + offset + CROP.x,
-          frame.y + offset + CROP.y,
-          CROP.width,
-          CROP.height,
+          frame.x + offset + crop.x,
+          frame.y + offset + crop.y,
+          crop.width,
+          crop.height,
           0,
           0,
           canvas.width,

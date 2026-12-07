@@ -3,6 +3,8 @@ import type {
   AnimalState,
   DayPhaseName,
   FeatureKindInfo,
+  GameMode,
+  ResourceCounts,
   TaskInfo,
   TilePoint,
   VillagerId,
@@ -53,6 +55,8 @@ export interface WorldListener {
   animals?(): void;
   /** The weather or the time of day changed (also after a first load). */
   sky?(): void;
+  /** The game mode, the village's wood and stone, or a site's status changed (also after a first load). */
+  game?(): void;
 }
 
 /**
@@ -78,6 +82,11 @@ export class WorldState {
   private centreValue: TilePoint = { x: 0, y: 0 };
   private phase: DayPhaseName = 'day';
   private weatherValue: WeatherName = 'clear';
+  private weatherHeldValue = false;
+  private modeValue: GameMode = 'creative';
+  private resourcesValue: ResourceCounts = { wood: 0, stone: 0 };
+  /** Outstanding materials by site id, retained through movement and progress updates. */
+  private readonly siteStatuses = new Map<string, string>();
   private unsubscribe: (() => void) | undefined;
 
   /** @param localNow the local monotonic clock, in milliseconds. */
@@ -129,6 +138,25 @@ export class WorldState {
 
   get weather(): WeatherName {
     return this.weatherValue;
+  }
+
+  /** The user is holding the weather: it does not change by itself. */
+  get weatherHeld(): boolean {
+    return this.weatherHeldValue;
+  }
+
+  get gameMode(): GameMode {
+    return this.modeValue;
+  }
+
+  /** The village's wood and stone: in storehouses plus in villagers' arms. */
+  get resources(): ResourceCounts {
+    return this.resourcesValue;
+  }
+
+  /** What a site still needs, or null when it has its materials. */
+  siteStatus(featureId: string): string | null {
+    return this.featuresById.get(featureId)?.site ? (this.siteStatuses.get(featureId) ?? null) : null;
   }
 
   /** Simulation time now, by the local clock. */
@@ -210,6 +238,11 @@ export class WorldState {
     this.featuresById.clear();
     for (const feature of view.features) this.addFeature(feature);
     this.weatherValue = view.weather;
+    this.weatherHeldValue = view.weatherHeld;
+    this.modeValue = view.mode;
+    this.resourcesValue = view.resources;
+    this.siteStatuses.clear();
+    for (const feature of view.features) if (feature.site?.status !== undefined) this.siteStatuses.set(feature.id, feature.site.status);
     this.kinds.clear();
     for (const kind of view.featureKinds) {
       this.kinds.set(kind.id, kind);
@@ -226,6 +259,7 @@ export class WorldState {
     this.clock.sync(view.timeMs, this.localNow());
     this.listeners.forEach((l) => l.reset?.());
     this.listeners.forEach((l) => l.sky?.());
+    this.listeners.forEach((l) => l.game?.());
   }
 
   /** Applies one batch of changes from the core. */
@@ -236,6 +270,7 @@ export class WorldState {
     let population = false;
     let animalsChanged = false;
     let sky = false;
+    let game = false;
     for (const change of update.changes) {
       switch (change.type) {
         case 'ground':
@@ -257,6 +292,7 @@ export class WorldState {
           const before = this.featuresByTile.get(this.index(change.x, change.y));
           if (before) this.removeFeature(before);
           const after = change.feature ?? undefined;
+          if (before?.site && !after?.site) this.siteStatuses.delete(before.id);
           if (after) this.addFeature(after);
           this.listeners.forEach((l) => l.feature?.(change.x, change.y, before, after));
           break;
@@ -288,6 +324,10 @@ export class WorldState {
         }
         case 'weather':
           this.weatherValue = change.weather;
+          sky = true;
+          break;
+        case 'weather-hold':
+          this.weatherHeldValue = change.held;
           sky = true;
           break;
         case 'movement':
@@ -387,7 +427,23 @@ export class WorldState {
           if (track) track.motion.place(change.at.x, change.at.y, track.motion.sample(now).facing, null);
           break;
         }
+        case 'mode':
+          this.modeValue = change.mode;
+          game = true;
+          break;
+        case 'resources':
+          this.resourcesValue = change.resources;
+          game = true;
+          break;
+        case 'site-status':
+          if (change.status === null) this.siteStatuses.delete(change.featureId);
+          else this.siteStatuses.set(change.featureId, change.status);
+          game = true;
+          break;
       }
+    }
+    if (game) {
+      this.listeners.forEach((l) => l.game?.());
     }
     if (tiles.length > 0) {
       this.listeners.forEach((l) => l.tiles?.(tiles));

@@ -1,4 +1,4 @@
-import type { VillagerActivity, VillagerId, VillagerView } from '@agent-village/protocol';
+import { namesPhrase, type VillagerActivity, type VillagerId, type VillagerView } from '@agent-village/protocol';
 import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
@@ -38,6 +38,8 @@ export class ConversationBubble {
   private readonly composer: HTMLDivElement;
   private readonly stop: HTMLButtonElement;
   private readonly tail: HTMLDivElement;
+  private readonly context: HTMLDivElement;
+  private readonly contextText: HTMLSpanElement;
   private villagerId: VillagerId | undefined;
 
   constructor(
@@ -71,6 +73,13 @@ export class ConversationBubble {
     this.stop.title = 'Interrupt the current task';
     this.composer = el('div', { className: 'cb-composer' });
     const footer = el('div', { className: 'cb-footer' }, this.composer, this.stop);
+    // Shows only while shared context is waiting for the next prompt; the "x" throws it away.
+    this.contextText = el('span', { className: 'cb-context-text' });
+    const discard = button('×', () => this.onVillager('villager.discardContext'), 'cb-context-discard');
+    discard.setAttribute('aria-label', 'Discard shared context');
+    discard.title = 'Discard shared context';
+    this.context = el('div', { className: 'cb-context' }, this.contextText, discard);
+    this.context.hidden = true;
     const hint = el('div', { className: 'cb-hint', text: 'Enter to send · Esc to close · double-click a villager for the full chat' });
     this.tail = el('div', { className: 'cb-tail', attrs: { 'aria-hidden': 'true' } });
     this.element = el(
@@ -78,6 +87,7 @@ export class ConversationBubble {
       { className: 'conversation-bubble', attrs: { role: 'dialog', 'aria-label': 'Conversation' } },
       header,
       this.conversation.element,
+      this.context,
       footer,
       hint,
       this.tail,
@@ -174,14 +184,21 @@ export class ConversationBubble {
     this.conversation.update(conversationContent(this.state, view));
     const busy = view.activity === 'working' || view.activity === 'waiting-approval';
     this.stop.hidden = !busy;
+    this.context.hidden = view.contextFrom === undefined;
+    this.contextText.textContent = view.contextFrom ? contextChipText(view.contextFrom) : '';
     this.textEntry.setBlocked(blockedHint(view));
   }
 
-  private onVillager(command: 'villager.openChat' | 'villager.allow' | 'villager.deny' | 'villager.interrupt'): void {
+  private onVillager(command: 'villager.openChat' | 'villager.allow' | 'villager.deny' | 'villager.interrupt' | 'villager.discardContext'): void {
     if (this.villagerId !== undefined) {
       this.commands.execute(command, { villagerId: this.villagerId });
     }
   }
+}
+
+/** "Has context from Mia", "Has context from Mia and Otto". */
+export function contextChipText(names: readonly string[]): string {
+  return `Has context from ${namesPhrase(names)}`;
 }
 
 function blockedHint(view: VillagerView): string | undefined {

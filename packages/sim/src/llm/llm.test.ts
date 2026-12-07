@@ -12,7 +12,8 @@ describe('describeActions', () => {
   it('lists every public action compactly, with targets, costs and requirements', () => {
     expect(d.actions.map((a) => a.id)).toEqual(DEFAULT_ACTIONS.filter((a) => a.internal !== true && a.notForDirector !== true).map((a) => a.id));
     expect(d.actions.map((a) => a.id)).not.toContain('construct');
-    expect(d.actions.find((a) => a.id === 'build_dam')).toMatchObject({ costs: { wood: 2, stone: 1 }, target: 'tile | landmark' });
+    expect(d.actions.find((a) => a.id === 'build_dam')).toMatchObject({ target: 'tile | landmark' });
+    expect(d.actions.find((a) => a.id === 'build_dam')?.costs).toBeUndefined();
     expect(d.actions.find((a) => a.id === 'sleep')?.requires).toEqual(['it is night or energy below 30']);
     expect(d.actions.find((a) => a.id === 'chop_tree')?.target).toBe('feature:choppable | tile | landmark | none=nearest');
     // Small enough to send on every call.

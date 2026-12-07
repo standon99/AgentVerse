@@ -115,6 +115,8 @@ export interface ActionDefinition {
   readonly exclusive?: 'target' | 'stand';
   /** For two-villager actions: the internal action the target villager performs meanwhile. */
   readonly partnerAction?: string;
+  /** The action the same villager attempts next near the completed task. */
+  readonly followedBy?: string;
 }
 
 export type IntentTarget =

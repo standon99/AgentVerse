@@ -13,10 +13,13 @@ import type { VillageArt } from '../art/village-art.js';
 import type { AtlasFrame } from '../art/world-sprites.js';
 import { MIN_ZOOM, type Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
-import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
+import { TILE_PX, VILLAGER_BODY, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { EditorLayer } from './editor-layer.js';
+import type { Ambience } from '../game/performance.js';
+import { Ghosts } from './ghosts.js';
 import { LampLights } from './lamp-lights.js';
-import { MARKER_OLD, MARKER_SLEEP } from './markers.js';
+import { MARKER_OLD, MARKER_SLEEP, MARKER_TARGET } from './markers.js';
+import { SearchMarkers } from './search-markers.js';
 import { TallTrees } from './tall-trees.js';
 import { TerrainLayer } from './terrain-layer.js';
 import { WaterShimmer } from './water-shimmer.js';
@@ -201,11 +204,15 @@ export class VillageScene {
   /** The drop outline, on the ground under everything that stands. */
   private readonly dropOutline = new Graphics();
   private dropShown: string | undefined;
+  /** The ring on the ground under the villager a carried one is held over; hidden otherwise. */
+  private readonly targetRing: Sprite;
   private cursor = '';
   private lift: Lift | undefined;
   private placeholderColours: { readonly face: string; readonly light: string; readonly dark: string; readonly edge: string } | undefined;
   /** What the map editor draws over the village. */
   readonly editor: EditorLayer;
+  /** Subagents' ghosts beside their villagers, in the depth-sorted layer. */
+  readonly ghosts: Ghosts;
   private readonly terrain: TerrainLayer;
   private readonly atlas: TextureSource;
   private readonly atlasTextures = new Map<AtlasFrame, Texture>();
@@ -238,20 +245,28 @@ export class VillageScene {
     this.effects.addChild(this.waterShimmer.container);
     this.editor = new EditorLayer({
       state,
-      makeParts: (feature, around) => this.makeParts(feature, around).flatMap((part) => [
+      makeParts: (feature, around, artOrigin) => this.makeParts(feature, around, artOrigin).flatMap((part) => [
         { sprite: part.sprite, depth: part.layer === 'deck' ? -1 : part.depth },
         ...this.makeBuildingOverlays(part),
       ]),
     });
     const style = getComputedStyle(document.documentElement);
     this.background = style.getPropertyValue('--c-world').trim() || undefined;
+    this.ghosts = new Ghosts(this.sorted, (frame) => this.frameTexture(frame), ON_TOP_DEPTH, {
+      ink: style.getPropertyValue('--c-ink').trim(),
+      paper: style.getPropertyValue('--c-paper').trim(),
+    });
     const weatherArt = drawWeatherArt(style);
     this.sky = { width: 0, height: 0, zoom: 1, offsetX: 0, waterAt: (x, y) => this.waterAtScreen(x, y) };
     this.weather = new WeatherLayer(weatherArt.frames, style, this.sky);
     this.lamps = new LampLights(weatherArt.frames.glow);
-    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
+    this.targetRing = this.atlasSprite(MARKER_TARGET);
+    this.targetRing.anchor.set(0.5, 0.5);
+    this.targetRing.visible = false;
+    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
     this.textureSprite.visible = false;
-    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay);
+    this.searchMarkers = new SearchMarkers(getComputedStyle(document.documentElement));
+    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay, this.searchMarkers.container);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
       tiles: (changed) => {
@@ -294,6 +309,21 @@ export class VillageScene {
   /** The world's size in pixels, for keeping the camera over it. */
   get worldPixels(): { width: number; height: number } {
     return { width: this.state.width * TILE_PX, height: this.state.height * TILE_PX };
+  }
+
+  readonly searchMarkers: SearchMarkers;
+
+  /** The drawn body and its status markers, in world pixels. */
+  searchAnchors(id: VillagerId): { head: Vec2; feet: Vec2 } | undefined {
+    const sprites = this.villagers.get(id);
+    if (!sprites?.body.visible) return undefined;
+    const { body, shadow, sleep, old } = sprites;
+    const headY = Math.min(
+      body.y - VILLAGER_BODY.height,
+      sleep.visible ? sleep.y - sleep.height : Infinity,
+      old.visible ? old.y - old.height : Infinity,
+    );
+    return { head: { x: body.x, y: headY }, feet: { x: body.x, y: shadow.y } };
   }
 
   /** Adds and removes villager sprites so there is exactly one set per id. */
@@ -402,28 +432,39 @@ export class VillageScene {
   /**
    * Updates the props, water and trees on screen and reports whether a visible tree is still fading.
    */
-  animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, reducedMotion: boolean): boolean {
-    const left = -this.camX / this.camZoom;
-    const top = -this.camY / this.camZoom;
-    const right = left + viewport.width / this.camZoom;
-    const bottom = top + viewport.height / this.camZoom;
-    this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, reducedMotion);
+  animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, ambience: Ambience): boolean {
+    const { left, top, right, bottom } = this.viewBounds(viewport);
+    this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, ambience);
+    const animate = ambience.animatedProps && !ambience.reducedMotion;
     for (const props of this.animated.values()) {
       for (const prop of props) {
+        if (!animate && prop.shown === 0) continue;
         const { sprite } = prop;
         const x = sprite.x - sprite.anchor.x * sprite.texture.width;
         const y = sprite.y - sprite.anchor.y * sprite.texture.height;
         if (x > right || y > bottom || x + sprite.texture.width < left || y + sprite.texture.height < top) continue;
-        const index = prop.phase === undefined
+        const index = !animate ? 0 : prop.phase === undefined
           ? Math.floor(Math.max(0, nowMs) / prop.frameMs) % prop.textures.length
-          : reducedMotion ? 0 : animationFrame({ frames: prop.textures.length, frameMs: prop.frameMs }, nowMs + prop.phase * prop.frameMs);
+          : animationFrame({ frames: prop.textures.length, frameMs: prop.frameMs }, nowMs + prop.phase * prop.frameMs);
         if (index !== prop.shown) {
           prop.shown = index;
           sprite.texture = prop.textures[index] as Texture;
         }
       }
     }
-    return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, reducedMotion);
+    return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, ambience);
+  }
+
+  /** Moves and draws the subagents' ghosts on local time; those of villagers off screen are skipped. */
+  drawGhosts(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, reducedMotion: boolean): void {
+    this.ghosts.update(this.viewBounds(viewport), nowMs, deltaMs, reducedMotion);
+  }
+
+  /** The part of the world on screen, in world pixels, as of the last `applyCamera`. */
+  private viewBounds(viewport: { width: number; height: number }): { left: number; top: number; right: number; bottom: number } {
+    const left = -this.camX / this.camZoom;
+    const top = -this.camY / this.camZoom;
+    return { left, top, right: left + viewport.width / this.camZoom, bottom: top + viewport.height / this.camZoom };
   }
 
   private villagerFeet(): Vec2[] {
@@ -457,6 +498,12 @@ export class VillageScene {
     frame(0, 1, edge);
     frame(1, 2, colour);
     this.dropOutline.rect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6).fill({ color: colour, alpha: 0.2 });
+  }
+
+  /** Rings the ground at a villager's feet, the one a carried villager would share context with; undefined hides it. */
+  showTargetRing(feet: Vec2 | undefined): void {
+    this.targetRing.visible = feet !== undefined;
+    if (feet) this.targetRing.position.set(Math.round(feet.x), Math.round(feet.y));
   }
 
   /** The mouse cursor over the village: grab over a villager, grabbing while carrying one, a cross while placing. */
@@ -542,10 +589,10 @@ export class VillageScene {
   }
 
   /** The sky for this frame: weather and time of day, eased and drawn by the weather layer. */
-  drawSky(deltaMs: number, weather: WeatherName, phase: DayPhaseName, reducedMotion: boolean): void {
+  drawSky(deltaMs: number, weather: WeatherName, phase: DayPhaseName, ambience: Ambience): void {
     this.sky.width = this.app.screen.width;
     this.sky.height = this.app.screen.height;
-    this.weather.update(deltaMs, weather, phase, reducedMotion);
+    this.weather.update(deltaMs, weather, phase, ambience);
     this.lamps.setLevel(this.weather.lampLevel);
   }
 
@@ -661,13 +708,14 @@ export class VillageScene {
       kindAt: (x, y) => (state.inBounds(x, y) ? (state.featureAt(x, y)?.kind ?? null) : null),
       idAt: (x, y) => (state.inBounds(x, y) ? (state.featureAt(x, y)?.id ?? null) : null),
       waterAt: (x, y) => state.waterAt(x, y),
+      damGroupAt: (x, y) => state.inBounds(x, y) ? state.featureAt(x, y)?.damGroup : undefined,
     };
   }
 
   private addFeature(feature: WorldFeature): void {
     const { x, y } = feature;
     if (feature.kind === 'lamp_post') this.lamps.add(feature.id, x * TILE_PX + TILE_PX / 2, y * TILE_PX + TILE_PX - LAMP_LIGHT_HEIGHT);
-    const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y);
+    const art = featureArt(this.art.manifest, this.art.theme, feature.kind, x, y, feature.variant);
     if (art.type === 'effect') {
       const first = this.art.sprites.effect(art.effect)[0];
       if (first) {
@@ -743,9 +791,9 @@ export class VillageScene {
   }
 
   /** The sprites of a feature, made but not added to a layer: the village adds them, the editor's ghost adds its own. */
-  private makeParts(feature: WorldFeature, around: Surroundings): MadePart[] {
+  private makeParts(feature: WorldFeature, around: Surroundings, artOrigin?: { x: number; y: number }): MadePart[] {
     const made: MadePart[] = [];
-    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around)) {
+    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around, artOrigin)) {
       const frame = this.art.sprites.frame(plan.id);
       if (!frame) continue;
       const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);

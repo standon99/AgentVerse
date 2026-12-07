@@ -10,6 +10,8 @@ it('mature trees seed only where their saplings have room to grow', () => {
     'T.T.T.T.T', '.T.T.T.T.', '#########', 'T.T.T.T.T', '.........', 'T.T.T.T.T',
     '.........', 'T.T.T.T.T', '.........', 'T.T.T.T.T',
   ] });
+  // Create one vacancy so the forest has room to seed at its starting-size cap.
+  expect(world.applyUserEdit({ type: 'removeFeature', x: 8, y: 9 })).toEqual({ ok: true });
   const view = treeRoomView(world.map, world.kinds);
   let saplings = 0;
   world.on((event) => {

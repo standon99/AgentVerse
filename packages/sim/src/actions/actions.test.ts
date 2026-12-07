@@ -95,15 +95,14 @@ describe('actions: preconditions and effects', () => {
     expect(act(world, 'chat', { type: 'villager', villagerId: 'mia' })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
   });
 
-  it('chop_tree: a mature tree becomes a stump and gives 3 wood; a young one gives 1; saplings cannot be chopped', () => {
+  it('chop_tree: a mature tree becomes a stump and gives 3 wood; young trees and saplings cannot be chopped', () => {
     const world = sketchWorld(MEADOW);
     expect(act(world, 'chop_tree', { type: 'tile', x: 2, y: 1 })).toMatchObject({ accepted: true });
     finish(world);
     expect(kindAt(world, 2, 1)).toBe('stump');
     expect(world.villager('mia')?.inventory['wood']).toBe(3);
-    act(world, 'chop_tree', { type: 'tile', x: 4, y: 1 });
-    finish(world);
-    expect(world.villager('mia')?.inventory['wood']).toBe(4);
+    expect(act(world, 'chop_tree', { type: 'tile', x: 4, y: 1 })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
+    expect(world.villager('mia')?.inventory['wood']).toBe(3);
     expect(act(world, 'chop_tree', { type: 'tile', x: 6, y: 1 })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
   });
 
@@ -135,7 +134,7 @@ describe('actions: preconditions and effects', () => {
     const world = sketchWorld(MEADOW);
     act(world, 'forage');
     finish(world);
-    expect(world.villager('mia')?.inventory['berries']).toBe(2);
+    expect(world.villager('mia')?.inventory).toEqual({});
     expect(kindAt(world, 6, 3)).toBe('bare_bush');
   });
 
@@ -147,14 +146,11 @@ describe('actions: preconditions and effects', () => {
     expect(world.villager('mia')?.inventory['wood']).toBe(1);
   });
 
-  it('eat: needs food, then turns it into energy', () => {
-    const hungry = patched(sketchWorld(MEADOW), 'mia', { needs: { energy: 20 } });
-    expect(act(hungry, 'eat')).toMatchObject({ accepted: false, code: 'precondition' });
-    const fed = patched(hungry, 'mia', { inventory: { berries: 1 } });
-    act(fed, 'eat');
-    finish(fed);
-    expect(fed.villager('mia')?.inventory['berries']).toBeUndefined();
-    expect(fed.villager('mia')?.needs.energy).toBeGreaterThan(40);
+  it('rest restores energy with an empty inventory', () => {
+    const world = patched(sketchWorld(MEADOW), 'mia', { needs: { energy: 20 } });
+    expect(act(world, 'rest')).toMatchObject({ accepted: true });
+    finish(world);
+    expect(world.villager('mia')?.needs.energy).toBeGreaterThan(20);
   });
 
   it('celebrate: done on the spot', () => {
@@ -164,6 +160,14 @@ describe('actions: preconditions and effects', () => {
     expect(world.villager('mia')).toMatchObject({ x: 5, y: 3 });
   });
 });
+
+/** A valley a stone dam can close. The stream runs south down column 5. */
+const VALLEY: SketchOptions = {
+  mode: 'survival',
+  rows: ['...........', '.....S.....', '...........', '...........', '...........', '...........', '...........', '...........', '...........', '...........'],
+  elevation: ['99999999999', '99999899999', '99982228999', '99982228999', '99982228999', '99963236999', '99999299999', '99999199999', '99999199999', '99999199999'],
+  villagers: { mia: [9, 1], otto: [1, 1] },
+};
 
 // The forked gully from the water tests, with villagers. Water goes left at the fork.
 const FORK: SketchOptions = {
@@ -183,51 +187,43 @@ describe('actions: fishing and dams', () => {
     expect(Math.max(Math.abs((mia?.x ?? 0) - 3), Math.abs((mia?.y ?? 0) - 5))).toBe(1);
   });
 
-  it('build_dam: costs wood and stone, and sends the stream down the other branch', () => {
-    const poor = sketchWorld(FORK);
-    expect(act(poor, 'build_dam', { type: 'tile', x: 4, y: 3 })).toMatchObject({ accepted: false, code: 'missing_resources' });
-    const world = patched(poor, 'mia', { inventory: { wood: 3, stone: 1 } });
-    expect(act(world, 'build_dam', { type: 'tile', x: 9, y: 4 })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
-    expect(world.map.waterAt(3, 6)).toBe(1);
-    expect(world.map.waterAt(7, 6)).toBe(0);
-    const events = (act(world, 'build_dam', { type: 'tile', x: 4, y: 3 }), finish(world));
-    expect(kindAt(world, 4, 3)).toBe('dam');
-    expect(world.villager('mia')?.inventory).toEqual({ wood: 1 });
-    // The old branch dried, the other one now runs.
-    expect(world.map.waterAt(3, 6)).toBe(0);
-    expect(world.map.waterAt(7, 6)).toBe(1);
-    const water = events.find((e) => e.type === 'waterChanged');
-    expect(water?.type === 'waterChanged' && water.changes.length).toBeGreaterThan(5);
-    expect(events.find((e) => e.type === 'actionFinished')).toMatchObject({ summary: 'Mia built a dam at 4,3 (-2 wood, -1 stone)' });
+  it('build_dam: lays sites across the stream and does not move the water until they are finished', () => {
+    const world = sketchWorld(VALLEY);
+    expect(act(world, 'build_dam', { type: 'tile', x: 9, y: 0 })).toMatchObject({ accepted: false, code: 'target_unsuitable' });
+    expect(world.map.waterAt(4, 3)).toBe(0);
+    const events = (act(world, 'build_dam', { type: 'tile', x: 5, y: 5 }), finish(world));
+    expect(kindAt(world, 5, 5)).toBe('construction_site');
+    expect(world.map.waterAt(4, 3)).toBe(0);
+    expect(events.find((e) => e.type === 'waterChanged')).toBeUndefined();
+    expect(events.find((e) => e.type === 'actionFinished')).toMatchObject({ summary: 'Mia built a dam at 5,5' });
+    world.completeConstructionNow();
+    expect(kindAt(world, 5, 5)).toBe('dam');
+    expect(world.map.waterAt(4, 3)).toBe(1);
+    expect(world.map.waterAt(5, 8)).toBe(1);
   });
 
-  it('remove_dam: takes the dam apart, the water returns, and some wood comes back', () => {
-    const world = patched(sketchWorld(FORK), 'mia', { inventory: { wood: 2, stone: 1 } });
-    act(world, 'build_dam', { type: 'tile', x: 4, y: 3 });
+  it('remove_dam: takes the whole dam apart, the water returns, and a little wood comes back per tile', () => {
+    const world = sketchWorld({ ...VALLEY, mode: 'creative' });
+    act(world, 'build_dam', { type: 'tile', x: 5, y: 5 });
     finish(world);
-    const dam = world.map.featureAt(4, 3);
+    expect(world.sites()).toEqual([]);
+    expect(world.map.waterAt(4, 3)).toBe(1);
+    const before = world.features().filter((f) => f.kind === 'dam').length;
+    expect(before).toBeGreaterThan(1);
+    const dam = world.map.featureAt(5, 5);
     expect(act(world, 'remove_dam', { type: 'feature', featureId: dam?.id ?? '' })).toMatchObject({ accepted: true });
     finish(world);
-    expect(kindAt(world, 4, 3)).toBeUndefined();
-    expect(world.map.waterAt(3, 6)).toBe(1);
-    expect(world.map.waterAt(7, 6)).toBe(0);
-    expect(world.villager('mia')?.inventory['wood']).toBe(1);
+    expect(world.features().some((f) => f.kind === 'dam')).toBe(false);
+    expect(world.map.waterAt(4, 3)).toBe(0);
+    expect(world.map.waterAt(5, 8)).toBe(1);
+    expect(world.villager('mia')?.inventory['wood']).toBe(before);
   });
 
-  it('a villager standing where the rerouted water flows is moved to the nearest dry tile', () => {
-    const world = patched(sketchWorld(FORK), 'mia', { inventory: { wood: 2, stone: 1 } });
-    // Otto waits on the dry right-hand gully, which the dam will flood.
-    act(world, 'go_to', { type: 'tile', x: 7, y: 6 }, 'otto');
-    runUntil(world, () => world.villager('otto')?.task === null);
-    expect(world.villager('otto')).toMatchObject({ x: 7, y: 6 });
-    const events: SimEvent[] = [];
-    world.on((e) => events.push(e));
-    act(world, 'build_dam', { type: 'tile', x: 4, y: 3 });
-    finish(world);
-    const otto = world.villager('otto');
-    expect(world.map.waterAt(7, 6)).toBe(1);
-    expect(world.map.waterAt(otto?.x ?? 0, otto?.y ?? 0)).toBe(0);
-    expect(Math.max(Math.abs((otto?.x ?? 0) - 7), Math.abs((otto?.y ?? 0) - 6))).toBe(1);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'villagerDisplaced', villagerId: 'otto', from: { x: 7, y: 6 }, reason: 'the water rose' }));
+  it('a dam that would drown the tile a villager stands on is refused', () => {
+    const world = sketchWorld({ ...VALLEY, villagers: { mia: [9, 1], otto: [4, 3] } });
+    const reply = act(world, 'build_dam', { type: 'tile', x: 5, y: 5 });
+    expect(reply).toMatchObject({ accepted: false });
+    expect(!reply.accepted && reply.reason).toContain('Otto');
+    expect(world.sites()).toEqual([]);
   });
 });

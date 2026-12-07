@@ -24,10 +24,12 @@ describe('a bridge or dam needs water to stand on', () => {
   });
 
   it('refuses a dam on dry ground the same way, and still dams real water', () => {
-    const world = sketchWorld(STREAM);
+    // A level stretch just above the dam can fill to the new spillway.
+    const elevation = STREAM.elevation!.map((row, y) => y === 3 ? '987644321000' : row);
+    const world = sketchWorld({ ...STREAM, elevation });
     const dry = { placeable: 'dam', at: { x: 5, y: 5 }, source: 'director' } as const;
-    expect(world.previewPlacement(dry)).toMatchObject({ ok: false, reason: 'There is no water at 5,5 for a dam to block.' });
-    expect(world.place(dry)).toMatchObject({ accepted: false, reason: 'There is no water at 5,5 for a dam to block.' });
+    expect(world.previewPlacement(dry)).toMatchObject({ ok: false, reason: 'There is no water at 5,5 for a dam to cross.' });
+    expect(world.place(dry)).toMatchObject({ accepted: false, reason: 'There is no water at 5,5 for a dam to cross.' });
     expect(world.sites()).toEqual([]);
     expect(world.place({ placeable: 'dam', at: { x: 5, y: 3 }, source: 'director' })).toMatchObject({ accepted: true });
     expect(world.place({ placeable: 'bridge', at: { x: 7, y: 3 }, source: 'director' })).toMatchObject({ accepted: true, tiles: [{ x: 7, y: 3 }] });
@@ -41,7 +43,7 @@ describe('a bridge or dam needs water to stand on', () => {
   });
 
   it('a rowboat floats on two tiles of water and nowhere else', () => {
-    const world = sketchWorld(STREAM);
+    const world = sketchWorld({ ...STREAM, mode: 'survival' });
     expect(world.place({ placeable: 'rowboat', at: { x: 5, y: 5 }, source: 'user' })).toMatchObject({ accepted: false, reason: 'There is no water at 5,5 for a rowboat to float on.' });
     // Half on the bank is no good either.
     expect(world.place({ placeable: 'rowboat', at: { x: 11, y: 4 }, source: 'user' })).toMatchObject({ accepted: false });
@@ -52,7 +54,8 @@ describe('a bridge or dam needs water to stand on', () => {
     // It does not hold the water back: the stream still runs under and past it.
     expect(world.map.waterAt(5, 3)).toBe(1);
     expect(world.map.waterAt(8, 3)).toBe(1);
-    // By hand, too: only on water.
+    // By hand in Creative, too: only on water.
+    world.setMode('creative');
     expect(world.previewUserEdit({ type: 'placeFeature', x: 2, y: 5, kind: 'rowboat' })).toMatchObject({ ok: false, reason: expect.stringContaining('only be put on water') });
   });
 });

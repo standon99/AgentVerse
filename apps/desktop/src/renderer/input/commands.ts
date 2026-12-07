@@ -1,5 +1,6 @@
-import type { BuildMode, DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
+import type { DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agent-village/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
+import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
 
 interface OnVillager {
@@ -39,6 +40,10 @@ export interface VillageCommands {
   'animal.pickUp': { readonly animalId: string; readonly at: ScreenPoint };
   /** The menu on an animal: tend it. */
   'animal.showMenu': { readonly animalId: string; readonly at: ScreenPoint };
+  /** Share context between two villagers in the chosen direction; a refusal shows as a notice. */
+  'villager.shareContext': { readonly carriedId: VillagerId; readonly targetId: VillagerId; readonly direction: ShareDirection };
+  /** Throw away the shared context a villager is holding for its next prompt. */
+  'villager.discardContext': OnVillager;
   /** Put the carried villager back where it was picked up. */
   'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
@@ -47,6 +52,10 @@ export interface VillageCommands {
   'world.submit': { readonly request: WorldIntentRequest };
   /** The menu of things to do on a tree, rock, water or open ground under a screen point. */
   'world.showMenu': { readonly at: ScreenPoint };
+  /** Someone new moves into the village (the town register's "New villager"). */
+  'villager.add': NoArgs;
+  /** The villager leaves; its conversation is archived. Ask the user first. */
+  'villager.remove': OnVillager;
   /** Open or close the orchestrator panel (the town hall). */
   'director.toggle': NoArgs;
   'director.command': { readonly command: DirectorCommand };
@@ -74,7 +83,6 @@ export interface VillageCommands {
   'editor.dropEntry': NoArgs;
   /** How the chosen thing is placed, for those that can be a line or a ring. */
   'editor.setShape': { readonly mode: PlacementMode };
-  'editor.setBuildMode': { readonly mode: BuildMode };
   /** A click with the editor open: places a single thing, or erases what is under the pointer. */
   'editor.click': { readonly at: ScreenPoint };
   /** Press, drag and release to draw a run or area. */
@@ -91,7 +99,7 @@ export interface VillageCommands {
   'editor.confirmErase': { readonly whole: boolean };
   'editor.cancelErase': NoArgs;
   'editor.undo': NoArgs;
-  /** Finish every open construction site at once. */
+  /** Finish every open construction site at once (Creative only). */
   'editor.finishNow': NoArgs;
 }
 

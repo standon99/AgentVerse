@@ -1,3 +1,4 @@
+import { isMaterial } from './game-mode.js';
 import type { SitingRequirement, SitingRule } from './siting.js';
 import { Registry } from '../core/registry.js';
 import type { FeatureKind, KindRegistries } from '../world/kinds.js';
@@ -11,7 +12,7 @@ export const PLACEABLE_CATEGORIES: readonly PlaceableCategory[] = ['infrastructu
  * kind and roughly where.
  */
 export type PlacementShape =
-  /** Across or on water: a bridge spans the narrowest crossing, a dam sits on one water tile. */
+  /** Across or on water: a bridge spans the narrowest crossing. A dam is a line, not this. */
   | 'on_water'
   /** One footprint on free, dry, open ground. */
   | 'free_ground'
@@ -63,13 +64,13 @@ function recommend(rule: SitingRule, weight: number, say: string): SitingRequire
 }
 
 const besideRoad = (within: number, weight: number, say: string): SitingRequirement => recommend({ type: 'beside_road', within }, weight, say);
-const houses = ['hut', 'townhouse'];
+const houses = ['hut', 'townhouse', 'cottage', 'house', 'courtyard_house'];
 const squareRoad = besideRoad(3, 4, 'suits a square by the road');
 const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
 
 /**
  * A building is drawn taller than its footprint and covers `rise` rows behind it (from the height
- * of its picture: two tiles for a hut, five for the town hall). It must not cover a road, another
+ * of its picture: three tiles for a hut, five for the town hall). It must not cover a road, another
  * building or a monument (a fountain, a statue), and it counts as beside a road when its roof ends
  * just below one, so the south side of a street works too.
  */
@@ -80,8 +81,10 @@ const offDoorstep: SitingRequirement = { ...recommend({ type: 'off_doorstep' }, 
 const withDoorstep = (requirements: readonly SitingRequirement[] = []): readonly SitingRequirement[] => [...requirements, offDoorstep];
 /** Every building and prop: not roads, bridges, walls, fences, gates, farm plots or animals, which belong on or round things. */
 const standingPieces: readonly string[] = [
-  'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry',
+  'cottage', 'house', 'courtyard_house',
+  'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry', 'mine',
   'signpost', 'lamp_post', 'bench', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
+  'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow',
 ];
 /** The same from the building's side: it is not put where something already stands on what would be its doorstep. */
 const doorstepFree: SitingRequirement = { ...recommend({ type: 'doorstep_free' }, 3, 'should keep its doorstep clear'), quiet: true };
@@ -91,8 +94,14 @@ const building = (rise: number, weight: number, say: string): SitingRequirement[
 const home = (rise: number): SitingRequirement[] => building(rise, 6, 'is better beside a road');
 const onStreet = (rise: number): SitingRequirement[] => building(rise, 8, 'should stand on a road');
 
+const entrances = [...houses, 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep'];
+const byBuildingOrStall = recommend({ type: 'near_feature', kinds: [...entrances, 'quarry', 'well', 'market_stall'], within: 2 }, 6, 'belongs by a building or a stall');
+
 const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
-  hut: home(2),
+  hut: home(3),
+  cottage: home(2),
+  house: home(5),
+  courtyard_house: home(3),
   townhouse: home(4),
   town_hall: onStreet(5),
   tavern: onStreet(4),
@@ -102,6 +111,8 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   watchtower: [frontClear, backClear(5), notHidden, doorstepFree, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
   stone_keep: [frontClear, backClear(4), notHidden, doorstepFree, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
+  // A hole in the ground: no door and nothing rising, so only the rule against being hidden.
+  mine: [notHidden],
   signpost: [
     recommend({ type: 'at_junction', within: 1 }, 9, 'belongs at a junction or the end of a road'),
     recommend({ type: 'away_from_feature', kinds: ['signpost'], atLeast: 6 }, 9, 'should not stand by another signpost'),
@@ -112,6 +123,15 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   fountain: [squareRoad],
   statue: [squareRoad],
   hay_bale: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs by a field')],
+  barrel: [byBuildingOrStall],
+  crate: [byBuildingOrStall],
+  sacks: [byBuildingOrStall],
+  woodpile: [recommend({ type: 'near_feature', kinds: [...houses, 'workshop'], within: 2 }, 6, 'belongs by a home or a workshop')],
+  flower_planter: [{
+    ...besideRoad(1, 6, 'is better beside a road, a square or a door'),
+    alternative: { type: 'near_feature', kinds: [...entrances, 'fountain'], within: 1 },
+  }],
+  scarecrow: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs in or by a field')],
   cart: [vehicleRoad],
   wagon: [vehicleRoad],
   market_stall: [besideRoad(2, 8, 'should stand on a road'), recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
@@ -197,7 +217,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   {
     id: 'farm_plot',
     title: 'Farm plot',
-    description: 'Tilled soil; villagers sow and harvest food there.',
+    description: 'Tilled soil; villagers sow and harvest crops there as a pastime.',
     category: 'farming',
     becomes: { ground: 'tilled_soil' },
     footprint: { w: 4, h: 3 },
@@ -209,9 +229,13 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
     custom: false,
   },
   housing('hut', 'Hut', 'A home; shelter in storms.', { w: 2, h: 2 }, { wood: 6, stone: 2 }, 40),
+  housing('cottage', 'Cottage', 'A thatched family home with flower boxes.', { w: 3, h: 2 }, { wood: 9, stone: 5 }, 65),
+  housing('house', 'House', 'A two-storey home with a timber upper floor.', { w: 3, h: 2 }, { wood: 12, stone: 7 }, 85),
+  housing('courtyard_house', 'Courtyard house', 'A flat-roofed home around a paved courtyard.', { w: 4, h: 3 }, { wood: 14, stone: 15 }, 110),
   housing('storehouse', 'Storehouse', 'A store; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
   housing('town_hall', 'Town hall', 'The civic heart of a village; a large building, shelter in storms.', { w: 4, h: 3 }, { wood: 14, stone: 8 }, 90),
   { ...housing('quarry', 'Quarry', 'A working quarry: villagers cut stone from it without end, 12 seconds a load.', { w: 2, h: 2 }, { wood: 6 }, 60), category: 'infrastructure' },
+  { ...housing('mine', 'Mine', 'A hole dug into any dry ground: villagers dig stone from it without end, 10 seconds a load. Costs only wood.', { w: 2, h: 2 }, { wood: 8 }, 45), category: 'infrastructure' },
   { ...housing('well', 'Well', 'The heart of a village square.', { w: 1, h: 1 }, { stone: 4 }, 25), category: 'infrastructure' },
   { ...housing('market_stall', 'Market stall', 'For a village square.', { w: 2, h: 1 }, { wood: 4 }, 20), category: 'decoration' },
   { ...housing('lamp_post', 'Lamp post', 'Lights a road or square.', { w: 1, h: 1 }, { wood: 1, stone: 1 }, 8), category: 'decoration' },
@@ -226,20 +250,40 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   decoration('bench', 'Bench', 'A bench to sit on.', { w: 1, h: 1 }, { wood: 2 }, 8),
   decoration('signpost', 'Signpost', 'Points the way; walkers pass over it.', { w: 1, h: 1 }, { wood: 1 }, 5),
   { ...decoration('hay_bale', 'Hay bale', 'A hay bale for a farm; appears at once.', { w: 1, h: 1 }, {}, 0), category: 'farming', instant: true },
+  decoration('barrel', 'Barrel', 'An oak barrel with iron hoops.', { w: 1, h: 1 }, { wood: 2 }, 6),
+  decoration('crate', 'Crate', 'Two stacked wooden crates.', { w: 1, h: 1 }, { wood: 3 }, 8),
+  { ...decoration('sacks', 'Grain sack pile', 'Three tied sacks of grain.', { w: 1, h: 1 }, { wood: 1 }, 5), category: 'farming' },
+  decoration('woodpile', 'Woodpile', 'Split logs stacked between stakes.', { w: 1, h: 1 }, { wood: 3 }, 8),
+  decoration('flower_planter', 'Flower planter', 'A wooden tub full of flowers.', { w: 1, h: 1 }, { wood: 2 }, 6),
+  { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming' },
   decoration('cart', 'Cart', 'A hand cart.', { w: 2, h: 1 }, { wood: 4 }, 20),
   decoration('wagon', 'Wagon', 'A farm wagon.', { w: 2, h: 1 }, { wood: 6 }, 30),
   { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },
   {
     id: 'dam',
-    title: 'Dam',
-    description: 'Blocks a stream so it pools and finds a new course; walkable.',
+    title: 'Stone dam',
+    description: 'A stone dam across a valley, two levels above the bed. Water rises behind it and leaves over a spillway; the top can be walked.',
     category: 'infrastructure',
     becomes: { feature: 'dam' },
     footprint: { w: 1, h: 1 },
-    shapes: ['on_water'],
-    forms: ['near', 'at'],
-    cost: { wood: 2, stone: 1 },
-    workMs: 20 * S,
+    shapes: ['line'],
+    forms: ['from_to', 'at'],
+    cost: { stone: 2, wood: 1 },
+    workMs: 12 * S,
+    instant: false,
+    custom: false,
+  },
+  {
+    id: 'great_dam',
+    title: 'Great dam',
+    description: 'A tall stone dam, five levels above the bed, for a deep lake where the banks are high. Water leaves over a spillway.',
+    category: 'infrastructure',
+    becomes: { feature: 'dam' },
+    footprint: { w: 1, h: 1 },
+    shapes: ['line'],
+    forms: ['from_to', 'at'],
+    cost: { stone: 5 },
+    workMs: 24 * S,
     instant: false,
     custom: false,
   },
@@ -323,7 +367,7 @@ export function validateCustomKind(def: CustomKindDefinition, items: Registry<{ 
   else if (!build.instant) {
     if (!Number.isFinite(build.workSeconds) || build.workSeconds <= 0 || build.workSeconds > MAX_WORK_SECONDS) problems.push(`work must be between 1 and ${MAX_WORK_SECONDS} seconds`);
     for (const [item, n] of Object.entries(build.cost ?? {})) {
-      if (!items.has(item)) problems.push(`unknown material "${item}"; use ${items.all().map((i) => i.id).join(', ')}`);
+      if (!isMaterial(item) || !items.has(item)) problems.push(`unknown material "${item}"; use wood or stone`);
       else if (!Number.isInteger(n) || n < 0 || n > 50) problems.push(`the amount of ${item} must be a whole number from 0 to 50`);
     }
   }

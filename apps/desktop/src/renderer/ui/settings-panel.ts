@@ -8,7 +8,20 @@ import { SidePanel } from './side-panel.js';
 const PROVIDERS: readonly { value: ProviderId; label: string }[] = [
   { value: 'simulated', label: 'Simulated (free, nothing real happens)' },
   { value: 'claude', label: 'Claude (needs an API key)' },
+  { value: 'local', label: 'Local model' },
 ];
+
+const LOCAL_PRESETS = [
+  { value: 'ollama', label: 'Ollama', baseUrl: 'http://localhost:11434/v1' },
+  { value: 'llamaCpp', label: 'llama.cpp server', baseUrl: 'http://localhost:8080/v1' },
+  { value: 'lmStudio', label: 'LM Studio', baseUrl: 'http://localhost:1234/v1' },
+  { value: 'other', label: 'Other address', baseUrl: '' },
+] as const;
+
+/** Other address leaves the editable address as entered. */
+export function localPresetAddress(preset: string, currentAddress: string): string {
+  return LOCAL_PRESETS.find((option) => option.value === preset)?.baseUrl || currentAddress;
+}
 
 const TRUST_LEVELS: readonly { value: TrustLevel; label: string }[] = [
   { value: 'ask-always', label: 'Ask before every change' },
@@ -22,6 +35,11 @@ export class SettingsPanel {
   private readonly name: HTMLInputElement;
   private readonly provider: HTMLSelectElement;
   private readonly model: HTMLInputElement;
+  private readonly modelField: HTMLLabelElement;
+  private readonly localFields: HTMLDivElement;
+  private readonly localPreset: HTMLSelectElement;
+  private readonly localAddress: HTMLInputElement;
+  private readonly localModel: HTMLInputElement;
   private readonly trust: HTMLSelectElement;
   private readonly saved: HTMLSpanElement;
   private readonly providerWarning: HTMLParagraphElement;
@@ -40,6 +58,16 @@ export class SettingsPanel {
     this.name = el('input', { attrs: { type: 'text', maxlength: '40', autocomplete: 'off' } });
     this.provider = select(PROVIDERS);
     this.model = el('input', { attrs: { type: 'text', autocomplete: 'off', spellcheck: 'false' } });
+    this.modelField = field('Model', this.model, 'Used by the Claude provider only.');
+    this.localPreset = select(LOCAL_PRESETS);
+    this.localAddress = el('input', { attrs: { type: 'url', autocomplete: 'off', spellcheck: 'false' } });
+    this.localModel = el('input', { attrs: { type: 'text', autocomplete: 'off', spellcheck: 'false' } });
+    this.localFields = el('div', {},
+      field('Server', this.localPreset),
+      field('Base URL', this.localAddress),
+      field('Model name', this.localModel),
+      el('p', { className: 'muted small', text: 'A local model can talk, but in this version it cannot read or change files or run commands.' }),
+    );
     this.trust = select(TRUST_LEVELS);
     this.saved = el('span', { className: 'muted small' });
     this.providerWarning = el('p', { className: 'notice' });
@@ -59,7 +87,8 @@ export class SettingsPanel {
         field('Name', this.name),
         field('Provider', this.provider),
         this.providerWarning,
-        field('Model', this.model, 'Used by the Claude provider only.'),
+        this.modelField,
+        this.localFields,
         field('Trust', this.trust, 'What it may do without asking. Anything outside its own workspace folder always asks first.'),
         el('div', { className: 'settings-actions' }, this.saved, button('Save', () => this.saveVillager(), 'button primary')),
       ),
@@ -82,6 +111,10 @@ export class SettingsPanel {
     );
 
     this.provider.addEventListener('change', () => this.updateWarnings());
+    this.localPreset.addEventListener('change', () => {
+      this.localAddress.value = localPresetAddress(this.localPreset.value, this.localAddress.value);
+    });
+    this.localAddress.addEventListener('input', () => this.matchLocalPreset());
     this.keyInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         this.saveKey();
@@ -113,6 +146,9 @@ export class SettingsPanel {
     this.name.value = view.profile.name;
     this.provider.value = view.profile.providerId;
     this.model.value = view.profile.model;
+    this.localAddress.value = view.profile.local?.baseUrl ?? localPresetAddress('ollama', '');
+    this.localModel.value = view.profile.providerId === 'local' ? view.profile.model : 'qwen3.5:4b';
+    this.matchLocalPreset();
     this.trust.value = view.profile.trust;
     this.saved.textContent = '';
     this.panel.open();
@@ -129,12 +165,14 @@ export class SettingsPanel {
     if (!id) {
       return;
     }
+    const local = this.provider.value === 'local';
     this.commands.execute('villager.update', {
       villagerId: id,
       patch: {
         name: this.name.value,
         providerId: this.provider.value as ProviderId,
-        model: this.model.value,
+        model: local ? this.localModel.value : this.model.value,
+        ...(local ? { local: { baseUrl: this.localAddress.value } } : {}),
         trust: this.trust.value as TrustLevel,
       },
     });
@@ -168,8 +206,20 @@ export class SettingsPanel {
     this.keyRemove.disabled = !credentials.hasApiKey;
 
     const needsKey = this.provider.value === 'claude' && !credentials.hasApiKey;
-    this.providerWarning.hidden = !needsKey;
-    this.providerWarning.textContent = needsKey ? 'Claude needs an API key, and none is stored. Prompts will fail until you add one below.' : '';
+    const profile = this.villagerId === undefined ? undefined : this.state.villager(this.villagerId)?.profile;
+    const switching = profile !== undefined && this.provider.value !== profile.providerId;
+    const local = this.provider.value === 'local';
+    this.localFields.hidden = !local;
+    this.modelField.hidden = local;
+    this.providerWarning.hidden = !needsKey && !switching;
+    this.providerWarning.textContent = [
+      switching ? 'Switching provider starts a new session.' : '',
+      needsKey ? 'Claude needs an API key, and none is stored. Prompts will fail until you add one below.' : '',
+    ].filter(Boolean).join(' ');
+  }
+
+  private matchLocalPreset(): void {
+    this.localPreset.value = LOCAL_PRESETS.find((preset) => preset.baseUrl === this.localAddress.value.trim())?.value ?? 'other';
   }
 }
 

@@ -2,13 +2,18 @@ import type {
   AgentEventListener,
   AnimalDropReply,
   AppBridge,
+  PerformanceMachine,
   AppSnapshot,
-  BuildMode,
+  ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
   DropReply,
   EditReply,
   EditorPlacement,
+  ExportListing,
+  GameMode,
+  ImportReply,
+  ImportRequest,
   PickUpReply,
   PlaceableCatalogue,
   PlaceReply,
@@ -20,9 +25,12 @@ import type {
   JournalEntry,
   PermissionDecision,
   PermissionRequestId,
+  ShareContextReply,
+  VillagerChangeReply,
   VillagerId,
   VillagerPatch,
   VillagerProfile,
+  WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
   WorldUpdate,
@@ -37,10 +45,12 @@ import { FIRST_VILLAGER, VillageController } from '../../core/village-controller
 import { VillageCore } from '../../core/village-core.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
 import { WorldService } from '../../core/world/world-service.js';
+import { SampleClaudeCodeSessions, SampleExportFiles } from './import-samples.js';
 import { longHistory, shortHistory } from './seed-conversations.js';
 import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
 import { buildCity } from './city-scenario.js';
 import { buildTown } from './town-scenario.js';
+import { buildStarter } from './starter-scenario.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
 /** Notable starting states for the browser preview, chosen with `?scenario=<name>`. */
@@ -62,6 +72,9 @@ export const SCENARIOS = [
   'town',
   /** The town grown into a city: a square, inn, shop, keep, quarry, a pen of animals, ducks and a rowboat. */
   'city',
+  'starter',
+  /** One villager mid-turn with two helper agents following it as ghosts. */
+  'subagents',
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -128,7 +141,47 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * plain browser), so the entire village works without Electron or an API key. Nothing is saved:
  * a reload starts afresh (the same world again with the same `?seed=`).
  */
+interface PreviewBattery extends EventTarget {
+  readonly charging: boolean;
+}
+
+type PreviewNavigator = Navigator & {
+  readonly deviceMemory?: number;
+  getBattery?(): Promise<PreviewBattery>;
+};
+
 export class SimulatedBridge implements AppBridge {
+  private readonly battery = (globalThis.navigator as PreviewNavigator | undefined)?.getBattery?.()
+    .catch(() => undefined);
+
+  async getPerformanceMachine(): Promise<PerformanceMachine> {
+    const battery = await this.battery;
+    const browser = globalThis.navigator as PreviewNavigator | undefined;
+    const processors = browser?.hardwareConcurrency;
+    const memoryGb = browser?.deviceMemory;
+    return {
+      onBattery: battery?.charging === false,
+      ...(processors === undefined ? {} : { processors }),
+      ...(memoryGb === undefined ? {} : { memoryGb }),
+    };
+  }
+
+  onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void {
+    let subscribed = true;
+    const report = (): void => {
+      void this.getPerformanceMachine().then((machine) => {
+        if (subscribed) listener(machine);
+      });
+    };
+    void this.battery?.then((battery) => {
+      if (subscribed) battery?.addEventListener('chargingchange', report);
+    });
+    return () => {
+      subscribed = false;
+      void this.battery?.then((battery) => battery?.removeEventListener('chargingchange', report));
+    };
+  }
+
   readonly seed: number;
   private readonly core: VillageCore;
   private readonly ready: Promise<void>;
@@ -154,10 +207,11 @@ export class SimulatedBridge implements AppBridge {
       now: () => Date.now(),
       newSeed: () => this.seed,
       reportError,
-      ...(scenario === 'town' || scenario === 'city' || demoKinds || sky.weather || sky.time
+      ...(scenario === 'town' || scenario === 'city' || scenario === 'starter' || demoKinds || sky.weather || sky.time
         ? {
             prepare: (world: World) => {
-              const prepared = scenario === 'city' ? buildCity(world) : scenario === 'town' ? buildTown(world) : world;
+              const prepared = scenario === 'city' ? buildCity(world) : scenario === 'town' ? buildTown(world)
+                : scenario === 'starter' ? buildStarter(world) : world;
               if (demoKinds) for (const kind of DEMO_KINDS) prepared.registerCustomKind(kind);
               applyPreviewSky(prepared, sky);
               return prepared;
@@ -173,7 +227,14 @@ export class SimulatedBridge implements AppBridge {
       scheduler: timerScheduler,
       reportError,
     });
-    this.core = new VillageCore({ controller, world, director });
+    const now = Date.now();
+    this.core = new VillageCore({
+      controller,
+      world,
+      director,
+      // Made-up sessions and conversations, so the import view can be looked at; imports run on the simulated agent.
+      imports: { claudeCode: new SampleClaudeCodeSessions(now), exports: new SampleExportFiles(now), provider: 'simulated' },
+    });
     this.ready = this.seedScenario(store, scenario).then(() => this.core.start()).then(() => this.play(scenario));
   }
 
@@ -210,6 +271,16 @@ export class SimulatedBridge implements AppBridge {
   async updateVillager(villagerId: VillagerId, patch: VillagerPatch): Promise<void> {
     await this.ready;
     return this.core.updateVillager(villagerId, patch);
+  }
+
+  async shareContext(fromId: VillagerId, toId: VillagerId): Promise<ShareContextReply> {
+    await this.ready;
+    return this.core.shareContext(fromId, toId);
+  }
+
+  async discardContext(villagerId: VillagerId): Promise<void> {
+    await this.ready;
+    return this.core.discardContext(villagerId);
   }
 
   async setApiKey(key: string): Promise<CredentialStatus> {
@@ -279,6 +350,16 @@ export class SimulatedBridge implements AppBridge {
     return this.core.setViewVisible(visible);
   }
 
+  async setWeather(choice: WeatherChoice): Promise<EditReply> {
+    await this.ready;
+    return this.core.setWeather(choice);
+  }
+
+  async setGameMode(mode: GameMode): Promise<EditReply> {
+    await this.ready;
+    return this.core.setGameMode(mode);
+  }
+
   async getDirector(): Promise<DirectorView> {
     await this.ready;
     return this.core.getDirector();
@@ -307,14 +388,14 @@ export class SimulatedBridge implements AppBridge {
     return this.core.previewPlacement(request);
   }
 
-  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
+  async placeThing(request: EditorPlacement): Promise<PlaceReply> {
     await this.ready;
-    return this.core.placeThing(request, build);
+    return this.core.placeThing(request);
   }
 
-  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
+  async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {
     await this.ready;
-    return this.core.placeNatural(kind, at);
+    return this.core.placeNatural(kind, at, variant);
   }
 
   async cancelPlacement(id: string): Promise<EditReply> {
@@ -357,9 +438,44 @@ export class SimulatedBridge implements AppBridge {
     return this.core.getUndoState();
   }
 
+  async previewGround(ground: string, at: TilePoint): Promise<EditReply> {
+    await this.ready;
+    return this.core.previewGround(ground, at);
+  }
+
+  async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
+    await this.ready;
+    return this.core.paintGround(ground, tiles, continuing);
+  }
+
+  async addVillager(): Promise<VillagerChangeReply> {
+    await this.ready;
+    return this.core.addVillager();
+  }
+
+  async removeVillager(villagerId: VillagerId): Promise<VillagerChangeReply> {
+    await this.ready;
+    return this.core.removeVillager(villagerId);
+  }
+
+  async listClaudeCodeSessions(): Promise<ClaudeCodeListing> {
+    await this.ready;
+    return this.core.listClaudeCodeSessions();
+  }
+
+  async pickClaudeExport(): Promise<ExportListing> {
+    await this.ready;
+    return this.core.pickClaudeExport();
+  }
+
+  async importChat(request: ImportRequest): Promise<ImportReply> {
+    await this.ready;
+    return this.core.importChat(request);
+  }
+
   /** Puts a saved villager in the store before the controller loads it. */
   private async seedScenario(store: InMemoryVillageStore, scenario: Scenario): Promise<void> {
-    const seeded: readonly Scenario[] = ['dormant', 'dormant-old', 'dormant-long', 'claude-no-key', 'long-history'];
+    const seeded: readonly Scenario[] = ['dormant', 'dormant-old', 'dormant-long', 'claude-no-key', 'long-history', 'town'];
     if (!seeded.includes(scenario)) {
       return;
     }
@@ -383,6 +499,14 @@ export class SimulatedBridge implements AppBridge {
     if (journal.length > 0) {
       await store.appendJournal(id, journal);
     }
+    if (scenario === 'town') {
+      const mossId = 'moss';
+      await store.saveProfile({ ...profile, id: mossId, name: 'Moss', workspaceDir: '/simulated/villagers/moss/workspace' });
+      await store.appendJournal(mossId, [
+        { id: 'seed-town-1', at: lastActive, role: 'user', text: 'Can you review the release checklist?' },
+        { id: 'seed-town-2', at: lastActive, role: 'assistant', text: 'The release checklist looks good. I added a reminder to test the bridge.' },
+      ]);
+    }
   }
 
   /** Drives the village into the requested state after start-up. */
@@ -395,6 +519,7 @@ export class SimulatedBridge implements AppBridge {
       working: 'Summarise the project notes',
       'waiting-approval': 'Please run the tests',
       'has-result': 'Say hello',
+      subagents: 'Delegate: survey the workspace and check the tests',
     };
     const prompt = prompts[scenario];
     if (prompt) {

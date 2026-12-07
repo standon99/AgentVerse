@@ -25,6 +25,9 @@ export type TaskSource = 'user' | 'director' | 'autonomy';
 
 export type WeatherName = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
 
+/** What the user picks for the sky: one weather to hold, or `automatic` to let it change by itself again. */
+export type WeatherChoice = WeatherName | 'automatic';
+
 /** What an open construction site will become, and how far along it is. */
 export interface WorldSite {
   /** Feature kind it becomes (a hut, a bridge); null when it becomes ground (a road, a farm plot). */
@@ -33,6 +36,17 @@ export interface WorldSite {
   readonly progress: number;
   /** The build this piece belongs to: a road is many sites with one placement id. */
   readonly placementId?: string;
+  /** Outstanding materials, with a reason when the village cannot supply them. */
+  readonly status?: string;
+}
+
+/** How the world is played: survival builds with gathered wood and stone, creative places freely. */
+export type GameMode = 'survival' | 'creative';
+
+/** The village's wood and stone: in storehouses plus in villagers' arms. */
+export interface ResourceCounts {
+  readonly wood: number;
+  readonly stone: number;
 }
 
 /**
@@ -47,8 +61,14 @@ export interface WorldFeature {
   readonly y: number;
   readonly w?: number;
   readonly h?: number;
+  /** Fixed picture choice. Older features use their tile instead. */
+  readonly variant?: number;
   /** Only on a construction site. */
   readonly site?: WorldSite;
+  /** A dam tile's direction and whether it carries the overflow. */
+  readonly dam?: { readonly spillway: boolean; readonly axis: 'row' | 'column' };
+  /** Shared by the tiles of one dam run. */
+  readonly damGroup?: string;
 }
 
 /** What the view needs to know about a feature kind to offer actions on it. */
@@ -142,6 +162,8 @@ export interface WorldView {
   /** Water depth per tile, row by row: 0 dry, 1 shallow, 2 or more deep. */
   readonly water: readonly number[];
   readonly weather: WeatherName;
+  /** The user is holding the weather: it does not change by itself until they choose automatic. */
+  readonly weatherHeld: boolean;
   /** Every feature once, at its top-left tile. */
   readonly features: readonly WorldFeature[];
   readonly villagers: readonly WorldVillager[];
@@ -149,6 +171,8 @@ export interface WorldView {
   readonly featureKinds: readonly FeatureKindInfo[];
   /** The middle of the village, where the camera starts. */
   readonly centre: TilePoint;
+  readonly mode: GameMode;
+  readonly resources: ResourceCounts;
 }
 
 /** One change to the world. A batch of these arrives after every simulation tick that changed anything. */
@@ -164,6 +188,8 @@ export type WorldChange =
   /** The world moved a villager off a tile it can no longer stand on (rising water, a new building). */
   | { readonly type: 'displaced'; readonly villagerId: VillagerId; readonly to: TilePoint }
   | { readonly type: 'weather'; readonly weather: WeatherName }
+  /** The user began holding the weather, or let go of it. */
+  | { readonly type: 'weather-hold'; readonly held: boolean }
   /** A new walk replaces any previous one. */
   | { readonly type: 'movement'; readonly villagerId: VillagerId; readonly plan: MovementPlan }
   | { readonly type: 'stopped'; readonly villagerId: VillagerId; readonly at: TilePoint; readonly atMs: number }
@@ -195,7 +221,13 @@ export type WorldChange =
   | { readonly type: 'animal-displaced'; readonly animalId: string; readonly to: TilePoint }
   | { readonly type: 'animal-held'; readonly animalId: string; readonly held: boolean; readonly at: TilePoint }
   /** Put down by the user on a tile: it stands there now, with no walk under way. */
-  | { readonly type: 'animal-placed'; readonly animalId: string; readonly at: TilePoint };
+  | { readonly type: 'animal-placed'; readonly animalId: string; readonly at: TilePoint }
+  /** The game mode was switched. */
+  | { readonly type: 'mode'; readonly mode: GameMode }
+  /** The village's wood and stone changed. */
+  | { readonly type: 'resources'; readonly resources: ResourceCounts }
+  /** A site's outstanding materials changed; null when all are delivered. */
+  | { readonly type: 'site-status'; readonly featureId: string; readonly status: string | null };
 
 export interface WorldUpdate {
   /** Simulation time after the tick; also a heartbeat the view keeps its clock in step with. */

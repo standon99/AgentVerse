@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceableInfo } from '@agent-village/protocol';
-import { describePreview, formatAdvice, formatCost, formatFootprint, formatWork, groupEntries, groupOf } from './editor-format.js';
+import { cannotCover, shortfallText, isCreativeOnly, describePreview, formatAdvice, formatCost, formatFootprint, formatWork, groupEntries, groupOf } from './editor-format.js';
 
 const hut: PlaceableInfo = {
   id: 'hut',
@@ -54,7 +54,7 @@ describe('palette groups', () => {
     const flag: PlaceableInfo = { ...hut, id: 'custom:flag', title: 'Flag', custom: true, category: 'decoration' };
     const groups = groupEntries([hut, flag]);
     expect(groupOf(flag)).toBe('custom');
-    expect(groups.map((g) => g.title)).toEqual(['My things', 'Infrastructure', 'Farming', 'Housing', 'Decoration', 'Animals', 'Nature']);
+    expect(groups.map((g) => g.title)).toEqual(['My things', 'Infrastructure', 'Farming', 'Housing', 'Decoration', 'Animals', 'Nature', 'Ground']);
     expect(groups[0]?.entries.map((e) => e.id)).toEqual(['custom:flag']);
     expect(groups.find((g) => g.id === 'decoration')?.entries).toEqual([]);
     expect(groupEntries([hut])[0]?.entries).toEqual([]);
@@ -65,14 +65,26 @@ describe('describePreview', () => {
   const ok = { ok: true as const, tiles: [{ x: 0, y: 0 }], tileKinds: ['hut'], cost: { wood: 6, stone: 2 }, workSeconds: 40, summary: '' };
 
   it('says how it will be built, and what that costs', () => {
-    expect(describePreview(hut, ok, 'instantly')).toBe('Hut. Cost: 6 wood, 2 stone. Appears at once.');
-    expect(describePreview(hut, ok, 'by-villagers')).toBe('Hut. Cost: 6 wood, 2 stone. Villagers build it, about 40 s of work.');
+    expect(describePreview(hut, ok, 'creative')).toBe('Hut. Cost: 6 wood, 2 stone. Appears at once.');
+    expect(describePreview(hut, ok, 'survival')).toBe('Hut. Cost: 6 wood, 2 stone. Villagers build it, about 40 s of work.');
   });
 
   it('counts the tiles of a run and plants nature without a cost', () => {
     const road: PlaceableInfo = { ...hut, id: 'road', title: 'Road', modes: ['line'], footprint: { w: 1, h: 1 }, cost: {} };
-    expect(describePreview(road, { ...ok, tiles: [{ x: 0, y: 0 }, { x: 1, y: 0 }], tileKinds: [null, null], cost: {} }, 'instantly')).toBe('Road, 2 tiles. Cost: free. Appears at once.');
+    expect(describePreview(road, { ...ok, tiles: [{ x: 0, y: 0 }, { x: 1, y: 0 }], tileKinds: [null, null], cost: {} }, 'creative')).toBe('Road, 2 tiles. Cost: free. Appears at once.');
     const tree: PlaceableInfo = { ...hut, id: 'tree', title: 'Tree', natural: true, instantOnly: true, cost: {} };
-    expect(describePreview(tree, ok, 'by-villagers')).toBe('Tree. Click to plant it.');
+    expect(describePreview(tree, ok, 'survival')).toBe('Tree. Click to plant it.');
   });
+});
+
+it('marks material shortfalls in Survival while still describing how the site can be placed', () => {
+  const have = { wood: 6, stone: 0 };
+  expect(cannotCover(hut, 'survival', have)).toBe(true);
+  expect(cannotCover(hut, 'survival', { wood: 6, stone: 2 })).toBe(false);
+  expect(cannotCover(hut, 'creative', have)).toBe(false);
+  expect(shortfallText({ wood: 6, stone: 6 }, have)).toBe('Needs 6 more stone');
+  for (const group of ['nature', 'animals', 'ground'] as const) {
+    expect(isCreativeOnly(group, 'survival')).toBe(true);
+    expect(isCreativeOnly(group, 'creative')).toBe(false);
+  }
 });

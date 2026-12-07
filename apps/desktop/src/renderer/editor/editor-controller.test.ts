@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BuildMode, EditorBridge, EditorPlacement, EditReply, PlaceableCatalogue, PlaceableInfo, PlaceReply, PlacementPreviewReply, TilePoint, WorldFeature, WorldView } from '@agent-village/protocol';
+import type { EditorBridge, EditorPlacement, EditReply, PlaceableCatalogue, PlaceableInfo, PlaceReply, PlacementPreviewReply, TilePoint, WorldFeature, WorldView } from '@agent-village/protocol';
 import { WorldState } from '../game/world-state.js';
 import { EditorController } from './editor-controller.js';
 
@@ -25,10 +25,17 @@ const CATALOGUE: PlaceableCatalogue = {
   placeables: [
     info({ id: 'hut', title: 'Hut', footprint: { w: 2, h: 2 }, cost: { wood: 6 }, workSeconds: 40 }),
     info({ id: 'wall', title: 'Wall', modes: ['line', 'perimeter'], category: 'infrastructure' }),
+    info({ id: 'dam', title: 'Stone dam', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
+    info({ id: 'great_dam', title: 'Great dam', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
     info({ id: 'rock', title: 'Rock', natural: true, instantOnly: true, category: 'nature' }),
     info({ id: 'road', title: 'Road', feature: null, ground: 'road', modes: ['line'], category: 'infrastructure', blocksMovement: false }),
     info({ id: 'sheep', title: 'Sheep', feature: null, animal: 'sheep', category: 'animals', instantOnly: true, blocksMovement: false }),
     info({ id: 'custom:flag', title: 'Flag', custom: true, instantOnly: true, category: 'decoration' }),
+  ],
+  grounds: [
+    { id: 'grass', label: 'grass', farmland: false, unpaintable: false },
+    { id: 'sand', label: 'sand', farmland: false, unpaintable: false },
+    { id: 'road', label: 'road', farmland: false, unpaintable: true },
   ],
 };
 
@@ -43,6 +50,9 @@ function view(features: WorldFeature[]): WorldView {
     ground: Array<string>(size * size).fill('grass'),
     water: Array<number>(size * size).fill(0),
     weather: 'clear',
+    weatherHeld: false,
+    mode: 'creative',
+    resources: { wood: 0, stone: 0 },
     features,
     animals: [],
     villagers: [],
@@ -58,8 +68,8 @@ function view(features: WorldFeature[]): WorldView {
 
 class FakeBridge implements EditorBridge {
   previews: EditorPlacement[] = [];
-  placed: { request: EditorPlacement; build: BuildMode }[] = [];
-  naturals: { kind: string; at: TilePoint }[] = [];
+  placed: { request: EditorPlacement }[] = [];
+  naturals: { kind: string; at: TilePoint; variant: number | undefined }[] = [];
   moves: { from: TilePoint; to: TilePoint }[] = [];
   moveChecks: { from: TilePoint; to: TilePoint }[] = [];
   removed: TilePoint[] = [];
@@ -83,13 +93,13 @@ class FakeBridge implements EditorBridge {
     this.previews.push(request);
     return this.previewReply(request);
   }
-  async placeThing(request: EditorPlacement, build: BuildMode): Promise<PlaceReply> {
-    this.placed.push({ request, build });
+  async placeThing(request: EditorPlacement): Promise<PlaceReply> {
+    this.placed.push({ request });
     this.depth++;
     return { ok: true, placementId: null, tiles: [], summary: 'Placed it.' };
   }
-  async placeNatural(kind: string, at: TilePoint): Promise<PlaceReply> {
-    this.naturals.push({ kind, at });
+  async placeNatural(kind: string, at: TilePoint, variant?: number): Promise<PlaceReply> {
+    this.naturals.push({ kind, at, variant });
     this.depth++;
     return { ok: true, placementId: null, tiles: [at], summary: 'Planted.' };
   }
@@ -119,6 +129,19 @@ class FakeBridge implements EditorBridge {
   }
   async getUndoState() {
     return { depth: this.depth, next: this.depth > 0 ? 'the last thing' : null };
+  }
+  groundChecks: { ground: string; at: TilePoint }[] = [];
+  painted: { ground: string; tiles: TilePoint[]; continuing: boolean }[] = [];
+  groundCheckReply: EditReply = { ok: true, summary: 'It can be painted.' };
+  paintReply: EditReply = { ok: true, summary: 'Painted.' };
+  async previewGround(ground: string, at: TilePoint): Promise<EditReply> {
+    this.groundChecks.push({ ground, at });
+    return this.groundCheckReply;
+  }
+  async paintGround(ground: string, tiles: readonly TilePoint[], continuing: boolean): Promise<EditReply> {
+    this.painted.push({ ground, tiles: [...tiles], continuing });
+    if (!continuing) this.depth++;
+    return this.paintReply;
   }
 }
 
@@ -258,8 +281,6 @@ describe('previews', () => {
     controller.hover({ x: 8, y: 8 }, undefined);
     await flush();
     expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Appears at once.');
-    controller.setBuildMode('by-villagers');
-    expect(controller.snapshot().status).toBe('Hut. Cost: 6 wood. Villagers build it, about 40 s of work.');
     controller.hover({ x: 12, y: 8 }, undefined);
     expect(controller.ghost()?.state).toBe('allowed');
   });
@@ -291,7 +312,7 @@ describe('previews', () => {
     await flush();
     controller.placeAt(at);
     await flush();
-    expect(bridge.placed).toEqual([{ request: { placeable: 'hut', at }, build: 'instantly' }]);
+    expect(bridge.placed).toEqual([{ request: { placeable: 'hut', at } }]);
 
     bridge.previewReply = ordinaryPreview;
     controller.hover(at, undefined);
@@ -309,17 +330,16 @@ describe('previews', () => {
 });
 
 describe('placing', () => {
-  it('a click places one thing and keeps the entry for the next, building as the switch says', async () => {
+  it('a click places one thing and keeps the entry for the next, letting the world decide how it is built', async () => {
     const { controller, bridge, notices } = await editor();
     controller.chooseEntry('hut');
     controller.placeAt({ x: 8, y: 8 });
     await flush();
-    controller.setBuildMode('by-villagers');
     controller.placeAt({ x: 20, y: 8 });
     await flush();
     expect(bridge.placed).toEqual([
-      { request: { placeable: 'hut', at: { x: 8, y: 8 } }, build: 'instantly' },
-      { request: { placeable: 'hut', at: { x: 20, y: 8 } }, build: 'by-villagers' },
+      { request: { placeable: 'hut', at: { x: 8, y: 8 } } },
+      { request: { placeable: 'hut', at: { x: 20, y: 8 } } },
     ]);
     expect(controller.chosen?.id).toBe('hut');
     expect(notices.map((n) => n.text)).toEqual(['Placed it.', 'Placed it.']);
@@ -329,9 +349,20 @@ describe('placing', () => {
   it('plants nature straight onto the tile', async () => {
     const { controller, bridge } = await editor();
     controller.chooseEntry('rock');
+    controller.hover({ x: 2, y: 4 }, undefined);
+    const first = controller.ghost()?.features[0]?.variant;
+    expect(first).toBeTypeOf('number');
+    controller.hover({ x: 3, y: 4 }, undefined);
+    expect(controller.ghost()?.features[0]?.variant).toBe(first);
     controller.placeAt({ x: 3, y: 4 });
     await flush();
-    expect(bridge.naturals).toEqual([{ kind: 'rock', at: { x: 3, y: 4 } }]);
+    expect(bridge.naturals).toEqual([{ kind: 'rock', at: { x: 3, y: 4 }, variant: first }]);
+    const next = controller.ghost()?.features[0]?.variant;
+    expect(next).toBeTypeOf('number');
+    expect(next).not.toBe(first);
+    controller.placeAt({ x: 4, y: 4 });
+    await flush();
+    expect(bridge.naturals[1]).toMatchObject({ variant: next });
     expect(bridge.placed).toEqual([]);
   });
 
@@ -347,8 +378,34 @@ describe('placing', () => {
     expect(bridge.previews[bridge.previews.length - 1]).toEqual({ placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } });
     controller.drawEnd({ x: 9, y: 2 });
     await flush();
-    expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } }, build: 'instantly' }]);
+    expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } } }]);
     expect(controller.isDrawing).toBe(false);
+  });
+
+  it('shows the whole dam ghost and reports the lake and the cost of its missing tiles', async () => {
+    const { controller, bridge } = await editor();
+    bridge.previewReply = () => ({
+      ok: true,
+      tiles: [{ x: 1, y: 4 }, { x: 2, y: 4 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 5, y: 4 }],
+      tileKinds: ['dam', 'dam', 'dam', 'dam', 'dam'],
+      dam: { axis: 'row', spillway: { x: 3, y: 4 } },
+      cost: { stone: 6, wood: 3 },
+      workSeconds: 36,
+      summary: 'Stone dam, 5 tiles. A lake of 9 tiles would form. The water leaves over the spillway.',
+      advice: ['The water would leave the valley at 0,3 before it reached the spillway.'],
+    });
+    controller.chooseEntry('dam');
+    expect(controller.mode).toBe('line');
+    controller.drawStart({ x: 2, y: 4 });
+    controller.hover({ x: 4, y: 4 }, undefined);
+    await flush();
+    expect(controller.ghost()?.tiles).toEqual([{ x: 1, y: 4 }, { x: 2, y: 4 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 5, y: 4 }]);
+    expect(controller.ghost()?.features.every((f) => f.kind === 'dam' && f.damGroup === 'ghost:dam' && f.dam?.axis === 'row')).toBe(true);
+    expect(controller.ghost()?.features.filter((f) => f.dam?.spillway).map((f) => [f.x, f.y])).toEqual([[3, 4]]);
+    expect(controller.ghost()?.state).toBe('caution');
+    expect(controller.snapshot().status).toContain('A lake of 9 tiles would form.');
+    expect(controller.snapshot().status).toContain('Cost: 6 stone, 3 wood.');
+    expect(controller.snapshot().advice?.[0]).toContain('0,3');
   });
 
   it('a press and release on one tile places a single piece, and Escape while drawing places nothing', async () => {
@@ -387,6 +444,18 @@ describe('placing', () => {
 });
 
 describe('moving', () => {
+  it.each([0, 19, undefined])('carries the original picture choice %s across tiles', async (variant) => {
+    const feature = { ...tree, ...(variant === undefined ? {} : { variant }) };
+    const { controller } = await editor([feature]);
+    controller.grabStart(feature, { x: tree.x, y: tree.y });
+    for (const target of [{ x: 8, y: 10 }, { x: 12, y: 9 }]) {
+      controller.grabMove(target);
+      expect(controller.ghost()?.artOrigin).toMatchObject({ x: tree.x, y: tree.y });
+      expect(controller.ghost()?.features[0]).toMatchObject(target);
+      expect(controller.ghost()?.features[0]?.variant).toBe(variant);
+    }
+  });
+
   it('lifts a feature by the tile it was gripped on and moves it as one piece', async () => {
     const { controller, bridge } = await editor([hut]);
     expect(controller.grabStart(hut, { x: 11, y: 11 })).toBe(true);

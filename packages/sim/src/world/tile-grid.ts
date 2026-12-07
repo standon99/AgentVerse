@@ -3,6 +3,25 @@ import type { Point } from '../core/geometry.js';
 /** Who caused something. `world` is generation and natural change; the rest are intent sources. */
 export type Placer = 'world' | 'user' | 'director' | 'autonomy';
 
+/** A dam runs along a row (east-west) or down a column (north-south). */
+export type DamAxis = 'row' | 'column';
+
+/**
+ * One tile of a dam, stored on the feature so the water is a pure function of the saved world.
+ * `crest` is the top of the whole dam. The spillway tile is the opening, one level under the crest.
+ * `holding` is false while any tile is still a construction site: a half-built dam holds nothing.
+ */
+export interface DamState {
+  readonly group: string;
+  readonly crest: number;
+  readonly spillway: boolean;
+  readonly axis: DamAxis;
+  readonly holding: boolean;
+}
+
+/** The part of a dam a construction site remembers until the tile is finished. */
+export type DamSite = Omit<DamState, 'holding'>;
+
 /**
  * What a construction site still needs. Lives on the `construction_site` feature, so it is saved,
  * moved and removed with it.
@@ -20,6 +39,8 @@ export interface SiteState {
   delivered: Record<string, number>;
   workLeftMs: number;
   readonly workTotalMs: number;
+  /** Set when this site is one tile of a dam, until the tile is finished. */
+  readonly dam?: DamSite;
 }
 
 /** One thing on one or more tiles. Mutable inside the simulation; outsiders see `FeatureView`. */
@@ -37,15 +58,29 @@ export interface Feature {
   placedBy: Placer;
   /** Simulation time of the next natural change (growth, rot), or null for none. */
   changeAtMs: number | null;
+  /**
+   * Which of a kind's pictures it is drawn with (a tree's species): fixed when the feature comes
+   * into being and kept through growing, moving, saving and loading. Absent on features made
+   * before variants existed, which are drawn from their tile as they always were.
+   */
+  readonly variant?: number;
   site?: SiteState;
+  /** Set on a finished dam tile. Water reads it; the view reads the spillway and the axis. */
+  dam?: DamState;
+  /** The plan this tile will join when all of its new tiles are built. */
+  pendingDam?: DamSite;
 }
 
 export type FeatureView = Readonly<Omit<Feature, 'site'>> & { readonly site?: Readonly<SiteState> };
 
 /** A deep copy safe to hand out: callers cannot reach into the live site state. */
 export function copyFeature(f: Feature | FeatureView): Feature {
-  const { site, ...rest } = f;
-  return site === undefined ? { ...rest } : { ...rest, site: { ...site, needs: { ...site.needs }, delivered: { ...site.delivered } } };
+  const { site, dam, pendingDam, ...rest } = f;
+  const copy: Feature = dam === undefined ? { ...rest } : { ...rest, dam: { ...dam } };
+  if (pendingDam !== undefined) copy.pendingDam = { ...pendingDam };
+  if (site === undefined) return copy;
+  const siteDam = site.dam === undefined ? {} : { dam: { ...site.dam } };
+  return { ...copy, site: { ...site, needs: { ...site.needs }, delivered: { ...site.delivered }, ...siteDam } };
 }
 
 /** Every tile index a feature covers, row by row. */
