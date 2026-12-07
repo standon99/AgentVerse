@@ -47,6 +47,7 @@ export const THEMES = {
       dam: ['dam.row.lone'],
       spring: ['spring'],
       shop: ['shop'],
+      library: ['library'],
       tavern: ['tavern'],
       townhouse: ['townhouse'],
       workshop: ['workshop'],
@@ -75,6 +76,8 @@ export const THEMES = {
     animals: {
       chicken: { sprite: 'chicken', variants: ['white', 'brown'] },
       duck: { sprite: 'duck', variants: ['white', 'mallard'] },
+      rabbit: { sprite: 'rabbit', variants: ['brown'] },
+      fox: { sprite: 'fox', variants: ['red'] },
       cat: { sprite: 'cat', variants: ['ginger', 'black', 'grey'] },
       dog: { sprite: 'dog', variants: ['brown', 'collie', 'golden'] },
       sheep: { sprite: 'sheep', variants: ['cream', 'dark'] },

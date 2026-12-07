@@ -6,6 +6,8 @@ import {
   type AppBridge,
   type AppSnapshot,
   type DirectorView,
+  type HostUsageSample,
+  type LibraryUpdate,
   type PlaceableCatalogue,
   type WorldUpdate,
 } from '@agentverse/protocol';
@@ -25,6 +27,9 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 const bridge: AppBridge = {
   getPerformanceMachine: () => ipcRenderer.invoke(IPC.getPerformanceMachine),
   onPerformanceMachine: (listener) => subscribe(IPC.performanceMachine, listener),
+  startUsage: () => ipcRenderer.invoke(IPC.startUsage),
+  stopUsage: () => ipcRenderer.invoke(IPC.stopUsage),
+  onUsageSample: (listener) => subscribe<HostUsageSample>(IPC.usageSample, listener),
 
   getSnapshot: () => ipcRenderer.invoke(IPC.getSnapshot),
   sendPrompt: (villagerId, text) => ipcRenderer.invoke(IPC.sendPrompt, villagerId, text),
@@ -51,6 +56,7 @@ const bridge: AppBridge = {
   dropAnimal: (animalId, tile) => ipcRenderer.invoke(IPC.dropAnimal, animalId, tile),
   availableActions: (villagerId, actionIds) => ipcRenderer.invoke(IPC.availableActions, villagerId, actionIds),
   setViewVisible: (visible) => ipcRenderer.invoke(IPC.setViewVisible, visible),
+  setTimeOfDay: (choice) => ipcRenderer.invoke(IPC.setTimeOfDay, choice),
   setWeather: (choice) => ipcRenderer.invoke(IPC.setWeather, choice),
   setGameMode: (mode) => ipcRenderer.invoke(IPC.setGameMode, mode),
 
@@ -80,6 +86,10 @@ const bridge: AppBridge = {
   listClaudeCodeSessions: () => ipcRenderer.invoke(IPC.listClaudeCodeSessions),
   pickClaudeExport: () => ipcRenderer.invoke(IPC.pickClaudeExport),
   importChat: (request) => ipcRenderer.invoke(IPC.importChat, request),
+
+  getLibrary: () => ipcRenderer.invoke(IPC.getLibrary),
+  libraryCommand: (command) => ipcRenderer.invoke(IPC.libraryCommand, command),
+  onLibraryUpdate: (listener: (update: LibraryUpdate) => void) => subscribe<LibraryUpdate>(IPC.libraryUpdate, listener),
 };
 
 contextBridge.exposeInMainWorld('village', bridge);

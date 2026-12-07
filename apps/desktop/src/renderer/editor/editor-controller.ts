@@ -18,7 +18,7 @@ import type { Ghost, GhostState, Highlight } from './ghost.js';
 import { groundEntries, isGroundEntry } from './ground-entries.js';
 import { extendStroke, startStroke, type Stroke } from './ground-stroke.js';
 import { LatestGate } from './latest-gate.js';
-import { dropTopLeft, footprintTiles, isDrawn, placementFor, placementKey, rectTiles } from './placement-geometry.js';
+import { dropTopLeft, footprintTiles, isDrawn, laysByStroke, placementFor, placementKey, rectTiles } from './placement-geometry.js';
 
 export type EditorTool = 'select' | 'place' | 'erase';
 export type StatusTone = 'normal' | 'refusal';
@@ -106,6 +106,12 @@ interface PaintStroke {
   refusalShown: boolean;
 }
 
+/** Laying a freehand run of one-tile pieces: the stroke under way and the tiles in the order they were drawn. */
+interface LayStroke {
+  readonly stroke: Stroke;
+  readonly tiles: TilePoint[];
+}
+
 const groundKey = (ground: string, tile: TilePoint): string => `${ground}|${tile.x},${tile.y}`;
 
 /**
@@ -125,6 +131,8 @@ export class EditorController {
   private cursor: TilePoint | undefined;
   private hovered: WorldFeature | undefined;
   private drawing: { start: TilePoint; end: TilePoint } | undefined;
+  /** Freehand run of one-tile pieces (road, fence, wall); set instead of `drawing` when the piece lays by stroke. */
+  private layStroke: LayStroke | undefined;
   private grabValue: Grab | undefined;
   private confirmValue: EraseConfirm | undefined;
   private preview: { readonly key: string; readonly reply: PlacementPreviewReply } | undefined;
@@ -231,7 +239,7 @@ export class EditorController {
   }
 
   get isDrawing(): boolean {
-    return this.drawing !== undefined || this.paintStroke !== undefined;
+    return this.drawing !== undefined || this.layStroke !== undefined || this.paintStroke !== undefined;
   }
 
   snapshot(): EditorSnapshot {
@@ -284,7 +292,7 @@ export class EditorController {
 
   /** Puts the chosen thing away, back to the select or erase tool. */
   dropEntry(): boolean {
-    if (this.drawing || this.paintStroke) {
+    if (this.drawing || this.layStroke || this.paintStroke) {
       this.cancelDraw();
       return true;
     }
@@ -349,6 +357,7 @@ export class EditorController {
     this.hovered = feature;
     if (this.drawing && tile) this.drawing.end = tile;
     // The map scrolls under a still pointer near the edge: the stroke follows the tile under it.
+    if (this.layStroke && tile) this.extendLay(tile);
     if (this.paintStroke && tile) this.paintTo(tile);
     if (this.grabValue?.phase === 'held') return;
     if (this.tool === 'place' && this.entry && tile) {
@@ -373,12 +382,19 @@ export class EditorController {
       this.startPainting(this.entry.ground, tile);
       return;
     }
+    if (laysByStroke(this.entry, this.mode ?? 'single')) {
+      const { stroke, tiles } = startStroke(tile);
+      this.layStroke = { stroke, tiles: [...tiles] };
+      this.emit();
+      return;
+    }
     this.drawing = { start: tile, end: tile };
     this.emit();
   }
 
   drawMove(tile: TilePoint): void {
     if (this.paintStroke) this.paintTo(tile);
+    else if (this.layStroke) this.extendLay(tile);
     else if (this.drawing) this.drawing.end = tile;
   }
 
@@ -389,6 +405,15 @@ export class EditorController {
       this.finishPainting();
       return;
     }
+    if (this.layStroke) {
+      this.extendLay(tile);
+      const entry = this.entry;
+      const tiles = this.layStroke.tiles;
+      this.layStroke = undefined;
+      if (entry && tiles.length > 0) void this.place({ placeable: entry.id, along: tiles });
+      else this.emit();
+      return;
+    }
     const entry = this.entry;
     const drawing = this.drawing;
     if (!entry || !drawing) return;
@@ -396,14 +421,29 @@ export class EditorController {
     void this.place(this.requestFor(entry, drawing.start, tile));
   }
 
-  /** Called off (Esc): what was already painted stays, and one undo takes it back. */
+  /** Called off (Esc / right-click): a freehand run is discarded; painted ground stays as one undo. */
   cancelDraw(): void {
     if (this.paintStroke) {
       this.finishPainting();
       return;
     }
+    if (this.layStroke) {
+      this.layStroke = undefined;
+      this.emit();
+      return;
+    }
     if (!this.drawing) return;
     this.drawing = undefined;
+    this.emit();
+  }
+
+  /** Extends a freehand run to the tile under the pointer, filling gaps so a fast drag leaves no holes. */
+  private extendLay(tile: TilePoint): void {
+    const laying = this.layStroke;
+    if (!laying) return;
+    const fresh = extendStroke(laying.stroke, tile);
+    if (fresh.length === 0) return;
+    laying.tiles.push(...fresh);
     this.emit();
   }
 
@@ -492,6 +532,7 @@ export class EditorController {
 
   private currentRequest(cursor: TilePoint): EditorPlacement {
     const entry = this.entry as PlaceableInfo;
+    if (this.layStroke) return { placeable: entry.id, along: this.layStroke.tiles };
     return this.drawing ? this.requestFor(entry, this.drawing.start, this.drawing.end) : this.requestFor(entry, cursor, cursor);
   }
 
@@ -648,7 +689,7 @@ export class EditorController {
   // ---- Undo and finishing --------------------------------------------------------------------
 
   async undo(): Promise<void> {
-    if (this.grabValue || this.drawing || this.paintStroke) return;
+    if (this.grabValue || this.drawing || this.layStroke || this.paintStroke) return;
     // A stroke just released may still be on its way to the simulation; undo comes after it.
     await this.paintQueue;
     try {
@@ -693,7 +734,7 @@ export class EditorController {
       return { key: `move|${grab.feature.id}|${grab.target.x},${grab.target.y}|${state}`, features: [moved], artOrigin: grab.feature, tiles: footprintTiles(grab.target, w, h), state };
     }
     const entry = this.entry;
-    const cursor = this.cursor;
+    const cursor = this.cursor ?? this.layStroke?.tiles[this.layStroke.tiles.length - 1];
     if (this.tool !== 'place' || !entry || !cursor) return undefined;
     // A ground ghost is just the tile under the pointer, washed in the colour for allowed or refused.
     if (isGroundEntry(entry)) {
@@ -709,11 +750,34 @@ export class EditorController {
     // What each tile will really be (a gate in a wall run, a bridge in a road), once the simulation has said.
     const kinds = reply?.ok ? reply.tileKinds : undefined;
     const dam = reply?.ok ? reply.dam : undefined;
+    const tileStates = this.ghostTileStates(reply, tiles, state);
     const features: WorldFeature[] = dam === undefined ? this.ghostFeatures(entry, request, tiles, kinds) : tiles.map((tile, index) => ({
       id: `ghost:${index}`, kind: 'dam', ...tile, damGroup: 'ghost:dam',
       dam: { axis: dam.axis, spillway: tile.x === dam.spillway.x && tile.y === dam.spillway.y },
     }));
-    return { key: `${key}|${state}|${entry.natural ? this.naturalVariant : ''}|${tiles.length}|${kinds?.join(',') ?? ''}|${dam?.axis ?? ''}|${dam?.spillway.x ?? ''},${dam?.spillway.y ?? ''}`, features, tiles, state };
+    return {
+      key: `${key}|${state}|${entry.natural ? this.naturalVariant : ''}|${tiles.length}|${kinds?.join(',') ?? ''}|${dam?.axis ?? ''}|${dam?.spillway.x ?? ''},${dam?.spillway.y ?? ''}|${tileStates?.join(',') ?? ''}`,
+      features,
+      tiles,
+      state,
+      ...(tileStates !== undefined ? { tileStates } : {}),
+    };
+  }
+
+  /**
+   * Per-tile outline colours for a stroke or rectangle. A freehand run carries `tileStates` from the
+   * preview; a rectangle or ring gets one colour per tile from the overall reply.
+   */
+  private ghostTileStates(reply: PlacementPreviewReply | undefined, tiles: readonly TilePoint[], state: GhostState): GhostState[] | undefined {
+    if (tiles.length <= 1) return undefined;
+    if (reply?.ok && reply.tileStates && reply.tileStates.length === tiles.length) {
+      return reply.tileStates.map((tone) => (tone === 'refused' ? 'refused' : state === 'caution' ? 'caution' : 'allowed'));
+    }
+    const mode = this.mode;
+    if (mode === 'rectangle' || mode === 'perimeter' || mode === 'line' || this.layStroke) {
+      return tiles.map(() => state);
+    }
+    return undefined;
   }
 
   /** The feature under the eraser, marked for removal. */
@@ -747,6 +811,7 @@ export class EditorController {
 
   /** Tiles to show before the simulation has answered, or when it refuses: the footprint, run ends or area. */
   private fallbackTiles(entry: PlaceableInfo, request: EditorPlacement): TilePoint[] {
+    if (request.along && request.along.length > 0) return [...request.along];
     if (request.around) {
       const a = request.around;
       return ringOf(a.x0 - 1, a.y0 - 1, a.x1 + 1, a.y1 + 1);
@@ -808,7 +873,7 @@ export class EditorController {
     const how: Record<PlacementMode, string> = {
       single: 'Click to place it.',
       water: 'Click the water to place it.',
-      line: 'Press, drag and release to draw it.',
+      line: laysByStroke(entry, mode) ? 'Click or drag to lay it.' : 'Press, drag and release to draw it.',
       rectangle: 'Press and drag out the area, or click for the usual size.',
       perimeter: 'Press and drag out the area to ring it.',
     };
@@ -836,6 +901,7 @@ export class EditorController {
     this.entry = undefined;
     this.shape = undefined;
     this.drawing = undefined;
+    this.layStroke = undefined;
     this.paintStroke = undefined;
     this.confirmValue = undefined;
     if (this.grabValue && this.grabValue.phase === 'held') this.grabValue = { ...this.grabValue, target: { x: this.grabValue.feature.x, y: this.grabValue.feature.y }, phase: 'returning' };

@@ -1,3 +1,4 @@
+import { CART_LIMIT, cartAmount, gatherMaterial, parkCart } from './villagers/cart.js';
 import { AnimalSystem } from './animals/animal-system.js';
 import type { AnimalState, AnimalView } from './animals/animal.js';
 import { ActionCatalog } from './actions/action-catalog.js';
@@ -27,7 +28,7 @@ import { defaultLandmarkDetectors, LandmarkIndex, type Landmark, type LandmarkDe
 import type { MapView } from './world/map-view.js';
 import { NatureSystem, type NatureState } from './world/nature.js';
 import { ProtectionPolicy, type ProtectedZone } from './world/protection.js';
-import { DEFAULT_CLOCK, SimClock, type ClockConfig, type DayPhase } from './world/sim-clock.js';
+import { DEFAULT_CLOCK, SimClock, isDayPhase, type ClockConfig, type DayPhase } from './world/sim-clock.js';
 import { TileGrid, type FeatureView } from './world/tile-grid.js';
 import { WorldEditor } from './world/world-editor.js';
 import { ConstructionService } from './building/construction.js';
@@ -101,7 +102,8 @@ export type UserEdit =
   /** Shows this weather and keeps it: the world's own weather changes are suspended until released. */
   | { readonly type: 'holdWeather'; readonly weather: string }
   /** Lets the weather change by itself again, from where it is. */
-  | { readonly type: 'releaseWeather' };
+  | { readonly type: 'releaseWeather' }
+  | { readonly type: 'setTimeOfDay'; readonly choice: string };
 
 /** What became of a placement request. */
 export type PlacementResult =
@@ -271,6 +273,14 @@ export class World {
       this.theme.landmarkLabels,
     );
     for (const state of init.villagers) this.villagerMap.set(state.id, new Villager(state));
+    this.grid.cartOccupies = (at) => {
+      for (const v of this.villagerMap.values()) {
+        if (v.cart === undefined) continue;
+        if (v.cart.x === at.x && v.cart.y === at.y) return true;
+        if (v.movement !== null && v.x === at.x && v.y === at.y) return true;
+      }
+      return false;
+    };
     this.animalSystem = new AnimalSystem({ grid: this.grid, kinds: this.kinds, bus: this.bus, clock: this.clock, rng: this.rng, ids: this.ids, weather: this.weatherSystem }, init.animals ?? []);
     this.stockpile = new Stockpile({ grid: this.grid, kinds: this.kinds, bus: this.bus, clock: this.clock }, init.stock);
     this.editor.onFeatureGone((before, now) => this.stockpile.featureGone(before, now));
@@ -476,10 +486,10 @@ export class World {
       theme: s.theme,
       grid,
       ids: new IdSource(s.ids),
-      clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs),
+      clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs, s.clock),
       rng,
       zones: s.zones,
-      villagers: s.villagers.map((v) => ({ ...v, inventory: materialAmounts(v.inventory) })),
+      villagers: s.villagers,
       start: s.start,
       treeTarget: s.treeTarget,
       rockTarget: s.rockTarget,
@@ -533,13 +543,17 @@ export class World {
     this.nature.update(now);
     const change = this.weatherSystem.update(now);
     if (change !== null) this.weatherChanged(change.from, change.to);
-    this.animalSystem.update(now);
+    this.animalSystem.update(now, this.villagerMap);
     this.autonomy.update(now);
     this.displaceStranded();
+    this.publishDayPhase();
+  }
+
+  private publishDayPhase(): void {
     const phase = this.clock.phase;
     if (phase !== this.lastPhase) {
       this.lastPhase = phase;
-      this.bus.emit({ type: 'dayPhaseChanged', timeMs: now, day: this.clock.day, phase });
+      this.bus.emit({ type: 'dayPhaseChanged', timeMs: this.clock.timeMs, day: this.clock.day, phase });
       if (phase === 'dawn' || phase === 'dusk') this.note(`${phase === 'dawn' ? 'Dawn' : 'Dusk'} of day ${this.clock.day + 1}`);
     }
   }
@@ -548,6 +562,15 @@ export class World {
 
   /** Replant when a villager actually fell a tree. Construction clears its own footprint directly. */
   private followUp(villager: Villager, action: ActionDefinition, task: Task): void {
+    if (villager.cart !== undefined && gatherMaterial(action.id) !== undefined) {
+      const send = (actionId: string): boolean => {
+        const intent: Intent = { villagerId: villager.id, actionId, source: task.source };
+        return this.validator.validate(intent).ok && this.submitIntent(intent).accepted;
+      };
+      if (cartAmount(villager.cart) < CART_LIMIT && send(action.id)) return;
+      if (send('store')) return;
+      parkCart(this.sim, villager);
+    }
     if (action.followedBy === undefined || !this.nature.hasRoomForPlanting()) return;
     if (action.id === 'chop_tree' && (task.target.featureId === null || this.grid.featureById(task.target.featureId)?.kind !== 'stump')) return;
     startFollowUp(
@@ -606,7 +629,7 @@ export class World {
     const v = this.villagerMap.get(villagerId);
     if (v === undefined) throw new Error(`There is no villager "${villagerId}".`);
     v.busy = busy ? { reason } : null;
-    if (busy && v.task !== null && v.task.source !== 'user') this.runner.end(v, 'cancelled', `${v.name} was called to work for the user`);
+    if (busy && v.task !== null && (v.task.source !== 'user' || v.cart !== undefined || v.task.cartPickup !== undefined)) this.runner.end(v, 'cancelled', `${v.name} was called to work for the user`);
     this.bus.emit({ type: 'villagerBusyChanged', timeMs: this.clock.timeMs, villagerId, busy, reason: busy ? reason : null });
   }
 
@@ -629,6 +652,7 @@ export class World {
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return this.rejectPlacement(request, outcome.code, outcome.reason);
     const plan = outcome.plan;
+    if (plan.tiles.some(this.grid.cartOccupies)) return this.rejectPlacement(request, 'bad_request', 'a cart is passing through');
     // In creative the user's placements stand at once and cost nothing; the director's always make sites.
     const immediate = request.source === 'user' && this.modeValue === 'creative';
     const { placementId, siteIds } = this.construction.commit(plan, request.source, immediate);
@@ -649,21 +673,23 @@ export class World {
     return this.modeValue;
   }
 
-  /**
-   * Switches the game mode at once. Open sites stay as they are. Entering survival lets go of a
-   * held weather, since survival's weather is not chosen.
-   */
+  /** Switches the game mode at once. Entering Survival releases weather and time holds. */
   setMode(mode: GameMode): void {
     if (mode === this.modeValue) return;
     this.modeValue = mode;
-    if (mode === 'survival') this.releaseWeather();
+    if (mode === 'survival') {
+      this.releaseWeather();
+      this.chooseTimeOfDay('automatic');
+    }
     this.bus.emit({ type: 'gameModeChanged', timeMs: this.clock.timeMs, mode });
     this.note(`Switched to ${mode === 'survival' ? 'Survival' : 'Creative'}`);
   }
 
   /** Wood and stone the village has: in storehouses plus in villagers' arms, not what sites already hold. */
   resources(): ResourceCounts {
-    return countResources((item) => this.stockpile.total(item), [...this.villagerMap.values()].map((v) => v.inventory));
+    const villagers = [...this.villagerMap.values()];
+    const loads = [...this.grid.allFeatures(), ...villagers.flatMap((v) => v.cart ? [v.cart] : [])].flatMap((f) => f.cartLoad ? [f.cartLoad] : []);
+    return countResources((item) => this.stockpile.total(item), [...villagers.map((v) => v.inventory), ...loads]);
   }
 
   /** What each site still needs, with a reason when the village cannot supply it. */
@@ -700,6 +726,7 @@ export class World {
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return outcome;
     const p: PlacementPlan = outcome.plan;
+    if (p.tiles.some(this.grid.cartOccupies)) return { ok: false, code: 'bad_request', reason: 'a cart is passing through' };
     const spillway = p.pieces.find((piece) => piece.dam?.spillway);
     const dam = spillway?.dam === undefined ? undefined : { axis: spillway.dam.axis, spillway: { x: spillway.x, y: spillway.y } };
     return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, ...(dam === undefined ? {} : { dam }), pieces: p.pieces.filter((piece) => !piece.absorbed).length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
@@ -756,6 +783,16 @@ export class World {
   /** Open construction sites, as copies. */
   sites(): FeatureView[] {
     return this.construction.openSites().map(copyFeature);
+  }
+
+  private chooseTimeOfDay(choice: DayPhase | 'automatic'): void {
+    const before = this.clock.heldPhase;
+    const held = choice === 'automatic' ? undefined : choice;
+    if (held === before) return;
+    if (held === undefined) this.clock.releasePhase();
+    else this.clock.holdPhase(held);
+    this.publishDayPhase();
+    this.bus.emit({ type: 'dayPhaseHoldChanged', timeMs: this.clock.timeMs, held: held !== undefined });
   }
 
   // ---- Weather -------------------------------------------------------------------------------
@@ -916,6 +953,7 @@ export class World {
       const to = this.nearestWalkable(v.position);
       if (to === null) continue;
       const from = v.position;
+      if (v.cart !== undefined) this.runner.end(v, 'failed', 'the path was blocked');
       v.movement = null;
       v.x = to.x;
       v.y = to.y;
@@ -1166,6 +1204,9 @@ export class World {
         if (edit.variant !== undefined && !isFeatureVariant(edit.variant)) return refuse(`a variant must be a whole number from 0 to ${FEATURE_VARIANT_LIMIT - 1}, not ${String(edit.variant)}`);
         const { w, h } = footprintOf(kind);
         if (!this.grid.inBounds(edit.x + w - 1, edit.y + h - 1)) return refuse(`a ${w} by ${h} ${kind.label} at ${edit.x},${edit.y} runs off the map`);
+        for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+          if (this.grid.cartOccupies({ x: edit.x + dx, y: edit.y + dy })) return refuse('a cart is passing through');
+        }
         const wet = this.waterProblem(kind, edit.x, edit.y, w, h);
         if (wet !== null) return refuse(wet);
         return allow(() => {
@@ -1220,6 +1261,11 @@ export class World {
       case 'setElevation':
         if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
         return allow(() => this.editor.setElevation(edit.x, edit.y, edit.elevation, 'user'));
+      case 'setTimeOfDay': {
+        const { choice } = edit;
+        if (choice !== 'automatic' && !isDayPhase(choice)) return refuse(`unknown time of day "${String(choice)}"`);
+        return allow(() => this.chooseTimeOfDay(choice));
+      }
       case 'holdWeather': {
         if (!isWeatherKind(edit.weather)) return refuse(`unknown weather "${String(edit.weather)}"`);
         const kind = edit.weather;
@@ -1278,6 +1324,8 @@ export class World {
         return 'in Survival the ground cannot be painted; that is for Creative';
       case 'setElevation':
         return 'in Survival the land cannot be raised or lowered; that is for Creative';
+      case 'setTimeOfDay':
+        return 'in Survival the day passes by itself. Switch to Creative to choose it.';
       case 'holdWeather':
         return 'in Survival the weather cannot be chosen; it changes by itself';
       default:
@@ -1451,7 +1499,7 @@ export class World {
       width: this.grid.width,
       height: this.grid.height,
       theme: this.theme,
-      clock: { timeMs: this.clock.timeMs, dayLengthMs: this.clock.config.dayLengthMs, startHour: this.clock.config.startHour },
+      clock: { timeMs: this.clock.timeMs, dayLengthMs: this.clock.config.dayLengthMs, startHour: this.clock.config.startHour, ...this.clock.state },
       rngState: this.rng.state,
       ids: this.ids.toJSON(),
       ground: { palette, tiles },

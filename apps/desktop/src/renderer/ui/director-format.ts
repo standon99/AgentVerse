@@ -1,7 +1,13 @@
 import type { DirectorBrain, DirectorView } from '@agentverse/protocol';
 
-/** How often the director may look at the world, as offered in the panel. Within the director's 10 s to 1 h bounds. */
-export const CADENCE_CHOICES: readonly { readonly ms: number; readonly label: string }[] = [
+/** Select value for the off pace. A number would be clamped into the 10 s to 1 h bounds. */
+export const CADENCE_NEVER = 'never';
+
+/** Shown under the disabled Play button while the orchestrator is off. */
+export const ORCHESTRATOR_OFF_TEXT = 'The orchestrator is off. Choose how often it acts to turn it on.';
+
+/** How often the director may look at the world, as offered in the panel. Never is off. */
+export const CADENCE_CHOICES: readonly { readonly ms: number | null; readonly label: string }[] = [
   { ms: 15_000, label: 'Every 15 seconds' },
   { ms: 30_000, label: 'Every 30 seconds' },
   { ms: 60_000, label: 'Every minute' },
@@ -9,12 +15,27 @@ export const CADENCE_CHOICES: readonly { readonly ms: number; readonly label: st
   { ms: 300_000, label: 'Every 5 minutes' },
   { ms: 900_000, label: 'Every 15 minutes' },
   { ms: 3_600_000, label: 'Every hour' },
+  { ms: null, label: 'Never' },
 ];
 
-/** The choice nearest a cadence, so a saved value between choices still shows sensibly. */
-export function nearestCadence(ms: number): number {
-  let best = CADENCE_CHOICES[0]?.ms ?? ms;
+/** The option value for a cadence. Null is the Never choice, not the string "null". */
+export function cadenceOptionValue(ms: number | null): string {
+  return ms === null ? CADENCE_NEVER : String(ms);
+}
+
+/** The cadence a select value names. Anything else is left for the caller to ignore. */
+export function cadenceFromOption(value: string): number | null | undefined {
+  if (value === CADENCE_NEVER) return null;
+  const ms = Number(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/** The choice nearest a cadence, so a saved value between choices still shows sensibly. Null stays Never. */
+export function nearestCadence(ms: number | null): number | null {
+  if (ms === null) return null;
+  let best = CADENCE_CHOICES.find((choice) => choice.ms !== null)?.ms ?? ms;
   for (const choice of CADENCE_CHOICES) {
+    if (choice.ms === null) continue;
     if (Math.abs(choice.ms - ms) < Math.abs(best - ms)) best = choice.ms;
   }
   return best;
@@ -23,6 +44,8 @@ export function nearestCadence(ms: number): number {
 /** One line on what the director is doing now. */
 export function describeDirectorState(view: DirectorView, now: number): string {
   switch (view.state) {
+    case 'off':
+      return ORCHESTRATOR_OFF_TEXT;
     case 'paused':
       return 'Paused. Villagers follow their own routines.';
     case 'hidden':

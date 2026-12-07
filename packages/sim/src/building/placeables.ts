@@ -50,6 +50,11 @@ export interface PlaceableDefinition {
   readonly instant: boolean;
   /** Set for kinds the user or their agents registered at run time. */
   readonly custom: boolean;
+  /**
+   * May stand on farmland. A crop on that one tile is cleared and this piece stands in its place;
+   * the ground stays tilled. Another piece opts in by setting this, and only this.
+   */
+  readonly standsOnField?: boolean;
   readonly siting: readonly SitingRequirement[];
 }
 
@@ -108,6 +113,8 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   shop: onStreet(2),
   workshop: onStreet(3),
   storehouse: onStreet(2),
+  // A civic building like the town hall; its doorstep rule is included here because it is not in `standingPieces`.
+  library: withDoorstep([...building(2, 8, 'is better near a road'), recommend({ type: 'near_feature', kinds: ['town_hall', 'fountain', 'well', 'statue'], within: 10 }, 5, 'belongs near the square or the town hall')]),
   watchtower: [frontClear, backClear(5), notHidden, doorstepFree, recommend({ type: 'near_feature', kinds: ['bridge', 'wall', 'gate'], within: 6 }, 4, 'is best by a bridge, a wall or a gate')],
   stone_keep: [frontClear, backClear(4), notHidden, doorstepFree, recommend({ type: 'away_from_feature', kinds: houses, atLeast: 4 }, 3, 'wants some room from the houses')],
   quarry: [recommend({ type: 'near_feature', kinds: ['rock'], within: 6 }, 5, 'belongs near rock')],
@@ -131,7 +138,7 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
     ...besideRoad(1, 6, 'is better beside a road, a square or a door'),
     alternative: { type: 'near_feature', kinds: [...entrances, 'fountain'], within: 1 },
   }],
-  scarecrow: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs in or by a field')],
+  scarecrow: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 1 }, 8, 'belongs in or beside a field')],
   cart: [vehicleRoad],
   wagon: [vehicleRoad],
   market_stall: [besideRoad(2, 8, 'should stand on a road'), recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
@@ -243,6 +250,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   housing('tavern', 'Tavern', 'Where villagers gather of an evening; shelter in storms.', { w: 3, h: 3 }, { wood: 12, stone: 6 }, 90),
   housing('townhouse', 'Townhouse', 'A tall home for a crowded street; shelter in storms.', { w: 2, h: 2 }, { wood: 8, stone: 4 }, 60),
   housing('workshop', 'Workshop', 'A busy workshop for craftsmen; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 6 }, 60),
+  housing('library', 'Library', 'Where the village keeps what its villagers have learned. Villagers who share library facts read and write them here.', { w: 3, h: 2 }, { wood: 10, stone: 6 }, 75),
   { ...housing('watchtower', 'Watchtower', 'A stone lookout over the village; shelter in storms.', { w: 2, h: 2 }, { wood: 4, stone: 10 }, 80), category: 'infrastructure' },
   housing('stone_keep', 'Stone keep', 'A great fortified hall, slow to build and heavy on stone; shelter in storms.', { w: 4, h: 4 }, { wood: 10, stone: 30 }, 240),
   decoration('fountain', 'Fountain', 'A stone fountain for a square.', { w: 2, h: 2 }, { stone: 8 }, 40),
@@ -255,8 +263,8 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   { ...decoration('sacks', 'Grain sack pile', 'Three tied sacks of grain.', { w: 1, h: 1 }, { wood: 1 }, 5), category: 'farming' },
   decoration('woodpile', 'Woodpile', 'Split logs stacked between stakes.', { w: 1, h: 1 }, { wood: 3 }, 8),
   decoration('flower_planter', 'Flower planter', 'A wooden tub full of flowers.', { w: 1, h: 1 }, { wood: 2 }, 6),
-  { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming' },
-  decoration('cart', 'Cart', 'A hand cart.', { w: 2, h: 1 }, { wood: 4 }, 20),
+  { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming', standsOnField: true },
+  decoration('cart', 'Cart', 'A hand cart villagers use to haul up to 12 wood or stone to a storehouse.', { w: 2, h: 1 }, { wood: 4 }, 20),
   decoration('wagon', 'Wagon', 'A farm wagon.', { w: 2, h: 1 }, { wood: 6 }, 30),
   { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },
   {

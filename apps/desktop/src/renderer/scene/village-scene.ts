@@ -14,6 +14,8 @@ import type { AtlasFrame } from '../art/world-sprites.js';
 import { MIN_ZOOM, type Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX, VILLAGER_BODY, tileCentre, type Vec2 } from '../game/world-geometry.js';
+import { BUTTERFLY_COLOURS } from '../game/butterfly-placement.js';
+import { ButterflyLayer } from './butterfly-layer.js';
 import { EditorLayer } from './editor-layer.js';
 import type { Ambience } from '../game/performance.js';
 import { Ghosts } from './ghosts.js';
@@ -31,6 +33,8 @@ export interface VillagerDrawing {
   /** Feet, in world pixels. */
   readonly feet: Vec2;
   readonly frame: FrameRef | undefined;
+  readonly bag?: Vec2 & { readonly row: number; readonly level: number };
+  readonly cart?: Vec2 & { readonly flip: boolean; readonly frame: number };
   readonly sleeping: boolean;
   readonly old: boolean;
   /** Pixels the body is raised off the ground (while carried). */
@@ -145,6 +149,8 @@ interface MadePart {
 }
 
 interface VillagerSprites {
+  bag?: Sprite;
+  cart?: Sprite;
   readonly body: Sprite;
   readonly shadow: Sprite;
   shadowFrame: FrameRef | undefined;
@@ -198,6 +204,8 @@ export class VillageScene {
   private readonly waterShimmer: WaterShimmer;
   /** Bridge decks: with the ground, so villagers walk over them. */
   private readonly decks = new Container();
+  private readonly crops = new Container({ sortableChildren: true });
+  private readonly butterflies: ButterflyLayer;
   private readonly shadows = new Container();
   private readonly sorted = new Container({ sortableChildren: true });
   private readonly markers = new Container();
@@ -243,6 +251,9 @@ export class VillageScene {
       wave: art.sprites.effect('water_wave').map((frame) => this.atlasTexture(frame)),
     });
     this.effects.addChild(this.waterShimmer.container);
+    const butterflySprites = new Container();
+    this.butterflies = new ButterflyLayer(state, butterflySprites, BUTTERFLY_COLOURS.map((colour) =>
+      art.sprites.effect(`butterfly_${colour}`).map((frame) => this.atlasTexture(frame))));
     this.editor = new EditorLayer({
       state,
       makeParts: (feature, around, artOrigin) => this.makeParts(feature, around, artOrigin).flatMap((part) => [
@@ -263,7 +274,7 @@ export class VillageScene {
     this.targetRing = this.atlasSprite(MARKER_TARGET);
     this.targetRing.anchor.set(0.5, 0.5);
     this.targetRing.visible = false;
-    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
+    this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.crops, this.shadows, butterflySprites, this.sorted, this.editor.above, this.markers);
     this.textureSprite.visible = false;
     this.searchMarkers = new SearchMarkers(getComputedStyle(document.documentElement));
     app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay, this.searchMarkers.container);
@@ -271,6 +282,7 @@ export class VillageScene {
       reset: () => this.rebuild(),
       tiles: (changed) => {
         this.waterShimmer.invalidate();
+        this.butterflies.invalidate();
         this.terrain.update(changed);
         // A bridge's ends and orientation follow the water around it.
         for (const tile of changed) this.refreshAround(tile.x, tile.y);
@@ -333,6 +345,8 @@ export class VillageScene {
       if (!wanted.has(id)) {
         sprites.body.destroy();
         sprites.shadow.destroy();
+        sprites.bag?.destroy();
+        sprites.cart?.destroy();
         sprites.sleep.destroy();
         sprites.old.destroy();
         this.villagers.delete(id);
@@ -379,11 +393,41 @@ export class VillageScene {
     }
     shadow.visible = drawing.shadow !== undefined;
     shadow.position.set(x, y);
+    this.drawCargo(sprites, drawing, depth);
     // The "z" drifts up a pixel now and then; the clock sits beside it.
     sprites.sleep.visible = drawing.sleeping;
     sprites.sleep.position.set(x + 6, y - lift - 50 - (Math.floor(nowMs / 900) % 2));
     sprites.old.visible = drawing.old;
     sprites.old.position.set(x - 8, y - lift - 48);
+  }
+
+  private drawCargo(sprites: VillagerSprites, drawing: VillagerDrawing, depth: number): void {
+    const bounds = this.viewBounds(this.viewportSize);
+    const onScreen = (left: number, top: number, width: number, height: number): boolean =>
+      left + width > bounds.left && left < bounds.right && top + height > bounds.top && top < bounds.bottom;
+    if (sprites.bag) sprites.bag.visible = false;
+    if (sprites.cart) sprites.cart.visible = false;
+    if (drawing.frame === undefined) return;
+    const bag = drawing.bag;
+    const strip = this.art.sprites.frame('swag');
+    if (bag && strip && onScreen(drawing.feet.x - 16, drawing.feet.y - 54, 32, 56) && onScreen(bag.x, bag.y, 12, 12)) {
+      const sprite = sprites.bag ??= this.sorted.addChild(new Sprite());
+      sprite.texture = this.pictureTexture({ sheet: strip, sx: (bag.level - 1) * 12, sy: bag.row * 12, w: 12, h: 12 });
+      sprite.position.set(Math.round(bag.x), Math.round(bag.y));
+      sprite.zIndex = depth - 0.1;
+      sprite.visible = true;
+    }
+    const cart = drawing.cart;
+    const frame = cart && this.art.sprites.strip('cart_loads')[cart.frame];
+    if (cart && frame && onScreen(cart.x - 32, cart.y - 38, 64, 40)) {
+      const sprite = sprites.cart ??= this.sorted.addChild(new Sprite());
+      sprite.texture = this.atlasTexture(frame);
+      sprite.anchor.set(cart.flip ? 44 / 64 : 20 / 64, 38 / 40);
+      sprite.scale.x = cart.flip ? -1 : 1;
+      sprite.position.set(Math.round(cart.x), Math.round(cart.y));
+      sprite.zIndex = cart.y - 0.2;
+      sprite.visible = true;
+    }
   }
 
   /** Adds and removes animal sprites so there is exactly one set per id. */
@@ -435,6 +479,7 @@ export class VillageScene {
   animateProps(nowMs: number, viewport: { width: number; height: number }, deltaMs: number, weather: WeatherName, ambience: Ambience): boolean {
     const { left, top, right, bottom } = this.viewBounds(viewport);
     this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, ambience);
+    this.butterflies.update(left, top, right, bottom, nowMs, deltaMs, weather, ambience.butterflies);
     const animate = ambience.animatedProps && !ambience.reducedMotion;
     for (const props of this.animated.values()) {
       for (const prop of props) {
@@ -646,6 +691,7 @@ export class VillageScene {
 
   private rebuild(): void {
     this.waterShimmer.invalidate();
+    this.butterflies.invalidate();
     const state = this.state;
     this.terrain.build({ width: state.width, height: state.height, ground: (x, y) => state.groundAt(x, y), depth: (x, y) => state.waterAt(x, y) });
     for (const id of [...this.placed.keys()]) this.removeFeature(id);
@@ -658,6 +704,7 @@ export class VillageScene {
   /** The feature at a tile changed (or moved, or grew): redraw it and whatever looks at it. */
   private changeFeature(before: WorldFeature | undefined, after: WorldFeature | undefined): void {
     this.waterShimmer.invalidate();
+    this.butterflies.invalidate();
     if (before) this.removeFeature(before.id);
     if (after) this.addFeature(after);
     for (const feature of [before, after]) {
@@ -735,7 +782,8 @@ export class VillageScene {
         this.decks.addChild(sprite);
       } else {
         sprite.zIndex = made.depth;
-        this.sorted.addChild(sprite);
+        const layer = this.state.kind(feature.kind)?.tags.includes('crop') ? this.crops : this.sorted;
+        layer.addChild(sprite);
         const strip = this.art.sprites.strip(made.artId);
         if (strip.length > 1) {
           const list = this.animated.get(feature.id) ?? [];
@@ -777,7 +825,8 @@ export class VillageScene {
         base: { x: sprite.x, y: sprite.y, z: sprite.zIndex },
       });
     }
-    const extras = parts.length === 0 && feature.kind.startsWith('custom:') && feature.site === undefined ? [this.placeholder(feature)] : [];
+    // A custom kind has no art; the library may not have its picture yet either. Both show a placeholder block.
+    const extras = parts.length === 0 && (feature.kind.startsWith('custom:') || feature.kind === 'library') && feature.site === undefined ? [this.placeholder(feature)] : [];
     const placed: PlacedFeature = { feature, parts, shadows, extras };
     this.placed.set(feature.id, placed);
     // A feature rebuilt while the hand holds it (a neighbour changed) stays in the hand; one that moved has been put down.
@@ -794,7 +843,9 @@ export class VillageScene {
   private makeParts(feature: WorldFeature, around: Surroundings, artOrigin?: { x: number; y: number }): MadePart[] {
     const made: MadePart[] = [];
     for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around, artOrigin)) {
-      const frame = this.art.sprites.frame(plan.id);
+      const frame = feature.kind === 'cart' && feature.cartFrame !== undefined
+        ? this.art.sprites.strip('cart_loads')[feature.cartFrame] ?? this.art.sprites.frame(plan.id)
+        : this.art.sprites.frame(plan.id);
       if (!frame) continue;
       const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);
       const depth = plan.groundLevel ? plan.tileY * TILE_PX : spriteDepth(plan.definition, frame, plan.tileY);

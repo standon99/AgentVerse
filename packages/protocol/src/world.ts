@@ -26,6 +26,7 @@ export type TaskSource = 'user' | 'director' | 'autonomy';
 export type WeatherName = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
 
 /** What the user picks for the sky: one weather to hold, or `automatic` to let it change by itself again. */
+export type TimeOfDayChoice = DayPhaseName | 'automatic';
 export type WeatherChoice = WeatherName | 'automatic';
 
 /** What an open construction site will become, and how far along it is. */
@@ -45,6 +46,7 @@ export type GameMode = 'survival' | 'creative';
 
 /** The village's wood and stone: in storehouses plus in villagers' arms. */
 export interface ResourceCounts {
+  readonly stored?: Readonly<Record<string, number>>;
   readonly wood: number;
   readonly stone: number;
 }
@@ -55,6 +57,7 @@ export interface ResourceCounts {
  * left out when it is one tile, which almost every feature is.
  */
 export interface WorldFeature {
+  readonly cartFrame?: number;
   readonly id: string;
   readonly kind: string;
   readonly x: number;
@@ -110,7 +113,13 @@ export interface TaskInfo {
   readonly source: TaskSource;
 }
 
+export interface VillagerCargo {
+  readonly bag: 0 | 1 | 2 | 3;
+  readonly cart?: { readonly id: string; readonly frame: number; readonly at: TilePoint };
+}
+
 export interface WorldVillager {
+  readonly cargo?: VillagerCargo;
   readonly id: VillagerId;
   readonly name: string;
   /** The tile it stands on (or last stood on, while walking). */
@@ -157,6 +166,7 @@ export interface WorldView {
   readonly height: number;
   readonly timeMs: number;
   readonly dayPhase: DayPhaseName;
+  readonly timeOfDayHeld?: boolean;
   /** Ground kind id per tile, row by row. */
   readonly ground: readonly string[];
   /** Water depth per tile, row by row: 0 dry, 1 shallow, 2 or more deep. */
@@ -189,6 +199,7 @@ export type WorldChange =
   | { readonly type: 'displaced'; readonly villagerId: VillagerId; readonly to: TilePoint }
   | { readonly type: 'weather'; readonly weather: WeatherName }
   /** The user began holding the weather, or let go of it. */
+  | { readonly type: 'time-of-day-hold'; readonly held: boolean }
   | { readonly type: 'weather-hold'; readonly held: boolean }
   /** A new walk replaces any previous one. */
   | { readonly type: 'movement'; readonly villagerId: VillagerId; readonly plan: MovementPlan }
@@ -225,6 +236,7 @@ export type WorldChange =
   /** The game mode was switched. */
   | { readonly type: 'mode'; readonly mode: GameMode }
   /** The village's wood and stone changed. */
+  | { readonly type: 'cargo'; readonly villagerId: VillagerId; readonly cargo: VillagerCargo }
   | { readonly type: 'resources'; readonly resources: ResourceCounts }
   /** A site's outstanding materials changed; null when all are delivered. */
   | { readonly type: 'site-status'; readonly featureId: string; readonly status: string | null };

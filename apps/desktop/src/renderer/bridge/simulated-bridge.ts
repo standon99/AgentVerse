@@ -2,12 +2,17 @@ import type {
   AgentEventListener,
   AnimalDropReply,
   AppBridge,
+  HostUsageSample,
   PerformanceMachine,
   AppSnapshot,
   ClaudeCodeListing,
   CredentialStatus,
   DirectorCommand,
   DropReply,
+  LibraryCommand,
+  LibraryCommandReply,
+  LibraryUpdate,
+  LibraryView,
   EditReply,
   EditorPlacement,
   ExportListing,
@@ -30,6 +35,7 @@ import type {
   VillagerId,
   VillagerPatch,
   VillagerProfile,
+  TimeOfDayChoice,
   WeatherChoice,
   WorldIntentReply,
   WorldIntentRequest,
@@ -39,6 +45,8 @@ import type {
 import type { CustomKindDefinition, World } from '@agentverse/sim';
 import { PreviewBrainFactory } from '../../core/director/brains.js';
 import { DirectorService } from '../../core/director/director-service.js';
+import { LibraryService } from '../../core/library/library-service.js';
+import { VillageLibrary } from '../../core/library/village-library.js';
 import type { CredentialManager } from '../../core/ports.js';
 import { InMemoryDocumentStore, systemClock, timerScheduler } from '../../core/ports.js';
 import { FIRST_VILLAGER, VillageController } from '../../core/village-controller.js';
@@ -51,6 +59,7 @@ import { applyPreviewSky, type PreviewSky } from './preview-sky.js';
 import { buildCity } from './city-scenario.js';
 import { buildTown } from './town-scenario.js';
 import { buildStarter } from './starter-scenario.js';
+import { PreviewUsage } from './preview-usage.js';
 import { SimulatedAgentRuntime, browserTimer } from './simulated-runtime.js';
 
 /** Notable starting states for the browser preview, chosen with `?scenario=<name>`. */
@@ -153,6 +162,7 @@ type PreviewNavigator = Navigator & {
 export class SimulatedBridge implements AppBridge {
   private readonly battery = (globalThis.navigator as PreviewNavigator | undefined)?.getBattery?.()
     .catch(() => undefined);
+  private readonly previewUsage = new PreviewUsage();
 
   async getPerformanceMachine(): Promise<PerformanceMachine> {
     const battery = await this.battery;
@@ -182,6 +192,18 @@ export class SimulatedBridge implements AppBridge {
     };
   }
 
+  async startUsage(): Promise<void> {
+    this.previewUsage.start();
+  }
+
+  async stopUsage(): Promise<void> {
+    this.previewUsage.stop();
+  }
+
+  onUsageSample(listener: (sample: HostUsageSample) => void): () => void {
+    return this.previewUsage.subscribe(listener);
+  }
+
   readonly seed: number;
   private readonly core: VillageCore;
   private readonly ready: Promise<void>;
@@ -192,14 +214,17 @@ export class SimulatedBridge implements AppBridge {
     const credentials = new PretendCredentials();
     const store = new InMemoryVillageStore();
     const reportError = (message: string, error: unknown): void => console.error(message, error);
+    // The village library in memory: nothing is saved in the preview.
+    const library = new VillageLibrary(new LibraryService({ store: new InMemoryDocumentStore(), clock: systemClock, newId: () => `sim-fact-${this.nextId++}`, reportError }));
     const controller = new VillageController({
       store,
-      runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey),
+      runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey, library.access),
       credentials,
       workspaces: { provision: async (id) => `/simulated/villagers/${id}/workspace` },
       clock: systemClock,
       newId: () => `sim-${this.nextId++}`,
       reportError,
+      library,
     });
     const world = new WorldService({
       store: new InMemoryDocumentStore(),
@@ -234,6 +259,7 @@ export class SimulatedBridge implements AppBridge {
       director,
       // Made-up sessions and conversations, so the import view can be looked at; imports run on the simulated agent.
       imports: { claudeCode: new SampleClaudeCodeSessions(now), exports: new SampleExportFiles(now), provider: 'simulated' },
+      library,
     });
     this.ready = this.seedScenario(store, scenario).then(() => this.core.start()).then(() => this.play(scenario));
   }
@@ -350,6 +376,11 @@ export class SimulatedBridge implements AppBridge {
     return this.core.setViewVisible(visible);
   }
 
+  async setTimeOfDay(choice: TimeOfDayChoice): Promise<EditReply> {
+    await this.ready;
+    return this.core.setTimeOfDay(choice);
+  }
+
   async setWeather(choice: WeatherChoice): Promise<EditReply> {
     await this.ready;
     return this.core.setWeather(choice);
@@ -372,6 +403,20 @@ export class SimulatedBridge implements AppBridge {
 
   onDirectorUpdate(listener: (view: DirectorView) => void): () => void {
     return this.core.onDirectorUpdate(listener);
+  }
+
+  async getLibrary(): Promise<LibraryView> {
+    await this.ready;
+    return this.core.getLibrary();
+  }
+
+  async libraryCommand(command: LibraryCommand): Promise<LibraryCommandReply> {
+    await this.ready;
+    return this.core.libraryCommand(command);
+  }
+
+  onLibraryUpdate(listener: (update: LibraryUpdate) => void): () => void {
+    return this.core.onLibraryUpdate(listener);
   }
 
   async getPlaceables(): Promise<PlaceableCatalogue> {

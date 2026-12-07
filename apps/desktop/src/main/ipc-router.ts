@@ -11,19 +11,25 @@ import {
   type EditorPlacement,
   type GameMode,
   type ImportRequest,
+  type LibraryUpdate,
   type PlaceableCatalogue,
+  type HostUsageSample,
   type PerformanceBridge,
   type PerformanceMachine,
   type PermissionDecision,
   type ProviderId,
   type TilePoint,
   type TrustLevel,
+  type UsageBridge,
   type VillagerPatch,
+  type TimeOfDayChoice,
   type WeatherChoice,
   type WorldIntentRequest,
   type WorldTarget,
   type WorldUpdate,
 } from '@agentverse/protocol';
+import type { UsageSampler } from './usage/usage-sampler.js';
+import { toLibraryCommand } from './library-ipc.js';
 
 /** The slice of Electron's `ipcMain` the router uses. */
 export interface IpcRegistrar {
@@ -32,7 +38,7 @@ export interface IpcRegistrar {
 }
 
 /** Anything the main process pushes to the view. */
-export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine;
+export type PushPayload = AgentEvent | AppSnapshot | WorldUpdate | DirectorView | PlaceableCatalogue | PerformanceMachine | HostUsageSample | LibraryUpdate;
 
 /** Where pushed messages go: the village window, if it is open. */
 export interface RendererSink {
@@ -53,15 +59,24 @@ export class IpcRouter {
 
   constructor(
     private readonly ipc: IpcRegistrar,
-    private readonly service: Omit<AppBridge, keyof PerformanceBridge>,
+    private readonly service: Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge>,
     private readonly sink: RendererSink,
     private readonly performance: PerformanceBridge,
+    private readonly usage: UsageSampler,
   ) {}
 
   register(): void {
     this.handle(IPC.getPerformanceMachine, (...args) => {
       if (args.length !== 0) throw new Error('Expected no arguments');
       return this.performance.getPerformanceMachine();
+    });
+    this.handle(IPC.startUsage, async (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      this.usage.start((sample) => this.sink.send(IPC.usageSample, sample));
+    });
+    this.handle(IPC.stopUsage, async (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      this.usage.stop();
     });
     this.handle(IPC.getSnapshot, () => this.service.getSnapshot());
     this.handle(IPC.sendPrompt, (id, text) => this.service.sendPrompt(str(id), str(text)));
@@ -85,6 +100,7 @@ export class IpcRouter {
     this.handle(IPC.dropAnimal, (animalId, at) => this.service.dropAnimal(id(animalId), toTileOrNull(at)));
     this.handle(IPC.availableActions, (villagerId, actionIds) => this.service.availableActions(id(villagerId), ids(actionIds)));
     this.handle(IPC.setViewVisible, (visible) => this.service.setViewVisible(bool(visible)));
+    this.handle(IPC.setTimeOfDay, (choice) => this.service.setTimeOfDay(toTimeOfDayChoice(choice)));
     this.handle(IPC.setWeather, (choice) => this.service.setWeather(toWeatherChoice(choice)));
     this.handle(IPC.setGameMode, (mode) => this.service.setGameMode(toGameMode(mode)));
     this.handle(IPC.getDirector, () => this.service.getDirector());
@@ -122,6 +138,14 @@ export class IpcRouter {
       if (args.length !== 1) throw new Error('Expected one import request');
       return this.service.importChat(toImportRequest(args[0]));
     });
+    this.handle(IPC.getLibrary, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.getLibrary();
+    });
+    this.handle(IPC.libraryCommand, (...args) => {
+      if (args.length !== 1) throw new Error('Expected one library command');
+      return this.service.libraryCommand(toLibraryCommand(args[0]));
+    });
 
     this.unsubscribers.push(
       this.performance.onPerformanceMachine((machine) => this.sink.send(IPC.performanceMachine, machine)),
@@ -130,10 +154,12 @@ export class IpcRouter {
       this.service.onWorldUpdate((update) => this.sink.send(IPC.worldUpdate, update)),
       this.service.onDirectorUpdate((view) => this.sink.send(IPC.directorUpdate, view)),
       this.service.onPlaceablesChanged((catalogue) => this.sink.send(IPC.placeablesChanged, catalogue)),
+      this.service.onLibraryUpdate((update) => this.sink.send(IPC.libraryUpdate, update)),
     );
   }
 
   dispose(): void {
+    this.usage.stop();
     for (const channel of this.channels) {
       this.ipc.removeHandler(channel);
     }
@@ -228,6 +254,11 @@ export function toTileList(value: unknown): TilePoint[] {
   return value.map(toTilePoint);
 }
 
+export function toTimeOfDayChoice(value: unknown): TimeOfDayChoice {
+  if (value === 'automatic' || value === 'dawn' || value === 'day' || value === 'dusk' || value === 'night') return value;
+  throw new TypeError('Expected a time of day choice');
+}
+
 const WEATHER_CHOICES: readonly WeatherChoice[] = ['automatic', 'clear', 'cloudy', 'rain', 'storm', 'fog'];
 
 /** The sky menu's choice: one of the known weathers, or `automatic`. */
@@ -253,6 +284,7 @@ export function toPlacement(value: unknown): EditorPlacement {
   if (r['at'] !== undefined) out.at = toTilePoint(r['at']);
   if (r['from'] !== undefined) out.from = toTilePoint(r['from']);
   if (r['to'] !== undefined) out.to = toTilePoint(r['to']);
+  if (r['along'] !== undefined) out.along = toTileList(r['along']);
   if (r['size'] !== undefined) {
     const size = record(r['size'], 'a size');
     out.size = { w: span(size['w']), h: span(size['h']) };
@@ -310,6 +342,8 @@ export function toDirectorCommand(value: unknown): DirectorCommand {
       return { type: 'set-theme', text: str(r['text']).slice(0, 2000) };
     case 'set-cadence': {
       const cadenceMs = r['cadenceMs'];
+      // Null is Never: the orchestrator is off. A number is a pace, clamped later by the director.
+      if (cadenceMs === null) return { type: 'set-cadence', cadenceMs: null };
       if (typeof cadenceMs !== 'number' || !Number.isFinite(cadenceMs)) {
         throw new TypeError('Expected a cadence in milliseconds');
       }
@@ -401,6 +435,9 @@ export function toPatch(value: unknown): VillagerPatch {
   const chatTitle = record['chatTitle'];
   if (typeof chatTitle === 'string') {
     patch.chatTitle = chatTitle.slice(0, MAX_CHAT_TITLE);
+  }
+  if (typeof record['sharesLibrary'] === 'boolean') {
+    patch.sharesLibrary = record['sharesLibrary'];
   }
   return patch;
 }

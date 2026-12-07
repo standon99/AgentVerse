@@ -5,7 +5,7 @@ import { StarterBuilder, type StarterPlacement, type StarterSkip } from './start
 import { buildFields } from './starter-fields.js';
 import { buildHomes, buildWell, defaultHomes, finishYards, furnishHomes, linkYards, placeChickens } from './starter-homes.js';
 import { animal, cargo, extraProps, prop, type StarterProps } from './starter-props.js';
-import { buildKeep, buildQuarters, buildWatchtower, furnishQuarters } from './starter-quarters.js';
+import { buildKeep, buildLibrary, buildQuarters, buildWatchtower, furnishQuarters } from './starter-quarters.js';
 import { buildStreets, furnishStreets, joinStreets, trimRoadStubs } from './starter-roads.js';
 import { dressBuildingGaps } from './starter-spacing.js';
 import type { Plot } from './starter-plots.js';
@@ -59,6 +59,8 @@ export function buildStarterVillage(source: World, homes: readonly string[] = de
     buildKeep(builder);
     const quarters = buildQuarters(builder);
     const households = buildHomes(builder, homes, crossing);
+    const library = buildLibrary(builder);
+    if (library) quarters.push(library);
     world = builder.world;
     buildWatchtower(builder, crossing);
     buildStatue(builder);

@@ -1,10 +1,11 @@
 import type { ImportBridge } from './chat-import.js';
+import type { LibraryBridge } from './library.js';
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
 import type { ShareContextReply } from './shared-context.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
-import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
+import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, TimeOfDayChoice, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
 export interface CredentialStatus {
   readonly hasApiKey: boolean;
@@ -61,7 +62,7 @@ export interface AppSnapshot {
   readonly credentials: CredentialStatus;
 }
 
-export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look'>> & {
+export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look' | 'sharesLibrary'>> & {
   /** The user's own chat title. Empty text returns the villager to its automatic title. */
   readonly chatTitle?: string;
 };
@@ -126,6 +127,7 @@ export interface WorldBridge {
    */
   setViewVisible(visible: boolean): Promise<void>;
   /** Holds the weather on one kind at once, or (`automatic`) lets it change by itself again from where it is. The hold is saved with the world. */
+  setTimeOfDay(choice: TimeOfDayChoice): Promise<EditReply>;
   setWeather(choice: WeatherChoice): Promise<EditReply>;
   /** Switches between survival and creative at once; saved with the world. */
   setGameMode(mode: GameMode): Promise<EditReply>;
@@ -151,6 +153,27 @@ export interface PerformanceBridge {
   onPerformanceMachine(listener: (machine: PerformanceMachine) => void): () => void;
 }
 
+/**
+ * One reading of this app's own resource use. Null means the host cannot say.
+ * `gpuKnown` is false until the host has decided, so the view can show that it is still measuring.
+ */
+export interface HostUsageSample {
+  readonly cpuPercent: number | null;
+  readonly memoryMb: number | null;
+  readonly gpuPercent: number | null;
+  readonly gpuKnown: boolean;
+}
+
+/**
+ * Resource samples for the performance menu. Nothing is read until `startUsage`, and `stopUsage`
+ * ends the timer and any helper process.
+ */
+export interface UsageBridge {
+  startUsage(): Promise<void>;
+  stopUsage(): Promise<void>;
+  onUsageSample(listener: (sample: HostUsageSample) => void): () => void;
+}
+
 /** What became of adding or removing a villager in the town register. */
 export type VillagerChangeReply =
   | { readonly ok: true; readonly villagerId: VillagerId; readonly summary: string }
@@ -168,12 +191,15 @@ export interface RegisterBridge {
 }
 
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, RegisterBridge, ImportBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge, LibraryBridge {}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
   getPerformanceMachine: 'village:get-performance-machine',
   performanceMachine: 'village:performance-machine',
+  startUsage: 'village:start-usage',
+  stopUsage: 'village:stop-usage',
+  usageSample: 'village:usage-sample',
   getSnapshot: 'village:get-snapshot',
   sendPrompt: 'village:send-prompt',
   resolvePermission: 'village:resolve-permission',
@@ -194,6 +220,7 @@ export const IPC = {
   dropAnimal: 'village:drop-animal',
   availableActions: 'village:available-actions',
   setViewVisible: 'village:set-view-visible',
+  setTimeOfDay: 'village:set-time-of-day',
   setWeather: 'village:set-weather',
   setGameMode: 'village:set-game-mode',
   getDirector: 'village:get-director',
@@ -222,7 +249,11 @@ export const IPC = {
   worldUpdate: 'village:world-update',
   directorUpdate: 'village:director-update',
   placeablesChanged: 'village:placeables-changed',
+  // The village library.
+  getLibrary: 'village:get-library',
+  libraryCommand: 'village:library-command',
+  libraryUpdate: 'village:library-update',
 } as const;
 
 /** Channels the main process pushes on; every other channel is an invoke from the view. */
-export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged] as const;
+export const PUSH_CHANNELS = [IPC.performanceMachine, IPC.usageSample, IPC.agentEvent, IPC.snapshot, IPC.worldUpdate, IPC.directorUpdate, IPC.placeablesChanged, IPC.libraryUpdate] as const;

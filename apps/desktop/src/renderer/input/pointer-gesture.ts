@@ -82,8 +82,14 @@ export class PointerGesture {
   }
 
   down(at: ScreenPoint, button: PointerButton, villagerId: VillagerId | undefined, editor?: EditorPress, animalId?: string): Gesture[] {
-    // A second button pressed mid-drag ends nothing and starts nothing.
-    if (this.press) return [];
+    if (this.press) {
+      // Right-click during a freehand run or area cancels it; other mid-drag secondary presses do nothing.
+      if (button === 'secondary' && this.press.mode === 'draw') {
+        this.press.mode = 'cancelled';
+        return [{ kind: 'cancel-draw' }];
+      }
+      return [];
+    }
     const drawing = editor === 'draw' && button === 'primary';
     this.press = { button, start: at, villagerId, animalId, editor: button === 'primary' ? editor : undefined, last: at, mode: drawing ? 'draw' : 'pending' };
     return drawing ? [{ kind: 'draw-start', at }] : [];

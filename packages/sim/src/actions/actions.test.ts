@@ -134,7 +134,7 @@ describe('actions: preconditions and effects', () => {
     const world = sketchWorld(MEADOW);
     act(world, 'forage');
     finish(world);
-    expect(world.villager('mia')?.inventory).toEqual({});
+    expect(world.villager('mia')?.inventory).toEqual({ berries: 2 });
     expect(kindAt(world, 6, 3)).toBe('bare_bush');
   });
 

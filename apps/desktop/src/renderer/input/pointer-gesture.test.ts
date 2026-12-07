@@ -103,6 +103,14 @@ describe('PointerGesture in the map editor', () => {
     expect(g.move(at(150))).toEqual([]);
   });
 
+  it('right-click during a draw cancels the stroke', () => {
+    const g = new PointerGesture();
+    expect(g.down(at(100), 'primary', undefined, 'draw')).toEqual([{ kind: 'draw-start', at: at(100) }]);
+    expect(g.move(at(140))).toEqual([{ kind: 'draw-move', at: at(140) }]);
+    expect(g.down(at(140), 'secondary', undefined)).toEqual([{ kind: 'cancel-draw' }]);
+    expect(g.up(at(140), 'primary')).toEqual([]);
+  });
+
   it('picks an animal up when it is dragged, and a plain click on one is just a click', () => {
     const gesture = new PointerGesture();
     gesture.down({ x: 10, y: 10 }, 'primary', undefined, undefined, 'a1');

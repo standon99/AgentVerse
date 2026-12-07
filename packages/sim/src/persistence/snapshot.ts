@@ -8,7 +8,7 @@ import type { Point } from '../core/geometry.js';
 import type { VillagerState } from '../villagers/villager.js';
 import type { NatureState } from '../world/nature.js';
 import type { ProtectedZone } from '../world/protection.js';
-import type { DayPhase } from '../world/sim-clock.js';
+import type { ClockState, DayPhase } from '../world/sim-clock.js';
 import type { FeatureView } from '../world/tile-grid.js';
 import type { WeatherState } from '../world/weather.js';
 
@@ -33,7 +33,7 @@ export interface WorldSnapshot {
   readonly width: number;
   readonly height: number;
   readonly theme: WorldTheme;
-  readonly clock: { readonly timeMs: number; readonly dayLengthMs: number; readonly startHour: number };
+  readonly clock: ClockState & { readonly timeMs: number; readonly dayLengthMs: number; readonly startHour: number };
   readonly rngState: number;
   readonly ids: Readonly<Record<string, number>>;
   /** Ground kinds used, and per tile an index into that list. */

@@ -29,9 +29,11 @@ export function contextFromField(profile: Pick<VillagerProfile, 'pendingContext'
  * and which conversation it comes from, then a `The user's message:` line and the text as typed.
  * With no notes, the text is returned as it is. The conversation journal never holds this
  * composed text, only what the user typed.
+ *
+ * @param library the village library's block (see library-context.ts), which goes first when given.
  */
-export function composePrompt(notes: readonly SharedContextNote[], userText: string): string {
-  if (notes.length === 0) return userText;
+export function composePrompt(notes: readonly SharedContextNote[], userText: string, library?: string): string {
+  if (notes.length === 0 && library === undefined) return userText;
   const blocks = notes.map((note) => `${SHARED_CONTEXT_PREFIX}${note.fromName} (from their conversation "${note.title}"):\n${note.text}`);
-  return `${blocks.join('\n\n')}\n\n${USER_MESSAGE_LABEL}\n${userText}`;
+  return `${[...(library !== undefined ? [library] : []), ...blocks].join('\n\n')}\n\n${USER_MESSAGE_LABEL}\n${userText}`;
 }

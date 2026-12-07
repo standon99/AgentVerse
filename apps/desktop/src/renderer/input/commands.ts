@@ -1,4 +1,4 @@
-import type { DirectorCommand, PlacementMode, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
+import type { DirectorCommand, LibraryCommand, PlacementMode, TimeOfDayChoice, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
@@ -48,6 +48,7 @@ export interface VillageCommands {
   'villager.cancelCarry': NoArgs;
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
   'villager.cancelTask': OnVillager;
+  'world.setTimeOfDay': { readonly choice: TimeOfDayChoice };
   /** Ask the world for something with the user's authority; the result shows as a notice. */
   'world.submit': { readonly request: WorldIntentRequest };
   /** The menu of things to do on a tree, rock, water or open ground under a screen point. */
@@ -59,6 +60,10 @@ export interface VillageCommands {
   /** Open or close the orchestrator panel (the town hall). */
   'director.toggle': NoArgs;
   'director.command': { readonly command: DirectorCommand };
+  /** Open or close the library panel (a click on the library building). */
+  'library.toggle': NoArgs;
+  /** Add, remove or clear facts from the library panel; a refused add shows in the panel. */
+  'library.command': { readonly command: LibraryCommand };
   'credentials.save': { readonly key: string };
   'credentials.clear': NoArgs;
   /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
@@ -67,6 +72,8 @@ export interface VillageCommands {
   'camera.zoomStep': { readonly direction: 'in' | 'out' };
   /** Back to the starting zoom (the 0 key). */
   'camera.zoomReset': NoArgs;
+  /** Turn village sounds on or off (the M key and the speaker button). */
+  'audio.toggle': NoArgs;
   'camera.pan': { readonly dx: number; readonly dy: number };
   /** The pan was let go; a brisk one carries on a little and slows down. */
   'camera.panEnd': NoArgs;

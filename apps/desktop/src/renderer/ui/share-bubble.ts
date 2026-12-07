@@ -55,11 +55,14 @@ export class ShareBubble {
           'button small',
         );
         if (!choice.enabled) {
-          // Dimmed in place, with the reason as its tooltip.
           control.disabled = true;
           control.title = choice.reason ?? '';
         }
-        return control;
+        const row = el('div', { className: 'share-choice' }, control);
+        if (!choice.enabled && choice.reason) {
+          row.append(el('p', { className: 'muted small share-choice-reason', text: choice.reason }));
+        }
+        return row;
       }),
     );
     this.element.hidden = false;

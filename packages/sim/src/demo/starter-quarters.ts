@@ -26,6 +26,15 @@ export function buildQuarters(builder: StarterBuilder): Plot[] {
   return plots;
 }
 
+/**
+ * The library, on its own plot near the square. Built after the homes, so it only
+ * takes room nothing else needed; on a crowded map any free plot near the square will do.
+ */
+export function buildLibrary(builder: StarterBuilder): Plot | undefined {
+  const { square } = builder;
+  return buildPlot(builder, 'library', [...nearby(offset(square, 9, -6), 14), ...nearby(square, 30)], 19);
+}
+
 export function buildKeep(builder: StarterBuilder): void {
   const target = offset(builder.square, -15, -6);
   const options = nearby(target, 22);
@@ -69,6 +78,9 @@ export function furnishQuarters(builder: StarterBuilder, plots: readonly Plot[],
       prop(builder, 'hay_bale', left);
       prop(builder, 'hay_bale', offset(left, -1, 0));
       cargo(builder, props, right, true);
+    } else if (plot.id === 'library') {
+      prop(builder, 'bench', left);
+      prop(builder, props.flower_planter, right, 1);
     } else if (plot.id === 'workshop') {
       prop(builder, props.woodpile, right);
       prop(builder, 'bench', left);

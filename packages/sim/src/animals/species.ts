@@ -11,6 +11,8 @@ export interface SpeciesDefinition {
   readonly roam: number;
   /** May enter shallow and deep water, and prefers it. */
   readonly swims: boolean;
+  /** Roams freely and cannot be tended. */
+  readonly wild?: boolean;
 }
 
 export const STOCK_SPECIES: readonly SpeciesDefinition[] = [
@@ -20,6 +22,8 @@ export const STOCK_SPECIES: readonly SpeciesDefinition[] = [
   { id: 'dog', title: 'Dog', tilesPerSecond: 2.4, roam: 10, swims: false },
   { id: 'cat', title: 'Cat', tilesPerSecond: 1.8, roam: 8, swims: false },
   { id: 'duck', title: 'Duck', tilesPerSecond: 1.2, roam: 6, swims: true },
+  { id: 'rabbit', title: 'Rabbit', tilesPerSecond: 1.8, roam: 2, swims: false, wild: true },
+  { id: 'fox', title: 'Fox', tilesPerSecond: 2, roam: 5, swims: false, wild: true },
 ];
 
 /** Most animals the world holds at once. */

@@ -26,7 +26,7 @@ const TIMES = [-50, 0, 1, 99, 110, 149, 150, 151, 199, 200, 399, 400, 650, 651, 
 
 describe('animals, ported from the reference', () => {
   it('has art for every species the simulation has', () => {
-    for (const species of ['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck']) {
+    for (const species of ['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck', 'rabbit', 'fox']) {
       expect(animals[species], species).toBeDefined();
       expect(manifest.themes['medieval']?.animals?.[species], species).toBeDefined();
     }

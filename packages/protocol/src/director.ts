@@ -12,7 +12,7 @@ export type DirectorBrain =
   /** A local server speaking the OpenAI chat-completions API (Ollama, llama.cpp, LM Studio). */
   | { readonly kind: 'local'; readonly baseUrl: string; readonly model: string };
 
-export type DirectorStateName = 'paused' | 'hidden' | 'limited' | 'planning' | 'waiting';
+export type DirectorStateName = 'off' | 'paused' | 'hidden' | 'limited' | 'planning' | 'waiting';
 
 export interface DirectorInstructionView {
   readonly id: string;
@@ -55,11 +55,15 @@ export interface DirectorView {
   /** Label of the model in use ("scripted", "claude-haiku-5-5", "local qwen3.5:4b"). */
   readonly model: string;
   readonly brain: DirectorBrain;
-  /** When it next looks at the world on its own; null while paused or hidden. */
+  /** When it next looks at the world on its own; null while off, paused or hidden. */
   readonly nextCheckAt: number | null;
-  /** Set while an hourly call limit or daily token budget holds it back. */
+  /** Set while an hourly call limit or a daily token budget holds it back. */
   readonly limit: string | null;
-  readonly cadenceMs: number;
+  /**
+   * How often it may look, in milliseconds. Null means Never: the orchestrator is off and must
+   * not plan, call a model, assign work or spend anything until a real pace is chosen.
+   */
+  readonly cadenceMs: number | null;
   readonly theme: string;
   readonly instructions: readonly DirectorInstructionView[];
   readonly lastPlan: DirectorPlanView | null;
@@ -74,5 +78,5 @@ export type DirectorCommand =
   | { readonly type: 'instruct'; readonly text: string }
   | { readonly type: 'remove-instruction'; readonly id: string }
   | { readonly type: 'set-theme'; readonly text: string }
-  | { readonly type: 'set-cadence'; readonly cadenceMs: number }
+  | { readonly type: 'set-cadence'; readonly cadenceMs: number | null }
   | { readonly type: 'set-brain'; readonly brain: DirectorBrain };

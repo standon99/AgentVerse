@@ -39,6 +39,14 @@ function mayStand(world: World, species: string, x: number, y: number): boolean 
   const kind = f === undefined ? undefined : world.kinds.features.get(f.kind);
   if (kind?.blocksMovement === true) return false;
   if (kind !== undefined && ['wall', 'fence', 'gate'].some((t) => kind.tags.includes(t))) return false;
+  if (world.kinds.species.get(species)?.wild) {
+    const ground = world.map.groundAt(x, y);
+    if (world.map.waterAt(x, y) > 0 || kind?.tags.includes('building')) return false;
+    if (ground === 'grass' || ground === 'meadow' || (species === 'fox' && ground === 'dirt')) return true;
+    return species === 'rabbit' && ground === 'tilled_soil' && f === undefined &&
+      [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) =>
+        nx !== undefined && ny !== undefined && world.map.inBounds(nx, ny) && ['grass', 'meadow'].includes(world.map.groundAt(nx, ny)));
+  }
   if (world.map.waterAt(x, y) > 0) return world.kinds.species.get(species)?.swims === true || kind?.crossesWater === true;
   return true;
 }
@@ -49,8 +57,8 @@ type Planned = Extract<SimEvent, { type: 'animalMovementPlanned' }>;
 describe('species are data', () => {
   it('the stock species: how far each roams, which swims', () => {
     const by = Object.fromEntries(STOCK_SPECIES.map((s) => [s.id, s]));
-    expect(Object.keys(by)).toEqual(['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck']);
-    expect(STOCK_SPECIES.map((s) => s.roam)).toEqual([3, 5, 5, 10, 8, 6]);
+    expect(Object.keys(by)).toEqual(['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck', 'rabbit', 'fox']);
+    expect(STOCK_SPECIES.map((s) => s.roam)).toEqual([3, 5, 5, 10, 8, 6, 2, 5]);
     expect(STOCK_SPECIES.filter((s) => s.swims).map((s) => s.id)).toEqual(['duck']);
     for (const s of STOCK_SPECIES) {
       expect(s.title.length).toBeGreaterThan(0);
@@ -65,7 +73,7 @@ describe('species are data', () => {
       expect(world.placeables.get(s.id)).toMatchObject({ category: 'animals', instant: true, cost: {}, workMs: 0, forms: ['near', 'at'], becomes: { animal: s.id }, custom: false });
     }
     const listed = world.describePlaceables();
-    expect(listed.placeables.filter((p) => p.category === 'animals').map((p) => p.id)).toEqual(['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck']);
+    expect(listed.placeables.filter((p) => p.category === 'animals').map((p) => p.id)).toEqual(['chicken', 'sheep', 'cow', 'dog', 'cat', 'duck', 'rabbit', 'fox']);
     expect(JSON.stringify(listed.placementSchema)).toContain('"duck"');
     // Another theme's species is one more registry entry, and one more placeable.
     const kinds = sketchWorld(FIELD).kinds;
@@ -337,6 +345,7 @@ describe('a pen keeps animals in while villagers come and go', () => {
       if (inside(mia?.x ?? 0, mia?.y ?? 0)) villagerInPen++;
       if (gate !== undefined && mia?.x === gate.x && mia.y === gate.y) villagerOnGate++;
       for (const a of world.animals()) {
+        if (world.kinds.species.get(a.species)?.wild) continue;
         if (!inside(a.x, a.y)) escaped++;
         seen.add(`${a.id}:${a.x},${a.y}`);
         if (a.state === 'walking') walking++;
@@ -505,7 +514,7 @@ describe('no animal is ever where it may not stand', () => {
         const home = `${a.home.x},${a.home.y}`;
         if (homes.get(a.id) !== undefined && homes.get(a.id) !== home) displaced.add(a.id);
         homes.set(a.id, home);
-        if (!displaced.has(a.id)) expect(Math.max(Math.abs(a.x - a.home.x), Math.abs(a.y - a.home.y)), `${a.species} ${a.id} at ${a.x},${a.y} home ${home}`).toBeLessThanOrEqual(roam);
+        if (!world.kinds.species.get(a.species)?.wild && !displaced.has(a.id)) expect(Math.max(Math.abs(a.x - a.home.x), Math.abs(a.y - a.home.y)), `${a.species} ${a.id} at ${a.x},${a.y} home ${home}`).toBeLessThanOrEqual(roam);
       }
     };
     for (let t = 0; t < 15 * MIN; t += 250) {

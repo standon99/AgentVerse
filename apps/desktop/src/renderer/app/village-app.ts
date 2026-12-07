@@ -1,3 +1,4 @@
+import { cargoLayout } from '../game/cargo-layout.js';
 import type { AppBridge, TilePoint, VillagerActivity, VillagerChangeReply, VillagerId, VillagerView, WorldIntentRequest } from '@agentverse/protocol';
 import type { AnimalArt } from '../art/animal-art.js';
 import { animalPose } from '../art/animals.js';
@@ -10,6 +11,7 @@ import { SteppedGlide } from '../editor/stepped.js';
 import { Camera, steppedLevel } from '../game/camera.js';
 import type { WeatherAmbience } from '../scene/weather-layer.js';
 import type { DirectorState } from '../game/director-state.js';
+import type { LibraryState } from '../game/library-state.js';
 import { choosePose, directionOf, PoseSwitcher, type ActionClips, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
 import { animalWorldActions, groundWorldActions, LEISURE_ACTIONS, villagerMenuEntries } from '../game/world-actions.js';
@@ -29,14 +31,18 @@ import type { ConversationBubble } from '../ui/conversation-bubble.js';
 import { latestResult } from '../ui/conversation-model.js';
 import type { DirectorPanel } from '../ui/director-panel.js';
 import { PERFORMANCE_LEVELS, type PerformanceLevel } from '../game/performance.js';
+import { strikeFrameOf } from '../audio/events.js';
+import type { VillageSound } from '../audio/engine.js';
 import type { EditorButton } from '../ui/editor-button.js';
 import type { EditorPanel } from '../ui/editor-panel.js';
 import { GhostCard, ghostCardContent } from '../ui/ghost-card.js';
 import type { GhostHit } from '../scene/ghosts.js';
 import type { InlineConfirm } from '../ui/inline-confirm.js';
+import type { LibraryPanel } from '../ui/library-panel.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import type { ShareBubble } from '../ui/share-bubble.js';
 import { shareChoices } from '../ui/share-choices.js';
+import { runShareContext, sharePairs } from './share-context.js';
 import { SearchBar } from '../ui/search-bar.js';
 import type { SearchResult } from '../ui/search-model.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
@@ -135,6 +141,9 @@ export interface VillageAppDeps {
   readonly chat: ChatPanel;
   readonly settings: SettingsPanel;
   readonly directorPanel: DirectorPanel;
+  /** The village library and its panel, opened by clicking the library building. */
+  readonly library?: LibraryState;
+  readonly libraryPanel?: LibraryPanel;
   /** The map editor: its behaviour, its pane, the button that opens it and its small confirm. */
   readonly editor: EditorController;
   readonly editorPanel: EditorPanel;
@@ -148,8 +157,12 @@ export interface VillageAppDeps {
   /** Monotonic local time, for throttles and timers. */
   readonly localNow: () => number;
   readonly performanceLevel: () => PerformanceLevel;
+  /** Village sounds, driven once a frame from the pose on screen. */
+  readonly sound?: VillageSound;
   /** Whether the user asked the system for less motion: the camera then never glides. */
   readonly reducedMotion: () => boolean;
+  /** The tile the view starts on instead of the middle of the village (the preview's `?at=`). */
+  readonly startAt?: TilePoint;
 }
 
 /**
@@ -193,6 +206,9 @@ export class VillageApp implements HitTester {
   private readonly ghostCard: GhostCard;
   private readonly search: SearchBar;
   private searchDestination: VillagerId | undefined;
+  /** Viewport size this frame, so a blow's loudness does not allocate a point. */
+  private viewW = 0;
+  private viewH = 0;
 
   constructor(private readonly deps: VillageAppDeps) {
     this.ghostCard = new GhostCard(deps.bubbleLayer);
@@ -238,6 +254,8 @@ export class VillageApp implements HitTester {
   frame(deltaMs: number): void {
     const { scene, pointer, conversation, world } = this.deps;
     const viewport = scene.viewportSize;
+    this.viewW = viewport.width;
+    this.viewH = viewport.height;
     const map = scene.worldPixels;
     this.camera.keepInView({ minX: 0, minY: 0, maxX: map.width, maxY: map.height }, viewport.width, viewport.height);
     this.camera.advance(this.deps.localNow());
@@ -298,6 +316,7 @@ export class VillageApp implements HitTester {
     };
     scene.drawSky(deltaMs, world.weather, world.dayPhase, weatherAmbience);
     const { search } = this;
+    this.deps.sound?.tick(deltaMs, world.weather, world.dayPhase);
     scene.searchMarkers.draw(search.matches, search.hovered, search.selected, this.camera.zoom, localNow, ambience.reducedMotion, (id) => {
       const anchors = scene.searchAnchors(id);
       if (!anchors) return undefined;
@@ -415,6 +434,11 @@ export class VillageApp implements HitTester {
     return editor.tool === 'erase' && !this.villagerAt(point) && (this.animalAt(point) !== undefined || this.featureUnder(point) !== undefined);
   }
 
+  /** Whether the library building is drawn under a screen point, so a click there opens the library. */
+  libraryAt(point: ScreenPoint): boolean {
+    return this.deps.libraryPanel !== undefined && this.featureUnder(point)?.kind === 'library';
+  }
+
   /** The feature drawn under a screen point: its pixels first (a tree's canopy), then the tiles of its footprint. */
   private featureUnder(point: ScreenPoint): WorldFeature | undefined {
     const { scene, world } = this.deps;
@@ -434,7 +458,7 @@ export class VillageApp implements HitTester {
    * As the editor or Town hall slides, shift toward the centre of the uncovered map.
    */
   private keepCentreClear(viewportWidth: number): void {
-    const covered = Math.max(this.deps.editorPanel.coveredWidth(viewportWidth), this.deps.directorPanel.coveredWidth(viewportWidth));
+    const covered = Math.max(this.deps.editorPanel.coveredWidth(viewportWidth), this.deps.directorPanel.coveredWidth(viewportWidth), this.deps.libraryPanel?.coveredWidth(viewportWidth) ?? 0);
     const shift = -Math.round(covered / 2);
     if (shift === this.panelShift) return;
     // The pane is sliding: keep drawing at full rate until it has settled.
@@ -462,9 +486,10 @@ export class VillageApp implements HitTester {
   private frameEditor(deltaMs: number, localNow: number, pointer: ScreenPoint | undefined, cursorTile: TilePoint | undefined, viewport: { width: number; height: number }, open: { width: number; height: number }): void {
     const { editor, scene } = this.deps;
     const instant = this.deps.reducedMotion();
+    const zoom = this.camera.zoom;
     if (!editor.active) {
-      scene.editor.setGhost(undefined, localNow, instant);
-      scene.editor.setHighlight(undefined, localNow);
+      scene.editor.setGhost(undefined, localNow, instant, zoom);
+      scene.editor.setHighlight(undefined, localNow, zoom);
       this.endLift();
       return;
     }
@@ -478,9 +503,9 @@ export class VillageApp implements HitTester {
     }
     if (pointer) this.lastPointerWorld = this.camera.screenToWorld(pointer);
     this.frameLift(localNow, instant);
-    scene.editor.setGhost(editor.ghost(), localNow, instant);
-    scene.editor.setHighlight(editor.highlight(), localNow);
-    scene.editor.update(localNow, instant);
+    scene.editor.setGhost(editor.ghost(), localNow, instant, zoom);
+    scene.editor.setHighlight(editor.highlight(), localNow, zoom);
+    scene.editor.update(localNow, instant, zoom);
   }
 
   /** A carried feature rides the pointer with its shadow on the ground; on release it settles on the tile or goes back. */
@@ -616,11 +641,41 @@ export class VillageApp implements HitTester {
     slot.poses.apply(this.pose, this.deps.animations, simNow);
     // Sitting on a bench, the feet rest at the bench's front edge, a little lower than standing (the manifest's `seat`).
     if (this.pose.animation === 'sit' && action?.actionId === 'sit_bench' && !sample.moving && agent === 'none') slot.feet.y += BENCH_SEAT_DROP;
+    this.hearSwing(slot);
     const sheet = slot.sheet;
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
-    scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
+    const cart = track.cargo?.cart;
+    const trail = cart ? track.motion.trail(simNow, cart.at) : undefined;
+    const layout = track.cargo && (track.cargo.bag || cart)
+      ? cargoLayout(slot.feet, facing, sample.moving, this.pose.frame, trail && feetPixel(trail.x, trail.y)) : undefined;
+    scene.drawVillager(slot.id, {
+      feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow),
+      ...(layout && track.cargo?.bag ? { bag: { ...layout.bag, level: track.cargo.bag } } : {}),
+      ...(layout && cart ? { cart: { ...layout.cart, frame: cart.frame } } : {}),
+    }, localNow);
     this.followGhosts(slot, view, slot.feet, 0, false);
+  }
+
+  /** Chop and mine blows for the pose just chosen. Nothing is allocated on a quiet frame. */
+  private hearSwing(slot: VillagerSlot): void {
+    const sound = this.deps.sound;
+    if (!sound) return;
+    const frames = this.deps.animations[this.pose.animation]?.frames;
+    const zoom = this.camera.zoom;
+    const tool = this.pose.tool;
+    sound.hearWork(
+      slot.id,
+      tool === 'tool.axe' ? 'chop' : tool === 'tool.pickaxe' ? 'mine' : 'none',
+      this.pose.frame,
+      frames?.length ?? 0,
+      frames ? strikeFrameOf(frames) : -1,
+      slot.feet.x * zoom + this.camera.originX,
+      (slot.feet.y - VILLAGER_BODY.height * 0.5) * zoom + this.camera.originY,
+      zoom,
+      this.viewW,
+      this.viewH,
+    );
   }
 
   /** Keeps a view slot and a scene sprite for every animal in the world. */
@@ -738,7 +793,13 @@ export class VillageApp implements HitTester {
     const body = held ? (sheet?.splitFrame('body', 'hop', 's', CARRIED_FRAME) ?? sheet?.frame('hop', null, 's', CARRIED_FRAME)) : sheet?.frame('idle', null, 's', 0);
     const shadow = held ? sheet?.splitFrame('shadow', 'idle', 's', 0) : undefined;
     const view = state.villager(slot.id);
-    scene.drawVillager(slot.id, { feet, frame: body, shadow, lift: held ? CARRY_LIFT : 0, onTop: held, sleeping: view?.activity === 'dormant', old: false }, localNow);
+    const lift = held ? CARRY_LIFT : 0;
+    const level = world.villager(slot.id)?.cargo?.bag;
+    const bag = level ? { ...cargoLayout({ x: feet.x, y: feet.y - lift }, 's', false, 0).bag, level } : undefined;
+    scene.drawVillager(slot.id, {
+      feet, frame: body, shadow, lift, onTop: held, sleeping: view?.activity === 'dormant', old: false,
+      ...(bag === undefined ? {} : { bag }),
+    }, localNow);
     this.followGhosts(slot, view, feet, held ? CARRY_LIFT : 0, held);
     // Held over another villager, the ring under it replaces the marker on the ground: letting go shares context.
     const target = held ? this.shareTargetAt(carry.screen, slot.id) : undefined;
@@ -864,7 +925,7 @@ export class VillageApp implements HitTester {
       return;
     }
     if (!this.centred && mapWidth > 0) {
-      const centre = this.deps.world.centre;
+      const centre = this.deps.startAt ?? this.deps.world.centre;
       this.camera.centerOn(feetPixel(centre.x, centre.y), viewport.width, viewport.height);
       this.centred = true;
     }
@@ -893,6 +954,7 @@ export class VillageApp implements HitTester {
       this.deps.settings.coveredWidth(viewportWidth),
       this.deps.directorPanel.coveredWidth(viewportWidth),
       this.deps.editorPanel.coveredWidth(viewportWidth),
+      this.deps.libraryPanel?.coveredWidth(viewportWidth) ?? 0,
     );
   }
 
@@ -1155,18 +1217,20 @@ export class VillageApp implements HitTester {
     commands.register('villager.update', { run: ({ villagerId, patch }) => bridge.updateVillager(villagerId, patch) });
     commands.register('villager.discardContext', { run: ({ villagerId }) => bridge.discardContext(villagerId) });
     commands.register('villager.shareContext', {
-      run: async ({ carriedId, targetId, direction }) => {
-        const pairs: readonly (readonly [VillagerId, VillagerId])[] =
-          direction === 'carried-tells-target' ? [[carriedId, targetId]] : direction === 'target-tells-carried' ? [[targetId, carriedId]] : [[carriedId, targetId], [targetId, carriedId]];
-        for (const [from, to] of pairs) {
-          const reply = await bridge.shareContext(from, to);
-          if (reply.ok) {
-            this.deps.toasts.show(`${view(from)?.profile.name ?? 'A villager'} shared their context with ${view(to)?.profile.name ?? 'another villager'}.`, 'info');
-          } else {
-            this.deps.toasts.show(reply.reason, 'refusal');
-          }
-        }
-      },
+      run: ({ carriedId, targetId, direction }) =>
+        runShareContext(
+          {
+            shareContext: (from, to) => bridge.shareContext(from, to),
+            nameOf: (id) => view(id)?.profile.name,
+            toast: (text, tone) => this.deps.toasts.show(text, tone),
+            // Show the "Has context from" note at once in the listener's conversation.
+            showReceived: (listenerId) => {
+              this.closeTransientUi();
+              this.deps.conversation.open(listenerId);
+            },
+          },
+          sharePairs(direction, carriedId, targetId),
+        ),
     });
     commands.register('credentials.save', { run: async ({ key }) => void (await bridge.setApiKey(key)) });
     commands.register('credentials.clear', { run: async () => void (await bridge.clearApiKey()) });
@@ -1208,6 +1272,12 @@ export class VillageApp implements HitTester {
       },
     });
 
+    commands.register('world.setTimeOfDay', {
+      run: async ({ choice }) => {
+        const reply = await bridge.setTimeOfDay(choice);
+        if (!reply.ok) this.deps.toasts.show(reply.reason, 'refusal');
+      },
+    });
     commands.register('world.submit', {
       run: async ({ request }) => this.report(await bridge.submitIntent(request)),
     });
@@ -1239,6 +1309,31 @@ export class VillageApp implements HitTester {
 
     commands.register('director.command', {
       run: async ({ command }) => this.deps.director.set(await bridge.directorCommand(command)),
+    });
+
+    // The village library: its panel, the owner's own facts, and a notice when a villager adds one.
+    commands.register('library.toggle', {
+      run: () => {
+        const panel = this.deps.libraryPanel;
+        if (!panel) return;
+        if (panel.isOpen) {
+          panel.close();
+          return;
+        }
+        this.closeTransientUi();
+        this.closeSidePanels();
+        panel.open();
+      },
+    });
+    commands.register('library.command', {
+      run: async ({ command }) => {
+        const reply = await bridge.libraryCommand(command);
+        this.deps.library?.set(reply.view);
+        this.deps.libraryPanel?.showRefusal(reply.refusal);
+      },
+    });
+    this.deps.library?.subscribe((update) => {
+      if (update.addedBy !== undefined) this.deps.toasts.show(`${update.addedBy} added a fact to the library`, 'info');
     });
 
     // The town register: who lives in the village. Refusals come back as plain notices.
@@ -1477,6 +1572,7 @@ export class VillageApp implements HitTester {
     this.deps.settings.close();
     this.deps.directorPanel.close();
     this.deps.editorPanel.close();
+    this.deps.libraryPanel?.close();
   }
 
   /** Closes menus, pop-ups, the conversation bubble and hover bubbles. Panels stay open. */

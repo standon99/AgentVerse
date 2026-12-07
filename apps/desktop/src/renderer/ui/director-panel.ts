@@ -5,12 +5,15 @@ import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import {
   CADENCE_CHOICES,
+  cadenceFromOption,
+  cadenceOptionValue,
   describeBrain,
   describeDirectorState,
   describeProgress,
   formatCost,
   formatTokens,
   nearestCadence,
+  ORCHESTRATOR_OFF_TEXT,
 } from './director-format.js';
 import { button, el, formatClock } from './dom.js';
 import { SidePanel } from './side-panel.js';
@@ -36,6 +39,7 @@ export class DirectorPanel {
   private readonly panel: SidePanel;
   private readonly playButton: HTMLButtonElement;
   private readonly cadence: HTMLSelectElement;
+  private readonly offNote: HTMLParagraphElement;
   private readonly instruction: HTMLTextAreaElement;
   private readonly instructions: HTMLUListElement;
   private readonly message: HTMLParagraphElement;
@@ -66,8 +70,13 @@ export class DirectorPanel {
     this.panel.setTitle('Town hall');
 
     this.playButton = button('Play', () => this.send(this.director.current?.playing ? { type: 'pause' } : { type: 'play' }), 'button primary');
-    this.cadence = el('select', { attrs: { 'aria-label': 'How often it acts' } }, ...CADENCE_CHOICES.map((c) => el('option', { text: c.label, attrs: { value: String(c.ms) } })));
-    this.cadence.addEventListener('change', () => this.send({ type: 'set-cadence', cadenceMs: Number(this.cadence.value) }));
+    this.cadence = el('select', { attrs: { 'aria-label': 'How often it acts' } }, ...CADENCE_CHOICES.map((c) => el('option', { text: c.label, attrs: { value: cadenceOptionValue(c.ms) } })));
+    this.cadence.addEventListener('change', () => {
+      const cadenceMs = cadenceFromOption(this.cadence.value);
+      if (cadenceMs !== undefined) this.send({ type: 'set-cadence', cadenceMs });
+    });
+    this.offNote = el('p', { className: 'muted small', text: ORCHESTRATOR_OFF_TEXT });
+    this.offNote.hidden = true;
 
     this.instruction = el('textarea', { className: 'director-prompt', attrs: { rows: '2', placeholder: 'For example: dam the stream, then replant the forest', 'aria-label': 'Instruction' } });
     this.instruction.maxLength = 300;
@@ -115,7 +124,7 @@ export class DirectorPanel {
 
     this.panel.body.append(
       register.element,
-      el('section', { className: 'settings-section' }, el('div', { className: 'director-controls' }, this.playButton, this.cadence), this.message),
+      el('section', { className: 'settings-section' }, el('div', { className: 'director-controls' }, this.playButton, this.cadence), this.offNote, this.message),
       el(
         'section',
         { className: 'settings-section' },
@@ -243,13 +252,15 @@ export class DirectorPanel {
     const view = this.director.current;
     if (!view || !this.panel.isOpen) return;
     this.renderStatus();
-    this.playButton.textContent = view.playing ? 'Pause' : 'Play';
-    this.playButton.className = view.playing ? 'button' : 'button primary';
-    if (document.activeElement !== this.cadence) this.cadence.value = String(nearestCadence(view.cadenceMs));
+    const off = view.cadenceMs === null;
+    this.playButton.disabled = off;
+    this.playButton.textContent = off ? 'Off' : view.playing ? 'Pause' : 'Play';
+    this.playButton.className = off || view.playing ? 'button' : 'button primary';
+    if (document.activeElement !== this.cadence) this.cadence.value = cadenceOptionValue(nearestCadence(view.cadenceMs));
     this.brainNow.textContent = `Now: ${describeBrain(view.brain)}`;
 
     const tone = view.lastMessage?.tone;
-    this.message.hidden = !view.lastMessage;
+    this.message.hidden = off || !view.lastMessage;
     this.message.className = tone === 'error' ? 'notice director-message' : 'muted small director-message';
     this.message.textContent = view.lastMessage ? `${formatClock(new Date(view.lastMessage.at).toISOString())}: ${view.lastMessage.text}` : '';
 
@@ -277,7 +288,10 @@ export class DirectorPanel {
   private renderStatus(): void {
     const view = this.director.current;
     if (!view) return;
-    this.panel.setSubtitle(describeDirectorState(view, Date.now()), view.state === 'limited' ? 'alert' : 'normal');
+    const off = view.cadenceMs === null;
+    this.offNote.hidden = !off;
+    // The muted line under the controls is the off explanation, so the header does not repeat it.
+    this.panel.setSubtitle(off ? '' : describeDirectorState(view, Date.now()), view.state === 'limited' ? 'alert' : 'normal');
   }
 
   private renderPlan(view: DirectorView): void {

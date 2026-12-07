@@ -44,6 +44,7 @@ export const DEFAULT_GLYPHS: GlyphTable = {
     house: 'j',
     courtyard_house: 'z',
     workshop: 'K',
+    library: '0',
     watchtower: 'U',
     stone_keep: 'Z',
     quarry: 'q',
@@ -71,7 +72,7 @@ export const DEFAULT_GLYPHS: GlyphTable = {
   shallowWater: '~',
   deepWater: '=',
   villager: '@',
-  animals: { chicken: 'c', sheep: 'e', cow: 'w', dog: 'd', cat: 'k', duck: 'u' },
+  animals: { chicken: 'c', sheep: 'e', cow: 'w', dog: 'd', cat: 'k', duck: 'u', rabbit: 'n', fox: 'l' },
   unknown: '?',
 };
 

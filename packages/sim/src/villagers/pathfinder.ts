@@ -1,7 +1,7 @@
 import { ALL_DIRECTIONS, octile, type Point } from '../core/geometry.js';
 import { MinHeap } from '../core/min-heap.js';
 import type { KindRegistries } from '../world/kinds.js';
-import type { TileGrid } from '../world/tile-grid.js';
+import type { MapView } from '../world/map-view.js';
 
 /** What walking costs on each tile. */
 export interface Walkability {
@@ -20,15 +20,15 @@ export const SHALLOW_WATER_COST = 2.5;
 
 /**
  * Walking costs read from the live world. Blocking features stop villagers, and so does water of
- * any depth: only a bridge, or a dam (its dry crest and its shallow spillway), gets them across.
+ * any depth. Bridges and completed dam crests provide crossings.
  */
 export class WorldWalkability implements Walkability {
   readonly width: number;
   readonly height: number;
-  private readonly grid: TileGrid;
+  private readonly grid: MapView;
   private readonly kinds: KindRegistries;
 
-  constructor(grid: TileGrid, kinds: KindRegistries) {
+  constructor(grid: MapView, kinds: KindRegistries) {
     this.grid = grid;
     this.kinds = kinds;
     this.width = grid.width;
@@ -46,10 +46,9 @@ export class WorldWalkability implements Walkability {
     const feature = this.grid.featureAt(x, y);
     const kind = feature === undefined ? undefined : this.kinds.features.get(feature.kind);
     if (kind?.blocksMovement === true) return Infinity;
+    if (feature?.kind === 'dam' && feature.dam?.holding === true) return this.minCost;
     if (this.grid.waterAt(x, y) > 0) {
       if (kind?.crossesWater === true) return this.minCost;
-      // The spillway is shallow water over the opening; the rest of the dam is dry and never gets here.
-      if (kind?.blocksWater === true) return this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;
       return Infinity;
     }
     return this.kinds.ground.get(this.grid.groundAt(x, y))?.walkCost ?? 1;

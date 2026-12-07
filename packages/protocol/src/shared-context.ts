@@ -1,3 +1,5 @@
+import { LIBRARY_CONTEXT_PREFIX } from './library.js';
+
 /**
  * Sharing context between villagers: what one villager tells another travels as a short briefing
  * note, kept with the listener until its next prompt. Types and the one shared piece of wording
@@ -39,7 +41,8 @@ export const SHARED_CONTEXT_PREFIX = 'Context shared by ';
  * simulated agents use it so their replies answer the user, not the notes' wording.
  */
 export function userMessageOf(prompt: string): string {
-  if (!prompt.startsWith(SHARED_CONTEXT_PREFIX)) {
+  // A turn's library block also comes before the user's message.
+  if (!prompt.startsWith(SHARED_CONTEXT_PREFIX) && !prompt.startsWith(LIBRARY_CONTEXT_PREFIX)) {
     return prompt;
   }
   const marker = `\n${USER_MESSAGE_LABEL}\n`;

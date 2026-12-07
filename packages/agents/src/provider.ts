@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionDecision, PermissionRequestId, ProviderId, VillagerProfile } from '@agentverse/protocol';
+import type { AgentEvent, AgentLibraryAccess, PermissionDecision, PermissionRequestId, ProviderId, VillagerProfile } from '@agentverse/protocol';
 import type { PermissionBroker } from './permission-broker.js';
 
 /** Everything a provider needs to open a session. Internal to this package. */
@@ -14,6 +14,8 @@ export interface OpenSessionParams {
   readonly emit: (event: AgentEvent) => void;
   /** The only way a provider may get a tool call approved. */
   readonly permissions: PermissionBroker;
+  /** The village library, when the host has one. Check `enabledFor` before offering it: off means off. */
+  readonly library?: AgentLibraryAccess;
 }
 
 /** Opens or resumes conversations for one kind of agent. */

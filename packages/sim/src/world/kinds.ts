@@ -308,6 +308,7 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   { ...built('house', 'house', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('courtyard_house', 'courtyard house', ['building', 'shelter', 'home', 'built'], true), footprint: { w: 4, h: 3 } },
   { ...built('workshop', 'workshop', ['building', 'shelter', 'built'], true), footprint: { w: 3, h: 2 } },
+  { ...built('library', 'library', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 3, h: 2 } },
   { ...built('watchtower', 'watchtower', ['building', 'shelter', 'built'], true), footprint: { w: 2, h: 2 } },
   { ...built('stone_keep', 'stone keep', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 4 } },
   { ...built('fountain', 'fountain', ['built', 'monument'], true), footprint: { w: 2, h: 2 } },
@@ -368,8 +369,8 @@ function built(id: string, label: string, tags: readonly string[], blocksMovemen
 }
 
 export const DEFAULT_ITEM_KINDS: readonly ItemKind[] = [
-  { id: 'wood', label: 'wood', carryLimit: 12 },
-  { id: 'stone', label: 'stone', carryLimit: 12 },
+  { id: 'wood', label: 'wood', carryLimit: 8 },
+  { id: 'stone', label: 'stone', carryLimit: 8 },
   { id: 'fish', label: 'fish', carryLimit: 6 },
   { id: 'berries', label: 'berries', carryLimit: 8 },
   { id: 'food', label: 'food', carryLimit: 9 },

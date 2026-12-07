@@ -239,9 +239,16 @@ describe('previews', () => {
   it('draws the gate in a wall run and the bridge in a road, as the simulation planned them', async () => {
     const { controller, bridge } = await editor();
     bridge.previewReply = (request) => {
-      const to = request.to ?? { x: 0, y: 0 };
-      const tiles = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 5, y: 3 }, { x: to.x, y: to.y }];
-      return { ok: true, tiles, tileKinds: request.placeable === 'wall' ? ['wall', 'gate', 'wall', 'wall'] : [null, 'bridge', 'bridge', null], cost: {}, workSeconds: 0, summary: '' };
+      const tiles = request.along ?? [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 5, y: 3 }, { x: 6, y: 3 }];
+      return {
+        ok: true,
+        tiles,
+        tileKinds: request.placeable === 'wall' ? tiles.map((_, i) => (i === 1 ? 'gate' : 'wall')) : tiles.map((t, i) => (i === 1 || i === 2 ? 'bridge' : null)),
+        tileStates: tiles.map(() => 'allowed' as const),
+        cost: {},
+        workSeconds: 0,
+        summary: '',
+      };
     };
     controller.chooseEntry('wall');
     controller.drawStart({ x: 3, y: 3 });
@@ -366,7 +373,7 @@ describe('placing', () => {
     expect(bridge.placed).toEqual([]);
   });
 
-  it('draws a run: press, drag, release, previewed live and placed from end to end', async () => {
+  it('lays a freehand run: press, drag, release places every tile as one along edit', async () => {
     const { controller, bridge } = await editor();
     controller.chooseEntry('wall');
     expect(controller.drawsByDragging).toBe(true);
@@ -375,10 +382,15 @@ describe('placing', () => {
     controller.hover({ x: 9, y: 2 }, undefined);
     await flush();
     expect(bridge.previews.length).toBeGreaterThanOrEqual(1);
-    expect(bridge.previews[bridge.previews.length - 1]).toEqual({ placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } });
+    expect(bridge.previews[bridge.previews.length - 1]).toEqual({
+      placeable: 'wall',
+      along: [0, 1, 2, 3, 4, 5, 6, 7].map((dx) => ({ x: 2 + dx, y: 2 })),
+    });
     controller.drawEnd({ x: 9, y: 2 });
     await flush();
-    expect(bridge.placed).toEqual([{ request: { placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 9, y: 2 } } }]);
+    expect(bridge.placed).toEqual([{
+      request: { placeable: 'wall', along: [0, 1, 2, 3, 4, 5, 6, 7].map((dx) => ({ x: 2 + dx, y: 2 })) },
+    }]);
     expect(controller.isDrawing).toBe(false);
   });
 
@@ -414,13 +426,99 @@ describe('placing', () => {
     controller.drawStart({ x: 2, y: 2 });
     controller.drawEnd({ x: 2, y: 2 });
     await flush();
-    expect(bridge.placed[0]?.request).toEqual({ placeable: 'wall', from: { x: 2, y: 2 }, to: { x: 2, y: 2 } });
+    expect(bridge.placed[0]?.request).toEqual({ placeable: 'wall', along: [{ x: 2, y: 2 }] });
     controller.drawStart({ x: 4, y: 4 });
     expect(controller.dropEntry()).toBe(true);
     controller.drawEnd({ x: 8, y: 4 });
     await flush();
     expect(bridge.placed).toHaveLength(1);
     expect(controller.chosen?.id).toBe('wall');
+  });
+
+  it('fills gaps in a freehand stroke, skips duplicates, and cancels without placing', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('wall');
+    controller.drawStart({ x: 0, y: 0 });
+    controller.drawMove({ x: 3, y: 0 });
+    controller.drawMove({ x: 3, y: 0 });
+    controller.drawMove({ x: 1, y: 0 });
+    expect(controller.ghost()?.tiles).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }]);
+    controller.cancelDraw();
+    expect(controller.isDrawing).toBe(false);
+    expect(bridge.placed).toEqual([]);
+    expect(controller.ghost()?.tiles).toBeUndefined();
+  });
+
+  it('keeps a freehand stroke when the pointer leaves the map, and still places on release', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('road');
+    controller.drawStart({ x: 4, y: 4 });
+    controller.drawMove({ x: 6, y: 4 });
+    controller.hover(undefined, undefined);
+    expect(controller.isDrawing).toBe(true);
+    expect(controller.ghost()?.tiles.map((t) => `${t.x},${t.y}`)).toEqual(['4,4', '5,4', '6,4']);
+    controller.drawEnd({ x: 6, y: 4 });
+    await flush();
+    expect(bridge.placed[0]?.request).toEqual({ placeable: 'road', along: [{ x: 4, y: 4 }, { x: 5, y: 4 }, { x: 6, y: 4 }] });
+  });
+
+  it('outlines refused tiles of a stroke in red and allowed ones in green', async () => {
+    const { controller, bridge } = await editor();
+    bridge.previewReply = (request) => {
+      const tiles = request.along ?? [];
+      return {
+        ok: true,
+        tiles,
+        tileKinds: tiles.map(() => 'wall'),
+        tileStates: tiles.map((t) => (t.x === 5 ? 'refused' : 'allowed')),
+        cost: { wood: 2 },
+        workSeconds: 0,
+        summary: 'Placed 2 tiles and skipped 1.',
+      };
+    };
+    controller.chooseEntry('wall');
+    controller.drawStart({ x: 4, y: 4 });
+    controller.drawMove({ x: 6, y: 4 });
+    controller.hover({ x: 6, y: 4 }, undefined);
+    await flush();
+    expect(controller.ghost()?.tileStates).toEqual(['allowed', 'refused', 'allowed']);
+    expect(controller.ghost()?.state).not.toBe('refused');
+  });
+
+  it('asks about placement validity at most once per tile entered', async () => {
+    const { controller, bridge } = await editor();
+    controller.chooseEntry('hut');
+    for (let i = 0; i < 10; i++) controller.hover({ x: 5, y: 5 }, undefined);
+    await flush();
+    const afterFirst = bridge.previews.length;
+    expect(afterFirst).toBe(1);
+    for (let i = 0; i < 10; i++) controller.hover({ x: 5, y: 5 }, undefined);
+    await flush();
+    expect(bridge.previews.length).toBe(afterFirst);
+    controller.hover({ x: 6, y: 5 }, undefined);
+    await flush();
+    expect(bridge.previews.length).toBe(afterFirst + 1);
+    for (let i = 0; i < 10; i++) controller.hover({ x: 6, y: 5 }, undefined);
+    await flush();
+    expect(bridge.previews.length).toBe(afterFirst + 1);
+  });
+
+  it('moves the ghost to a new tile before the validity answer arrives', async () => {
+    const { controller, bridge } = await editor();
+    const pending: { resolve: (reply: PlacementPreviewReply) => void }[] = [];
+    bridge.previewPlacement = async (request) => {
+      bridge.previews.push(request);
+      return new Promise((resolve) => pending.push({ resolve }));
+    };
+    controller.chooseEntry('hut');
+    controller.hover({ x: 8, y: 8 }, undefined);
+    expect(controller.ghost()?.tiles[0]).toEqual({ x: 8, y: 8 });
+    controller.hover({ x: 12, y: 9 }, undefined);
+    expect(controller.ghost()?.tiles[0]).toEqual({ x: 12, y: 9 });
+    expect(pending).toHaveLength(1);
+    pending[0]?.resolve({ ok: true, tiles: [{ x: 8, y: 8 }], tileKinds: ['hut'], cost: {}, workSeconds: 0, summary: '' });
+    await flush();
+    expect(controller.ghost()?.tiles[0]).toEqual({ x: 12, y: 9 });
   });
 
   it('rings an area for the perimeter shape', async () => {

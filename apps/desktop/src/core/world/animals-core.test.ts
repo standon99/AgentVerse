@@ -29,9 +29,9 @@ describe('animals in the world view and its updates', () => {
     world.place({ placeable: 'cow', at: { x: at.x + 2, y: at.y }, source: 'user' });
     world.step(60_000);
     const view = buildWorldView(world, { x: 0, y: 0 });
-    expect(view.animals.map((a) => a.species).sort()).toEqual(['chicken', 'cow']);
+    expect(view.animals.map((a) => a.species).sort()).toEqual(['chicken', 'cow', 'fox', 'rabbit', 'rabbit', 'rabbit', 'rabbit']);
     expect(view.animals.every((a) => a.id.length > 0 && a.held === false)).toBe(true);
-    expect(service.view().animals).toHaveLength(2);
+    expect(service.view().animals).toEqual(view.animals);
   });
 
   it('translates added, planned, state, held, placed and removed events', async () => {
@@ -44,13 +44,9 @@ describe('animals in the world view and its updates', () => {
     const id = added?.type === 'animal-added' ? added.animal.id : '';
     world.step(10 * 60_000);
     service.flushNow();
-    const types = new Set(changes.map((c) => c.type));
-    expect(types.has('animal-movement') || types.has('animal-state')).toBe(true);
-    const plan = changes.find((c) => c.type === 'animal-movement');
-    if (plan?.type === 'animal-movement') {
-      expect(plan.animalId).toBe(id);
-      expect(plan.plan.steps.length).toBeGreaterThan(0);
-    }
+    const plan = changes.find((c) => c.type === 'animal-movement' && c.animalId === id);
+    expect(plan?.type).toBe('animal-movement');
+    if (plan?.type === 'animal-movement') expect(plan.plan.steps.length).toBeGreaterThan(0);
     changes.length = 0;
     expect(service.pickUpAnimal(id)).toMatchObject({ ok: true });
     const to = { x: at.x + 1, y: at.y + 1 };

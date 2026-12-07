@@ -11,7 +11,7 @@ const SEARCH_SLICE_MS = 8;
 export class SearchBar {
   private readonly root = el('div', { className: 'village-search' });
   private readonly input = el('input', { attrs: {
-    type: 'text', placeholder: 'Search villagers and chats', 'aria-label': 'Search villagers and chats',
+    type: 'text', placeholder: 'Search', 'aria-label': 'Search villagers and chats',
     role: 'combobox', 'aria-autocomplete': 'list', 'aria-controls': 'village-search-results', 'aria-expanded': 'false',
     autocomplete: 'off', maxlength: '200',
   } });

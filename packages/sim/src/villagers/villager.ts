@@ -1,3 +1,4 @@
+import { copyFeature, type Feature } from '../world/tile-grid.js';
 import type { Direction, Point } from '../core/geometry.js';
 import type { IntentSource } from '../events.js';
 
@@ -41,6 +42,8 @@ export interface Task {
   replans: number;
   /** Set while the villager is still on its way to a storehouse to fetch what the target site lacks. */
   via?: TaskVia;
+  /** Parked cart reserved until the villager reaches it. */
+  cartPickup?: string;
   /** The tile it performs from, once chosen, for actions only one villager may do from a given tile. */
   stand?: Point;
 }
@@ -70,6 +73,8 @@ export interface VillagerState {
   readonly x: number;
   readonly y: number;
   readonly facing: Direction;
+  /** A cart off the map, with its load and last trailing tile. */
+  readonly cart?: Readonly<Feature>;
   readonly inventory: Readonly<Record<string, number>>;
   readonly needs: Readonly<Needs>;
   readonly task: Task | null;
@@ -86,6 +91,8 @@ export interface VillagerView {
   /** Tile being walked towards and how far along (0 to 1); null when standing. */
   readonly next: { readonly x: number; readonly y: number; readonly progress: number } | null;
   readonly facing: Direction;
+  /** A cart off the map, with its load and last trailing tile. */
+  readonly cart?: Readonly<Feature>;
   readonly inventory: Readonly<Record<string, number>>;
   readonly needs: Readonly<Needs>;
   readonly activity: string;
@@ -103,6 +110,7 @@ export class Villager {
   x: number;
   y: number;
   facing: Direction;
+  cart: Feature | undefined;
   inventory: Record<string, number>;
   needs: Needs;
   task: Task | null;
@@ -121,6 +129,7 @@ export class Villager {
     this.x = state.x;
     this.y = state.y;
     this.facing = state.facing;
+    this.cart = state.cart === undefined ? undefined : copyFeature(state.cart);
     this.inventory = { ...state.inventory };
     this.needs = { ...state.needs };
     this.task = state.task === null ? null : structuredCloneTask(state.task);
@@ -163,7 +172,7 @@ export class Villager {
   /** Adds (or with a negative amount removes) items, keeping counts within [0, limit]. Returns the change made. */
   adjust(item: string, amount: number, limit: number): number {
     const before = this.count(item);
-    const after = Math.max(0, Math.min(limit, before + amount));
+    const after = Math.max(0, Math.min(amount < 0 ? Infinity : Math.max(before, limit), before + amount));
     if (after === 0) delete this.inventory[item];
     else this.inventory[item] = after;
     return after - before;
@@ -190,6 +199,7 @@ export class Villager {
       next,
       facing: this.facing,
       inventory: { ...this.inventory },
+      ...(this.cart === undefined ? {} : { cart: copyFeature(this.cart) }),
       needs: { ...this.needs },
       activity,
       task: this.task === null ? null : { actionId: this.task.actionId, source: this.task.source, phase: this.task.phase },
@@ -205,6 +215,7 @@ export class Villager {
       y: this.y,
       facing: this.facing,
       inventory: { ...this.inventory },
+      ...(this.cart === undefined ? {} : { cart: copyFeature(this.cart) }),
       needs: { ...this.needs },
       task: this.task === null ? null : structuredCloneTask(this.task),
       movement: this.movement === null ? null : { ...this.movement, path: [...this.movement.path], stepDurations: [...this.movement.stepDurations] },

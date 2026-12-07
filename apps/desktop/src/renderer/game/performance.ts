@@ -1,4 +1,5 @@
 import type { PerformanceMachine } from '@agentverse/protocol';
+import { MAX_BUTTERFLIES } from './butterfly-placement.js';
 
 export type PerformanceLevel = 'eco' | 'balanced' | 'full';
 export type PerformanceChoice = 'automatic' | PerformanceLevel;
@@ -6,9 +7,9 @@ export type PerformanceChoice = 'automatic' | PerformanceLevel;
 export const PERFORMANCE_CHOICES = ['automatic', 'eco', 'balanced', 'full'] as const;
 
 export const PERFORMANCE_LEVELS = {
-  full: { activeFps: 60, ambientFps: 20, treeSway: true, shimmerCalm: 1, animatedProps: true, weatherParticles: 1, smoothTreeFade: true },
-  balanced: { activeFps: 30, ambientFps: 12, treeSway: true, shimmerCalm: 0.6, animatedProps: true, weatherParticles: 0.5, smoothTreeFade: true },
-  eco: { activeFps: 20, ambientFps: 6, treeSway: false, shimmerCalm: 0, animatedProps: false, weatherParticles: 0.25, smoothTreeFade: false },
+  full: { activeFps: 60, ambientFps: 20, treeSway: true, shimmerCalm: 1, animatedProps: true, weatherParticles: 1, butterflies: MAX_BUTTERFLIES, smoothTreeFade: true },
+  balanced: { activeFps: 30, ambientFps: 12, treeSway: true, shimmerCalm: 0.6, animatedProps: true, weatherParticles: 0.5, butterflies: MAX_BUTTERFLIES, smoothTreeFade: true },
+  eco: { activeFps: 20, ambientFps: 6, treeSway: false, shimmerCalm: 0, animatedProps: false, weatherParticles: 0.25, butterflies: 8, smoothTreeFade: false },
 } as const;
 
 export type Ambience = (typeof PERFORMANCE_LEVELS)[PerformanceLevel] & { readonly reducedMotion: boolean };

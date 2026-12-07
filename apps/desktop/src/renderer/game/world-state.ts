@@ -23,6 +23,7 @@ import { VillagerMotion } from './villager-motion.js';
 export interface VillagerTrack {
   readonly id: VillagerId;
   name: string;
+  cargo: WorldVillager['cargo'];
   readonly motion: VillagerMotion;
   action: ActionPlay | null;
   task: TaskInfo | null;
@@ -82,6 +83,7 @@ export class WorldState {
   private centreValue: TilePoint = { x: 0, y: 0 };
   private phase: DayPhaseName = 'day';
   private weatherValue: WeatherName = 'clear';
+  private timeOfDayHeldValue = false;
   private weatherHeldValue = false;
   private modeValue: GameMode = 'creative';
   private resourcesValue: ResourceCounts = { wood: 0, stone: 0 };
@@ -141,6 +143,10 @@ export class WorldState {
   }
 
   /** The user is holding the weather: it does not change by itself. */
+  get timeOfDayHeld(): boolean {
+    return this.timeOfDayHeldValue;
+  }
+
   get weatherHeld(): boolean {
     return this.weatherHeldValue;
   }
@@ -239,6 +245,7 @@ export class WorldState {
     for (const feature of view.features) this.addFeature(feature);
     this.weatherValue = view.weather;
     this.weatherHeldValue = view.weatherHeld;
+    this.timeOfDayHeldValue = view.timeOfDayHeld ?? false;
     this.modeValue = view.mode;
     this.resourcesValue = view.resources;
     this.siteStatuses.clear();
@@ -326,6 +333,10 @@ export class WorldState {
           this.weatherValue = change.weather;
           sky = true;
           break;
+        case 'time-of-day-hold':
+          this.timeOfDayHeldValue = change.held;
+          sky = true;
+          break;
         case 'weather-hold':
           this.weatherHeldValue = change.held;
           sky = true;
@@ -352,6 +363,11 @@ export class WorldState {
         case 'task': {
           const track = this.tracks.get(change.villagerId);
           if (track) track.task = change.task;
+          break;
+        }
+        case 'cargo': {
+          const track = this.tracks.get(change.villagerId);
+          if (track) track.cargo = change.cargo;
           break;
         }
         case 'busy': {
@@ -395,9 +411,12 @@ export class WorldState {
         case 'animal-removed':
           animalsChanged = this.animalTracks.delete(change.animalId) || animalsChanged;
           break;
-        case 'animal-movement':
-          this.animalTracks.get(change.animalId)?.motion.setPlan(change.plan, now);
+        case 'animal-movement': {
+          const motion = this.animalTracks.get(change.animalId)?.motion;
+          if (change.plan.steps.length === 0) motion?.stop(change.plan.from, change.plan.startMs, now);
+          else motion?.setPlan(change.plan, now);
           break;
+        }
         case 'animal-state': {
           const track = this.animalTracks.get(change.animalId);
           if (track) {
@@ -486,6 +505,7 @@ export class WorldState {
     return {
       id: villager.id,
       name: villager.name,
+      cargo: villager.cargo,
       motion: new VillagerMotion(villager.x, villager.y, villager.facing, villager.movement),
       action: villager.action,
       task: villager.task,

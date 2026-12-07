@@ -1,5 +1,7 @@
+import { isOnDoorstep, sitingView } from '../building/siting.js';
 import type { Point } from '../core/geometry.js';
 import { ORTHOGONAL } from '../core/geometry.js';
+import { WorldWalkability } from '../villagers/pathfinder.js';
 import type { World } from '../world.js';
 import { distance, tiles } from './clear-village.js';
 import { beside, key, type StarterBuilder } from './starter-builder.js';
@@ -82,28 +84,37 @@ export function buildDam(builder: StarterBuilder, crossing: Crossing | undefined
       bankRoads.push(next);
     }
   }
+  const siting = sitingView(world.map, world.kinds);
+  const walk = new WorldWalkability(world.map, world.kinds);
   for (const id of ['great_dam', 'dam']) {
     const options = upstream.flatMap((at) => {
       const request = { placeable: id, at, source: 'user' } as const;
       const preview = world.previewPlacement(request);
       if (!preview.ok || !preview.tiles.every((p) => interior(world, p) &&
+        !isOnDoorstep(siting, null, p.x, p.y) &&
         !beside(p).some((q) => builder.keepApproach.has(key(q))))) return [];
       const lake = Number(/lake of (\d+) tiles?/i.exec(preview.summary)?.[1] ?? 0);
       if (lake < 3 || /tree.*(?:lost|drown)/i.test(preview.summary)) return [];
       const damTiles = new Set(preview.tiles.map(key));
-      const ends = [preview.tiles[0]!, preview.tiles.at(-1)!];
-      const paths = ends.flatMap(beside).map((p) => builder.connect(p, 23, damTiles, true, false, bankRoads))
+      const near = preview.tiles[0]!;
+      const far = preview.tiles.at(-1)!;
+      const dx = Math.sign(far.x - near.x);
+      const dy = Math.sign(far.y - near.y);
+      const banks = [{ x: near.x - dx, y: near.y - dy }, { x: far.x + dx, y: far.y + dy }];
+      if (!banks.every((p) => walk.isWalkable(p.x, p.y))) return [];
+      const paths = banks.map((p) => builder.connect(p, 23, damTiles, true, false, bankRoads))
         .filter((path): path is Point[] => path !== undefined).sort((a, b) => a.length - b.length);
-      return paths[0] === undefined ? [] : [{ request, lake, path: paths[0] }];
+      return paths[0] === undefined ? [] : [{ request, lake, banks, path: paths[0] }];
     });
-    for (const { request, path } of options.sort((a, b) => b.lake - a.lake || a.path.length - b.path.length)) {
+    for (const { request, banks, path } of options.sort((a, b) => b.lake - a.lake || a.path.length - b.path.length)) {
       const trial = world.fork();
-      if (!trial.place(request).accepted || path.some((p) => isWet(trial, p))) continue;
+      if (!trial.place(request).accepted || [...banks, ...path].some((p) => isWet(trial, p))) continue;
       if (world.features().some((f) => tiles(f, f.w, f.h).some((p) => !isWet(world, p) && isWet(trial, p)))) continue;
       if ([...builder.roads.values()].some((p) => isWet(trial, p))) continue;
       if (world.animals().some((animal) => !isWet(world, animal) && isWet(trial, animal))) continue;
       if (builder.place(request) !== undefined) continue;
-      builder.ground('dirt', path);
+      const approach = new Map([...path, ...banks].map((p) => [key(p), p]));
+      builder.ground('dirt', [...approach.values()]);
       return request.at;
     }
   }

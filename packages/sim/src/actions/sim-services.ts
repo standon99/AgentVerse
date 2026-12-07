@@ -44,4 +44,5 @@ export interface ActionContext {
   readonly action: ActionDefinition;
   readonly target: TaskTarget;
   readonly source: IntentSource;
+  readonly pendingCart?: boolean;
 }

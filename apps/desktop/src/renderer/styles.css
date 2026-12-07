@@ -255,6 +255,25 @@ p {
   cursor: default;
 }
 
+.performance-usage-detail {
+  margin-top: var(--u2);
+  padding: var(--u2) var(--u3);
+  background: var(--c-slot);
+  box-shadow: inset 0 var(--u1) 0 0 var(--c-slot-lo);
+}
+
+.performance-usage-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.performance-usage-line {
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  color: var(--c-slot-text);
+}
+
 /* A menu of choices: a mark in front of the current one, and room for it in front of the rest. */
 /* ---- Notice banner and preview tag ---- */
 .notice-banner {
@@ -1026,6 +1045,11 @@ p {
   text-transform: uppercase;
 }
 
+.context-menu-note {
+  max-width: 240px;
+  padding: 0 var(--u4) var(--u3);
+}
+
 .context-menu li.separated {
   margin-top: var(--u3);
   padding-top: var(--u3);
@@ -1043,9 +1067,11 @@ p {
   align-items: center;
   gap: var(--u3);
   pointer-events: none;
+  z-index: 50;
 }
 
-#overlay > .toasts {
+#overlay > .toasts,
+#village-root > .toasts {
   pointer-events: none;
 }
 
@@ -1111,6 +1137,18 @@ p {
 
 .performance-gauge span:nth-child(2) { height: 11px; }
 .performance-gauge span:nth-child(3) { height: 16px; }
+
+.sound-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--u3);
+}
+
+.sound-button canvas {
+  display: block;
+  image-rendering: pixelated;
+}
 
 .context-menu button[aria-checked='true'] {
   color: var(--c-gold-hi);
@@ -1833,6 +1871,23 @@ p {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: var(--u2);
+}
+
+.share-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u1);
+}
+
+.share-choice .button {
+  width: 100%;
+}
+
+.share-choice-reason {
+  margin: 0;
+  padding: 0 var(--u2);
 }
 
 .cb-context {
@@ -1869,4 +1924,97 @@ p {
 
 .gallery-second-row {
   top: calc(var(--u6) + 56px);
+}
+
+/* ---- The village library: its panel and the chat's "Share library facts" switch ---- */
+
+.library-add {
+  display: flex;
+  gap: var(--u2);
+}
+
+.library-add input,
+.library-panel .settings-section input[type='search'] {
+  flex: 1;
+  width: calc(100% - var(--u2));
+}
+
+.library-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.library-list {
+  margin: var(--u3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-list li + li {
+  margin-top: var(--u3);
+}
+
+.library-item {
+  display: flex;
+  gap: var(--u3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.library-text {
+  overflow-wrap: anywhere;
+}
+
+.library-switch-label {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  cursor: pointer;
+}
+
+.library-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.library-switch-track {
+  position: relative;
+  width: 28px;
+  height: 14px;
+  background: var(--c-slot);
+  box-shadow: 0 0 0 var(--u1) var(--c-ink);
+}
+
+.library-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  background: var(--c-paper);
+}
+
+.library-switch input:checked + .library-switch-track {
+  background: var(--c-gold);
+}
+
+.library-switch input:checked + .library-switch-track::after {
+  left: 16px;
+}
+
+.library-switch input:focus-visible + .library-switch-track {
+  outline: var(--u1) solid var(--c-gold-hi);
+  outline-offset: var(--u1);
+}
+
+.library-switch.disabled .library-switch-label {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.library-switch-note {
+  margin: var(--u1) 0 0;
 }

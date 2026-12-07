@@ -12,6 +12,7 @@ import { buildTown } from './lib/build-town.mjs';
 import { buildHomes } from './lib/build-homes.mjs';
 import { buildCity } from './lib/build-city.mjs';
 import { buildProps } from './lib/build-props.mjs';
+import { buildButterflies } from './lib/build-critters.mjs';
 import { buildAnimals } from './lib/build-animals.mjs';
 import { drawBookSheet, BOOK_PLACES } from './lib/book.mjs';
 import { composeFrame } from './runtime/compose.mjs';
@@ -139,7 +140,7 @@ const manifest = {
   growth: town.growth,
   props: { ...world.props, ...city.props, ...props },
   animals,
-  effects: world.effects,
+  effects: { ...world.effects, ...buildButterflies(OUT, files) },
   themes: THEMES,
   customArt: { palette, conventions: CONVENTIONS, examples, projectAuthor: PROJECT_AUTHOR, dataFiles: extraFiles },
   buildNotes: { recolour: chars.report.dropped, excludedParts: chars.report.excluded },

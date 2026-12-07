@@ -253,11 +253,12 @@ describe('a quarry', () => {
     world.completeConstructionNow();
     const seen = watch(world);
     const quarry = world.features().find((f) => f.kind === 'quarry');
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       expect(submit(world, 'mia', 'gather_stone', { type: 'feature', featureId: quarry?.id ?? '' })).toMatchObject({ accepted: true });
       performFully(world, 'mia');
     }
-    expect(world.villager('mia')?.inventory['stone']).toBe(10);
+    expect(world.villager('mia')?.inventory['stone']).toBe(8);
+    expect(submit(world, 'mia', 'gather_stone', { type: 'feature', featureId: quarry?.id ?? '' })).toMatchObject({ accepted: false, code: 'precondition' });
     expect(seen.bad).toEqual([]);
     expect(seen.started.every((e) => e.durationMs === 12_000 && e.animation === 'mine')).toBe(true);
     expect(world.features().find((f) => f.id === quarry?.id)).toMatchObject({ kind: 'quarry' });

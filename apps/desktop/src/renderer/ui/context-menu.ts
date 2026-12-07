@@ -6,8 +6,13 @@ export interface MenuItem {
   readonly enabled: boolean;
   /** A line of smaller text under the label. */
   readonly description?: Text;
+  /** Extra content under the button (for example an expanded Usage panel). */
+  readonly detail?: HTMLElement;
+  /** When true, the click runs but the menu stays open. */
+  readonly keepOpen?: boolean;
   /** Starts a new group: a groove is drawn above the item. */
   readonly separatorBefore?: boolean;
+  readonly headingBefore?: { readonly title: string; readonly note: string | null };
   /** For a menu of choices: true marks the current one, false leaves room for the mark. Left out in ordinary menus. */
   readonly checked?: boolean;
   run(): void;
@@ -16,9 +21,10 @@ export interface MenuItem {
 /** Kept clear between the menu and the window edge. */
 const EDGE_MARGIN = 8;
 
-/** A small menu at a screen point. Items run their command and close the menu. */
+/** A small menu at a screen point. Items run their command and close the menu, unless `keepOpen`. */
 export class ContextMenu {
   private readonly element: HTMLUListElement;
+  private onCloseListener: (() => void) | undefined;
 
   constructor(private readonly layer: HTMLElement) {
     this.element = el('ul', { className: 'context-menu', attrs: { role: 'menu' } });
@@ -30,22 +36,35 @@ export class ContextMenu {
     return !this.element.hidden;
   }
 
+  /** Called the next time this menu closes (item pick, dismiss, or another open). */
+  onClose(listener: () => void): void {
+    this.onCloseListener = listener;
+  }
+
   /** @param title an optional line above the items, saying what they act on. */
   open(at: ScreenPoint, items: readonly MenuItem[], title?: string): void {
-    const entries = items.map((item) => {
-      const entry = el('li', { className: item.separatorBefore ? 'separated' : '', attrs: { role: item.checked === undefined ? 'menuitem' : 'none' } },
+    if (!this.element.hidden) this.notifyClosed();
+    const entries = items.flatMap((item) => {
+      const entry = el('li', { className: item.separatorBefore && !item.headingBefore ? 'separated' : '', attrs: { role: item.checked === undefined ? 'menuitem' : 'none' } },
         el('button', { text: item.label, attrs: item.checked === undefined
           ? { type: 'button' }
           : { type: 'button', role: 'menuitemradio', 'aria-checked': String(item.checked) } },
         item.description && el('span', { className: 'context-menu-description' }, item.description)),
+        item.detail,
       );
       const control = entry.firstElementChild as HTMLButtonElement;
       control.disabled = !item.enabled;
       control.addEventListener('click', () => {
-        this.close();
+        if (!item.keepOpen) this.close();
         item.run();
       });
-      return entry;
+      if (!item.headingBefore) return [entry];
+      const { title, note } = item.headingBefore;
+      return [
+        el('li', { className: item.separatorBefore ? 'context-menu-title separated' : 'context-menu-title', text: title, attrs: { role: 'presentation' } }),
+        ...(note ? [el('li', { className: 'context-menu-note', text: note, attrs: { role: 'presentation' } })] : []),
+        entry,
+      ];
     });
     const heading = title ? [el('li', { className: 'context-menu-title', text: title, attrs: { role: 'presentation' } })] : [];
     this.element.replaceChildren(...heading, ...entries);
@@ -61,6 +80,14 @@ export class ContextMenu {
   }
 
   close(): void {
+    if (this.element.hidden) return;
     this.element.hidden = true;
+    this.notifyClosed();
+  }
+
+  private notifyClosed(): void {
+    const listener = this.onCloseListener;
+    this.onCloseListener = undefined;
+    listener?.();
   }
 }

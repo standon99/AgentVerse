@@ -6,6 +6,7 @@ import type {
   PickUpReply,
   ResourceCounts,
   VillagerId,
+  TimeOfDayChoice,
   WeatherChoice,
   WorldChange,
   WorldIntentReply,
@@ -18,7 +19,7 @@ import type {
 } from '@agentverse/protocol';
 import { World, type IntentTarget, type Point, type SimEvent, type VillagerView as SimVillager } from '@agentverse/sim';
 import type { DocumentStore, Scheduler } from '../ports.js';
-import { animalOf, buildWorldView, statusChanges, translateEvent, worldVillagers } from './world-translation.js';
+import { animalOf, buildWorldView, statusChanges, translateEvent, worldVillagers, villagerCargo, worldResourceCounts } from './world-translation.js';
 
 export interface WorldServiceOptions {
   /** Simulation tick while the village is on screen. */
@@ -91,6 +92,7 @@ export class WorldService {
   private running = false;
   private saveQueue: Promise<void> = Promise.resolve();
   private savedOnce = false;
+  private readonly lastCargo = new Map<string, string>();
   private lastResources: ResourceCounts | undefined;
   private lastStatuses: ReadonlyMap<string, string> = new Map();
   private readonly pickedFrom = new Map<VillagerId, Point>();
@@ -113,7 +115,7 @@ export class WorldService {
     const restored = await this.restore();
     const world = restored ?? this.generate();
     this.worldValue = world;
-    this.lastResources = world.resources();
+    this.lastResources = worldResourceCounts(world);
     this.lastStatuses = world.siteStatuses();
     this.centre = world.snapshot().start;
     world.on((event) => this.handleSimEvent(event));
@@ -335,6 +337,14 @@ export class WorldService {
     return { ok: true, summary: choice === 'automatic' ? 'The weather changes by itself again.' : `The weather is held on ${choice}.` };
   }
 
+  setTimeOfDay(choice: TimeOfDayChoice): EditReply {
+    const result = this.world.applyUserEdit({ type: 'setTimeOfDay', choice });
+    if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
+    this.flushSoon();
+    this.save();
+    return { ok: true, summary: choice === 'automatic' ? 'The day passes by itself again.' : `Time is held at ${choice}.` };
+  }
+
   /** Switches between survival and creative at once. */
   setGameMode(mode: GameMode): EditReply {
     if (this.world.mode !== mode) {
@@ -352,10 +362,18 @@ export class WorldService {
   private totalsChanged(): WorldChange[] {
     const world = this.world;
     const changes: WorldChange[] = [];
-    const resources = world.resources();
-    if (this.lastResources === undefined || this.lastResources.wood !== resources.wood || this.lastResources.stone !== resources.stone) {
+    const resources = worldResourceCounts(world);
+    if (this.lastResources === undefined || this.lastResources.wood !== resources.wood || this.lastResources.stone !== resources.stone || JSON.stringify(this.lastResources.stored) !== JSON.stringify(resources.stored)) {
       if (this.lastResources !== undefined) changes.push({ type: 'resources', resources: { ...resources } });
       this.lastResources = resources;
+    }
+    for (const view of world.villagers()) {
+      const cargo = villagerCargo(world, view);
+      const key = JSON.stringify(cargo);
+      if (this.lastCargo.get(view.id) !== key) {
+        if (this.lastCargo.has(view.id) || cargo.bag > 0 || cargo.cart !== undefined) changes.push({ type: 'cargo', villagerId: view.id, cargo });
+        this.lastCargo.set(view.id, key);
+      }
     }
     const statuses = world.siteStatuses();
     changes.push(...statusChanges(this.lastStatuses, statuses, (id) => world.map.featureById(id)?.site !== undefined));
@@ -448,6 +466,7 @@ export class WorldService {
   }
 
   private handleSimEvent(event: SimEvent): void {
+    if (event.type === 'villagerRemoved') this.lastCargo.delete(event.villagerId);
     this.pending.push(...translateEvent(event, (id) => this.villagerById(id), (id) => this.world.map.featureById(id), (id) => this.animalById(id)));
     for (const listener of this.simListeners) {
       listener(event);

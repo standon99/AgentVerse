@@ -58,6 +58,19 @@ describe('WorldState animals', () => {
     expect(track?.motion.sample(900)).toMatchObject({ x: 3, y: 2, moving: false, facing: 'n' });
   });
 
+  it('stops a fox on its current tile when its route is cancelled', () => {
+    const state = loaded();
+    const animalId = 'a2';
+    state.apply({ timeMs: 0, changes: [
+      { type: 'animal-added', animal: { ...hen, id: animalId, species: 'fox' } },
+      { type: 'animal-movement', animalId, plan: { startMs: 0, from: { x: 2, y: 2 }, steps: [{ x: 3, y: 2, atMs: 600 }] } },
+    ] });
+    state.apply({ timeMs: 300, changes: [
+      { type: 'animal-movement', animalId, plan: { startMs: 300, from: { x: 2, y: 2 }, steps: [] } },
+    ] });
+    expect(state.animal(animalId)?.motion.sample(1000)).toMatchObject({ x: 2, y: 2, moving: false });
+  });
+
   it('stops where it is when picked up, and stands where it is put down', () => {
     const state = loaded();
     state.apply({ timeMs: 0, changes: [{ type: 'animal-movement', animalId: 'a1', plan: { startMs: 0, from: { x: 2, y: 2 }, steps: [{ x: 3, y: 2, atMs: 600 }] } }] });

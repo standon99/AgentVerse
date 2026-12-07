@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { performancePreference } from './preferences.js';
+import { performancePreference, soundPreference } from './preferences.js';
 
 function fakeStorage() {
   const entries = new Map<string, string>();
@@ -25,5 +25,27 @@ describe('performance preference', () => {
     const storage = fakeStorage();
     storage.setItem('agent-village.performance', 'turbo');
     expect(performancePreference(storage).load()).toBe('automatic');
+  });
+});
+
+describe('sound preference', () => {
+  it('defaults to on when nothing is stored', () => {
+    expect(soundPreference(fakeStorage()).load()).toBe(true);
+  });
+
+  it('saves off and on under one key', () => {
+    const storage = fakeStorage();
+    soundPreference(storage).save(false);
+    expect(storage.getItem('agent-village.sound')).toBe('off');
+    expect(soundPreference(storage).load()).toBe(false);
+    soundPreference(storage).save(true);
+    expect(storage.getItem('agent-village.sound')).toBe('on');
+    expect(soundPreference(storage).load()).toBe(true);
+  });
+
+  it('stays on for a corrupt value', () => {
+    const storage = fakeStorage();
+    storage.setItem('agent-village.sound', 'loud');
+    expect(soundPreference(storage).load()).toBe(true);
   });
 });

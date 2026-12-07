@@ -12,6 +12,7 @@ import {
 import type {
   AgentErrorCode,
   AgentEvent,
+  AgentLibraryAccess,
   PermissionDecision,
   PermissionRequestId,
   TrustLevel,
@@ -23,6 +24,7 @@ import type { PermissionBroker } from '../permission-broker.js';
 import type { AgentProvider, AgentSession, OpenSessionParams } from '../provider.js';
 import { AsyncQueue } from './async-queue.js';
 import { buildChildEnvironment } from './child-environment.js';
+import { isLibraryTool, LIBRARY_SERVER, LIBRARY_SYSTEM_PROMPT, LIBRARY_TOOLS, libraryActivity, libraryServer } from './library-tools.js';
 
 /** The part of the SDK's `Query` this provider uses. The real `query` satisfies it. */
 export interface QueryHandle extends AsyncIterable<SDKMessage> {
@@ -96,6 +98,7 @@ export class ClaudeAgentProvider implements AgentProvider {
       configDir: path.join(this.options.dataDir, 'claude-config'),
       executablePath: this.options.executablePath,
       extraOptions: this.options.extraOptions ?? {},
+      library: params.library,
     });
   }
 }
@@ -111,6 +114,7 @@ interface ClaudeSessionDeps {
   readonly configDir: string;
   readonly executablePath: string | undefined;
   readonly extraOptions: Partial<Options>;
+  readonly library: AgentLibraryAccess | undefined;
 }
 
 interface TurnState {
@@ -134,6 +138,8 @@ interface LiveProcess {
   readonly handle: QueryHandle;
   readonly input: AsyncQueue<SDKUserMessage>;
   readonly apiKey: string;
+  /** Whether this process was started with the library tools; a change restarts it with `resume`. */
+  readonly libraryOn: boolean;
   /** Total cost reported by this process so far; undefined until known (see `finishFromResult`). */
   costBaseline: number | undefined;
   pump: Promise<void>;
@@ -221,7 +227,9 @@ class ClaudeSession implements AgentSession {
   }
 
   private ensureProcess(apiKey: string): LiveProcess {
-    if (this.process !== undefined && this.process.apiKey === apiKey && !this.process.input.isEnded) {
+    // The library tools are offered only while this villager's switch is on and a library stands.
+    const libraryOn = this.deps.library?.enabledFor(this.villagerId) === true;
+    if (this.process !== undefined && this.process.apiKey === apiKey && this.process.libraryOn === libraryOn && !this.process.input.isEnded) {
       return this.process;
     }
     if (this.process !== undefined) {
@@ -229,11 +237,12 @@ class ClaudeSession implements AgentSession {
       void this.stopProcess();
     }
     const input = new AsyncQueue<SDKUserMessage>();
-    const handle = this.deps.query({ prompt: input, options: this.buildOptions(apiKey) });
+    const handle = this.deps.query({ prompt: input, options: this.buildOptions(apiKey, libraryOn) });
     const live: LiveProcess = {
       handle,
       input,
       apiKey,
+      libraryOn,
       // A resumed session's first result carries the totals saved in its transcript, so the
       // first turn's own cost is unknowable; a fresh session starts from zero.
       costBaseline: this.sessionId === undefined ? 0 : undefined,
@@ -257,8 +266,8 @@ class ClaudeSession implements AgentSession {
     await live.pump;
   }
 
-  private buildOptions(apiKey: string): Options {
-    const { profile } = this.deps;
+  private buildOptions(apiKey: string, libraryOn: boolean): Options {
+    const { profile, library } = this.deps;
     return {
       cwd: profile.workspaceDir,
       model: profile.model,
@@ -281,6 +290,12 @@ class ClaudeSession implements AgentSession {
         if (this.stderrTail.length > STDERR_LINES) this.stderrTail.splice(0, this.stderrTail.length - STDERR_LINES);
       },
       ...(this.sessionId !== undefined ? { resume: this.sessionId } : {}),
+      ...(libraryOn && library !== undefined ? {
+        // Two in-process tools that touch only the library, allowed without asking (see preToolUse).
+        systemPrompt: { type: 'preset', preset: 'claude_code', append: LIBRARY_SYSTEM_PROMPT },
+        mcpServers: { [LIBRARY_SERVER]: libraryServer(library, this.villagerId) },
+        allowedTools: [...LIBRARY_TOOLS],
+      } satisfies Partial<Options> : {}),
       ...(this.deps.executablePath !== undefined ? { pathToClaudeCodeExecutable: this.deps.executablePath } : {}),
       ...this.deps.extraOptions,
     };
@@ -292,6 +307,9 @@ class ClaudeSession implements AgentSession {
    */
   private readonly preToolUse: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
+    if (isLibraryTool(input.tool_name)) {
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'The village library tools touch only the library.' } };
+    }
     const call = { toolName: input.tool_name, input: asRecord(input.tool_input) };
     const judgement = this.deps.permissions.judge(call);
     if (judgement.verdict === 'deny') {
@@ -315,6 +333,7 @@ class ClaudeSession implements AgentSession {
 
   /** Reached for calls our hook marked "ask", or that Claude Code insists on confirming. */
   private readonly canUseTool: CanUseTool = async (toolName, toolInput, options) => {
+    if (isLibraryTool(toolName)) return { behavior: 'allow', updatedInput: toolInput };
     const decision = await this.deps.permissions.authorize(
       { toolName, input: toolInput },
       { forceAsk: true, signal: options.signal },
@@ -409,7 +428,7 @@ class ClaudeSession implements AgentSession {
         if (line !== '') emit({ type: 'status', villagerId: this.villagerId, kind: 'thinking', text: line });
       } else if (block['type'] === 'tool_use' && typeof block['name'] === 'string') {
         const judgement = this.deps.permissions.judge({ toolName: block['name'], input: asRecord(block['input']) });
-        emit({ type: 'status', villagerId: this.villagerId, kind: 'tool', text: judgement.activity });
+        emit({ type: 'status', villagerId: this.villagerId, kind: 'tool', text: libraryActivity(block['name']) ?? judgement.activity });
         if (SUBAGENT_TOOLS.has(block['name'])) this.startSubagent(turn, block);
       } else if (block['type'] === 'text' && typeof block['text'] === 'string') {
         texts.push(block['text']);

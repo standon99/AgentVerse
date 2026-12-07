@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { TurnResult, VillagerId } from '@agentverse/protocol';
+import { withoutLibraryBlock, type TurnResult, type VillagerId } from '@agentverse/protocol';
 import type { AgentProvider, AgentSession, OpenSessionParams } from '../provider.js';
 import { chat, LocalAuthError, type ChatMessage } from './chat-client.js';
 import { asRecord } from './chat-stream.js';
@@ -110,7 +110,8 @@ class LocalSession implements AgentSession {
         (text) => emit({ type: 'text-delta', villagerId, text }),
       );
       controller.signal.throwIfAborted();
-      const history = trimHistory([...this.history, { prompt, reply }]);
+      // The library block is given afresh each turn, so the saved history keeps only the rest.
+      const history = trimHistory([...this.history, { prompt: withoutLibraryBlock(prompt), reply }]);
       // Once the full reply is received, finish saving the pair atomically.
       this.committing = true;
       try {

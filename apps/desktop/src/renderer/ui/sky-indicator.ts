@@ -1,7 +1,7 @@
-import type { DayPhaseName, WeatherChoice, WeatherName } from '@agentverse/protocol';
+import type { DayPhaseName, GameMode, TimeOfDayChoice, WeatherChoice, WeatherName } from '@agentverse/protocol';
 import type { ContextMenu } from './context-menu.js';
 import { el } from './dom.js';
-import { skyDescription, skyIcon, skyMenuEntries, type SkyIcon } from './sky-format.js';
+import { skyDescription, skyIcon, skyMenuGroups, type SkyIcon } from './sky-format.js';
 
 const SUN = ['....y....', '.y..y..y.', '..yYYYy..', '..YYYYY..', 'yyYYYYYyy', '..YYYYY..', '..yYYYy..', '.y..y..y.', '....y....'];
 const MOON = ['..MMMM...', '.MMM.....', 'MMM......', 'MMM......', 'MMM......', 'MMMm.....', '.MMMm..mm', '..MMMMMMm', '....mmmm.'];
@@ -37,19 +37,20 @@ const ICON_SCALE = 2;
 /** Space between the button and the menu below it, in pixels. */
 const MENU_GAP = 4;
 
-/** What the indicator needs to offer the weather menu; without it the button does nothing. */
+/** What the indicator needs to offer the sky menu; without it the button does nothing. */
 export interface SkyMenuOptions {
   readonly menu: ContextMenu;
   /** The layer the menu is drawn in, to place it under the button. */
   readonly layer: HTMLElement;
   /** Asks for a weather to be held, or for the world's own weather again. */
   choose(choice: WeatherChoice): void;
+  chooseTimeOfDay(choice: TimeOfDayChoice): void;
 }
 
 /**
  * A tiny pixel icon beside the corner buttons that says why the screen looks as it does: it shows
  * the weather (or the sun or moon when clear), and its tooltip names the weather and the time of
- * day. It is a button: pressing it opens a menu to choose the weather.
+ * day. It is a button: pressing it opens a menu to choose the weather and time of day.
  */
 export class SkyIndicator {
   readonly element: HTMLButtonElement;
@@ -58,7 +59,9 @@ export class SkyIndicator {
   private weather: WeatherName = 'clear';
   private held = false;
   private menuIsMine = false;
-  private lockedReason: string | null = null;
+  private phase: DayPhaseName = 'day';
+  private timeHeld = false;
+  private mode: GameMode = 'survival';
 
   constructor(layer: HTMLElement, private readonly options?: SkyMenuOptions) {
     this.canvas = document.createElement('canvas');
@@ -94,28 +97,40 @@ export class SkyIndicator {
     this.menuIsMine = true;
     const button = this.element.getBoundingClientRect();
     const layer = options.layer.getBoundingClientRect();
-    const items = skyMenuEntries(this.weather, this.held).map((entry) => ({
-      label: entry.label,
-      enabled: this.lockedReason === null,
-      checked: entry.marked,
-      run: () => options.choose(entry.choice),
-    }));
-    options.menu.open({ x: button.left - layer.left, y: button.bottom - layer.top + MENU_GAP }, items, this.lockedReason ?? undefined);
+    const [weather, time] = skyMenuGroups(this.weather, this.held, this.phase, this.timeHeld, this.mode);
+    const items = [
+      ...weather.entries.map((entry, index) => ({
+        label: entry.label,
+        enabled: weather.reason === null,
+        checked: entry.marked,
+        ...(index === 0 ? { headingBefore: { title: weather.title, note: weather.reason } } : {}),
+        run: () => options.choose(entry.choice),
+      })),
+      ...time.entries.map((entry, index) => ({
+        label: entry.label,
+        enabled: time.reason === null,
+        checked: entry.marked,
+        ...(index === 0 ? { headingBefore: { title: time.title, note: time.reason }, separatorBefore: true } : {}),
+        run: () => options.chooseTimeOfDay(entry.choice),
+      })),
+    ];
+    options.menu.open({ x: button.left - layer.left, y: button.bottom - layer.top + MENU_GAP }, items);
   }
 
-  /** While set, the menu still shows the weather but its entries are off, with this line saying why. */
-  setLocked(reason: string | null): void {
-    this.lockedReason = reason;
+  setMode(mode: GameMode): void {
+    this.mode = mode;
   }
 
   /** Shows the weather and time of day; nothing is redrawn when they have not changed. */
-  set(weather: WeatherName, phase: DayPhaseName, held = false): void {
+  set(weather: WeatherName, phase: DayPhaseName, held = false, timeHeld = false): void {
     this.weather = weather;
     this.held = held;
-    const key = `${weather}|${phase}|${held}`;
+    this.phase = phase;
+    this.timeHeld = timeHeld;
+    const key = `${weather}|${phase}|${held}|${timeHeld}`;
     if (key === this.shown) return;
     this.shown = key;
-    const text = skyDescription(weather, phase, held);
+    const text = skyDescription(weather, phase, held, timeHeld);
     this.element.title = text;
     this.element.setAttribute('aria-label', text);
     const icon = skyIcon(weather, phase);

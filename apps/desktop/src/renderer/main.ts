@@ -5,7 +5,7 @@ import { AnimalArt } from './art/animal-art.js';
 import { VillageArt } from './art/village-art.js';
 import { EditorController } from './editor/editor-controller.js';
 import { chooseLevel, PERFORMANCE_LEVELS } from './game/performance.js';
-import { performancePreference } from './game/preferences.js';
+import { performancePreference, soundPreference } from './game/preferences.js';
 import { DirectorState } from './game/director-state.js';
 import { VillageState } from './game/village-state.js';
 import { WorldState } from './game/world-state.js';
@@ -32,12 +32,16 @@ import { SettingsPanel } from './ui/settings-panel.js';
 import { ShareBubble } from './ui/share-bubble.js';
 import { el } from './ui/dom.js';
 import { SkyIndicator } from './ui/sky-indicator.js';
-import { ModeButton, weatherLockReason } from './ui/mode-button.js';
+import { VillageAudio } from './audio/engine.js';
+import { SoundButton } from './ui/sound-button.js';
+import { ModeButton } from './ui/mode-button.js';
 import { ResourceBar } from './ui/resource-bar.js';
 import { Toasts } from './ui/toast.js';
 import { TownHallButton } from './ui/town-hall-button.js';
 import { TownRegister } from './ui/town-register.js';
 import { WakePopup } from './ui/wake-popup.js';
+import { LibraryState } from './game/library-state.js';
+import { LibraryPanel } from './ui/library-panel.js';
 
 /**
  * Composition root of the view: picks the bridge, loads the art, builds every piece, and binds
@@ -45,6 +49,7 @@ import { WakePopup } from './ui/wake-popup.js';
  * pointer source and the text entry.
  */
 async function main(): Promise<void> {
+  const root = requireElement('village-root');
   const stage = requireElement('stage');
   const overlay = requireElement('overlay');
   const panels = requireElement('panels');
@@ -52,6 +57,7 @@ async function main(): Promise<void> {
   const search = window.location.search;
   let bridge: AppBridge;
   let previewLabel: string | undefined;
+  let startAt: import('@agentverse/protocol').TilePoint | undefined;
   if (window.village) {
     bridge = window.village;
   } else {
@@ -59,6 +65,7 @@ async function main(): Promise<void> {
     // view does not carry the simulation and director.
     const { SimulatedBridge, parseDemoKinds, parseScenario, parseSeed } = await import('./bridge/simulated-bridge.js');
     const { parseSky } = await import('./bridge/preview-sky.js');
+    startAt = (await import('./bridge/preview-view.js')).parseStartView(search);
     const scenario = parseScenario(search);
     if (scenario === 'ui-gallery') {
       // A review page of every UI component, without the village.
@@ -76,10 +83,16 @@ async function main(): Promise<void> {
   const state = new VillageState(bridge);
   const world = new WorldState(() => performance.now());
   const director = new DirectorState(bridge);
-  const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect()]);
+  const library = new LibraryState(bridge);
+  const [art] = await Promise.all([VillageArt.load(loader, drawMarkers(rootStyle)), state.connect(), world.connect(bridge), director.connect(), library.connect()]);
 
-  const commands = new CommandRegistry<VillageCommands>((command, error) => console.error(`Command ${command} failed`, error));
-  const toasts = new Toasts(overlay);
+  // Toasts sit on the root so an open side panel cannot cover them.
+  const toasts = new Toasts(root);
+  const commands = new CommandRegistry<VillageCommands>((command, error) => {
+    console.error(`Command ${command} failed`, error);
+    const detail = error instanceof Error ? error.message : String(error);
+    toasts.show(detail || `Something went wrong (${command}).`, 'refusal');
+  });
   const editor = new EditorController({ bridge, world, notify: (text, tone) => toasts.show(text, tone) });
   await editor.connect();
   const scene = await VillageScene.create(stage, art, world);
@@ -98,9 +111,27 @@ async function main(): Promise<void> {
     preference.save(selected);
     choice = selected;
     applyPerformance();
-  }, choice, machine);
-  // Why the screen looks as it does: the weather and time of day, with a tooltip. Pressing it
-  // opens a menu to hold a weather or let it change by itself again.
+  }, choice, machine, {
+    start: () => void bridge.startUsage().catch((error: unknown) => console.error('Could not start usage sampling', error)),
+    stop: () => void bridge.stopUsage().catch((error: unknown) => console.error('Could not stop usage sampling', error)),
+    onSample: (listener) => bridge.onUsageSample(listener),
+  });
+  const sounds = soundPreference(window.localStorage);
+  let soundOn = sounds.load();
+  const audio = new VillageAudio({ performanceLevel: () => level, muted: !soundOn });
+  const soundButton = new SoundButton(corner);
+  const toggleSound = (): void => {
+    if (!audio.available) return;
+    soundOn = !soundOn;
+    sounds.save(soundOn);
+    audio.setMuted(!soundOn);
+    soundButton.set(soundOn, true);
+  };
+  soundButton.onToggle(toggleSound);
+  soundButton.set(soundOn && audio.available, audio.available);
+  audio.onUnavailable = () => soundButton.set(false, false);
+  commands.register('audio.toggle', { run: toggleSound, isEnabled: () => audio.available });
+  // The sky button shows the weather and time of day and opens their controls.
   const skyIndicator = new SkyIndicator(corner, {
     menu,
     layer: overlay,
@@ -111,8 +142,9 @@ async function main(): Promise<void> {
           if (!reply.ok) toasts.show(reply.reason, 'refusal');
         })
         .catch((error: unknown) => console.error('Could not set the weather', error)),
+    chooseTimeOfDay: (choice) => commands.execute('world.setTimeOfDay', { choice }),
   });
-  const showSky = (): void => skyIndicator.set(world.weather, world.dayPhase, world.weatherHeld);
+  const showSky = (): void => skyIndicator.set(world.weather, world.dayPhase, world.weatherHeld, world.timeOfDayHeld);
   showSky();
   world.subscribe({ sky: showSky });
   // The game mode, chosen here, and the village's wood and stone beside it.
@@ -126,7 +158,7 @@ async function main(): Promise<void> {
   const showGame = (): void => {
     modeButton.set(world.gameMode);
     resourceBar.set(world.gameMode, world.resources);
-    skyIndicator.setLocked(weatherLockReason(world.gameMode));
+    skyIndicator.setMode(world.gameMode);
   };
   showGame();
   world.subscribe({ game: showGame });
@@ -161,9 +193,11 @@ async function main(): Promise<void> {
     conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
     menu,
     wakePopup: new WakePopup(panels, portraitPainter(art.looks)),
-    chat: new ChatPanel(panels, state, commands),
+    chat: new ChatPanel(panels, state, commands, library),
     settings: new SettingsPanel(panels, state, commands),
     directorPanel: new DirectorPanel(panels, director, state, commands, register),
+    library,
+    libraryPanel: new LibraryPanel(panels, library, commands, confirm),
     editor,
     editorPanel: new EditorPanel(panels, editor, new PaletteArt(art), commands),
     editorButton,
@@ -173,7 +207,9 @@ async function main(): Promise<void> {
     now: () => Date.now(),
     localNow: () => performance.now(),
     performanceLevel: () => level,
+    sound: audio,
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ...(startAt ? { startAt } : {}),
   });
   new NoticeBanner(overlay, state, commands, previewLabel);
 
@@ -181,11 +217,17 @@ async function main(): Promise<void> {
   bindings.attach();
 
   const visibility = new DocumentVisibility(document);
+  const unlockSound = (): void => audio.unlock();
+  document.addEventListener('pointerdown', unlockSound);
+  document.addEventListener('keydown', unlockSound);
+  visibility.onChange(() => audio.setHidden(visibility.isHidden()));
+  audio.setHidden(visibility.isHidden());
   const loop = new RenderLoop(
     {
-      frame: (deltaMs) => {
+      frame: (deltaMs, timeMs) => {
         bindings.refreshHover();
         app.frame(deltaMs);
+        performanceButton.noteFrame(timeMs);
       },
       isActive: () => app.isActive(),
     },

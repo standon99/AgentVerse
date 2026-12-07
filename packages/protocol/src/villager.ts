@@ -56,6 +56,8 @@ export interface VillagerProfile {
   chatTitle?: ChatTitle;
   /** Briefing notes other villagers shared that the next prompt will carry, oldest first, at most three. Absent when there are none. */
   pendingContext?: readonly SharedContextNote[];
+  /** Reads the village library at the start of each turn and may add facts to it. Absent (older saves) means off. */
+  sharesLibrary?: boolean;
   /** The conversation this villager was imported from, so it is never imported twice. Absent for everyone else. */
   importedFrom?: ImportOrigin;
   /** ISO 8601 timestamps. */

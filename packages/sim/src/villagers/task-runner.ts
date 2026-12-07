@@ -1,3 +1,4 @@
+import { CART_LIMIT, cartAmount, gatherMaterial, parkCart, pickupPlan } from './cart.js';
 import type { EventBus } from '../core/event-bus.js';
 import { directionTowards, formatPoint, samePoint, type Point } from '../core/geometry.js';
 import type { IdSource } from '../core/id-source.js';
@@ -74,7 +75,14 @@ export class TaskRunner {
       partner.facing = directionTowards(partner.position, villager.position);
     }
     this.stopWalking(villager, now);
-    if (path.length > 0) this.walk(villager, path, now);
+    const pickup = villager.cart === undefined && gatherMaterial(action.id) !== undefined
+      ? pickupPlan(this.deps.sim, this.deps.validator.resolver, villager) : undefined;
+    if (pickup !== undefined) villager.task.cartPickup = pickup.cart.id;
+    const firstPath = pickup?.path ?? path;
+    if (firstPath.length > 0) {
+      if (firstPath.every(({ x, y }) => this.deps.sim.walk.isWalkable(x, y))) this.walk(villager, firstPath, now);
+      else this.replan(villager, now);
+    }
     return intentId;
   }
 
@@ -82,7 +90,10 @@ export class TaskRunner {
   update(villager: Villager, now: number): void {
     this.advanceMovement(villager, now);
     const task = villager.task;
-    if (task === null) return;
+    if (task === null) {
+      parkCart(this.deps.sim, villager);
+      return;
+    }
     if (task.phase === 'walking' && villager.movement === null) this.arrive(villager, task, now);
     else if (task.phase === 'performing' && task.performEndsAtMs !== null && now >= task.performEndsAtMs) this.complete(villager, task, now);
   }
@@ -92,6 +103,7 @@ export class TaskRunner {
     const task = villager.task;
     if (task === null) return;
     villager.task = null;
+    parkCart(this.deps.sim, villager);
     if (task.target.animalId !== undefined && task.target.animalId !== null) this.deps.sim.animals.untend(task.target.animalId);
     this.stopWalking(villager, this.deps.sim.clock.timeMs);
     this.deps.bus.emit({ type: 'taskEnded', timeMs: this.deps.sim.clock.timeMs, villagerId: villager.id, actionId: task.actionId, outcome, reason });
@@ -115,7 +127,7 @@ export class TaskRunner {
     for (const p of path) {
       const cost = walk.costAt(p.x, p.y);
       const diagonal = p.x !== prev.x && p.y !== prev.y;
-      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1) * this.deps.sim.weather.effects.walkFactor));
+      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1) * this.deps.sim.weather.effects.walkFactor / (villager.cart === undefined ? 1 : 0.8)));
       prev = p;
     }
     const movement: Movement = { path, index: 0, stepStartMs: now, stepDurations, planVersion: this.deps.sim.grid.version };
@@ -142,6 +154,10 @@ export class TaskRunner {
       if (now < arriveAt) return;
       const p = m.path[m.index] as Point;
       villager.facing = directionTowards(villager.position, p);
+      if (villager.cart !== undefined) {
+        villager.cart.x = villager.x;
+        villager.cart.y = villager.y;
+      }
       villager.x = p.x;
       villager.y = p.y;
       m.index++;
@@ -168,6 +184,17 @@ export class TaskRunner {
     const invalid = this.deps.validator.resolver.stillValid(action, task.target);
     if (invalid !== null) return this.end(villager, 'failed', invalid);
     if (++task.replans > MAX_REPLANS) return this.end(villager, 'failed', `${villager.name} kept finding the way blocked`);
+    if (task.cartPickup !== undefined) {
+      const cart = this.deps.sim.grid.featureById(task.cartPickup);
+      const path = cart === undefined ? null : this.deps.sim.pathfinder.findPath(
+        villager.position, this.deps.validator.resolver.featureGoals(cart, 'adjacent'),
+      );
+      if (path !== null) {
+        if (path.length > 0) this.walk(villager, path, at);
+        return;
+      }
+      delete task.cartPickup;
+    }
     // Still on the way to a storehouse: re-plan to that, or drop the errand if it is gone.
     const store = task.via === undefined ? undefined : this.deps.sim.grid.featureById(task.via.featureId);
     if (task.via !== undefined && store === undefined) delete task.via;
@@ -194,6 +221,25 @@ export class TaskRunner {
     const action = this.deps.catalog.require(task.actionId);
     const invalid = this.deps.validator.resolver.stillValid(action, task.target);
     if (invalid !== null) return this.end(villager, 'failed', invalid);
+    if (task.cartPickup !== undefined) {
+      const { sim, validator } = this.deps;
+      const cart = sim.grid.featureById(task.cartPickup);
+      if (cart?.kind === 'cart') {
+        if (!validator.resolver.featureGoals(cart, 'adjacent').some((goal) => samePoint(goal, villager.position))) {
+          return this.replan(villager, now);
+        }
+        sim.editor.changeFeature(cart, null, task.source);
+        cart.x = Math.max(cart.x, Math.min(villager.x, cart.x + cart.w - 1));
+        villager.cart = cart;
+      }
+      delete task.cartPickup;
+      if (villager.cart !== undefined && cartAmount(villager.cart) >= CART_LIMIT) {
+        villager.task = null;
+        this.deps.afterFinished?.(villager, action, task);
+        return;
+      }
+      return this.replan(villager, now);
+    }
     // At the storehouse: take what the site lacks, then carry on to the site as if just starting out.
     if (task.via !== undefined) {
       const store = this.deps.sim.grid.featureById(task.via.featureId);

@@ -22628,7 +22628,7 @@
    "kind": "dam",
    "size": [
     32,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22647,7 +22647,7 @@
    "kind": "dam",
    "size": [
     32,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22666,7 +22666,7 @@
    "kind": "dam",
    "size": [
     32,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22684,8 +22684,8 @@
    "file": "world/dam/row.lone.png",
    "kind": "dam",
    "size": [
-    128,
-    48
+    32,
+    40
    ],
    "anchor": [
     16,
@@ -22697,20 +22697,14 @@
      0,
      0
     ]
-   ],
-   "frames": 4,
-   "frameSize": [
-    32,
-    48
-   ],
-   "frameMs": 160
+   ]
   },
   "dam.row.spillway": {
    "file": "world/dam/row.spillway.png",
    "kind": "dam",
    "size": [
     128,
-    48
+    40
    ],
    "anchor": [
     16,
@@ -22726,7 +22720,7 @@
    "frames": 4,
    "frameSize": [
     32,
-    48
+    40
    ],
    "frameMs": 160
   },
@@ -22791,7 +22785,7 @@
    "file": "world/dam/column.lone.png",
    "kind": "dam",
    "size": [
-    128,
+    32,
     32
    ],
    "anchor": [
@@ -22804,13 +22798,7 @@
      0,
      0
     ]
-   ],
-   "frames": 4,
-   "frameSize": [
-    32,
-    32
-   ],
-   "frameMs": 160
+   ]
   },
   "dam.column.spillway": {
    "file": "world/dam/column.spillway.png",
@@ -25419,6 +25407,61 @@
    ],
    "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
   },
+  "library": {
+   "file": "world/city/library.png",
+   "size": [
+    104,
+    108
+   ],
+   "origin": "derived",
+   "kind": "library",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    20,
+    108
+   ],
+   "sortY": 107,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    52,
+    108
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ],
+   "note": "The roof rises two tile rows behind the footprint."
+  },
   "workshop": {
    "file": "world/city/workshop.png",
    "size": [
@@ -25575,7 +25618,7 @@
    "file": "world/city/quarry.png",
    "size": [
     64,
-    104
+    76
    ],
    "origin": "derived",
    "kind": "quarry",
@@ -25585,9 +25628,9 @@
    ],
    "anchor": [
     16,
-    104
+    76
    ],
-   "sortY": 103,
+   "sortY": 75,
    "footprint": [
     [
      0,
@@ -26672,6 +26715,27 @@
     ]
    ]
   },
+  "cart_loads": {
+   "file": "world/city/cart_loads.png",
+   "size": [
+    320,
+    40
+   ],
+   "origin": "derived",
+   "kind": "cart_loads",
+   "frames": 5,
+   "frameSize": [
+    64,
+    40
+   ],
+   "anchor": [
+    16,
+    38
+   ],
+   "sortY": 37,
+   "facing": "e",
+   "flipForWest": true
+  },
   "cart": {
    "file": "world/city/cart.png",
    "size": [
@@ -26697,6 +26761,21 @@
    ],
    "facing": "e",
    "flipForWest": true
+  },
+  "swag": {
+   "file": "world/city/swag.png",
+   "size": [
+    36,
+    48
+   ],
+   "origin": "project",
+   "kind": "swag",
+   "anchor": [
+    6,
+    12
+   ],
+   "sortY": 11,
+   "note": "12x12 cells, three fill levels across, N W S E down"
   },
   "wagon": {
    "file": "world/city/wagon.png",
@@ -28062,6 +28141,195 @@
     "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
    },
    "footprint": []
+  },
+  "rabbit": {
+   "name": "Rabbit",
+   "origin": "project",
+   "frameSize": [
+    18,
+    16
+   ],
+   "anchor": [
+    9,
+    14
+   ],
+   "sortY": 14,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 8,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 105,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 720,
+     "loop": true
+    },
+    "graze": {
+     "columns": [
+      6,
+      7
+     ],
+     "frameMs": 180,
+     "loop": true
+    }
+   },
+   "grazeShows": "nibbling",
+   "variants": {
+    "brown": {
+     "file": "world/animals/rabbit.brown.png",
+     "ramps": {
+      "body": {
+       "outline": "#2e1f1c",
+       "colours": [
+        "#75502d",
+        "#946b44",
+        "#bf9d5b",
+        "#ccaf64"
+       ]
+      },
+      "tail": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "brown",
+   "shadow": {
+    "file": "world/animals/rabbit.shadow.png",
+    "frameSize": [
+     18,
+     16
+    ],
+    "anchor": [
+     9,
+     14
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
+  },
+  "fox": {
+   "name": "Fox",
+   "origin": "project",
+   "frameSize": [
+    26,
+    18
+   ],
+   "anchor": [
+    13,
+    16
+   ],
+   "sortY": 16,
+   "directions": [
+    "n",
+    "w",
+    "s",
+    "e"
+   ],
+   "columns": 6,
+   "animations": {
+    "walk": {
+     "columns": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "frameMs": 125,
+     "loop": true
+    },
+    "idle": {
+     "columns": [
+      4,
+      5
+     ],
+     "frameMs": 720,
+     "loop": true
+    }
+   },
+   "grazeShows": "sitting",
+   "variants": {
+    "red": {
+     "file": "world/animals/fox.red.png",
+     "ramps": {
+      "body": {
+       "outline": "#4b2a10",
+       "colours": [
+        "#c3511a",
+        "#e56010",
+        "#ff8a00",
+        "#f8bc76"
+       ]
+      },
+      "chest": {
+       "outline": "#52414b",
+       "colours": [
+        "#958080",
+        "#c4b59f",
+        "#e3e7d3",
+        "#ffffff"
+       ]
+      },
+      "legs": {
+       "outline": "#1a1213",
+       "colours": [
+        "#251f25",
+        "#382b33",
+        "#52414b",
+        "#6f6464"
+       ]
+      }
+     }
+    }
+   },
+   "defaultVariant": "red",
+   "shadow": {
+    "file": "world/animals/fox.shadow.png",
+    "frameSize": [
+     26,
+     18
+    ],
+    "anchor": [
+     13,
+     16
+    ],
+    "rows": [
+     "n",
+     "w",
+     "s",
+     "e"
+    ],
+    "note": "one frame per direction row; draw under the animal, unsorted, before the depth-sorted pass (translucent, like the villager shadow)"
+   },
+   "footprint": []
   }
  },
  "effects": {
@@ -28127,6 +28395,33 @@
    ],
    "frames": 4,
    "frameMs": 220
+  },
+  "butterfly_white": {
+   "file": "world/effects/butterfly_white.png",
+   "frameSize": [
+    7,
+    5
+   ],
+   "frames": 2,
+   "frameMs": 120
+  },
+  "butterfly_yellow": {
+   "file": "world/effects/butterfly_yellow.png",
+   "frameSize": [
+    7,
+    5
+   ],
+   "frames": 2,
+   "frameMs": 120
+  },
+  "butterfly_blue": {
+   "file": "world/effects/butterfly_blue.png",
+   "frameSize": [
+    7,
+    5
+   ],
+   "frames": 2,
+   "frameMs": 120
   }
  },
  "themes": {
@@ -28278,6 +28573,9 @@
     ],
     "shop": [
      "shop"
+    ],
+    "library": [
+     "library"
     ],
     "tavern": [
      "tavern"
@@ -28462,6 +28760,18 @@
      "variants": [
       "white",
       "mallard"
+     ]
+    },
+    "rabbit": {
+     "sprite": "rabbit",
+     "variants": [
+      "brown"
+     ]
+    },
+    "fox": {
+     "sprite": "fox",
+     "variants": [
+      "red"
      ]
     },
     "cat": {
@@ -44577,6 +44887,83 @@
     }
    ]
   },
+  "world/city/library.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for AgentVerse: slate main roof and door gable"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for AgentVerse: lightened stone texture under dressed courses"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/64x64px Arched Doors/Arched Double Doors A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original door design by Lanea Zimmerman. Opening Animation by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Arched Double Doors\" in Structure/Doors/Credits.txt / modified for AgentVerse: arched entrance downscaled by half"
+    },
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (library window arches, shelves, books, sign and steps, drawn in carry-art.mjs)"
+     ]
+    }
+   ]
+  },
   "world/building-animations/forge_fire.png": {
    "kind": "building-animation",
    "origin": "project",
@@ -45572,6 +45959,64 @@
     }
    ]
   },
+  "world/city/cart_loads.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Bridges/Wood Bridge A - No Rails.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Reworked for tiling by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"Wood Bridge A (rails, no rails)\" in Structure/Bridges/Credits.txt / modified for AgentVerse: plank texture for the cart bed"
+    },
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (hand cart shape, wheel, handles and leg)"
+     ]
+    },
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (logs and stone loads drawn in carry-art.mjs)"
+     ]
+    }
+   ]
+  },
   "world/city/cart.png": {
    "kind": "prop",
    "origin": "derived",
@@ -45609,6 +46054,29 @@
      "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/build-city.mjs (hand cart shape, wheel, handles and leg)"
+     ]
+    }
+   ]
+  },
+  "world/city/swag.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cloth bags and sticks drawn in carry-art.mjs)"
      ]
     }
    ]
@@ -45718,22 +46186,6 @@
    "origin": "derived",
    "credits": [
     {
-     "source": "lpc-revised/Terrain/Rocks, Grasslands.png",
-     "authors": [
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Eliza Wyatt. / credit entry \"Rocks\" in Terrain/Credits.txt / modified for AgentVerse: large grey rock as the rock mass, its colours flattened into cut faces and dressed blocks; grey pebbles as rubble"
-    },
-    {
      "source": "lpc-revised/Structure/Wall Borders/Textured Wood Border.png",
      "authors": [
       "Lanea Zimmerman (Sharm)",
@@ -45765,7 +46217,7 @@
      "projectMade": true,
      "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut benches, blocks, hoist frame, rope and chisel marks)"
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut terraces, worked floor, dressed blocks and timber hoist)"
      ]
     }
    ]
@@ -46714,6 +47166,98 @@
     }
    ]
   },
+  "world/animals/rabbit.brown.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (rabbit, brown); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/rabbit.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (rabbit ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/fox.red.png": {
+   "kind": "animal",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (fox, red); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
+  "world/animals/fox.shadow.png": {
+   "kind": "animal-shadow",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (fox ground shadow); colours chosen from the Liberated Palette (LPC)"
+     ]
+    }
+   ]
+  },
   "characters/props/book.sit.png": {
    "kind": "character-prop",
    "origin": "project",
@@ -46733,6 +47277,75 @@
      "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/book.mjs (open book)"
+     ]
+    }
+   ]
+  },
+  "world/effects/butterfly_white.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (butterfly_white)"
+     ]
+    }
+   ]
+  },
+  "world/effects/butterfly_yellow.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (butterfly_yellow)"
+     ]
+    }
+   ]
+  },
+  "world/effects/butterfly_blue.png": {
+   "kind": "effect",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (butterfly_blue)"
      ]
     }
    ]

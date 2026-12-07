@@ -1,8 +1,21 @@
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IPC, PUSH_CHANNELS, type AppBridge, type PerformanceMachine } from '@agentverse/protocol';
+import { IPC, PUSH_CHANNELS, type AppBridge, type HostUsageSample, type PerformanceMachine } from '@agentverse/protocol';
 import { resolveAppPath } from './app-path.js';
-import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toWeatherChoice } from './ipc-router.js';
+import { IpcRouter, toGameMode, toDirectorCommand, toImportRequest, toIntentRequest, toPatch, toPlacement, toTileList, toTilePoint, toTimeOfDayChoice, toWeatherChoice } from './ipc-router.js';
+import type { UsageSampler } from './usage/usage-sampler.js';
+
+function fakeUsage(events: string[] = []): UsageSampler {
+  return {
+    start(listener) {
+      events.push('start');
+      listener({ cpuPercent: 1, memoryMb: 2, gpuPercent: null, gpuKnown: true });
+    },
+    stop() {
+      events.push('stop');
+    },
+  };
+}
 
 describe('IpcRouter', () => {
   it('answers every invoke channel, including the map editor, and pushes catalogue changes', () => {
@@ -15,13 +28,16 @@ describe('IpcRouter', () => {
       service,
       { send: (channel) => pushed.push(channel), isTrusted: () => true },
       service,
+      fakeUsage(),
     );
     router.register();
     const invokes = Object.values(IPC).filter((channel) => !(PUSH_CHANNELS as readonly string[]).includes(channel));
     expect(handled.sort()).toEqual([...invokes].sort());
     expect(handled).toContain(IPC.previewPlacement);
     expect(handled).toContain(IPC.undoEdit);
+    expect(handled).toContain(IPC.startUsage);
     expect(PUSH_CHANNELS).toContain(IPC.placeablesChanged);
+    expect(PUSH_CHANNELS).toContain(IPC.usageSample);
     router.dispose();
   });
 });
@@ -45,6 +61,7 @@ describe('IPC argument checks', () => {
           return () => { report = undefined; };
         },
       },
+      fakeUsage(),
     );
     router.register();
     const invoke = handlers.get(IPC.getPerformanceMachine)!;
@@ -60,6 +77,35 @@ describe('IPC argument checks', () => {
     expect(report).toBeUndefined();
   });
 
+  it('starts and stops usage sampling only from the trusted frame, with no arguments', async () => {
+    const handlers = new Map<string, (...args: never[]) => unknown>();
+    const service = new Proxy({}, { get: () => () => () => undefined }) as unknown as AppBridge;
+    const events: string[] = [];
+    const pushed: { channel: string; payload: HostUsageSample }[] = [];
+    let trusted = false;
+    const router = new IpcRouter(
+      { handle: (channel, listener) => { handlers.set(channel, listener); }, removeHandler: () => undefined },
+      service,
+      { send: (channel, payload) => { pushed.push({ channel, payload: payload as HostUsageSample }); }, isTrusted: () => trusted },
+      service,
+      fakeUsage(events),
+    );
+    router.register();
+    const start = handlers.get(IPC.startUsage)!;
+    const stop = handlers.get(IPC.stopUsage)!;
+    const event = {} as never;
+    expect(() => start(event)).toThrow('untrusted frame');
+    trusted = true;
+    await expect(start(event, undefined as never)).rejects.toThrow('Expected no arguments');
+    await start(event);
+    expect(events).toEqual(['start']);
+    expect(pushed).toEqual([{ channel: IPC.usageSample, payload: { cpuPercent: 1, memoryMb: 2, gpuPercent: null, gpuKnown: true } }]);
+    await stop(event);
+    expect(events).toEqual(['start', 'stop']);
+    router.dispose();
+    expect(events).toEqual(['start', 'stop', 'stop']);
+  });
+
   it('rebuilds world intents from checked fields only', () => {
     expect(toIntentRequest({ actionId: 'chop_tree', target: { type: 'feature', featureId: 'f3' }, extra: 'x' })).toEqual({
       actionId: 'chop_tree',
@@ -72,6 +118,7 @@ describe('IPC argument checks', () => {
 
   it('rebuilds a placement from checked fields only, whatever the shape', () => {
     expect(toPlacement({ placeable: 'road', from: { x: 1, y: 2, z: 9 }, to: { x: 5, y: 2 }, extra: 'x' })).toEqual({ placeable: 'road', from: { x: 1, y: 2 }, to: { x: 5, y: 2 } });
+    expect(toPlacement({ placeable: 'fence', along: [{ x: 1, y: 2, z: 9 }, { x: 2, y: 2 }] })).toEqual({ placeable: 'fence', along: [{ x: 1, y: 2 }, { x: 2, y: 2 }] });
     expect(toPlacement({ placeable: 'farm_plot', at: { x: 3, y: 3 }, size: { w: 4, h: 3 } })).toEqual({ placeable: 'farm_plot', at: { x: 3, y: 3 }, size: { w: 4, h: 3 } });
     expect(toPlacement({ placeable: 'wall', around: { x0: 1, y0: 1, x1: 6, y1: 5 } })).toEqual({ placeable: 'wall', around: { x0: 1, y0: 1, x1: 6, y1: 5 } });
     expect(() => toPlacement({ placeable: '' })).toThrow();
@@ -133,16 +180,19 @@ describe('IPC argument checks', () => {
       service,
       { send: () => undefined, isTrusted: () => true },
       service,
+      fakeUsage(),
     );
     router.register();
     const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
     await call(IPC.setWeather, 'storm');
+    await call(IPC.setTimeOfDay, 'night');
     await call(IPC.previewGround, 'sand', { x: 1, y: 2, extra: 1 });
     await call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], true);
     await call(IPC.setGameMode, 'creative');
     await call(IPC.placeThing, { placeable: 'mine', at: { x: 3, y: 4 } }, 'instantly');
     expect(calls).toEqual([
       { name: 'setWeather', args: ['storm'] },
+      { name: 'setTimeOfDay', args: ['night'] },
       { name: 'previewGround', args: ['sand', { x: 1, y: 2 }] },
       { name: 'paintGround', args: ['sand', [{ x: 1, y: 2 }], true] },
       { name: 'setGameMode', args: ['creative'] },
@@ -150,14 +200,22 @@ describe('IPC argument checks', () => {
       { name: 'placeThing', args: [{ placeable: 'mine', at: { x: 3, y: 4 } }] },
     ]);
     expect(() => call(IPC.setGameMode, 'peaceful')).toThrow();
-    calls.splice(3);
+    const validCallCount = calls.length;
     expect(() => call(IPC.setWeather, 'hail')).toThrow();
+    expect(() => call(IPC.setTimeOfDay, 'noon')).toThrow();
     expect(() => call(IPC.previewGround, '', { x: 1, y: 2 })).toThrow();
     expect(() => call(IPC.previewGround, 'sand', { x: -1, y: 2 })).toThrow();
     expect(() => call(IPC.paintGround, 'sand', [{ x: 1, y: 2 }], 'yes')).toThrow();
     expect(() => call(IPC.paintGround, 'sand', [{ x: 'a', y: 2 }], false)).toThrow();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(validCallCount);
     router.dispose();
+  });
+
+  it('accepts only the exact time of day choices', () => {
+    for (const choice of ['automatic', 'dawn', 'day', 'dusk', 'night']) expect(toTimeOfDayChoice(choice)).toBe(choice);
+    for (const bad of ['clear', 'noon', 'Night', 'day ', '', null, undefined, 13, { choice: 'night' }]) {
+      expect(() => toTimeOfDayChoice(bad)).toThrow(TypeError);
+    }
   });
 
   it('checks the arguments of the share and discard context calls before they reach the service', async () => {
@@ -181,6 +239,7 @@ describe('IPC argument checks', () => {
       service,
       { send: () => undefined, isTrusted: () => trusted },
       service,
+      fakeUsage(),
     );
     router.register();
     const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
@@ -225,6 +284,7 @@ describe('IPC argument checks', () => {
       service,
       { send: () => undefined, isTrusted: () => true },
       service,
+      fakeUsage(),
     );
     router.register();
     const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
@@ -263,6 +323,7 @@ describe('IPC argument checks', () => {
       service,
       { send: () => undefined, isTrusted: () => trusted },
       service,
+      fakeUsage(),
     );
     router.register();
     const call = (channel: string, ...args: unknown[]): unknown => handlers.get(channel)?.(undefined as never, ...args);
@@ -332,6 +393,8 @@ describe('IPC argument checks', () => {
     });
     expect(() => toDirectorCommand({ type: 'delete-everything' })).toThrow();
     expect(() => toDirectorCommand({ type: 'set-cadence', cadenceMs: 'fast' })).toThrow();
+    expect(toDirectorCommand({ type: 'set-cadence', cadenceMs: null })).toEqual({ type: 'set-cadence', cadenceMs: null });
+    expect(toDirectorCommand({ type: 'set-cadence', cadenceMs: 30_000 })).toEqual({ type: 'set-cadence', cadenceMs: 30_000 });
   });
 });
 

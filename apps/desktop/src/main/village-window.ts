@@ -10,6 +10,8 @@ export interface VillageWindowOptions {
   readonly rendererDir: string;
   /** Called when the window becomes visible or not (shown, hidden, minimised, restored, closed). */
   readonly onVisibilityChange: (visible: boolean) => void;
+  /** Called after the window has closed, so helpers such as usage sampling can stop. */
+  readonly onClosed?: () => void;
 }
 
 /**
@@ -87,6 +89,7 @@ export class VillageWindow implements RendererSink {
     window.on('closed', () => {
       this.window = undefined;
       visibility(false);
+      this.options.onClosed?.();
     });
   }
 

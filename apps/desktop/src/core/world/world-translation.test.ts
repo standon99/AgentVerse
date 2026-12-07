@@ -1,6 +1,6 @@
-import { World, type SimEvent } from '@agentverse/sim';
+import { TileGrid, World, type SimEvent } from '@agentverse/sim';
 import { describe, expect, it } from 'vitest';
-import { buildWorldView, siteProgress, toFeature, translateEvent } from './world-translation.js';
+import { buildWorldView, siteProgress, toFeature, translateEvent, worldResourceCounts, worldVillagers } from './world-translation.js';
 
 const never = (): undefined => undefined;
 
@@ -80,4 +80,22 @@ describe('town events as view changes', () => {
     world.completeConstructionNow();
     expect(changes).toContainEqual(expect.objectContaining({ type: 'feature', feature: expect.objectContaining({ kind: 'town_hall', w: 4, h: 3 }) }));
   });
+});
+
+it('translates bag level, trailing cart and parked load, and sums the storehouses', () => {
+  const base = World.fromParts({ seed: 1, grid: new TileGrid(16, 6, 'grass'), villagers: [{ id: 'ada', name: 'Ada', at: { x: 6, y: 3 } }], mode: 'creative' });
+  expect(base.applyUserEdit({ type: 'placeFeature', kind: 'cart', x: 3, y: 4 })).toEqual({ ok: true });
+  expect(base.applyUserEdit({ type: 'placeFeature', kind: 'storehouse', x: 9, y: 1 })).toEqual({ ok: true });
+  const cart = base.features().find((feature) => feature.kind === 'cart')!;
+  const store = base.storehouses()[0]!;
+  const original = base.snapshot();
+  const world = World.restore({
+    ...original,
+    features: original.features.filter((feature) => feature.id !== cart.id),
+    stock: { [store.id]: { wood: 2, fish: 3 } },
+    villagers: original.villagers.map((v) => ({ ...v, inventory: { fish: 4 }, cart: { ...cart, x: 5, y: 3, cartLoad: { stone: 8, wood: 4 } } })),
+  });
+  expect(worldVillagers(world)[0]?.cargo).toEqual({ bag: 2, cart: { id: cart.id, frame: 4, at: { x: 5, y: 3 } } });
+  expect(toFeature({ ...cart, cartLoad: { wood: 5 } }).cartFrame).toBe(1);
+  expect(worldResourceCounts(world)).toEqual({ wood: 6, stone: 8, stored: { wood: 2, fish: 3 } });
 });
