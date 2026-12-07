@@ -180,7 +180,7 @@ About the key:
 
 ### Where data is kept
 
-All app data lives in one folder: `%APPDATA%\AgentVerse` on Windows, or the equivalent per-user application data folder elsewhere. It holds the world, the orchestrator's state, villager profiles and journals, the `archived` folder of removed villagers, agent sessions (including the conversation of each local-model villager and any Claude Code session copied in for resuming), the encrypted key, and each villager's workspace folder. An imported villager that works in its session's own project folder works there, outside this folder.
+All app data lives in one folder: `%APPDATA%\AgentVerse` on Windows, or the equivalent per-user application data folder elsewhere. A data folder left by the app's earlier name, Agent Village, is carried over to the new name the first time the app starts. It holds the world, the orchestrator's state, villager profiles and journals, the `archived` folder of removed villagers, agent sessions (including the conversation of each local-model villager and any Claude Code session copied in for resuming), the encrypted key, and each villager's workspace folder. An imported villager that works in its session's own project folder works there, outside this folder.
 
 Set `AGENTVERSE_DATA_DIR` to use another folder, for a portable install or a throwaway test profile:
 

@@ -71,7 +71,7 @@ function defaultAppPath() {
     return join(releaseDir, dirs[0], 'AgentVerse.app');
   }
   const dir = join(releaseDir, 'linux-unpacked');
-  const exe = existsSync(dir) ? readdirSync(dir).find((f) => /agent.?village/i.test(f) && !f.includes('.')) : undefined;
+  const exe = existsSync(dir) ? readdirSync(dir).find((f) => /agentverse/i.test(f) && !f.includes('.')) : undefined;
   return join(dir, exe ?? 'agentverse');
 }
 
