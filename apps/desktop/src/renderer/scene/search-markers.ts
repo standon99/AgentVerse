@@ -26,12 +26,15 @@ const RING = [
   '...ooooooooooooooo...',
 ];
 
+/** The arrow is drawn at twice the art's pixel size so it can be picked out across the whole village. */
+const ARROW_SIZE = 2;
+
 export function arrowBob(nowMs: number, reducedMotion: boolean): number {
   return reducedMotion ? 0 : Math.round(1 - Math.cos(nowMs * Math.PI / 500));
 }
 
 export function arrowTop(headY: number, overlayTop: number | undefined, zoom: number, bob: number): number {
-  return Math.floor(Math.min(headY, overlayTop ?? headY) - (ARROW.length + 3 + bob) * zoom);
+  return Math.floor(Math.min(headY, overlayTop ?? headY) - (ARROW.length * ARROW_SIZE + 3 + bob) * zoom);
 }
 
 interface Marker {
@@ -55,7 +58,7 @@ export class SearchMarkers {
 
   constructor(style: CSSStyleDeclaration) {
     const ink = style.getPropertyValue('--c-ink').trim();
-    const accent = style.getPropertyValue('--c-accent-hi').trim();
+    const accent = style.getPropertyValue('--c-gold-hi').trim();
     this.arrow = pixels(ARROW, ink, accent);
     this.ring = pixels(RING, ink, accent);
     this.container.addChild(this.rings, this.arrows);
@@ -92,8 +95,8 @@ export class SearchMarkers {
         this.markers.set(id, marker);
       }
       marker.arrow.visible = true;
-      marker.arrow.scale.set(scale);
-      marker.arrow.position.set(Math.round(position.head.x - 4.5 * scale), arrowTop(position.head.y, position.overlayTop, scale, bob));
+      marker.arrow.scale.set(scale * ARROW_SIZE);
+      marker.arrow.position.set(Math.round(position.head.x - 4.5 * scale * ARROW_SIZE), arrowTop(position.head.y, position.overlayTop, scale, bob));
       marker.ring.visible = id === hovered || id === selected;
       marker.ring.alpha = reducedMotion ? 1 : 0.9 + 0.1 * Math.cos(nowMs * Math.PI / 500);
       marker.ring.scale.set(scale);

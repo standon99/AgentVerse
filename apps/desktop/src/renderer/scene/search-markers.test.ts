@@ -9,9 +9,9 @@ describe('search arrow', () => {
   });
 
   it('leaves room above the head, name tag, or speech bubble at whole zoom levels', () => {
-    expect(arrowTop(150, undefined, 1, 0)).toBe(136);
-    expect(arrowTop(150, 125, 2, 0)).toBe(97);
-    expect(arrowTop(150, 80, 3, 2)).toBe(32);
-    expect(arrowTop(150, 200, 1, 0)).toBe(136);
+    expect(arrowTop(150, undefined, 1, 0)).toBe(125);
+    expect(arrowTop(150, 125, 2, 0)).toBe(75);
+    expect(arrowTop(150, 80, 3, 2)).toBe(-1);
+    expect(arrowTop(150, 200, 1, 0)).toBe(125);
   });
 });
