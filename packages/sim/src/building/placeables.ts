@@ -256,7 +256,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   decoration('woodpile', 'Woodpile', 'Split logs stacked between stakes.', { w: 1, h: 1 }, { wood: 3 }, 8),
   decoration('flower_planter', 'Flower planter', 'A wooden tub full of flowers.', { w: 1, h: 1 }, { wood: 2 }, 6),
   { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming' },
-  decoration('cart', 'Cart', 'A hand cart.', { w: 2, h: 1 }, { wood: 4 }, 20),
+  decoration('cart', 'Cart', 'A hand cart villagers use to haul up to 12 wood or stone to a storehouse.', { w: 2, h: 1 }, { wood: 4 }, 20),
   decoration('wagon', 'Wagon', 'A farm wagon.', { w: 2, h: 1 }, { wood: 6 }, 30),
   { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },
   {

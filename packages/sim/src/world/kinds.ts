@@ -368,8 +368,8 @@ function built(id: string, label: string, tags: readonly string[], blocksMovemen
 }
 
 export const DEFAULT_ITEM_KINDS: readonly ItemKind[] = [
-  { id: 'wood', label: 'wood', carryLimit: 12 },
-  { id: 'stone', label: 'stone', carryLimit: 12 },
+  { id: 'wood', label: 'wood', carryLimit: 8 },
+  { id: 'stone', label: 'stone', carryLimit: 8 },
   { id: 'fish', label: 'fish', carryLimit: 6 },
   { id: 'berries', label: 'berries', carryLimit: 8 },
   { id: 'food', label: 'food', carryLimit: 9 },

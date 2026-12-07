@@ -1,3 +1,4 @@
+import type { Point } from '../core/geometry.js';
 import type { EventBus } from '../core/event-bus.js';
 import type { IdSource } from '../core/id-source.js';
 import type { SeededRandom } from '../core/random.js';
@@ -94,6 +95,13 @@ export class WorldEditor {
     }
     if (affectsWater(kind) && dam?.holding !== false) this.recomputeWater();
     return feature;
+  }
+
+  parkCart(cart: Feature, at: Point): void {
+    cart.x = at.x;
+    cart.y = at.y;
+    this.deps.grid.addFeature(cart);
+    this.emitFeature(at.x, at.y, null, cart, cart.placedBy);
   }
 
   /** Changes a feature into another kind in place (tree to stump), or removes it when `kindId` is null. */

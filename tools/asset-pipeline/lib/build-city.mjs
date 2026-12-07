@@ -1,3 +1,4 @@
+import { swagStrip, cartStrip, libraryImage } from './carry-art.mjs';
 // City pieces: shop, tavern, townhouse, workshop, watchtower, stone keep (buildings) and
 // fountain, statue, bench, signpost, hay bale, cart, wagon, rowboat (props).
 //
@@ -408,6 +409,19 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     ], 'derived', { kind: 'shop', footprintSize: [3, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: rectFoot(3, 2), door: [eave + w - 24, F], entrance: [[2, 1]], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
   }
 
+  {
+    const roof = gableRoof(gable, { colour: 'slate', pitch: 'shallow', width: 104 });
+    const porch = gableRoof(gable, { colour: 'slate', pitch: 'shallow', width: 36 });
+    const wall = lighten(stoneFace, 1.28);
+    const img = libraryImage(roof, porch, wall, archedSmall);
+    building('library', img, [
+      derived(ROOF, 'Gable Shingle Roof A', 'slate main roof and door gable'),
+      derived(JAGGED, 'Jagged Stone Walls', 'lightened stone texture under dressed courses'),
+      derived(ARCHED, 'Arched Double Doors', 'arched entrance downscaled by half'),
+      project('library window arches, shelves, books, sign and steps, drawn in carry-art.mjs'),
+    ], 'derived', { kind: 'library', footprintSize: [3, 2], anchor: [20, 108], sortY: 107, footprint: rectFoot(3, 2), door: [52, 108], entrance: [[1, 1]], note: 'The roof rises two tile rows behind the footprint.' });
+  }
+
   // ======================= workshop, 3x2: open-fronted smithy under a roof on posts =======================
   {
     const w = 96, eave = 4, RW = w + 2 * eave;
@@ -632,9 +646,15 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     for (let y = 26; y < 37; y++) { img.set(56, y, ...woodRamp[2], 255); img.set(57, y, ...woodRamp[1], 255); }
     wheel(img, 20, 29, 9);
     outlineOutside(img, OUTLINE);
-    prop('cart', img, [derived(BRIDGE, 'Wood Bridge A (rails, no rails)', 'plank texture for the cart bed'), project('hand cart shape, wheel, handles and leg')], 'derived',
+    const credits = [derived(BRIDGE, 'Wood Bridge A (rails, no rails)', 'plank texture for the cart bed'), project('hand cart shape, wheel, handles and leg')];
+    prop('cart_loads', cartStrip(img), [...credits, project('logs and stone loads drawn in carry-art.mjs')], 'derived',
+      { kind: 'cart_loads', frames: 5, frameSize: [64, 40], anchor: [16, 38], sortY: 37, facing: 'e', flipForWest: true });
+    prop('cart', img, credits, 'derived',
       { kind: 'cart', anchor: [16, 38], sortY: 37, footprint: [[0, 0], [1, 0]], facing: 'e', flipForWest: true });
   }
+
+  prop('swag', swagStrip(), [project('cloth bags and sticks drawn in carry-art.mjs')], 'project',
+    { kind: 'swag', anchor: [6, 12], sortY: 11, note: '12x12 cells, three fill levels across, N W S E down' });
 
   // ---------- wagon, 2x1: a covered wagon, shaft to the east ----------
   {

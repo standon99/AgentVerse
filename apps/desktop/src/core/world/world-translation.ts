@@ -10,8 +10,10 @@ import type {
   WorldSite,
   WorldView,
   WorldVillager,
+  VillagerCargo,
+  ResourceCounts,
 } from '@agentverse/protocol';
-import type { AnimalView, FeatureView, Movement, SimEvent, World } from '@agentverse/sim';
+import { bagLevel, CART_LIMIT, type AnimalView, type FeatureView, type Movement, type SimEvent, type VillagerView, type World } from '@agentverse/sim';
 
 /**
  * Translates between the simulation's own types and the protocol the view reads. Pure: nothing
@@ -43,6 +45,7 @@ export function toFeature(feature: FeatureView, status: string | null = null): W
     : undefined;
   return {
     id: feature.id,
+    ...(feature.cartLoad === undefined ? {} : { cartFrame: cartFrame(feature.cartLoad) }),
     kind: feature.kind,
     x: feature.x,
     y: feature.y,
@@ -52,6 +55,30 @@ export function toFeature(feature: FeatureView, status: string | null = null): W
     ...(site ? { site } : {}),
     ...(feature.kind === 'dam' && feature.dam !== undefined ? { dam: { spillway: feature.dam.spillway, axis: feature.dam.axis }, damGroup: feature.dam.group } : {}),
   };
+}
+
+export function worldResourceCounts(world: World): ResourceCounts {
+  const stores = world.storehouses();
+  if (stores.length === 0) return world.resources();
+  const stored: Record<string, number> = {};
+  for (const { stock } of stores) {
+    for (const [item, count] of Object.entries(stock)) stored[item] = (stored[item] ?? 0) + count;
+  }
+  return { ...world.resources(), stored };
+}
+
+export function villagerCargo(world: World, view: VillagerView): VillagerCargo {
+  const bag = bagLevel(view.inventory, world.kinds);
+  const cart = view.cart;
+  return cart === undefined ? { bag } : { bag, cart: { id: cart.id, frame: cartFrame(cart.cartLoad ?? {}), at: { x: cart.x, y: cart.y } } };
+}
+
+function cartFrame(load: Readonly<Record<string, number>>): number {
+  const wood = load.wood ?? 0;
+  const stone = load.stone ?? 0;
+  const full = wood + stone >= CART_LIMIT;
+  if (wood + stone === 0) return 0;
+  return (wood >= stone ? 1 : 3) + Number(full);
 }
 
 /** Everything the view needs to draw the world from scratch. */
@@ -81,7 +108,7 @@ export function buildWorldView(world: World, centre: { x: number; y: number }): 
     featureKinds: world.kinds.features.all().map((kind) => ({ id: kind.id, label: kind.label, tags: [...kind.tags], blocksMovement: kind.blocksMovement })),
     centre: { x: centre.x, y: centre.y },
     mode: world.mode,
-    resources: { ...world.resources() },
+    resources: worldResourceCounts(world),
   };
 }
 
@@ -160,6 +187,7 @@ export function worldVillagers(world: World): WorldVillager[] {
     }
     return {
       id: view.id,
+      cargo: villagerCargo(world, view),
       name: view.name,
       x: view.x,
       y: view.y,

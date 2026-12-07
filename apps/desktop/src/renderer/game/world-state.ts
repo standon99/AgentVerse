@@ -23,6 +23,7 @@ import { VillagerMotion } from './villager-motion.js';
 export interface VillagerTrack {
   readonly id: VillagerId;
   name: string;
+  cargo: WorldVillager['cargo'];
   readonly motion: VillagerMotion;
   action: ActionPlay | null;
   task: TaskInfo | null;
@@ -354,6 +355,11 @@ export class WorldState {
           if (track) track.task = change.task;
           break;
         }
+        case 'cargo': {
+          const track = this.tracks.get(change.villagerId);
+          if (track) track.cargo = change.cargo;
+          break;
+        }
         case 'busy': {
           const track = this.tracks.get(change.villagerId);
           if (track) track.busy = change.busy;
@@ -489,6 +495,7 @@ export class WorldState {
     return {
       id: villager.id,
       name: villager.name,
+      cargo: villager.cargo,
       motion: new VillagerMotion(villager.x, villager.y, villager.facing, villager.movement),
       action: villager.action,
       task: villager.task,

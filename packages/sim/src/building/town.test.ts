@@ -87,7 +87,7 @@ describe('the town hall', () => {
 });
 
 describe('farming', () => {
-  it('sow, grow through three stages, harvest without using or yielding inventory', () => {
+  it('sow, grow through three stages, harvest food and seeds', () => {
     const world = sketchWorld(YARD);
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'sow', target: { type: 'tile', x: 1, y: 6 }, source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
@@ -99,7 +99,7 @@ describe('farming', () => {
     runUntil(world, () => world.map.featureAt(1, 6)?.kind === 'crop_ripe', 5 * 60_000);
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'harvest', source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
-    expect(world.villager('mia')?.inventory).toEqual({});
+    expect(world.villager('mia')?.inventory).toEqual({ food: 3, seeds: 2 });
     expect(world.map.featureAt(1, 6)).toBeUndefined();
   });
 

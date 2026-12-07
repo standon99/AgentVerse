@@ -1,3 +1,4 @@
+import { cargoLayout } from '../game/cargo-layout.js';
 import type { AppBridge, TilePoint, VillagerActivity, VillagerChangeReply, VillagerId, VillagerView, WorldIntentRequest } from '@agentverse/protocol';
 import type { AnimalArt } from '../art/animal-art.js';
 import { animalPose } from '../art/animals.js';
@@ -619,7 +620,15 @@ export class VillageApp implements HitTester {
     const sheet = slot.sheet;
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
-    scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
+    const cart = track.cargo?.cart;
+    const trail = cart ? track.motion.trail(simNow, cart.at) : undefined;
+    const layout = track.cargo && (track.cargo.bag || cart)
+      ? cargoLayout(slot.feet, facing, sample.moving, this.pose.frame, trail && feetPixel(trail.x, trail.y)) : undefined;
+    scene.drawVillager(slot.id, {
+      feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow),
+      ...(layout && track.cargo?.bag ? { bag: { ...layout.bag, level: track.cargo.bag } } : {}),
+      ...(layout && cart ? { cart: { ...layout.cart, frame: cart.frame } } : {}),
+    }, localNow);
     this.followGhosts(slot, view, slot.feet, 0, false);
   }
 
@@ -738,7 +747,13 @@ export class VillageApp implements HitTester {
     const body = held ? (sheet?.splitFrame('body', 'hop', 's', CARRIED_FRAME) ?? sheet?.frame('hop', null, 's', CARRIED_FRAME)) : sheet?.frame('idle', null, 's', 0);
     const shadow = held ? sheet?.splitFrame('shadow', 'idle', 's', 0) : undefined;
     const view = state.villager(slot.id);
-    scene.drawVillager(slot.id, { feet, frame: body, shadow, lift: held ? CARRY_LIFT : 0, onTop: held, sleeping: view?.activity === 'dormant', old: false }, localNow);
+    const lift = held ? CARRY_LIFT : 0;
+    const level = world.villager(slot.id)?.cargo?.bag;
+    const bag = level ? { ...cargoLayout({ x: feet.x, y: feet.y - lift }, 's', false, 0).bag, level } : undefined;
+    scene.drawVillager(slot.id, {
+      feet, frame: body, shadow, lift, onTop: held, sleeping: view?.activity === 'dormant', old: false,
+      ...(bag === undefined ? {} : { bag }),
+    }, localNow);
     this.followGhosts(slot, view, feet, held ? CARRY_LIFT : 0, held);
     // Held over another villager, the ring under it replaces the marker on the ground: letting go shares context.
     const target = held ? this.shareTargetAt(carry.screen, slot.id) : undefined;

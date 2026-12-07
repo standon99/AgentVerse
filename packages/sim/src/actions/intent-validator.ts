@@ -1,3 +1,4 @@
+import { gatherMaterial, pickupPlan } from '../villagers/cart.js';
 import type { Point } from '../core/geometry.js';
 import type { IntentSource, RejectionCode } from '../events.js';
 import type { Villager } from '../villagers/villager.js';
@@ -79,6 +80,7 @@ export class IntentValidator {
   checkRequirements(ctx: ActionContext): { code: RejectionCode; reason: string } | null {
     for (const spec of ctx.action.preconditions) {
       const why = this.evaluate(spec, ctx);
+      if (why !== null && ctx.pendingCart === true && spec.check === 'canCarryHarvest') continue;
       if (why !== null) return { code: 'precondition', reason: why };
     }
     for (const [item, amount] of Object.entries(ctx.action.costs)) {
@@ -143,7 +145,11 @@ export class IntentValidator {
       if (why !== null) return reject('protected', `${villager.name} may not ${action.title.toLowerCase()} there: ${why}`);
     }
     const ctx: ActionContext = { sim: this.sim, villager, action, target: candidate.target, source };
-    const unmet = this.checkRequirements(ctx);
+    let unmet = this.checkRequirements(ctx);
+    if (unmet?.code === 'precondition' && villager.cart === undefined && gatherMaterial(action.id) !== undefined
+        && pickupPlan(this.sim, this.resolver, villager) !== undefined) {
+      unmet = this.checkRequirements({ ...ctx, pendingCart: true });
+    }
     if (unmet !== null) return reject(unmet.code, unmet.reason);
     if (partner !== null && partner.task !== null && partner.task.actionId === action.partnerAction) {
       return reject('villager_occupied', `${partner.name} is already in a conversation`);

@@ -65,6 +65,7 @@ export interface Feature {
    */
   readonly variant?: number;
   site?: SiteState;
+  cartLoad?: Readonly<Record<string, number>>;
   /** Set on a finished dam tile. Water reads it; the view reads the spillway and the axis. */
   dam?: DamState;
   /** The plan this tile will join when all of its new tiles are built. */
@@ -77,6 +78,7 @@ export type FeatureView = Readonly<Omit<Feature, 'site'>> & { readonly site?: Re
 export function copyFeature(f: Feature | FeatureView): Feature {
   const { site, dam, pendingDam, ...rest } = f;
   const copy: Feature = dam === undefined ? { ...rest } : { ...rest, dam: { ...dam } };
+  if (f.cartLoad !== undefined) copy.cartLoad = { ...f.cartLoad };
   if (pendingDam !== undefined) copy.pendingDam = { ...pendingDam };
   if (site === undefined) return copy;
   const siteDam = site.dam === undefined ? {} : { dam: { ...site.dam } };
@@ -95,6 +97,7 @@ export function footprintTiles(f: { x: number; y: number; w: number; h: number }
  * `WorldEditor` applies the rules (protection, events, water recompute) around it.
  */
 export class TileGrid {
+  cartOccupies: (at: Point) => boolean = () => false;
   readonly width: number;
   readonly height: number;
   private readonly ground: string[];
@@ -220,7 +223,7 @@ export class TileGrid {
     if (!this.inBounds(x, y) || !this.inBounds(x + w - 1, y + h - 1)) return false;
     for (const i of footprintTiles({ x, y, w, h }, this.width)) {
       const f = this.features[i];
-      if (f !== undefined && f !== ignore) return false;
+      if ((f !== undefined && f !== ignore) || this.cartOccupies(this.pointOf(i))) return false;
     }
     return true;
   }

@@ -33,7 +33,7 @@ function storehouseAt(world: World, x: number, y: number): string {
 const finished = (events: SimEvent[], actionId: string): number => events.filter((e) => e.type === 'actionFinished' && e.actionId === actionId).length;
 
 describe('the store action', () => {
-  it('brings the surplus (all but 4 of each item) to a storehouse and says so', () => {
+  it('brings all unreserved items to a storehouse and says so', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 9, 1);
     const world = withState(base, { inventory: { mia: { wood: 10, stone: 6, berries: 5 } } });
@@ -41,20 +41,21 @@ describe('the store action', () => {
     world.on((e) => events.push(e));
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
-    expect(world.villager('mia')?.inventory).toEqual({ wood: 4, stone: 4 });
-    expect(world.storehouses()).toEqual([{ id, at: { x: 9, y: 1 }, stock: { wood: 6, stone: 2 } }]);
+    expect(world.villager('mia')?.inventory).toEqual({});
+    expect(world.storehouses()).toEqual([{ id, at: { x: 9, y: 1 }, stock: { wood: 10, stone: 6, berries: 5 } }]);
     const stored = events.find((e) => e.type === 'stockChanged');
-    expect(stored).toMatchObject({ change: 'stored', featureId: id, items: { wood: 6, stone: 2 }, stock: { wood: 6, stone: 2 }, summary: expect.stringContaining('stored at the storehouse at 9,1') });
-    expect(events).toContainEqual(expect.objectContaining({ type: 'actionFinished', actionId: 'store', summary: expect.stringContaining('stored 6 wood, 2 stone') }));
+    expect(stored).toMatchObject({ change: 'stored', featureId: id, items: { wood: 10, stone: 6, berries: 5 }, stock: { wood: 10, stone: 6, berries: 5 }, summary: expect.stringContaining('stored at the storehouse at 9,1') });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'actionFinished', actionId: 'store', summary: expect.stringContaining('stored 10 wood, 6 stone, 5 berries') }));
   });
 
-  it('is refused to a villager with nothing over 4, and where there is no storehouse', () => {
+  it('is refused with empty hands or no storehouse and accepts light loads', () => {
     const base = sketchWorld(YARD);
     const none = withState(base, { inventory: { mia: { wood: 9 } } });
-    expect(none.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: false, reason: expect.stringContaining('no store feature') });
+    expect(none.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: false, reason: expect.stringContaining('no finished storehouse') });
     storehouseAt(base, 9, 1);
     const light = withState(base, { inventory: { mia: { wood: 4, stone: 2 } } });
-    expect(light.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition', reason: expect.stringContaining('no more than 4') });
+    expect(base.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition', reason: expect.stringContaining('nothing to put away') });
+    expect(light.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: true });
   });
 
   it('goes to the nearest storehouse that can be reached, not one across the water', () => {
@@ -64,7 +65,7 @@ describe('the store action', () => {
     const world = withState(base, { inventory: { mia: { stone: 9 } } });
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'store', source: 'user' })).toMatchObject({ accepted: true });
     runUntil(world, () => world.villager('mia')?.task === null);
-    expect(world.storehouses().find((s) => s.id === far)?.stock).toEqual({ stone: 5 });
+    expect(world.storehouses().find((s) => s.id === far)?.stock).toEqual({ stone: 9 });
   });
 
   it('is offered to scripted life and the user, but not listed for the director', () => {

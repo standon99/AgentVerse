@@ -96,7 +96,8 @@ describe('building materials', () => {
     for (const entry of world.placeables.all()) expect(Object.keys(entry.cost).every((item) => item === 'wood' || item === 'stone')).toBe(true);
     for (const action of world.describeActions().actions) {
       expect(Object.keys(action.costs ?? {}).every((item) => item === 'wood' || item === 'stone')).toBe(true);
-      expect((action.requires ?? []).join(' ')).not.toMatch(/food|seeds|berries|fish/i);
+      if (action.id === 'fish') expect(action.requires).toEqual(['room to carry fish']);
+      else expect((action.requires ?? []).join(' ')).not.toMatch(/food|seeds|berries|fish/i);
     }
     expect(world.describeActions().actions.map((action) => action.id)).not.toContain('eat');
   });

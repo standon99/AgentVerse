@@ -1,3 +1,4 @@
+import { CART_LIMIT, cartAmount, gatherMaterial, parkCart } from './villagers/cart.js';
 import { AnimalSystem } from './animals/animal-system.js';
 import type { AnimalState, AnimalView } from './animals/animal.js';
 import { ActionCatalog } from './actions/action-catalog.js';
@@ -271,6 +272,14 @@ export class World {
       this.theme.landmarkLabels,
     );
     for (const state of init.villagers) this.villagerMap.set(state.id, new Villager(state));
+    this.grid.cartOccupies = (at) => {
+      for (const v of this.villagerMap.values()) {
+        if (v.cart === undefined) continue;
+        if (v.cart.x === at.x && v.cart.y === at.y) return true;
+        if (v.movement !== null && v.x === at.x && v.y === at.y) return true;
+      }
+      return false;
+    };
     this.animalSystem = new AnimalSystem({ grid: this.grid, kinds: this.kinds, bus: this.bus, clock: this.clock, rng: this.rng, ids: this.ids, weather: this.weatherSystem }, init.animals ?? []);
     this.stockpile = new Stockpile({ grid: this.grid, kinds: this.kinds, bus: this.bus, clock: this.clock }, init.stock);
     this.editor.onFeatureGone((before, now) => this.stockpile.featureGone(before, now));
@@ -479,7 +488,7 @@ export class World {
       clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs),
       rng,
       zones: s.zones,
-      villagers: s.villagers.map((v) => ({ ...v, inventory: materialAmounts(v.inventory) })),
+      villagers: s.villagers,
       start: s.start,
       treeTarget: s.treeTarget,
       rockTarget: s.rockTarget,
@@ -548,6 +557,15 @@ export class World {
 
   /** Replant when a villager actually fell a tree. Construction clears its own footprint directly. */
   private followUp(villager: Villager, action: ActionDefinition, task: Task): void {
+    if (villager.cart !== undefined && gatherMaterial(action.id) !== undefined) {
+      const send = (actionId: string): boolean => {
+        const intent: Intent = { villagerId: villager.id, actionId, source: task.source };
+        return this.validator.validate(intent).ok && this.submitIntent(intent).accepted;
+      };
+      if (cartAmount(villager.cart) < CART_LIMIT && send(action.id)) return;
+      if (send('store')) return;
+      parkCart(this.sim, villager);
+    }
     if (action.followedBy === undefined || !this.nature.hasRoomForPlanting()) return;
     if (action.id === 'chop_tree' && (task.target.featureId === null || this.grid.featureById(task.target.featureId)?.kind !== 'stump')) return;
     startFollowUp(
@@ -606,7 +624,7 @@ export class World {
     const v = this.villagerMap.get(villagerId);
     if (v === undefined) throw new Error(`There is no villager "${villagerId}".`);
     v.busy = busy ? { reason } : null;
-    if (busy && v.task !== null && v.task.source !== 'user') this.runner.end(v, 'cancelled', `${v.name} was called to work for the user`);
+    if (busy && v.task !== null && (v.task.source !== 'user' || v.cart !== undefined || v.task.cartPickup !== undefined)) this.runner.end(v, 'cancelled', `${v.name} was called to work for the user`);
     this.bus.emit({ type: 'villagerBusyChanged', timeMs: this.clock.timeMs, villagerId, busy, reason: busy ? reason : null });
   }
 
@@ -629,6 +647,7 @@ export class World {
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return this.rejectPlacement(request, outcome.code, outcome.reason);
     const plan = outcome.plan;
+    if (plan.tiles.some(this.grid.cartOccupies)) return this.rejectPlacement(request, 'bad_request', 'a cart is passing through');
     // In creative the user's placements stand at once and cost nothing; the director's always make sites.
     const immediate = request.source === 'user' && this.modeValue === 'creative';
     const { placementId, siteIds } = this.construction.commit(plan, request.source, immediate);
@@ -663,7 +682,9 @@ export class World {
 
   /** Wood and stone the village has: in storehouses plus in villagers' arms, not what sites already hold. */
   resources(): ResourceCounts {
-    return countResources((item) => this.stockpile.total(item), [...this.villagerMap.values()].map((v) => v.inventory));
+    const villagers = [...this.villagerMap.values()];
+    const loads = [...this.grid.allFeatures(), ...villagers.flatMap((v) => v.cart ? [v.cart] : [])].flatMap((f) => f.cartLoad ? [f.cartLoad] : []);
+    return countResources((item) => this.stockpile.total(item), [...villagers.map((v) => v.inventory), ...loads]);
   }
 
   /** What each site still needs, with a reason when the village cannot supply it. */
@@ -700,6 +721,7 @@ export class World {
     const outcome = this.planner.plan(request);
     if (!outcome.ok) return outcome;
     const p: PlacementPlan = outcome.plan;
+    if (p.tiles.some(this.grid.cartOccupies)) return { ok: false, code: 'bad_request', reason: 'a cart is passing through' };
     const spillway = p.pieces.find((piece) => piece.dam?.spillway);
     const dam = spillway?.dam === undefined ? undefined : { axis: spillway.dam.axis, spillway: { x: spillway.x, y: spillway.y } };
     return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, ...(dam === undefined ? {} : { dam }), pieces: p.pieces.filter((piece) => !piece.absorbed).length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
@@ -916,6 +938,7 @@ export class World {
       const to = this.nearestWalkable(v.position);
       if (to === null) continue;
       const from = v.position;
+      if (v.cart !== undefined) this.runner.end(v, 'failed', 'the path was blocked');
       v.movement = null;
       v.x = to.x;
       v.y = to.y;
@@ -1166,6 +1189,9 @@ export class World {
         if (edit.variant !== undefined && !isFeatureVariant(edit.variant)) return refuse(`a variant must be a whole number from 0 to ${FEATURE_VARIANT_LIMIT - 1}, not ${String(edit.variant)}`);
         const { w, h } = footprintOf(kind);
         if (!this.grid.inBounds(edit.x + w - 1, edit.y + h - 1)) return refuse(`a ${w} by ${h} ${kind.label} at ${edit.x},${edit.y} runs off the map`);
+        for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+          if (this.grid.cartOccupies({ x: edit.x + dx, y: edit.y + dy })) return refuse('a cart is passing through');
+        }
         const wet = this.waterProblem(kind, edit.x, edit.y, w, h);
         if (wet !== null) return refuse(wet);
         return allow(() => {

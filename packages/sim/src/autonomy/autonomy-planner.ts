@@ -3,12 +3,9 @@ import { hasTag } from '../world/kinds.js';
 import type { Intent, IntentResult, IntentTarget } from '../actions/action-types.js';
 import type { SimServices } from '../actions/sim-services.js';
 import type { Villager } from '../villagers/villager.js';
-import { surplusOf } from '../actions/rules.js';
+import { bagIsFull, storeLoad } from '../villagers/baggage.js';
 import type { Feature } from '../world/tile-grid.js';
 import { allocateSiteWork, blockedReason, workOrder, type CurrentJob, type Worker } from './site-work.js';
-
-/** A villager keeps this much of each item and stores the rest (see the `store` action). */
-const KEEP = 4;
 
 /** What scoring functions may consult. */
 export interface AutonomyContext {
@@ -88,7 +85,7 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
   { actionId: 'sleep', indoor: true, score: (v, c) => (c.sim.clock.isNight ? 90 : v.needs.energy < 25 ? 70 : 0) },
   { actionId: 'rest', indoor: true, score: (v) => (v.needs.energy < 45 ? 60 - v.needs.energy : 0) },
   // Nothing better to do and arms full: put the surplus in a storehouse, where builders draw on it.
-  { actionId: 'store', score: (v, c) => (c.storehouses > 0 && surplusOf(v.inventory, KEEP).length > 0 ? 45 : 0) },
+  { actionId: 'store', score: (v, c) => (c.storehouses > 0 && storeLoad(c.sim, v).length > 0 ? (bagIsFull(v, c.sim.kinds) ? 85 : 32) : 0) },
   // Farming is a pastime: crops are grown for the pleasure of it, and nothing waits on what they give.
   { actionId: 'harvest', score: (_v, c) => (c.ripe > 0 ? 40 : 0) },
   { actionId: 'sow', score: (_v, c) => (c.sowable > 0 ? 32 : 0) },
@@ -198,6 +195,11 @@ export class AutonomyPlanner {
   private choose(villager: Villager, ctx: AutonomyContext): void {
     const storm = this.sim.weather.effects.seekShelter;
     let pool = this.options.filter((o) => !storm || o.indoor === true).map((o) => ({ o, s: o.score(villager, ctx) })).filter((e) => e.s > 0);
+    const storage = pool.find(({ o }) => o.actionId === 'store');
+    if (storage && pool.every(({ s }) => s <= storage.s)) {
+      if (this.submit({ villagerId: villager.id, actionId: 'store', source: 'autonomy' }).accepted) return;
+      pool = pool.filter((entry) => entry !== storage);
+    }
     for (let attempt = 0; attempt < 3 && pool.length > 0; attempt++) {
       // Squaring sharpens preferences while still leaving the odd surprise.
       const pick = this.sim.rng.weighted(pool, (e) => e.s * e.s);

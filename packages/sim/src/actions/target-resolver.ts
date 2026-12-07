@@ -142,6 +142,15 @@ export class TargetResolver {
       return picks.length > 0 ? ok(picks) : fail('target_unsuitable', `${villager.name} sees nowhere to go nearby`);
     }
     // Nearest: scan the square around the villager, closest first; then the fallback tag, if any.
+    if (action.id === 'store') {
+      const stores = this.sim.stock.storehouses()
+        .sort((a, b) => octile(villager.position, a) - octile(villager.position, b))
+        .flatMap((store) => {
+          const candidate = this.featureCandidate(action, store, 'feature');
+          return candidate.ok ? [candidate.candidate] : [];
+        });
+      return stores.length > 0 ? ok(stores) : fail('target_unsuitable', 'there is no finished storehouse');
+    }
     let found = this.scan(villager, action, radius, action.target.featureTag);
     if (found.length === 0 && action.target.fallbackTag !== undefined) found = this.scan(villager, action, radius, action.target.fallbackTag);
     if (found.length === 0) return fail('target_unsuitable', `there is no ${this.wanted(action)} within ${radius} tiles of ${villager.name}`);

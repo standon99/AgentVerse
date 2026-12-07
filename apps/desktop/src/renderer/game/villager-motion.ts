@@ -142,6 +142,22 @@ export class VillagerMotion {
     return out;
   }
 
+  /** Interpolates the cart from the previous tile to the start of this step. */
+  trail(nowMs: number, at: TilePoint): TilePoint {
+    const plan = this.plan;
+    if (plan === null) return at;
+    const index = plan.steps.findIndex((step) => step.atMs > nowMs);
+    if (index < 0) return at;
+    const before = plan.steps[index - 1];
+    const from = before ?? plan.from;
+    const previous = plan.steps[index - 2] ?? (index === 1 ? plan.from : at);
+    if (previous.x === from.x && previous.y === from.y) return at;
+    const stop = plan.steps[index]!;
+    const startMs = before?.atMs ?? plan.startMs;
+    const progress = Math.max(0, Math.min(1, (nowMs - startMs) / (stop.atMs - startMs)));
+    return { x: previous.x + (from.x - previous.x) * progress, y: previous.y + (from.y - previous.y) * progress };
+  }
+
   /** Whether a drawn-position correction is still being absorbed (the view should keep animating). */
   get settling(): boolean {
     return this.offsetMs > 0;

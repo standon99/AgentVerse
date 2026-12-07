@@ -33,6 +33,8 @@ export interface VillagerDrawing {
   /** Feet, in world pixels. */
   readonly feet: Vec2;
   readonly frame: FrameRef | undefined;
+  readonly bag?: Vec2 & { readonly row: number; readonly level: number };
+  readonly cart?: Vec2 & { readonly flip: boolean; readonly frame: number };
   readonly sleeping: boolean;
   readonly old: boolean;
   /** Pixels the body is raised off the ground (while carried). */
@@ -147,6 +149,8 @@ interface MadePart {
 }
 
 interface VillagerSprites {
+  bag?: Sprite;
+  cart?: Sprite;
   readonly body: Sprite;
   readonly shadow: Sprite;
   shadowFrame: FrameRef | undefined;
@@ -341,6 +345,8 @@ export class VillageScene {
       if (!wanted.has(id)) {
         sprites.body.destroy();
         sprites.shadow.destroy();
+        sprites.bag?.destroy();
+        sprites.cart?.destroy();
         sprites.sleep.destroy();
         sprites.old.destroy();
         this.villagers.delete(id);
@@ -387,11 +393,41 @@ export class VillageScene {
     }
     shadow.visible = drawing.shadow !== undefined;
     shadow.position.set(x, y);
+    this.drawCargo(sprites, drawing, depth);
     // The "z" drifts up a pixel now and then; the clock sits beside it.
     sprites.sleep.visible = drawing.sleeping;
     sprites.sleep.position.set(x + 6, y - lift - 50 - (Math.floor(nowMs / 900) % 2));
     sprites.old.visible = drawing.old;
     sprites.old.position.set(x - 8, y - lift - 48);
+  }
+
+  private drawCargo(sprites: VillagerSprites, drawing: VillagerDrawing, depth: number): void {
+    const bounds = this.viewBounds(this.viewportSize);
+    const onScreen = (left: number, top: number, width: number, height: number): boolean =>
+      left + width > bounds.left && left < bounds.right && top + height > bounds.top && top < bounds.bottom;
+    if (sprites.bag) sprites.bag.visible = false;
+    if (sprites.cart) sprites.cart.visible = false;
+    if (drawing.frame === undefined) return;
+    const bag = drawing.bag;
+    const strip = this.art.sprites.frame('swag');
+    if (bag && strip && onScreen(drawing.feet.x - 16, drawing.feet.y - 54, 32, 56) && onScreen(bag.x, bag.y, 12, 12)) {
+      const sprite = sprites.bag ??= this.sorted.addChild(new Sprite());
+      sprite.texture = this.pictureTexture({ sheet: strip, sx: (bag.level - 1) * 12, sy: bag.row * 12, w: 12, h: 12 });
+      sprite.position.set(Math.round(bag.x), Math.round(bag.y));
+      sprite.zIndex = depth - 0.1;
+      sprite.visible = true;
+    }
+    const cart = drawing.cart;
+    const frame = cart && this.art.sprites.strip('cart_loads')[cart.frame];
+    if (cart && frame && onScreen(cart.x - 32, cart.y - 38, 64, 40)) {
+      const sprite = sprites.cart ??= this.sorted.addChild(new Sprite());
+      sprite.texture = this.atlasTexture(frame);
+      sprite.anchor.set(cart.flip ? 44 / 64 : 20 / 64, 38 / 40);
+      sprite.scale.x = cart.flip ? -1 : 1;
+      sprite.position.set(Math.round(cart.x), Math.round(cart.y));
+      sprite.zIndex = cart.y - 0.2;
+      sprite.visible = true;
+    }
   }
 
   /** Adds and removes animal sprites so there is exactly one set per id. */
@@ -806,7 +842,9 @@ export class VillageScene {
   private makeParts(feature: WorldFeature, around: Surroundings, artOrigin?: { x: number; y: number }): MadePart[] {
     const made: MadePart[] = [];
     for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around, artOrigin)) {
-      const frame = this.art.sprites.frame(plan.id);
+      const frame = feature.kind === 'cart' && feature.cartFrame !== undefined
+        ? this.art.sprites.strip('cart_loads')[feature.cartFrame] ?? this.art.sprites.frame(plan.id)
+        : this.art.sprites.frame(plan.id);
       if (!frame) continue;
       const sprite = this.placeSprite(frame, plan.definition, plan.tileX, plan.tileY);
       const depth = plan.groundLevel ? plan.tileY * TILE_PX : spriteDepth(plan.definition, frame, plan.tileY);

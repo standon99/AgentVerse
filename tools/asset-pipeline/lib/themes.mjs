@@ -47,6 +47,7 @@ export const THEMES = {
       dam: ['dam.row.lone'],
       spring: ['spring'],
       shop: ['shop'],
+      library: ['library'],
       tavern: ['tavern'],
       townhouse: ['townhouse'],
       workshop: ['workshop'],

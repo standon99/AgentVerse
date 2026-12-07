@@ -1,4 +1,5 @@
-import { isMaterial } from '../building/game-mode.js';
+import { CART_LIMIT, cartAmount, gatherMaterial, parkCart } from '../villagers/cart.js';
+import { storeLoad } from '../villagers/baggage.js';
 import { formatPoint, type Point } from '../core/geometry.js';
 import { Registry } from '../core/registry.js';
 import { NEED_IDS, type NeedId, type TaskTarget } from '../villagers/villager.js';
@@ -71,13 +72,6 @@ function itemList(params: RuleParams | undefined): string[] {
     .filter((s) => s.length > 0);
 }
 
-/** Items carried beyond `keep`, with how many extra. */
-export function surplusOf(inventory: Readonly<Record<string, number>>, keep: number): [string, number][] {
-  return Object.entries(inventory)
-    .filter(([item, n]) => isMaterial(item) && n > keep)
-    .map(([item, n]): [string, number] => [item, n - keep]);
-}
-
 const CONDITIONS: readonly ConditionRule[] = [
   {
     id: 'night',
@@ -100,6 +94,9 @@ const CONDITIONS: readonly ConditionRule[] = [
       const f = targetFeature(ctx);
       const harvest = f === undefined ? undefined : ctx.sim.kinds.features.get(f.kind)?.harvest;
       if (harvest === undefined) return null;
+      if (ctx.villager.cart !== undefined && gatherMaterial(ctx.action.id) === harvest.item) {
+        return cartAmount(ctx.villager.cart) < CART_LIMIT ? null : 'the cart is full';
+      }
       const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
       return ctx.villager.count(harvest.item) < limit ? null : `${ctx.villager.name} cannot carry more ${harvest.item}`;
     },
@@ -144,8 +141,8 @@ const CONDITIONS: readonly ConditionRule[] = [
   },
   {
     id: 'hasSurplus',
-    describe: (p) => `carrying more than ${num(p, 'keep', 4)} of something`,
-    check: (ctx, p) => (surplusOf(ctx.villager.inventory, num(p, 'keep', 4)).length > 0 ? null : `${ctx.villager.name} carries no more than ${num(p, 'keep', 4)} of anything`),
+    describe: () => 'carrying items to put away',
+    check: (ctx) => (ctx.villager.cart !== undefined || storeLoad(ctx.sim, ctx.villager).length > 0) ? null : `${ctx.villager.name} has nothing to put away`,
   },
   {
     id: 'firesAllowed',
@@ -220,7 +217,11 @@ const EFFECTS: readonly EffectRule[] = [
       const notes: string[] = [];
       if (params.discard !== true) {
         const limit = ctx.sim.kinds.items.get(harvest.item)?.carryLimit ?? Infinity;
-        const got = ctx.villager.adjust(harvest.item, harvest.amount, limit);
+        const cart = gatherMaterial(ctx.action.id) === harvest.item ? ctx.villager.cart : undefined;
+        const got = cart === undefined
+          ? ctx.villager.adjust(harvest.item, harvest.amount, limit)
+          : Math.min(harvest.amount, Math.max(0, CART_LIMIT - cartAmount(cart)));
+        if (cart !== undefined) cart.cartLoad = { ...cart.cartLoad, [harvest.item]: (cart.cartLoad?.[harvest.item] ?? 0) + got };
         notes.push(`+${got} ${harvest.item}`);
         for (const extra of harvest.extra ?? []) {
           const more = ctx.villager.adjust(extra.item, extra.amount, ctx.sim.kinds.items.get(extra.item)?.carryLimit ?? Infinity);
@@ -252,17 +253,20 @@ const EFFECTS: readonly EffectRule[] = [
     },
   },
   {
-    // Everything beyond `keep` of each item goes into the storehouse the villager stands at.
+    // Keep materials that open sites still need.
     id: 'storeSurplus',
-    apply: (ctx, p) => {
+    apply: (ctx) => {
       const f = targetFeature(ctx);
       if (f === undefined || f.site !== undefined) return null;
-      const moved: Record<string, number> = {};
-      for (const [item, n] of surplusOf(ctx.villager.inventory, num(p, 'keep', 4))) {
+      const cart = ctx.villager.cart;
+      const moved: Record<string, number> = { ...cart?.cartLoad };
+      for (const [item, n] of storeLoad(ctx.sim, ctx.villager)) {
         ctx.villager.adjust(item, -n, Infinity);
-        moved[item] = n;
+        moved[item] = (moved[item] ?? 0) + n;
       }
+      if (cart !== undefined) cart.cartLoad = {};
       ctx.sim.stock.deposit(f, moved);
+      parkCart(ctx.sim, ctx.villager, f);
       const text = Object.entries(moved).map(([item, n]) => `${n} ${item}`);
       return text.length === 0 ? null : `stored ${text.join(', ')}`;
     },
@@ -307,7 +311,8 @@ const EFFECTS: readonly EffectRule[] = [
     id: 'addItem',
     apply: (ctx, p) => {
       const item = str(p, 'item');
-      if (!ctx.sim.rng.chance(num(p, 'chance', 1))) return `no ${item} this time`;
+      const chance = num(p, 'chance', 1);
+      if (chance < 1 && !ctx.sim.rng.chance(chance)) return `no ${item} this time`;
       const limit = ctx.sim.kinds.items.get(item)?.carryLimit ?? Infinity;
       const got = ctx.villager.adjust(item, num(p, 'amount', 1), limit);
       return got > 0 ? `+${got} ${item}` : null;
@@ -341,7 +346,7 @@ const TILE_RULES: readonly TileRule[] = [
     describe: 'an empty, dry, fertile tile with room for a tree clear of roads and buildings',
     check: (sim, x, y) => {
       const where = formatPoint({ x, y });
-      if (sim.grid.featureAt(x, y) !== undefined) return `tile ${where} is already occupied`;
+      if (sim.grid.featureAt(x, y) !== undefined || sim.grid.cartOccupies({ x, y })) return `tile ${where} is already occupied`;
       if (sim.grid.waterAt(x, y) > 0) return `tile ${where} is under water`;
       if (sim.kinds.ground.get(sim.grid.groundAt(x, y))?.fertile !== true) return `nothing grows on the ${sim.grid.groundAt(x, y)} at ${where}`;
       const covered = whatTreeWouldCover(treeRoomView(sim.grid, sim.kinds), x, y);
