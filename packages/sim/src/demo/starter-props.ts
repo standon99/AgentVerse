@@ -3,6 +3,7 @@ import { isOnDoorstep, sitingView } from '../building/siting.js';
 import { treeRoomView, whatTreeWouldCover } from '../world/tree-room.js';
 import { beside, key, type StarterBuilder } from './starter-builder.js';
 import { nearby } from './starter-plots.js';
+import { besideStatue } from './starter-spacing.js';
 import { inSquare, yardTile } from './starter-site.js';
 
 export const extraProps = {
@@ -15,7 +16,8 @@ export type StarterProps = Readonly<typeof extraProps>;
 export function prop(builder: StarterBuilder, id: string, at: Point, radius = 2): Point | undefined {
   const { world } = builder;
   const view = sitingView(world.map, world.kinds);
-  const options = nearby(at, radius).filter((p) => !inSquare(builder.square, p) &&
+  const statue = world.features().find(({ kind }) => kind === 'statue');
+  const options = nearby(at, radius).filter((p) => (statue === undefined || !besideStatue(statue, p)) && !inSquare(builder.square, p) &&
     !isOnDoorstep(view, null, p.x, p.y) && !builder.roads.has(key(p)) &&
     !['tilled_soil', 'dirt'].includes(world.map.groundAt(p.x, p.y)));
   if (id !== 'fence' && world.placeables.get(id)) return builder.stand(id, options, 'no clear verge for the decoration');
@@ -55,8 +57,9 @@ export function cargo(builder: StarterBuilder, props: StarterProps, at: Point, t
 
 export function animal(builder: StarterBuilder, id: string, at: Point, radius = 2): void {
   let reason = 'no clear ground for the animal';
+  const statue = builder.world.features().find(({ kind }) => kind === 'statue');
   for (const p of nearby(at, radius)) {
-    if (!yardTile(builder.world, p) || builder.world.map.featureAt(p.x, p.y) !== undefined) continue;
+    if ((statue !== undefined && besideStatue(statue, p)) || !yardTile(builder.world, p) || builder.world.map.featureAt(p.x, p.y) !== undefined) continue;
     if (builder.placed.some((entry) => entry.id === 'meadow' && entry.tiles.some((q) => key(p) === key(q))) &&
         id !== 'cow' && id !== 'sheep') continue;
     const refusal = builder.place({ placeable: id, at: p });

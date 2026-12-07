@@ -86,7 +86,8 @@ export function buildDam(builder: StarterBuilder, crossing: Crossing | undefined
     const options = upstream.flatMap((at) => {
       const request = { placeable: id, at, source: 'user' } as const;
       const preview = world.previewPlacement(request);
-      if (!preview.ok || !preview.tiles.every((p) => interior(world, p))) return [];
+      if (!preview.ok || !preview.tiles.every((p) => interior(world, p) &&
+        !beside(p).some((q) => builder.keepApproach.has(key(q))))) return [];
       const lake = Number(/lake of (\d+) tiles?/i.exec(preview.summary)?.[1] ?? 0);
       if (lake < 3 || /tree.*(?:lost|drown)/i.test(preview.summary)) return [];
       const damTiles = new Set(preview.tiles.map(key));

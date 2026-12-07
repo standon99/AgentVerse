@@ -4,11 +4,24 @@ import { distance, tiles } from './clear-village.js';
 import { key, type StarterBuilder } from './starter-builder.js';
 import { nearby, type Plot } from './starter-plots.js';
 import { animal, prop, type StarterProps } from './starter-props.js';
-import { offset } from './starter-site.js';
+import { besideStatue, isStarterBuilding } from './starter-spacing.js';
+import { offset, yardTile } from './starter-site.js';
 import type { Crossing } from './starter-water.js';
 
 function fieldTile(builder: StarterBuilder, p: Point): boolean {
-  return !builder.roads.has(key(p)) && builder.roadable(p) && builder.world.map.groundAt(p.x, p.y) !== 'dirt';
+  const statue = builder.world.features().find(({ kind }) => kind === 'statue');
+  return (statue === undefined || !besideStatue(statue, p)) && !builder.roads.has(key(p)) &&
+    builder.roadable(p) && builder.world.map.groundAt(p.x, p.y) !== 'dirt';
+}
+
+/** True beside a building's walls, or within two tiles of the keep, which stands apart. */
+function nearBuilding(builder: StarterBuilder, p: Point): boolean {
+  const { world } = builder;
+  return world.features().some((f) => {
+    if (!isStarterBuilding(world, f.kind)) return false;
+    const margin = f.kind === 'stone_keep' ? 2 : 1;
+    return p.x >= f.x - margin && p.x < f.x + f.w + margin && p.y >= f.y - margin && p.y < f.y + f.h + margin;
+  });
 }
 
 function sow(builder: StarterBuilder, at: Point, w: number, h: number, stages: readonly string[],
@@ -95,12 +108,27 @@ function openField(builder: StarterBuilder, goal: Point, props: StarterProps): v
   builder.skip('farm_plot', 'no room for an open harvest field on the village edge');
 }
 
+/** Walks animals already standing on the plot out of the way before it is fenced. */
+function moveAside(builder: StarterBuilder, area: ReadonlySet<string>): void {
+  const { world } = builder;
+  for (const { id, x, y } of world.animals().filter((animal) => area.has(key(animal)))) {
+    world.holdAnimal(id);
+    nearby({ x, y }, 6).some((p) => !area.has(key(p)) && yardTile(world, p) &&
+      world.map.featureAt(p.x, p.y) === undefined && world.placeAnimal(id, p.x, p.y).ok);
+    world.releaseAnimal(id);
+  }
+}
+
 function pasture(builder: StarterBuilder, goal: Point): void {
   const view = sitingView(builder.world.map, builder.world.kinds);
-  for (const at of nearby(goal, 13)) {
+  // Keep the fence off building walls where the map allows it.
+  for (const apart of [true, false]) for (const at of nearby(goal, 13)) {
     const meadow = tiles(at, 4, 5);
     const ring = boundary(at, 4, 5);
-    if (![...meadow, ...ring].every((p) => fieldTile(builder, p) && !isOnDoorstep(view, null, p.x, p.y))) continue;
+    const villagers = new Set(builder.world.villagers().map(key));
+    if (![...meadow, ...ring].every((p) => fieldTile(builder, p) && !isOnDoorstep(view, null, p.x, p.y) &&
+      !villagers.has(key(p)) && !(apart && nearBuilding(builder, p)))) continue;
+    moveAside(builder, new Set([...meadow, ...ring].map(key)));
     builder.clear(meadow);
     builder.ground('meadow', meadow);
     // Gates are walkable and the livestock can reach all sides from the centre.

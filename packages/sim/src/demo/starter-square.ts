@@ -1,7 +1,8 @@
 import { distance, tiles } from './clear-village.js';
+import { nearby } from './starter-plots.js';
 import { key, type StarterBuilder } from './starter-builder.js';
 import { cargo, prop, type StarterProps } from './starter-props.js';
-import { offset, squareTiles } from './starter-site.js';
+import { inSquare, offset, squareTiles, yardTile } from './starter-site.js';
 
 export function buildSquare(builder: StarterBuilder): void {
   const { world, square } = builder;
@@ -13,17 +14,28 @@ export function buildSquare(builder: StarterBuilder): void {
   builder.stand('town_hall', [at(-Math.floor(hall.w / 2), -hall.h)]);
 }
 
+export function buildStatue(builder: StarterBuilder): void {
+  const { world, square } = builder;
+  const statue = nearby(offset(square, -6, 2), 7).find((p) => {
+    if (inSquare(square, p) || !builder.canStand('statue', p)) return false;
+    const ring = tiles(offset(p, -1, -1), 3, 3);
+    if (!ring.every((q) => yardTile(world, q) &&
+      [...world.animals(), ...world.villagers()].every((actor) => distance(actor, q) !== 0))) return false;
+    builder.clear(ring);
+    return builder.place({ placeable: 'statue', at: p }) === undefined;
+  });
+  if (statue === undefined) builder.skip('statue', 'no clear ring at the west entrance');
+}
+
 export function furnishSquare(builder: StarterBuilder, props: StarterProps): void {
   const at = (x: number, y: number) => offset(builder.square, x, y);
-  const west = prop(builder, 'market_stall', at(-7, 2));
-  prop(builder, 'market_stall', at(2, 6));
+  const west = prop(builder, 'market_stall', at(-7, 2), 7);
+  prop(builder, 'market_stall', at(2, 6), 5);
   if (west) cargo(builder, props, offset(west, -1, 1), true);
-  prop(builder, 'statue', at(-5, 2), 4);
   prop(builder, 'bench', at(-1, 6), 1);
   prop(builder, 'bench', at(4, 2), 1);
   prop(builder, 'bench', at(-5, 4), 1);
   for (const [x, y] of [[-5, -1], [4, 0], [-5, 5], [4, 6]] as const) {
-    prop(builder, 'lamp_post', at(x, y), 2);
     prop(builder, 'flowers', at(x, y + 1), 2);
     prop(builder, 'bush', at(x, y - 1), 2);
   }

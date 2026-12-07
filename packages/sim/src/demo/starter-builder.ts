@@ -4,6 +4,7 @@ import { ORTHOGONAL, type Point } from '../core/geometry.js';
 import type { World } from '../world.js';
 import { treeSpotsCoveringTile } from '../world/tree-room.js';
 import { distance, tiles } from './clear-village.js';
+import { fitsVillage } from './starter-spacing.js';
 import { inSquare, interior, yardTile } from './starter-site.js';
 
 export interface StarterPlacement {
@@ -32,6 +33,7 @@ export class StarterBuilder {
   readonly placed: StarterPlacement[] = [];
   readonly skipped: StarterSkip[] = [];
   readonly roads = new Map<string, Point>();
+  readonly keepApproach = new Set<string>();
   readonly square: Point;
   world: World;
 
@@ -43,6 +45,7 @@ export class StarterBuilder {
   fork(): StarterBuilder {
     const trial = new StarterBuilder(this.world.fork(), this.square);
     trial.placed.push(...this.placed);
+    for (const id of this.keepApproach) trial.keepApproach.add(id);
     for (const [id, point] of this.roads) trial.roads.set(id, point);
     return trial;
   }
@@ -131,6 +134,7 @@ export class StarterBuilder {
     // Check the other building's view too, since it may be taller than this piece.
     const kind = 'feature' in definition.becomes ? world.kinds.features.get(definition.becomes.feature) : undefined;
     if (kind === undefined) return true;
+    if (!fitsVillage(this, { ...footprint, kind: kind.id })) return false;
     const proposed = { ...view, featureAt: (x: number, y: number) =>
       x >= at.x && x < at.x + w && y >= at.y && y < at.y + h
         ? { ...footprint, kind: kind.id, id: 'proposed', usesLeft: 0, placedBy: 'user' as const, changeAtMs: null } : view.featureAt(x, y) };
@@ -160,7 +164,9 @@ export class StarterBuilder {
   }
 
   roadable(p: Point): boolean {
+    if (this.keepApproach.has(key(p))) return false;
     if (this.roads.has(key(p))) return true;
+    if (beside(p).some((q) => this.keepApproach.has(key(q)))) return false;
     if (!yardTile(this.world, p) || this.world.map.groundAt(p.x, p.y) === 'tilled_soil') return false;
     for (let row = 1; row <= 5; row++) {
       const building = this.world.map.featureAt(p.x, p.y + row);

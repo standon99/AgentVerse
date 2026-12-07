@@ -3,19 +3,39 @@ import type { World } from '../world.js';
 import { RESERVED_STOCK } from './clear-village.js';
 import { StarterBuilder, type StarterPlacement, type StarterSkip } from './starter-builder.js';
 import { buildFields } from './starter-fields.js';
-import { buildHomes, defaultHomes, furnishHomes, linkYards, placeChickens } from './starter-homes.js';
+import { buildHomes, buildWell, defaultHomes, finishYards, furnishHomes, linkYards, placeChickens } from './starter-homes.js';
 import { animal, cargo, extraProps, prop, type StarterProps } from './starter-props.js';
-import { buildLandmarks, buildQuarters, furnishQuarters } from './starter-quarters.js';
-import { buildStreets, furnishStreets, joinStreets } from './starter-roads.js';
+import { buildKeep, buildQuarters, buildWatchtower, furnishQuarters } from './starter-quarters.js';
+import { buildStreets, furnishStreets, joinStreets, trimRoadStubs } from './starter-roads.js';
+import { dressBuildingGaps } from './starter-spacing.js';
+import type { Plot } from './starter-plots.js';
 import { findStarterSite, offset } from './starter-site.js';
-import { buildSquare, furnishSquare, settleSquare } from './starter-square.js';
-import { buildDam, crossStream, decorateWater } from './starter-water.js';
+import { buildSquare, buildStatue, furnishSquare, settleSquare } from './starter-square.js';
+import { buildDam, crossStream, decorateWater, type Crossing } from './starter-water.js';
 
 export interface StarterVillageReport {
   readonly world: World;
   readonly square: Point | null;
   readonly placed: readonly StarterPlacement[];
   readonly skipped: readonly StarterSkip[];
+}
+
+/** Dams the stream and sows the fields; sows first instead when the dam would take the main field. */
+function buildLand(builder: StarterBuilder, crossing: Crossing | undefined, farmer: Plot | undefined,
+  props: StarterProps): { field: Point | undefined; lake: Point | undefined } {
+  const damFirst = builder.fork();
+  const lake = buildDam(damFirst, crossing);
+  const field = buildFields(damFirst, crossing, farmer, props);
+  let chosen = { trial: damFirst, field, lake };
+  if (field === undefined && lake !== undefined) {
+    const fieldsFirst = builder.fork();
+    const laterField = buildFields(fieldsFirst, crossing, farmer, props);
+    const laterLake = buildDam(fieldsFirst, crossing);
+    if (laterField !== undefined) chosen = { trial: fieldsFirst, field: laterField, lake: laterLake };
+  }
+  builder.adopt(chosen.trial);
+  builder.skipped.push(...chosen.trial.skipped);
+  return { field: chosen.field, lake: chosen.lake };
 }
 
 /** Plans and finishes a village on a copy of the supplied map. */
@@ -32,22 +52,27 @@ export function buildStarterVillage(source: World, homes: readonly string[] = de
   world.setMode('creative');
   try {
     buildSquare(builder);
+    settleSquare(builder);
     buildStreets(builder);
     joinStreets(builder);
     const crossing = crossStream(builder);
+    buildKeep(builder);
     const quarters = buildQuarters(builder);
     const households = buildHomes(builder, homes, crossing);
     world = builder.world;
-    buildLandmarks(builder, crossing);
-    const lake = buildDam(builder, crossing);
-    const field = buildFields(builder, crossing, households[1], props);
+    buildWatchtower(builder, crossing);
+    buildStatue(builder);
+    const { field, lake } = buildLand(builder, crossing, households[1], props);
+    world = builder.world;
+    buildWell(builder, households[0]);
     linkYards(builder, households);
     builder.shadeClear();
     furnishSquare(builder, props);
     furnishQuarters(builder, quarters, props);
     furnishHomes(builder, households, props);
     if (crossing) cargo(builder, props, offset(crossing.far, 1, 1));
-    furnishStreets(builder);
+    trimRoadStubs(builder, source);
+    furnishStreets(builder, quarters, crossing);
     decorateWater(builder, lake);
     for (const [x, y] of [[-7, -3], [6, -3], [8, 9], [-8, 9], [-2, 15]] as const) {
       const tree = prop(builder, 'tree', offset(square, x, y), 4);
@@ -56,6 +81,8 @@ export function buildStarterVillage(source: World, homes: readonly string[] = de
         prop(builder, 'bush', offset(tree, 0, 1));
       }
     }
+    dressBuildingGaps(builder);
+    finishYards(builder, households);
     placeChickens(builder, households, field);
     animal(builder, 'dog', offset(square, 4, 3));
     settleSquare(builder);

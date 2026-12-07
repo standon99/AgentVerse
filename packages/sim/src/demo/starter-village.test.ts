@@ -6,6 +6,7 @@ import { villageMap } from '../testing/village-map.js';
 import { clearVillage, isVillageFeature, tiles } from './clear-village.js';
 import { beside, key } from './starter-builder.js';
 import type { Point } from '../core/geometry.js';
+import { assertLayout } from './starter-layout-assertions.js';
 import { defaultHomes } from './starter-homes.js';
 import { extraProps } from './starter-props.js';
 import { buildStarterVillage, type StarterVillageReport } from './starter-village.js';
@@ -56,6 +57,7 @@ function assertVillage({ world, square, placed, skipped }: StarterVillageReport,
   expect(new Set(homes.map((f) => f.y)).size).toBeGreaterThanOrEqual(4);
   const separation = (a: Point, b: Point): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
   for (const home of homes) {
+    expect({ w: home.w, h: home.h }).toEqual(world.placeables.get(home.kind)?.footprint);
     const others = homes.filter((f) => f !== home).sort((a, b) => separation(a, home) - separation(b, home));
     expect(others.filter((f) => separation(f, home) === separation(others[0]!, home))
       .every((f) => f.kind !== home.kind), map).toBe(true);
@@ -70,6 +72,7 @@ function assertVillage({ world, square, placed, skipped }: StarterVillageReport,
     assertRow(buildings.filter((f) => f.y === y && f.kind !== 'well').sort((a, b) => a.x - b.x));
   }
   const rectangle = assertSquare(world);
+  assertLayout({ world, square, placed, skipped }, map);
   const exits = reachPoints(world).filter((p) => !rectangle.has(key(p)) && road(p) &&
     beside(p).some((q) => rectangle.has(key(q))));
   expect(exits.map((p) => p.x < square.x - 4 ? 'west' : p.x > square.x + 3 ? 'east' :
@@ -198,7 +201,7 @@ describe('starter village', () => {
     const report = buildStarterVillage(cleared);
     assertVillage(report);
     expect(report.skipped.filter(({ id }) => id === 'dam')).toEqual(
-      seed === 7 || seed === 42 ? [{ id: 'dam', reason: DAM_REASON }] : []);
+      seed === 42 ? [{ id: 'dam', reason: DAM_REASON }] : []);
     expect(report.world.mode).toBe(input.mode);
     expect(buildStarterVillage(cleared).world.snapshot()).toEqual(report.world.snapshot());
     expect(input.snapshot()).toEqual(before);

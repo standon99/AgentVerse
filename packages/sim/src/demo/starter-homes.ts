@@ -4,8 +4,9 @@ import { distance, tiles } from './clear-village.js';
 import { beside, key, type StarterBuilder } from './starter-builder.js';
 import { garden } from './starter-fields.js';
 import { buildPlot, door, nearby, type Plot } from './starter-plots.js';
-import { animal, prop, type StarterProps } from './starter-props.js';
-import { offset, yardTile } from './starter-site.js';
+import { animal, extraProps, prop, type StarterProps } from './starter-props.js';
+import { besideStatue, picture } from './starter-spacing.js';
+import { inSquare, offset, yardTile } from './starter-site.js';
 import { isOnDoorstep, sitingView } from '../building/siting.js';
 import type { Crossing } from './starter-water.js';
 
@@ -137,24 +138,42 @@ export function buildHomes(builder: StarterBuilder, wanted: readonly string[], c
   const ordered = types.slice().sort((a, b) => Number(b === townhouse) - Number(a === townhouse));
   const at = (x: number, y: number): Point => offset(builder.square, x, y);
   const farm = crossing ? offset(crossing.far, crossing.direction.x * 3 + 2, crossing.direction.y * 3 - 2) : at(13, -5);
-  const goals = [at(5, 6), farm, at(-10, -4), at(-10, 5), at(0, 13), at(2, -7)];
+  const goals = [at(5, 6), farm, at(-8, -8), at(-12, 5), at(10, -5), at(1, -10)];
   if (ordered[0] !== ordered[1] && ordered.slice(1).every((id) => id === ordered[1]) && ordered.length === 6) {
     const fieldCrossing = crossing && crossing.near.y >= builder.square.y - 3 ? crossing : undefined;
     const stock = stockHomes(builder, ordered[0]!, ordered[1]!, goals[0]!, farm, fieldCrossing);
     if (stock) return stock;
   }
+  const trial = builder.fork();
+  const first = placeHomes(trial, ordered, goals);
+  if (first.length === ordered.length) {
+    builder.adopt(trial);
+    return first;
+  }
+  const fallback = builder.fork();
+  const alternative = [...ordered.slice(0, 2), ...ordered.slice(2).sort((a, b) =>
+    builder.world.placeables.get(b)!.footprint.h - builder.world.placeables.get(a)!.footprint.h)];
+  const second = placeHomes(fallback, alternative, goals, true);
+  const [chosen, homes] = second.length >= first.length ? [fallback, second] : [trial, first];
+  builder.adopt(chosen);
+  builder.skipped.push(...chosen.skipped);
+  return homes;
+}
+
+function placeHomes(builder: StarterBuilder, ordered: readonly string[], goals: readonly Point[], flexible = false): Plot[] {
   const homes: Plot[] = [];
   for (const [index, id] of ordered.entries()) {
     const elsewhere = [...goals.slice(index + 1), ...goals.slice(1, index)];
+    // Fall back to any free plot within reach of the square.
     const choices = [...nearby(goals[index]!, 6), ...elsewhere.flatMap((p) => nearby(p, 5)),
-      ...nearby(goals[index]!, 17)];
+      ...nearby(goals[index]!, flexible ? 26 : 17), ...nearby(builder.square, 24)];
     const allowed = (plot: Plot): boolean => {
       if (!goodNeighbours([...homes, plot])) return false;
       if (homes.some((p) => Math.abs(p.y - plot.y) < 2 && Math.abs(p.x - plot.x) < 6)) return false;
       const rows = new Set(homes.map((p) => p.y));
       return !rows.has(plot.y) || rows.size + ordered.length - index - 1 >= 4;
     };
-    const plot = buildPlot(builder, id, choices, 12, allowed);
+    const plot = buildPlot(builder, id, choices, flexible ? 20 : 12, allowed);
     if (plot) homes.push(plot);
   }
   return homes;
@@ -176,7 +195,7 @@ export function furnishHomes(builder: StarterBuilder, homes: readonly Plot[], pr
         yardFence(builder, offset(edge, side, 1), side);
       }
     });
-    if (index !== 2 && index !== 5) {
+    if (plot.id === 'cottage' || (index !== 2 && index !== 5)) {
       const width = index === 3 ? 3 : 2;
       const start = offset(yard, side < 0 ? -width : 1, 0);
       const other = offset(plot, side < 0 ? plot.w + 1 : -width - 1, plot.h - 1);
@@ -184,14 +203,38 @@ export function furnishHomes(builder: StarterBuilder, homes: readonly Plot[], pr
     }
     if (index === 1 || index === 4) prop(builder, props.woodpile, yard, 1);
   }
-  const home = homes[0];
-  if (home) {
-    const well = prop(builder, 'well', offset(door(home), 2, 2), 4);
-    if (well) {
-      builder.ground('dirt', tiles(offset(well, -1, 0), 3, 2));
-      prop(builder, 'bench', offset(well, -1, 1));
-      prop(builder, 'lamp_post', offset(well, 1, 1));
+}
+
+export function buildWell(builder: StarterBuilder, home: Plot | undefined): void {
+  const goal = home ? offset(door(home), 2, 2) : offset(builder.square, 6, 7);
+  const well = prop(builder, 'well', goal, 24);
+  if (well) {
+    builder.ground('dirt', tiles(offset(well, -1, 0), 3, 2));
+    prop(builder, 'bench', offset(well, -1, 1));
+  }
+}
+
+export function finishYards(builder: StarterBuilder, homes: readonly Plot[]): void {
+  const { world } = builder;
+  const view = sitingView(world.map, world.kinds);
+  const yardKinds = new Set(['bench', 'flowers', 'bush', 'tree', 'fence', 'hay_bale',
+    'crop_seedling', 'crop_growing', 'crop_ripe', ...Object.values(extraProps)]);
+  const statue = world.features().find(({ kind }) => kind === 'statue');
+  for (const home of homes) {
+    const distanceToYard = (p: Point): number =>
+      Math.max(home.x - p.x, p.x - home.x - home.w + 1, 0) +
+      Math.max(home.y - p.y, p.y - home.y - home.h + 1, 0);
+    let count = world.features().filter((f) => yardKinds.has(f.kind) && distanceToYard(f) <= 3).length;
+    if (count >= 2) continue;
+    const hidden = new Set(picture(world, home.id, home).map(key));
+    const options = tiles(offset(home, -3, -3), home.w + 6, home.h + 6)
+      .filter((p) => distanceToYard(p) <= 3 && !hidden.has(key(p)) && !inSquare(builder.square, p) &&
+        yardTile(world, p) && !builder.roads.has(key(p)) && !isOnDoorstep(view, null, p.x, p.y) &&
+        (statue === undefined || !besideStatue(statue, p)) && world.map.featureAt(p.x, p.y) === undefined);
+    for (const p of options.sort((a, b) => distanceToYard(a) - distanceToYard(b))) {
+      if (builder.edit('flowers', p) && ++count === 2) break;
     }
+    if (count < 2) builder.skip('flowers', 'no visible ground to finish the home yard');
   }
 }
 
