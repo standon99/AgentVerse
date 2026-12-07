@@ -12,7 +12,7 @@ export type PlaceableCategoryName = 'infrastructure' | 'farming' | 'housing' | '
 /**
  * How a thing is put down:
  * - `single`: one footprint on the tile (a hut, a tree);
- * - `line`: press, drag and release draws a run between two tiles (road, wall, fence);
+ * - `line`: a run. One-tile runs (a road, a fence, a wall) are laid by dragging the pointer, tile by tile (`along`); a dam is still a straight `from`/`to`;
  * - `rectangle`: drag out an area (a farm plot);
  * - `perimeter`: drag out an area and the thing rings it (a wall around a yard);
  * - `water`: on or across water (a bridge spans the water it meets, a dam sits on one tile).
@@ -70,16 +70,26 @@ export interface PlaceableCatalogue {
 /**
  * Where something goes. Which fields apply depends on the placement mode: `at` for a single
  * thing (the top-left tile of its footprint, or the water tile for a bridge or dam), `from` and
- * `to` for a run, `at` and `size` for a rectangle, `around` for a ring.
+ * `to` for a straight run (a dam), `along` for a freehand run of one-tile pieces, `at` and `size`
+ * for a rectangle, `around` for a ring.
  */
 export interface EditorPlacement {
   readonly placeable: string;
   readonly at?: TilePoint;
   readonly from?: TilePoint;
   readonly to?: TilePoint;
+  /**
+   * Tiles of a freehand run, in the order they were drawn. Each is placed as its own piece, the
+   * way a click on that tile would, and tiles that cannot take the piece are skipped. The whole
+   * list is one edit.
+   */
+  readonly along?: readonly TilePoint[];
   readonly size?: { readonly w: number; readonly h: number };
   readonly around?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
 }
+
+/** Whether one tile of a freehand run or area may take the piece. */
+export type PlacementTileState = 'allowed' | 'refused';
 
 /** What a placement would do, without doing it. `reason` is the simulation's own words. */
 export type PlacementPreviewReply =
@@ -92,6 +102,11 @@ export type PlacementPreviewReply =
        * shows its gates and a road its bridge pieces; null where it becomes ground (a road tile).
        */
       readonly tileKinds: readonly (string | null)[];
+      /**
+       * One verdict per tile of `tiles`, for a freehand run (or any preview that mixes allowed and
+       * refused tiles). Absent when every tile shares the reply's overall state.
+       */
+      readonly tileStates?: readonly PlacementTileState[];
       readonly dam?: { readonly axis: 'row' | 'column'; readonly spillway: TilePoint };
       readonly cost: Readonly<Record<string, number>>;
       /** Work in seconds once the materials are there; 0 for things that appear at once. */

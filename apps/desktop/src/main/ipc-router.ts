@@ -253,6 +253,7 @@ export function toPlacement(value: unknown): EditorPlacement {
   if (r['at'] !== undefined) out.at = toTilePoint(r['at']);
   if (r['from'] !== undefined) out.from = toTilePoint(r['from']);
   if (r['to'] !== undefined) out.to = toTilePoint(r['to']);
+  if (r['along'] !== undefined) out.along = toTileList(r['along']);
   if (r['size'] !== undefined) {
     const size = record(r['size'], 'a size');
     out.size = { w: span(size['w']), h: span(size['h']) };

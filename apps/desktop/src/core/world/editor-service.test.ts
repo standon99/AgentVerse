@@ -205,6 +205,65 @@ describe('placing', () => {
     }
   });
 
+  it('lays a freehand run as one undo step, skipping tiles that cannot take the piece', async () => {
+    const { editor, world } = await setup();
+    const a = freeSpot(world, 6, 3);
+    const hut = { x: a.x + 2, y: a.y };
+    expect(editor.place({ placeable: 'hut', at: hut }).ok).toBe(true);
+    const line = [0, 1, 2, 3, 4].map((dx) => ({ x: a.x + dx, y: a.y }));
+    // The hut's footprint covers a.x+2 and a.x+3 on this row (a 2 by 2 hut).
+    const reply = editor.place({ placeable: 'fence', along: line });
+    expect(reply).toMatchObject({ ok: true, summary: 'Placed 3 tiles and skipped 2.' });
+    expect(world.map.featureAt(a.x, a.y)?.kind).toBe('fence');
+    expect(world.map.featureAt(a.x + 1, a.y)?.kind).toBe('fence');
+    expect(world.map.featureAt(a.x + 4, a.y)?.kind).toBe('fence');
+    expect(world.map.featureAt(a.x + 2, a.y)?.kind).toBe('hut');
+    expect(editor.undo()).toMatchObject({ ok: true, summary: expect.stringContaining('fence you laid') });
+    expect(world.map.featureAt(a.x, a.y)).toBeUndefined();
+    expect(world.map.featureAt(a.x + 1, a.y)).toBeUndefined();
+    expect(world.map.featureAt(a.x + 4, a.y)).toBeUndefined();
+    expect(world.map.featureAt(hut.x, hut.y)?.kind).toBe('hut');
+    expect(editor.undo()).toMatchObject({ ok: true });
+    expect(world.map.featureAt(hut.x, hut.y)).toBeUndefined();
+  });
+
+  it('joins a freehand fence to a fence already there, and turns a wall on a road into a gate', async () => {
+    const { editor, world } = await setup();
+    const a = freeSpot(world, 4, 1);
+    expect(editor.place({ placeable: 'fence', along: [{ x: a.x, y: a.y }] }).ok).toBe(true);
+    expect(editor.place({ placeable: 'fence', along: [{ x: a.x + 1, y: a.y }, { x: a.x + 2, y: a.y }] }).ok).toBe(true);
+    expect([0, 1, 2].map((dx) => world.map.featureAt(a.x + dx, a.y)?.kind)).toEqual(['fence', 'fence', 'fence']);
+    const road = freeSpot(world, 1, 1, 8);
+    expect(editor.place({ placeable: 'road', from: road, to: road }).ok).toBe(true);
+    expect(editor.place({ placeable: 'wall', along: [road] })).toMatchObject({ ok: true, summary: 'Placed 1 tile and skipped 0.' });
+    expect(world.map.featureAt(road.x, road.y)?.kind).toBe('gate');
+  });
+
+  it('refuses a freehand run when every tile is taken', async () => {
+    const { editor, world } = await setup();
+    const at = freeSpot(world, 1, 1);
+    expect(editor.place({ placeable: 'wall', along: [at] }).ok).toBe(true);
+    const again = editor.place({ placeable: 'wall', along: [at] });
+    expect(again.ok).toBe(false);
+    expect(editor.undo()).toMatchObject({ ok: true });
+    expect(world.map.featureAt(at.x, at.y)).toBeUndefined();
+  });
+
+  it('previews a freehand run with per-tile states and the cost of the tiles that would be laid', async () => {
+    const { editor, world } = await setup();
+    const a = freeSpot(world, 6, 3);
+    expect(editor.place({ placeable: 'hut', at: { x: a.x + 2, y: a.y } }).ok).toBe(true);
+    const line = [0, 1, 2, 3, 4].map((dx) => ({ x: a.x + dx, y: a.y }));
+    const preview = editor.preview({ placeable: 'fence', along: line });
+    expect(preview).toMatchObject({
+      ok: true,
+      tiles: line,
+      tileStates: ['allowed', 'allowed', 'refused', 'refused', 'allowed'],
+      summary: 'Placed 3 tiles and skipped 2.',
+    });
+    expect(editor.undo().ok).toBe(true);
+  });
+
   it('rings an area with a fence', async () => {
     const { editor, world } = await setup();
     const a = freeSpot(world, 7, 6);

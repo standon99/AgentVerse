@@ -34,7 +34,8 @@ type UndoEntry =
   | {
       readonly kind: 'place';
       readonly label: string;
-      readonly placementId: string | null;
+      /** Open construction this edit started. A freehand run may start several; creative starts none. */
+      readonly placementIds: readonly string[];
       readonly changes: readonly NetChange[];
       /** Ground of the tiles before, for things that become ground (a road, a farm plot). */
       readonly ground: readonly { readonly x: number; readonly y: number; readonly before: string }[];
@@ -99,6 +100,7 @@ export class EditorService {
   // ---- Placing -------------------------------------------------------------------------------
 
   preview(request: EditorPlacement): PlacementPreviewReply {
+    if (request.along !== undefined) return this.previewAlong(request.placeable, request.along);
     const natural = this.naturalKind(request.placeable);
     if (natural) {
       if (!request.at) return { ok: false, reason: 'Say which tile.' };
@@ -137,7 +139,58 @@ export class EditorService {
     };
   }
 
+  /**
+   * Dry-runs a freehand run tile by tile (the same check placeAlong uses). Allowed tiles keep their
+   * cost and kinds; refused ones are marked so the view can outline them red and skip them on release.
+   */
+  private previewAlong(placeable: string, tiles: readonly TilePoint[]): PlacementPreviewReply {
+    if (tiles.length === 0) return { ok: false, reason: 'Say where to put it.' };
+    const world = this.world;
+    const def = world.placeables.get(placeable);
+    if (!def) return { ok: false, reason: capitalise(`there is nothing called "${placeable}" to place`) };
+    const creative = world.mode === 'creative';
+    const instant = creative || def.instant === true;
+    const tileKinds: (string | null)[] = [];
+    const tileStates: ('allowed' | 'refused')[] = [];
+    const cost: Record<string, number> = {};
+    let workSeconds = 0;
+    let allowed = 0;
+    let firstReason: string | undefined;
+    let advice: readonly string[] | undefined;
+    for (const tile of tiles) {
+      const request = { placeable, from: tile, to: tile, source: 'user' as const };
+      const preview = world.previewPlacement(request);
+      const exact = preview.ok && preview.tiles.length === 1 && preview.tiles[0]?.x === tile.x && preview.tiles[0]?.y === tile.y;
+      if (!exact) {
+        tileStates.push('refused');
+        tileKinds.push(null);
+        firstReason ??= preview.ok ? `${tile.x},${tile.y} cannot take it` : preview.reason;
+        continue;
+      }
+      tileStates.push('allowed');
+      tileKinds.push(this.featureOfPlaceable(preview.tileKinds[0] ?? placeable));
+      allowed++;
+      if (!creative) {
+        for (const [item, amount] of Object.entries(preview.cost)) cost[item] = (cost[item] ?? 0) + amount;
+        if (!instant) workSeconds += Math.round(preview.workMs / 1000);
+      }
+      if (preview.advice?.length && !advice) advice = preview.advice;
+    }
+    if (allowed === 0) return { ok: false, reason: capitalise(firstReason ?? 'nothing there could take it') };
+    return {
+      ok: true,
+      tiles: tiles.map(point),
+      tileKinds,
+      tileStates,
+      cost,
+      workSeconds,
+      summary: laySummary(allowed, tiles.length - allowed),
+      ...(advice !== undefined ? { advice } : {}),
+    };
+  }
+
   place(request: EditorPlacement): PlaceReply {
+    if (request.along !== undefined) return this.placeAlong(request.placeable, request.along);
     const natural = this.naturalKind(request.placeable);
     if (natural) return request.at ? this.placeNatural(natural.id, request.at) : { ok: false, reason: 'Say which tile.' };
     const simRequest = this.toSimRequest(request);
@@ -156,7 +209,7 @@ export class EditorService {
     this.remember({
       kind: 'place',
       label,
-      placementId: built ? null : result.placementId,
+      placementIds: built ? [] : [result.placementId],
       changes,
       ground,
       groundTarget: def && 'ground' in def.becomes ? def.becomes.ground : null,
@@ -170,6 +223,59 @@ export class EditorService {
     };
   }
 
+  /**
+   * Lays a freehand run one tile at a time, in order, so each piece joins what is already there
+   * the way a click on that tile would. A tile whose own preview is not exactly that tile is
+   * skipped. Everything that was laid is one undo step.
+   */
+  private placeAlong(placeable: string, tiles: readonly TilePoint[]): PlaceReply {
+    if (tiles.length === 0) return { ok: false, reason: 'Say where to put it.' };
+    const world = this.world;
+    const def = world.placeables.get(placeable);
+    if (!def) return { ok: false, reason: capitalise(`there is nothing called "${placeable}" to place`) };
+    const groundNotes: { x: number; y: number; before: string }[] = [];
+    const placementIds: string[] = [];
+    const placedTiles: TilePoint[] = [];
+    let placed = 0;
+    let skipped = 0;
+    let firstReason: string | undefined;
+    const { changes, animalsAdded } = this.record(() => {
+      for (const tile of tiles) {
+        const request = { placeable, from: tile, to: tile, source: 'user' as const };
+        const preview = world.previewPlacement(request);
+        const exact = preview.ok && preview.tiles.length === 1 && preview.tiles[0]?.x === tile.x && preview.tiles[0]?.y === tile.y;
+        if (!exact) {
+          skipped++;
+          firstReason ??= preview.ok ? `${tile.x},${tile.y} cannot take it` : preview.reason;
+          continue;
+        }
+        const before = world.map.inBounds(tile.x, tile.y) ? world.map.groundAt(tile.x, tile.y) : undefined;
+        const result = world.place(request);
+        if (!result.accepted) {
+          skipped++;
+          firstReason ??= result.reason;
+          continue;
+        }
+        placed++;
+        placedTiles.push(tile);
+        if (result.siteIds.length > 0) placementIds.push(result.placementId);
+        if (before !== undefined && world.map.groundAt(tile.x, tile.y) !== before) groundNotes.push({ x: tile.x, y: tile.y, before });
+      }
+    });
+    if (placed === 0) return { ok: false, reason: capitalise(firstReason ?? 'nothing there could take it') };
+    this.worlds.flushNow();
+    this.remember({
+      kind: 'place',
+      label: `the ${def.title.toLowerCase()} you laid`,
+      placementIds,
+      changes,
+      ground: groundNotes,
+      groundTarget: 'ground' in def.becomes ? def.becomes.ground : null,
+      animals: animalsAdded,
+    });
+    return { ok: true, placementId: placementIds[0] ?? null, tiles: placedTiles, summary: laySummary(placed, skipped) };
+  }
+
   placeNatural(kindId: string, at: TilePoint, variant?: number): PlaceReply {
     const kind = this.naturalKind(kindId);
     if (!kind) return { ok: false, reason: 'That cannot be placed on the map by hand.' };
@@ -177,7 +283,7 @@ export class EditorService {
     const { result, changes } = this.record(() => this.world.applyUserEdit({ type: 'placeFeature', x: at.x, y: at.y, kind: kind.id, ...(variant !== undefined ? { variant } : {}) }));
     if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
     this.worlds.flushNow();
-    this.remember({ kind: 'place', label: `the ${kind.label} you planted`, placementId: null, changes, ground: [], groundTarget: null, animals: [] });
+    this.remember({ kind: 'place', label: `the ${kind.label} you planted`, placementIds: [], changes, ground: [], groundTarget: null, animals: [] });
     return { ok: true, placementId: null, tiles: [at], summary: `${capitalise(kind.label)} placed at ${at.x},${at.y}.` };
   }
 
@@ -373,8 +479,8 @@ export class EditorService {
     const problems: string[] = [];
     for (const id of entry.animals) world.applyUserEdit({ type: 'removeAnimal', id });
     // Open sites go first, so their materials go back to the villagers.
-    if (entry.placementId !== null && world.sites().some((s) => s.site?.placementId === entry.placementId)) {
-      world.cancelPlacement(entry.placementId, 'user');
+    for (const id of entry.placementIds) {
+      if (world.sites().some((s) => s.site?.placementId === id)) world.cancelPlacement(id, 'user');
     }
     for (const change of entry.changes) {
       if (!change.after) continue;
@@ -470,6 +576,11 @@ export class EditorService {
 
 function point(p: { x: number; y: number }): TilePoint {
   return { x: p.x, y: p.y };
+}
+
+function laySummary(placed: number, skipped: number): string {
+  const word = placed === 1 ? 'tile' : 'tiles';
+  return `Placed ${placed} ${word} and skipped ${skipped}.`;
 }
 
 function capitalise(text: string): string {

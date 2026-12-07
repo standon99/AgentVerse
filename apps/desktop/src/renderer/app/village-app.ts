@@ -463,9 +463,10 @@ export class VillageApp implements HitTester {
   private frameEditor(deltaMs: number, localNow: number, pointer: ScreenPoint | undefined, cursorTile: TilePoint | undefined, viewport: { width: number; height: number }, open: { width: number; height: number }): void {
     const { editor, scene } = this.deps;
     const instant = this.deps.reducedMotion();
+    const zoom = this.camera.zoom;
     if (!editor.active) {
-      scene.editor.setGhost(undefined, localNow, instant);
-      scene.editor.setHighlight(undefined, localNow);
+      scene.editor.setGhost(undefined, localNow, instant, zoom);
+      scene.editor.setHighlight(undefined, localNow, zoom);
       this.endLift();
       return;
     }
@@ -479,9 +480,9 @@ export class VillageApp implements HitTester {
     }
     if (pointer) this.lastPointerWorld = this.camera.screenToWorld(pointer);
     this.frameLift(localNow, instant);
-    scene.editor.setGhost(editor.ghost(), localNow, instant);
-    scene.editor.setHighlight(editor.highlight(), localNow);
-    scene.editor.update(localNow, instant);
+    scene.editor.setGhost(editor.ghost(), localNow, instant, zoom);
+    scene.editor.setHighlight(editor.highlight(), localNow, zoom);
+    scene.editor.update(localNow, instant, zoom);
   }
 
   /** A carried feature rides the pointer with its shadow on the ground; on release it settles on the tile or goes back. */

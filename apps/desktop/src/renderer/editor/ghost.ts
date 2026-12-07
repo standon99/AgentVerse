@@ -10,9 +10,14 @@ export interface Ghost {
   readonly features: readonly WorldFeature[];
   /** Source tile for the picture of an older feature while it is carried. */
   readonly artOrigin?: TilePoint;
-  /** Every tile it covers, outlined and washed in the colour for its state. */
+  /** Every tile it covers. The outline follows `tileStates` when set, otherwise `state` around the whole footprint. */
   readonly tiles: readonly TilePoint[];
   readonly state: GhostState;
+  /**
+   * One colour per tile, for a stroke or a rectangle. Absent for a single piece and for a move,
+   * which get one outline round the whole footprint.
+   */
+  readonly tileStates?: readonly GhostState[];
 }
 
 /** Tiles to mark in the erase colour: the feature the eraser is over. */

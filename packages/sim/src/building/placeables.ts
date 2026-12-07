@@ -50,6 +50,11 @@ export interface PlaceableDefinition {
   readonly instant: boolean;
   /** Set for kinds the user or their agents registered at run time. */
   readonly custom: boolean;
+  /**
+   * May stand on farmland. A crop on that one tile is cleared and this piece stands in its place;
+   * the ground stays tilled. Another piece opts in by setting this, and only this.
+   */
+  readonly standsOnField?: boolean;
   readonly siting: readonly SitingRequirement[];
 }
 
@@ -131,7 +136,7 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
     ...besideRoad(1, 6, 'is better beside a road, a square or a door'),
     alternative: { type: 'near_feature', kinds: [...entrances, 'fountain'], within: 1 },
   }],
-  scarecrow: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 4 }, 6, 'belongs in or by a field')],
+  scarecrow: [recommend({ type: 'near_ground', grounds: ['tilled_soil'], within: 1 }, 8, 'belongs in or beside a field')],
   cart: [vehicleRoad],
   wagon: [vehicleRoad],
   market_stall: [besideRoad(2, 8, 'should stand on a road'), recommend({ type: 'away_from_feature', kinds: ['market_stall'], atLeast: 2 }, 2, 'wants a little room from the next stall')],
@@ -255,7 +260,7 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   { ...decoration('sacks', 'Grain sack pile', 'Three tied sacks of grain.', { w: 1, h: 1 }, { wood: 1 }, 5), category: 'farming' },
   decoration('woodpile', 'Woodpile', 'Split logs stacked between stakes.', { w: 1, h: 1 }, { wood: 3 }, 8),
   decoration('flower_planter', 'Flower planter', 'A wooden tub full of flowers.', { w: 1, h: 1 }, { wood: 2 }, 6),
-  { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming' },
+  { ...decoration('scarecrow', 'Scarecrow', 'A straw scarecrow for a field.', { w: 1, h: 1 }, { wood: 2 }, 8), category: 'farming', standsOnField: true },
   decoration('cart', 'Cart', 'A hand cart villagers use to haul up to 12 wood or stone to a storehouse.', { w: 2, h: 1 }, { wood: 4 }, 20),
   decoration('wagon', 'Wagon', 'A farm wagon.', { w: 2, h: 1 }, { wood: 6 }, 30),
   { ...decoration('rowboat', 'Rowboat', 'A rowboat afloat on a pond or stream; on water only.', { w: 2, h: 1 }, { wood: 4 }, 25), shapes: ['on_water'] },

@@ -72,6 +72,7 @@ describe('IPC argument checks', () => {
 
   it('rebuilds a placement from checked fields only, whatever the shape', () => {
     expect(toPlacement({ placeable: 'road', from: { x: 1, y: 2, z: 9 }, to: { x: 5, y: 2 }, extra: 'x' })).toEqual({ placeable: 'road', from: { x: 1, y: 2 }, to: { x: 5, y: 2 } });
+    expect(toPlacement({ placeable: 'fence', along: [{ x: 1, y: 2, z: 9 }, { x: 2, y: 2 }] })).toEqual({ placeable: 'fence', along: [{ x: 1, y: 2 }, { x: 2, y: 2 }] });
     expect(toPlacement({ placeable: 'farm_plot', at: { x: 3, y: 3 }, size: { w: 4, h: 3 } })).toEqual({ placeable: 'farm_plot', at: { x: 3, y: 3 }, size: { w: 4, h: 3 } });
     expect(toPlacement({ placeable: 'wall', around: { x0: 1, y0: 1, x1: 6, y1: 5 } })).toEqual({ placeable: 'wall', around: { x0: 1, y0: 1, x1: 6, y1: 5 } });
     expect(() => toPlacement({ placeable: '' })).toThrow();

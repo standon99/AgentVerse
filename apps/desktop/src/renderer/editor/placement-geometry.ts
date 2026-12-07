@@ -80,7 +80,19 @@ export function placementFor(entry: PlaceableInfo, mode: PlacementMode, start: T
 export function placementKey(request: EditorPlacement): string {
   const p = (t: TilePoint | undefined): string => (t ? `${t.x},${t.y}` : '-');
   const a = request.around;
-  return [request.placeable, p(request.at), p(request.from), p(request.to), request.size ? `${request.size.w}x${request.size.h}` : '-', a ? `${a.x0},${a.y0},${a.x1},${a.y1}` : '-'].join('|');
+  const along = request.along?.map((t) => `${t.x},${t.y}`).join(';') ?? '';
+  return [request.placeable, p(request.at), p(request.from), p(request.to), request.size ? `${request.size.w}x${request.size.h}` : '-', a ? `${a.x0},${a.y0},${a.x1},${a.y1}` : '-', along].join('|');
+}
+
+/**
+ * A dam is one straight line from end to end: each tile of it is a whole dam, so it is not laid
+ * tile by tile. Every other one-tile run (a road, a fence, a wall) follows the pointer.
+ */
+const STRAIGHT_ONLY = new Set(['dam', 'great_dam']);
+
+/** Whether this line is laid by dragging across tiles, one piece each, rather than from end to end. */
+export function laysByStroke(entry: PlaceableInfo, mode: PlacementMode): boolean {
+  return mode === 'line' && entry.footprint.w === 1 && entry.footprint.h === 1 && entry.feature !== 'dam' && !STRAIGHT_ONLY.has(entry.id);
 }
 
 /** Whether placing in this mode takes a press, a drag and a release rather than one click. */

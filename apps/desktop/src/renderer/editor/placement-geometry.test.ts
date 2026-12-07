@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceableInfo } from '@agentverse/protocol';
-import { areaBetween, dropTopLeft, footprintAnchor, footprintTiles, isDrawn, MAX_RECT, placementFor, placementKey, rectFromDrag } from './placement-geometry.js';
+import { areaBetween, dropTopLeft, footprintAnchor, footprintTiles, isDrawn, laysByStroke, MAX_RECT, placementFor, placementKey, rectFromDrag } from './placement-geometry.js';
 
 const entry = (over: Partial<PlaceableInfo>): PlaceableInfo => ({
   id: 'hut',
@@ -77,6 +77,16 @@ describe('placementFor', () => {
 
   it('knows which modes are drawn by dragging', () => {
     expect(['single', 'water', 'line', 'rectangle', 'perimeter'].map((m) => isDrawn(m as 'single'))).toEqual([false, false, true, true, true]);
+  });
+
+  it('lays one-tile line pieces by stroke, but not a dam', () => {
+    const wall = entry({ id: 'wall', feature: 'wall', modes: ['line', 'perimeter'], footprint: { w: 1, h: 1 } });
+    const road = entry({ id: 'road', feature: null, ground: 'road', modes: ['line'], footprint: { w: 1, h: 1 } });
+    const dam = entry({ id: 'dam', feature: 'dam', modes: ['line'], footprint: { w: 1, h: 1 } });
+    expect(laysByStroke(wall, 'line')).toBe(true);
+    expect(laysByStroke(road, 'line')).toBe(true);
+    expect(laysByStroke(dam, 'line')).toBe(false);
+    expect(laysByStroke(wall, 'perimeter')).toBe(false);
   });
 });
 

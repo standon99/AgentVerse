@@ -308,7 +308,9 @@ export class PlacementPlanner {
     const f = g.featureAtIndex(i);
     if (f !== undefined) {
       const kind = this.d.kinds.features.get(f.kind);
-      const clearable = kind !== undefined && isClearable(kind) && (f.placedBy !== 'user' || source === 'user');
+      // A piece that stands on a field takes the place of the crop on that one tile.
+      const fieldCrop = def.standsOnField === true && kind !== undefined && hasTag(kind, 'crop');
+      const clearable = fieldCrop || (kind !== undefined && isClearable(kind) && (f.placedBy !== 'user' || source === 'user'));
       if (!clearable) return `${where} holds a ${kind?.label ?? f.kind}`;
     }
     const why = this.d.protection.reasonIfProtected(x, y, source);
@@ -317,7 +319,7 @@ export class PlacementPlanner {
     if ('ground' in def.becomes) {
       if (g.groundAt(x, y) === def.becomes.ground) return `${where} is already ${ground?.label ?? def.becomes.ground}`;
       if (def.shapes.includes('rectangle') && ground?.fertile !== true) return `nothing grows on the ${ground?.label ?? 'ground'} at ${where}`;
-    } else if (ground?.farmland === true || g.groundAt(x, y) === 'road') {
+    } else if (g.groundAt(x, y) === 'road' || (ground?.farmland === true && def.standsOnField !== true)) {
       return `${where} is ${ground?.label ?? 'kept clear'}; build beside it`;
     }
     return null;

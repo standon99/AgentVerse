@@ -2,7 +2,8 @@ import { Container, Graphics, type Sprite } from 'pixi.js';
 import type { TilePoint, WorldFeature } from '@agentverse/protocol';
 import type { Surroundings } from '../art/feature-parts.js';
 import type { Ghost, GhostState, Highlight } from '../editor/ghost.js';
-import { POP_MS, POP_STEPS, SteppedGlide, steppedProgress } from '../editor/stepped.js';
+import { outlineTone, outlineWorldWidth } from '../editor/outline.js';
+import { POP_MS, POP_STEPS, steppedProgress } from '../editor/stepped.js';
 import type { WorldState } from '../game/world-state.js';
 import { TILE_PX } from '../game/world-geometry.js';
 
@@ -20,14 +21,13 @@ export interface EditorLayerDeps {
 
 /** How see-through a ghost is: enough to read the ground and neighbours through it. */
 const GHOST_ALPHA = 0.7;
-/** The wash over the tiles a ghost covers. */
-const WASH_ALPHA = 0.22;
+/** The wash over the footprint, inside the outline. The art itself is not tinted. */
+const WASH_ALPHA = 0.3;
 /** How dark the shadow under a carried feature is. */
 const SHADOW_ALPHA = 0.35;
 
 interface Palette {
-  readonly wash: Readonly<Record<GhostState, string>>;
-  readonly tint: Readonly<Record<GhostState, string>>;
+  readonly wash: Readonly<Record<'green' | 'red', string>>;
   readonly edge: string;
   readonly shadow: string;
 }
@@ -37,18 +37,22 @@ function readPalette(): Palette {
   const style = getComputedStyle(document.documentElement);
   const get = (name: string): string => style.getPropertyValue(name).trim();
   return {
-    wash: { allowed: get('--c-accent-hi'), caution: get('--c-gold-lo'), refused: get('--c-danger-hi') },
-    tint: { allowed: get('--c-user-hi'), caution: get('--c-gold-lo'), refused: get('--c-danger-hi') },
+    // Green when the piece may go there (including advice-only caution); red when refused.
+    wash: { green: get('--c-accent-hi'), red: get('--c-danger-hi') },
     edge: get('--c-ink'),
     shadow: get('--c-ink'),
   };
 }
 
+function washColour(palette: Palette, state: GhostState): string {
+  return palette.wash[outlineTone(state)];
+}
+
 /**
  * What the map editor draws over the village: the translucent ghost of what is about to be placed
- * or moved (real sprites, tinted by its preview state, with its tiles washed and outlined), the
- * eraser's highlight, and the shadow under a carried feature. Like the panels, things appear and
- * move in a few steps rather than smoothly. Rebuilds only when what is shown changes.
+ * or moved (real sprites at their normal colours, with a green or red outline round each tile of
+ * the footprint), the eraser's highlight, and the shadow under a carried feature. The ghost sits
+ * on the pointer's tile in the same frame; only its outline colour may catch up a moment later.
  */
 export class EditorLayer {
   /** Washes and outlines, on the ground under everything that stands. */
@@ -63,19 +67,19 @@ export class EditorLayer {
   private readonly palette: Palette;
   private ghostKey: string | undefined;
   private ghostOrigin: TilePoint = { x: 0, y: 0 };
-  private ghostCount = 0;
   private ghostShownAt = 0;
-  private glide = new SteppedGlide({ x: 0, y: 0 });
   private highlightKey: string | undefined;
   private highlightShownAt = 0;
   private shadowKey: string | undefined;
   private animating = false;
+  private zoom = 1;
 
   constructor(private readonly deps: EditorLayerDeps) {
     this.palette = readPalette();
     this.ghostWash.addChild(this.ghostOutline);
-    this.ground.addChild(this.liftShadow, this.ghostWash, this.highlightOutline);
-    this.above.addChild(this.ghostSprites);
+    this.ground.addChild(this.liftShadow, this.highlightOutline);
+    // The wash and outline sit over the ghost picture: under it a building would hide its own footprint.
+    this.above.addChild(this.ghostSprites, this.ghostWash);
     this.ghostWash.visible = false;
     this.ghostSprites.visible = false;
   }
@@ -86,10 +90,11 @@ export class EditorLayer {
   }
 
   /**
-   * Shows `ghost` (undefined hides it). Moving to a tile with the same shape glides in steps; a
-   * different shape (a run getting longer) is drawn where it is.
+   * Shows `ghost` (undefined hides it). The ghost is placed on its tiles in this frame; a change
+   * of shape rebuilds the sprites, a change of colour only redraws the outline.
    */
-  setGhost(ghost: Ghost | undefined, nowMs: number, instant: boolean): void {
+  setGhost(ghost: Ghost | undefined, nowMs: number, instant: boolean, zoom = 1): void {
+    this.zoom = zoom;
     if (!ghost) {
       if (this.ghostKey !== undefined) {
         this.ghostKey = undefined;
@@ -101,19 +106,10 @@ export class EditorLayer {
     }
     if (ghost.key !== this.ghostKey) {
       const appearing = this.ghostKey === undefined;
-      const sameShape = !appearing && ghost.tiles.length === this.ghostCount;
       this.ghostKey = ghost.key;
-      this.ghostCount = ghost.tiles.length;
       this.rebuildGhost(ghost);
-      const origin = originOf(ghost.tiles);
-      this.ghostOrigin = origin;
-      const target = { x: origin.x * TILE_PX, y: origin.y * TILE_PX };
-      if (appearing) {
-        this.ghostShownAt = nowMs;
-        this.glide = new SteppedGlide(target);
-      } else {
-        this.glide.moveTo(target, nowMs, instant || !sameShape);
-      }
+      this.ghostOrigin = originOf(ghost.tiles);
+      if (appearing) this.ghostShownAt = nowMs;
       this.ghostWash.visible = true;
       this.ghostSprites.visible = true;
     }
@@ -121,7 +117,8 @@ export class EditorLayer {
   }
 
   /** Marks the tiles of what the eraser is over; undefined hides it. */
-  setHighlight(highlight: Highlight | undefined, nowMs: number): void {
+  setHighlight(highlight: Highlight | undefined, nowMs: number, zoom = 1): void {
+    this.zoom = zoom;
     if (!highlight) {
       if (this.highlightKey !== undefined) {
         this.highlightKey = undefined;
@@ -133,7 +130,7 @@ export class EditorLayer {
       this.highlightKey = highlight.key;
       this.highlightShownAt = nowMs;
       this.highlightOutline.clear();
-      drawTiles(this.highlightOutline, highlight.tiles, this.palette.wash.refused, this.palette.edge, WASH_ALPHA + 0.1);
+      drawTileBoxes(this.highlightOutline, highlight.tiles, this.palette.wash.red, this.palette.edge, WASH_ALPHA + 0.1, outlineWorldWidth(this.zoom));
     }
     this.highlightOutline.alpha = steppedProgress(nowMs - this.highlightShownAt, POP_MS, POP_STEPS);
     this.animating = this.animating || nowMs - this.highlightShownAt < POP_MS;
@@ -157,7 +154,8 @@ export class EditorLayer {
   }
 
   /** Called once per frame before drawing; says whether anything is mid-step. */
-  update(nowMs: number, instant: boolean): void {
+  update(nowMs: number, instant: boolean, zoom = 1): void {
+    this.zoom = zoom;
     this.animating = false;
     if (this.ghostKey !== undefined) this.positionGhost(nowMs, instant);
     if (this.highlightKey !== undefined) {
@@ -172,23 +170,24 @@ export class EditorLayer {
   }
 
   private positionGhost(nowMs: number, instant: boolean): void {
-    const at = this.glide.at(nowMs);
-    const dx = Math.round(at.x - this.ghostOrigin.x * TILE_PX);
-    const dy = Math.round(at.y - this.ghostOrigin.y * TILE_PX);
-    this.ghostWash.position.set(dx, dy);
-    this.ghostSprites.position.set(dx, dy);
+    // The ghost sits on its tiles with no glide: position matches the pointer tile in this frame.
+    this.ghostWash.position.set(0, 0);
+    this.ghostSprites.position.set(0, 0);
     const pop = instant ? 1 : steppedProgress(nowMs - this.ghostShownAt, POP_MS, POP_STEPS);
     this.ghostWash.alpha = pop;
     this.ghostSprites.alpha = pop;
-    this.animating = this.animating || this.glide.isMoving(nowMs) || pop < 1;
+    this.animating = this.animating || pop < 1;
   }
 
   private rebuildGhost(ghost: Ghost): void {
     this.clearGhostSprites();
-    const colour = this.palette.wash[ghost.state];
     this.ghostOutline.clear();
-    drawTiles(this.ghostOutline, ghost.tiles, colour, this.palette.edge, WASH_ALPHA);
-    const tint = this.palette.tint[ghost.state];
+    const width = outlineWorldWidth(this.zoom);
+    if (ghost.tileStates && ghost.tileStates.length === ghost.tiles.length) {
+      drawPerTile(this.ghostOutline, ghost.tiles, ghost.tileStates, this.palette, width);
+    } else {
+      drawConnected(this.ghostOutline, ghost.tiles, washColour(this.palette, ghost.state), this.palette.edge, width);
+    }
     const state = this.deps.state;
     const byTile = new Map<number, WorldFeature>();
     for (const feature of ghost.features) {
@@ -204,7 +203,7 @@ export class EditorLayer {
     };
     for (const feature of ghost.features) {
       for (const { sprite, depth } of this.deps.makeParts(feature, around, ghost.artOrigin)) {
-        sprite.tint = tint;
+        // The art keeps its ordinary colours; only the outline says allowed or refused.
         sprite.alpha = GHOST_ALPHA;
         sprite.zIndex = depth;
         this.ghostSprites.addChild(sprite);
@@ -228,27 +227,42 @@ function originOf(tiles: readonly TilePoint[]): TilePoint {
   return Number.isFinite(x) ? { x, y } : { x: 0, y: 0 };
 }
 
+/** A light wash and a coloured outline on every tile of a stroke or rectangle, each in its own colour. */
+function drawPerTile(g: Graphics, tiles: readonly TilePoint[], states: readonly GhostState[], palette: Palette, width: number): void {
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i]!;
+    const colour = washColour(palette, states[i] ?? 'allowed');
+    drawTileBoxes(g, [tile], colour, palette.edge, WASH_ALPHA, width);
+  }
+}
+
 /**
- * A wash over tiles and an outline around the whole set: a dark outer line and a coloured inner
- * band on every edge that has no neighbour in the set, as the drop marker does for one tile. Drawn
- * as filled rectangles so every edge lands on whole art pixels.
+ * A wash over tiles and an outline around the whole footprint: a dark outer line and a coloured
+ * inner band on every edge that has no neighbour in the set. Drawn as filled rectangles so every
+ * edge lands on whole art pixels. Outline thickness is `width` world pixels (2 screen pixels).
  */
-function drawTiles(g: Graphics, tiles: readonly TilePoint[], colour: string, edge: string, washAlpha: number): void {
+function drawConnected(g: Graphics, tiles: readonly TilePoint[], colour: string, edge: string, width: number): void {
+  drawTileBoxes(g, tiles, colour, edge, WASH_ALPHA, width);
+}
+
+function drawTileBoxes(g: Graphics, tiles: readonly TilePoint[], colour: string, edge: string, washAlpha: number, width: number): void {
   const set = new Set(tiles.map((t) => `${t.x},${t.y}`));
   const has = (x: number, y: number): boolean => set.has(`${x},${y}`);
   for (const { x, y } of tiles) g.rect(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX);
   g.fill({ color: colour, alpha: washAlpha });
-  const band = (inset: number, width: number, color: string): void => {
+  const band = (inset: number, bandWidth: number, color: string): void => {
     for (const { x, y } of tiles) {
       const left = x * TILE_PX;
       const top = y * TILE_PX;
-      if (!has(x, y - 1)) g.rect(left + (has(x - 1, y) ? 0 : inset), top + inset, TILE_PX - (has(x - 1, y) ? 0 : inset) - (has(x + 1, y) ? 0 : inset), width);
-      if (!has(x, y + 1)) g.rect(left + (has(x - 1, y) ? 0 : inset), top + TILE_PX - inset - width, TILE_PX - (has(x - 1, y) ? 0 : inset) - (has(x + 1, y) ? 0 : inset), width);
-      if (!has(x - 1, y)) g.rect(left + inset, top + (has(x, y - 1) ? 0 : inset), width, TILE_PX - (has(x, y - 1) ? 0 : inset) - (has(x, y + 1) ? 0 : inset));
-      if (!has(x + 1, y)) g.rect(left + TILE_PX - inset - width, top + (has(x, y - 1) ? 0 : inset), width, TILE_PX - (has(x, y - 1) ? 0 : inset) - (has(x, y + 1) ? 0 : inset));
+      if (!has(x, y - 1)) g.rect(left + (has(x - 1, y) ? 0 : inset), top + inset, TILE_PX - (has(x - 1, y) ? 0 : inset) - (has(x + 1, y) ? 0 : inset), bandWidth);
+      if (!has(x, y + 1)) g.rect(left + (has(x - 1, y) ? 0 : inset), top + TILE_PX - inset - bandWidth, TILE_PX - (has(x - 1, y) ? 0 : inset) - (has(x + 1, y) ? 0 : inset), bandWidth);
+      if (!has(x - 1, y)) g.rect(left + inset, top + (has(x, y - 1) ? 0 : inset), bandWidth, TILE_PX - (has(x, y - 1) ? 0 : inset) - (has(x, y + 1) ? 0 : inset));
+      if (!has(x + 1, y)) g.rect(left + TILE_PX - inset - bandWidth, top + (has(x, y - 1) ? 0 : inset), bandWidth, TILE_PX - (has(x, y - 1) ? 0 : inset) - (has(x, y + 1) ? 0 : inset));
     }
     g.fill({ color });
   };
-  band(0, 1, edge);
-  band(1, 2, colour);
+  // A thin dark edge, then the coloured band inside it.
+  const dark = Math.max(width / 4, 0.25);
+  band(0, dark, edge);
+  band(dark, width - dark, colour);
 }
