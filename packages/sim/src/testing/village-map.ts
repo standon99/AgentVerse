@@ -4,6 +4,7 @@ import type { World } from '../world.js';
 const FEATURES: Readonly<Record<string, string>> = {
   tree: 'T', young_tree: 't', sapling: ',', stump: '%', rock: 'o', pebbles: ':',
   bush: 'b', bare_bush: 'j', flowers: '*', spring: 'S', bridge: '=', dam: 'D',
+  cottage: 'r', house: 'f', courtyard_house: 'p',
   hut: 'h', townhouse: 'u', town_hall: 'H', tavern: 'I', shop: 'P', storehouse: 'O',
   workshop: 'X', quarry: 'Q', mine: 'M', stone_keep: 'K', watchtower: 'V',
   well: 'w', fountain: 'U', market_stall: 'm', signpost: '+', lamp_post: 'l',

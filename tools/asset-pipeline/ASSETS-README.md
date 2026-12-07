@@ -397,6 +397,10 @@ front of the door, `sortY` = the footprint's front edge):
 |---|---|---|
 | `shop` | 3x2 | pale blue siding, blue-grey hipped roof, widened lit display window with produce, striped awning (white and red awning canvas), potion sign board, basket |
 | `tavern` | 3x3 | stone ground floor, jettied timber-framed upper floor and gable (plaster and LPC timber), dark gable roof, red chimney, lit windows, "INN" hanging sign on an iron bracket |
+| `hut` | 2x2 | brown shingled rubble-stone cottage, shutter, plank door, step and smoking stone chimney |
+| `cottage` | 3x2 | straw thatch, warm rubble stone, flower boxes and smoking stone chimney |
+| `house` | 3x2 | slate gable, stone ground floor, jettied timber and plaster upper floor, door lantern |
+| `courtyard_house` | 4x3 | flat sand-coloured roofs, whitewashed wings, paved courtyard and south gateway |
 | `townhouse` | 2x2 | two storeys of red brick, steep red gable, lit gable window, flower box, blue door |
 | `workshop` | 3x2 | open-fronted smithy: roof on posts, shaded back wall, furnace with burning logs, anvil, tools on the wall, stone chimney with smoke |
 | `watchtower` | 2x2 | blue-grey stone tower with a corbelled, crenellated parapet, arrow slits, a lit window, arched door, blue flag |
@@ -415,6 +419,9 @@ node --input-type=module -e "import {Img} from './tools/asset-pipeline/lib/img.m
 
 After building, run `node tools/asset-pipeline/review-mine.mjs` to write
 `art-renders/mine.png` with the mine, a villager, the previous mine, and a hut at 6× on grass.
+
+The four home sprites are assembled from credited LPC Revised art in `lib/build-homes.mjs`.
+Run `node tools/asset-pipeline/review-homes.mjs` for the 2× and 4× grass comparison, including the archived hut.
 
 `tavern` and `townhouse` roofs overhang their footprint by 4px each side, so their anchor is
 `[20, ...]` (the image starts 4px left of the footprint).

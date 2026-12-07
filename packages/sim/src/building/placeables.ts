@@ -64,13 +64,13 @@ function recommend(rule: SitingRule, weight: number, say: string): SitingRequire
 }
 
 const besideRoad = (within: number, weight: number, say: string): SitingRequirement => recommend({ type: 'beside_road', within }, weight, say);
-const houses = ['hut', 'townhouse'];
+const houses = ['hut', 'townhouse', 'cottage', 'house', 'courtyard_house'];
 const squareRoad = besideRoad(3, 4, 'suits a square by the road');
 const vehicleRoad = besideRoad(1, 7, 'belongs on or beside a road');
 
 /**
  * A building is drawn taller than its footprint and covers `rise` rows behind it (from the height
- * of its picture: two tiles for a hut, five for the town hall). It must not cover a road, another
+ * of its picture: three tiles for a hut, five for the town hall). It must not cover a road, another
  * building or a monument (a fountain, a statue), and it counts as beside a road when its roof ends
  * just below one, so the south side of a street works too.
  */
@@ -81,6 +81,7 @@ const offDoorstep: SitingRequirement = { ...recommend({ type: 'off_doorstep' }, 
 const withDoorstep = (requirements: readonly SitingRequirement[] = []): readonly SitingRequirement[] => [...requirements, offDoorstep];
 /** Every building and prop: not roads, bridges, walls, fences, gates, farm plots or animals, which belong on or round things. */
 const standingPieces: readonly string[] = [
+  'cottage', 'house', 'courtyard_house',
   'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry', 'mine',
   'signpost', 'lamp_post', 'bench', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
   'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow',
@@ -97,7 +98,10 @@ const entrances = [...houses, 'town_hall', 'tavern', 'shop', 'workshop', 'storeh
 const byBuildingOrStall = recommend({ type: 'near_feature', kinds: [...entrances, 'quarry', 'well', 'market_stall'], within: 2 }, 6, 'belongs by a building or a stall');
 
 const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
-  hut: home(2),
+  hut: home(3),
+  cottage: home(2),
+  house: home(5),
+  courtyard_house: home(1),
   townhouse: home(4),
   town_hall: onStreet(5),
   tavern: onStreet(4),
@@ -225,6 +229,9 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
     custom: false,
   },
   housing('hut', 'Hut', 'A home; shelter in storms.', { w: 2, h: 2 }, { wood: 6, stone: 2 }, 40),
+  housing('cottage', 'Cottage', 'A thatched family home with flower boxes.', { w: 3, h: 2 }, { wood: 9, stone: 5 }, 65),
+  housing('house', 'House', 'A two-storey home with a timber upper floor.', { w: 3, h: 2 }, { wood: 12, stone: 7 }, 85),
+  housing('courtyard_house', 'Courtyard house', 'A flat-roofed home around a paved courtyard.', { w: 4, h: 3 }, { wood: 14, stone: 15 }, 110),
   housing('storehouse', 'Storehouse', 'A store; shelter in storms.', { w: 3, h: 2 }, { wood: 8, stone: 4 }, 60),
   housing('town_hall', 'Town hall', 'The civic heart of a village; a large building, shelter in storms.', { w: 4, h: 3 }, { wood: 14, stone: 8 }, 90),
   { ...housing('quarry', 'Quarry', 'A working quarry: villagers cut stone from it without end, 12 seconds a load.', { w: 2, h: 2 }, { wood: 6 }, 60), category: 'infrastructure' },

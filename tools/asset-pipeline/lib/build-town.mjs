@@ -282,26 +282,6 @@ export function buildTown(revRoot, outDir, files, palette) {
     return vcat(wide.crop(0, 0, w, 8 + rowsTop), wide.crop(0, 96 - baseRows, w, baseRows));
   };
   const roofTriRed = roofs.crop(672, 448, 64, 32);
-  { // hut, 2x2
-    const w = 64, eave = 4, RW = w + 2 * eave;
-    const roof = gableRoof(roofs, { colour: 'brown', pitch: 'shallow', width: RW });
-    const roofY = 1;
-    const eaveY = Math.max(roof.bottom[eave], roof.bottom[RW - eave - 1]) + 1;
-    const wall = wallStrip(beigePanel, w, 26);
-    const F = roofY + eaveY + wall.h;
-    const img = new Img(RW, F);
-    texFill(img, beigePanel.crop(16, 16, 64, 64), (x, y) => x >= eave && x < eave + w && y - roofY > roof.bottom[x] - 2 && y < roofY + eaveY);
-    img.drawAll(wall, eave, roofY + eaveY);
-    img.drawAll(door12, eave + 16, F - door12.h);
-    const loftY = roofY + eaveY - 9;
-    img.fillRect(RW / 2 - 3, loftY, 6, 7, ...OUTLINE, 255);
-    img.fillRect(RW / 2 - 3, loftY + 7, 6, 1, ...pal('stone', 3), 255);
-    img.drawAll(roof.img, 0, roofY);
-    img.fillRect(eave, F - 1, w, 1, ...OUTLINE, 255);
-    outlineOutside(img, OUTLINE);
-    building('hut', img, [derived(WALLS, 'Brick Wall Block Edging', 'beige panel cut to a 64px wall and gable infill'), derived(ROOF, 'Gable Shingle Roof A', 'brown shallow gable cut to 72px'), derived(DOOR12, '12-Panel Door, 15-Panel Door', 'closed door frame'), project('loft opening and sill')], 'derived',
-      { kind: 'hut', footprintSize: [2, 2], anchor: [16 + eave, F], sortY: F - 1, footprint: [[0, 0], [1, 0], [0, -1], [1, -1]], door: [eave + 32, F], entrance: [[0, 1], [1, 1]], note: `the roof overhangs ${eave}px on each side: the image starts ${eave}px left of the footprint` });
-  }
   { // storehouse, 3x2
     const w = 96, eave = 4, RW = w + 2 * eave;
     const roof = gableRoof(roofs, { colour: 'brown', pitch: 'shallow', width: RW });

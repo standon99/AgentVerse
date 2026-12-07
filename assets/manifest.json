@@ -24871,57 +24871,6 @@
     ]
    ]
   },
-  "hut": {
-   "file": "world/town/hut.png",
-   "size": [
-    72,
-    99
-   ],
-   "origin": "derived",
-   "kind": "hut",
-   "footprintSize": [
-    2,
-    2
-   ],
-   "anchor": [
-    20,
-    99
-   ],
-   "sortY": 98,
-   "footprint": [
-    [
-     0,
-     0
-    ],
-    [
-     1,
-     0
-    ],
-    [
-     0,
-     -1
-    ],
-    [
-     1,
-     -1
-    ]
-   ],
-   "door": [
-    36,
-    99
-   ],
-   "entrance": [
-    [
-     0,
-     1
-    ],
-    [
-     1,
-     1
-    ]
-   ],
-   "note": "the roof overhangs 4px on each side: the image starts 4px left of the footprint"
-  },
   "storehouse": {
    "file": "world/town/storehouse.png",
    "size": [
@@ -25715,6 +25664,274 @@
     ],
     [
      1,
+     1
+    ]
+   ]
+  },
+  "hut": {
+   "file": "world/town/hut.png",
+   "size": [
+    74,
+    145
+   ],
+   "origin": "derived",
+   "kind": "hut",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    21,
+    145
+   ],
+   "sortY": 144,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "door": [
+    24,
+    145
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ]
+   ],
+   "animations": [
+    {
+     "id": "chimney_smoke",
+     "file": "world/building-animations/chimney_smoke.png",
+     "frames": 6,
+     "frameSize": [
+      16,
+      32
+     ],
+     "frameMs": 220,
+     "offset": [
+      51,
+      -20
+     ]
+    }
+   ]
+  },
+  "cottage": {
+   "file": "world/town/cottage.png",
+   "size": [
+    106,
+    121
+   ],
+   "origin": "derived",
+   "kind": "cottage",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    21,
+    121
+   ],
+   "sortY": 120,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    42,
+    121
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ],
+   "animations": [
+    {
+     "id": "chimney_smoke",
+     "file": "world/building-animations/chimney_smoke.png",
+     "frames": 6,
+     "frameSize": [
+      16,
+      32
+     ],
+     "frameMs": 220,
+     "offset": [
+      15,
+      -18
+     ]
+    }
+   ]
+  },
+  "house": {
+   "file": "world/town/house.png",
+   "size": [
+    106,
+    210
+   ],
+   "origin": "derived",
+   "kind": "house",
+   "footprintSize": [
+    3,
+    2
+   ],
+   "anchor": [
+    21,
+    210
+   ],
+   "sortY": 209,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ]
+   ],
+   "door": [
+    53,
+    210
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  "courtyard_house": {
+   "file": "world/town/courtyard_house.png",
+   "size": [
+    128,
+    112
+   ],
+   "origin": "derived",
+   "kind": "courtyard_house",
+   "footprintSize": [
+    4,
+    3
+   ],
+   "anchor": [
+    16,
+    112
+   ],
+   "sortY": 111,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     3,
+     -1
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     2,
+     -2
+    ],
+    [
+     3,
+     -2
+    ]
+   ],
+   "door": [
+    64,
+    112
+   ],
+   "entrance": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
      1
     ]
    ]
@@ -27999,6 +28216,15 @@
     ],
     "hut": [
      "hut"
+    ],
+    "cottage": [
+     "cottage"
+    ],
+    "house": [
+     "house"
+    ],
+    "courtyard_house": [
+     "courtyard_house"
     ],
     "storehouse": [
      "storehouse"
@@ -41453,83 +41679,6 @@
     }
    ]
   },
-  "world/town/hut.png": {
-   "kind": "building",
-   "origin": "derived",
-   "credits": [
-    {
-     "source": "lpc-revised/Structure/Walls/Brick Wall Block Edging.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Brick Wall Block Edging\" in Structure/Walls/Credits.txt / modified for Agent Village: beige panel cut to a 64px wall and gable infill"
-    },
-    {
-     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
-     "authors": [
-      "Lanea Zimmerman (aka Sharm)",
-      "Eliza Wyatt"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: brown shallow gable cut to 72px"
-    },
-    {
-     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/lpc-animated-doors",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: closed door frame"
-    },
-    {
-     "authors": [
-      "Agent Village project (made with AI assistance)"
-     ],
-     "licensesOffered": [
-      "CC0"
-     ],
-     "usedUnder": [
-      "CC0"
-     ],
-     "urls": [],
-     "projectMade": true,
-     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
-     "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-town.mjs (loft opening and sill)"
-     ]
-    }
-   ]
-  },
   "world/town/storehouse.png": {
    "kind": "building",
    "origin": "derived",
@@ -45778,6 +45927,364 @@
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/build-props.mjs (scarecrow)"
+     ]
+    }
+   ]
+  },
+  "world/town/hut.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: steep brown shingles"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: warm rubble walls and dark foundation and chimney"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: cut-down casement with wooden shutters"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (hut layout and details)"
+     ]
+    }
+   ]
+  },
+  "world/town/cottage.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: shallow gable recoloured in straw tones and finished with a thatch fringe"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: warm rubble and chimney masonry"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: plaster in the gable"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: two casements with flower boxes"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (cottage layout and details)"
+     ]
+    }
+   ]
+  },
+  "world/town/house.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Roofing/Gable Shingle Roof A.png",
+     "authors": [
+      "Lanea Zimmerman (aka Sharm)",
+      "Eliza Wyatt"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Expanded for tiling, alternative roof slants, and recolors by Eliza Wyatt. / credit entry \"Gable Shingle Roof A\" in Structure/Roofing/Credits.txt / modified for Agent Village: steep slate shingles"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: stone ground floor and dark foundation"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: plaster between the jetty timbers"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: mullioned casements"
+    },
+    {
+     "source": "lpc-revised/Structure/Doors/32x48px Doors/12 Panel Door A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-animated-doors",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original design and animation by Lanea Zimmerman. Converted to 15 panel door by Eliza Wyatt. Recolors by Eliza Wyatt. / credit entry \"12-Panel Door, 15-Panel Door\" in Structure/Doors/Credits.txt / modified for Agent Village: closed blue door"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (house layout and details)"
+     ]
+    }
+   ]
+  },
+  "world/town/courtyard_house.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Structure/Walls/Jagged Stone Walls.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-interior-castle-tiles",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: recoloured flagstones"
+    },
+    {
+     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-arabic-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: whitewashed walls and recoloured flat roofs"
+    },
+    {
+     "source": "lpc-revised/Structure/Structures/Brick House A.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: small inset casements"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-homes.mjs (courtyard_house layout and details)"
      ]
     }
    ]
