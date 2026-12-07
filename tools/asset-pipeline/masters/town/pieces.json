@@ -1,0 +1,9 @@
+{
+  "pieces": [
+    {
+      "id": "mine",
+      "file": "mine.png",
+      "kind": "mine"
+    }
+  ]
+}

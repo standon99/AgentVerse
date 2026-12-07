@@ -391,10 +391,19 @@ front of the door, `sortY` = the footprint's front edge):
 | `watchtower` | 2x2 | blue-grey stone tower with a corbelled, crenellated parapet, arrow slits, a lit window, arched door, blue flag |
 | `stone_keep` | 4x4 | donjon with a roof hut and flag behind a crenellated curtain wall between two corner towers; arched gate (downscaled LPC arched doors), torches, red banners |
 | `quarry` | 2x2 | grey rock with cut benches, dressed blocks, rubble and a timber hoist; `workFrom` says where the miner stands |
-| `mine` | 2x2 | 64×64 turf cut with a shaded stone shaft, timber shoring, ladder, southbound rail, ore cart and LPC grey pebbles; anchor `[16, 64]`, sort row `63`, rail exit `[36, 64]` |
+| `mine` | 2x2 | 64×64 open stone pit with a timber-braced far wall, descending ladder, ore cart on southbound rails and a low spoil heap. Anchor `[16, 64]`, sort row `63`, door `[36, 64]`. |
 
-The mine is drawn in code with the measured palette and credited LPC rocks for the scree.
-After building the assets, run `node tools/asset-pipeline/review-mine.mjs` for the 6× grass comparison with the quarry and hut in `art-renders/mine.png`.
+The mine master is listed in `tools/asset-pipeline/masters/town/pieces.json`.
+It was made for Agent Village with an image model, reduced to the set's pixel grid and palette, and released under CC0.
+From the repository root, convert the original and bottom-align the result in the 64×64 tile canvas:
+
+```powershell
+node tools/asset-pipeline/convert-generated.mjs art-renders/mine-original.png tools/asset-pipeline/masters/town/mine.png --block 18 --outline '#2b2511' --loose
+node --input-type=module -e "import {Img} from './tools/asset-pipeline/lib/img.mjs'; const file = process.argv[1]; const mine = Img.load(file); const canvas = new Img(64, 64); canvas.drawAll(mine, 0, 64 - mine.h); canvas.save(file)" tools/asset-pipeline/masters/town/mine.png
+```
+
+After building, run `node tools/asset-pipeline/review-mine.mjs` to write
+`art-renders/mine.png` with the mine, a villager, the previous mine, and a hut at 6× on grass.
 
 `tavern` and `townhouse` roofs overhang their footprint by 4px each side, so their anchor is
 `[20, ...]` (the image starts 4px left of the footprint).

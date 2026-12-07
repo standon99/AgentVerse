@@ -25474,7 +25474,7 @@
     64,
     64
    ],
-   "origin": "derived",
+   "origin": "project",
    "kind": "mine",
    "footprintSize": [
     2,
@@ -45070,24 +45070,8 @@
   },
   "world/city/mine.png": {
    "kind": "building",
-   "origin": "derived",
+   "origin": "project",
    "credits": [
-    {
-     "source": "lpc-revised/Terrain/Rocks, Grasslands.png",
-     "authors": [
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Eliza Wyatt. / credit entry \"Rocks\" in Terrain/Credits.txt / modified for Agent Village: grey pebbles for the low heap beside the rail"
-    },
     {
      "authors": [
       "Agent Village project (made with AI assistance)"
@@ -45100,9 +45084,9 @@
      ],
      "urls": [],
      "projectMade": true,
-     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "notes": "Made for this project with an image model (GPT image), then reduced to the set's pixel grid and palette by tools/asset-pipeline/convert-generated.mjs. CC0.",
      "sources": [
-      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (turf cut, shaded shaft, timber shoring, ladder, rail and ore cart)"
+      "tools/asset-pipeline/masters/town/mine.png"
      ]
     }
    ]
