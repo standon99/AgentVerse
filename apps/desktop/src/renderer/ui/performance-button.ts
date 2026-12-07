@@ -1,4 +1,4 @@
-import type { PerformanceMachine } from '@agent-village/protocol';
+import type { PerformanceMachine } from '@agentverse/protocol';
 import { PERFORMANCE_CHOICES, chooseLevel, type PerformanceChoice } from '../game/performance.js';
 import type { ContextMenu } from './context-menu.js';
 import { el } from './dom.js';

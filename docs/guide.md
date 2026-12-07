@@ -2,7 +2,7 @@
 
 AI agents as villagers in a top-down pixel-art village, instead of in chat windows.
 
-Chat windows are a dull way to live with agents. Agent Village puts each agent in a small world as a villager: you look down on the village, your cursor is your presence in it, and the villagers come to you when they need something. A villager you are talking to is a real agent, a model on your own computer (conversation only) or a free simulated one; when it is not working for you, it chops wood, fishes and wanders like everyone else.
+Chat windows are a dull way to live with agents. AgentVerse puts each agent in a small world as a villager: you look down on the village, your cursor is your presence in it, and the villagers come to you when they need something. A villager you are talking to is a real agent, a model on your own computer (conversation only) or a free simulated one; when it is not working for you, it chops wood, fishes and wanders like everyone else.
 
 Today it runs as a standalone desktop window. Running as a live wallpaper is planned, not built.
 
@@ -180,18 +180,18 @@ About the key:
 
 ### Where data is kept
 
-All app data lives in one folder: `%APPDATA%\Agent Village` on Windows, or the equivalent per-user application data folder elsewhere. It holds the world, the orchestrator's state, villager profiles and journals, the `archived` folder of removed villagers, agent sessions (including the conversation of each local-model villager and any Claude Code session copied in for resuming), the encrypted key, and each villager's workspace folder. An imported villager that works in its session's own project folder works there, outside this folder.
+All app data lives in one folder: `%APPDATA%\AgentVerse` on Windows, or the equivalent per-user application data folder elsewhere. A data folder left by the app's earlier name, Agent Village, is carried over to the new name the first time the app starts. It holds the world, the orchestrator's state, villager profiles and journals, the `archived` folder of removed villagers, agent sessions (including the conversation of each local-model villager and any Claude Code session copied in for resuming), the encrypted key, and each villager's workspace folder. An imported villager that works in its session's own project folder works there, outside this folder.
 
-Set `AGENT_VILLAGE_DATA_DIR` to use another folder, for a portable install or a throwaway test profile:
+Set `AGENTVERSE_DATA_DIR` to use another folder, for a portable install or a throwaway test profile:
 
 ```powershell
 # PowerShell
-$env:AGENT_VILLAGE_DATA_DIR = "C:\temp\village-test"; npm run dev
+$env:AGENTVERSE_DATA_DIR = "C:\temp\village-test"; npm run dev
 ```
 
 ```sh
 # bash
-AGENT_VILLAGE_DATA_DIR=/tmp/village-test npm run dev
+AGENTVERSE_DATA_DIR=/tmp/village-test npm run dev
 ```
 
 ## Controls
@@ -294,9 +294,9 @@ Run from the repository root.
 | `npm run assets:build` | Rebuild `assets/` from local copies of the LPC art sources (see `tools/asset-pipeline/README.md`) |
 | `npm ci --prefix tools/asset-pipeline` | Install the asset pipeline's one package (it is not part of the workspace). Needed once before the next line; `npm run assets:build` also does it |
 | `node --test tools/asset-pipeline/runtime/ tools/asset-pipeline/lib/` | The asset pipeline's own tests: the reference drawing logic the renderer ports, and the pipeline's helpers |
-| `npm run demo -w @agent-village/sim -- 3` | The world simulation in the terminal for seed 3: a text map, a town built from placements by scripted life, town life, a dam rerouting the stream, and what the orchestrator reads (the action list, the list of things it can build and the digest) |
-| `npm run demo -w @agent-village/director -- "dam the stream"` | The orchestrator carrying out an instruction in the terminal, on the scripted planner by default. `-- --help` lists options for a local model or Claude |
-| `npm run demo -w @agent-village/custom-art -- "a red flag on a stone tower"` | A custom piece of pixel art drawn in the terminal by the built-in artist. `-- --help` lists options for drawing with Claude or a local model |
+| `npm run demo -w @agentverse/sim -- 3` | The world simulation in the terminal for seed 3: a text map, a town built from placements by scripted life, town life, a dam rerouting the stream, and what the orchestrator reads (the action list, the list of things it can build and the digest) |
+| `npm run demo -w @agentverse/director -- "dam the stream"` | The orchestrator carrying out an instruction in the terminal, on the scripted planner by default. `-- --help` lists options for a local model or Claude |
+| `npm run demo -w @agentverse/custom-art -- "a red flag on a stone tower"` | A custom piece of pixel art drawn in the terminal by the built-in artist. `-- --help` lists options for drawing with Claude or a local model |
 
 ## Project layout
 
@@ -370,7 +370,7 @@ The asterisks mark looks the available art can only partly carry.
 
 **Code.** The code is released under the MIT License; see [LICENSE](../LICENSE). That licence covers the code only, not the art in `assets/` and `docs/images/`.
 
-**Art.** Most images in `assets/` are third-party pixel art from the Liberated Pixel Cup community (the Universal LPC Spritesheet Character Generator and ElizaWy's LPC Revised), used under attribution-only licences: CC0, OGA-BY 3.0, CC-BY 3.0 and CC-BY 4.0. The rest was made for this project with AI assistance, released as CC0 and credited as "Agent Village project (made with AI assistance)". The nature pieces (trees, bushes, a mossy rock, a stump and small ground details) were made for the project with an image model and then reduced to the game's pixel grid and palette. The art keeps its own licences and is not covered by the code licence. Authors, sources and licences are listed in [assets/CREDITS.md](../assets/CREDITS.md), with per-file details in `assets/manifest.json`. The images in `docs/images/` are screenshots and renders made from that same art.
+**Art.** Most images in `assets/` are third-party pixel art from the Liberated Pixel Cup community (the Universal LPC Spritesheet Character Generator and ElizaWy's LPC Revised), used under attribution-only licences: CC0, OGA-BY 3.0, CC-BY 3.0 and CC-BY 4.0. The rest was made for this project with AI assistance, released as CC0 and credited as "AgentVerse project (made with AI assistance)". The nature pieces (trees, bushes, a mossy rock, a stump and small ground details) were made for the project with an image model and then reduced to the game's pixel grid and palette. The art keeps its own licences and is not covered by the code licence. Authors, sources and licences are listed in [assets/CREDITS.md](../assets/CREDITS.md), with per-file details in `assets/manifest.json`. The images in `docs/images/` are screenshots and renders made from that same art.
 
 The project does not bundle trademarked characters; looks such as the "caped night hero" are original combinations of open-licensed parts.
 

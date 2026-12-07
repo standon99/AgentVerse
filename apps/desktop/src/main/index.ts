@@ -1,17 +1,24 @@
-import { join, resolve } from 'node:path';
 import { app } from 'electron';
 import { registerAppScheme } from './app-protocol.js';
 import { composeVillageApp, type VillageApp } from './composition.js';
+import { resolveDataFolder } from './data-folder.js';
 
 /**
  * Process lifecycle only. Object creation lives in composition.ts.
  */
 
 // A readable data folder name in both dev and packaged builds, instead of the npm package name.
-// AGENT_VILLAGE_DATA_DIR moves all app data elsewhere: a portable install on a USB stick, or a
+// AGENTVERSE_DATA_DIR moves all app data elsewhere: a portable install on a USB stick, or a
 // throwaway folder for testing. Must be set before `ready`.
-const dataDirOverride = process.env['AGENT_VILLAGE_DATA_DIR'];
-app.setPath('userData', dataDirOverride ? resolve(dataDirOverride) : join(app.getPath('appData'), 'Agent Village'));
+const dataDirOverride = process.env['AGENTVERSE_DATA_DIR'];
+app.setPath(
+  'userData',
+  resolveDataFolder({
+    appDataDir: app.getPath('appData'),
+    override: dataDirOverride,
+    log: (message) => console.error(message),
+  }),
+);
 
 // The built page is served from its own scheme, which has to be declared before `ready`.
 registerAppScheme();
@@ -43,7 +50,7 @@ if (!app.requestSingleInstanceLock()) {
       app.on('activate', () => village?.window.open());
     })
     .catch((error: unknown) => {
-      console.error('Agent Village failed to start', error);
+      console.error('AgentVerse failed to start', error);
       app.exit(1);
     });
 

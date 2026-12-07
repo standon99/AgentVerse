@@ -1,4 +1,4 @@
-import type { AppSnapshot, VillagerId, VillagerView } from '@agent-village/protocol';
+import type { AppSnapshot, VillagerId, VillagerView } from '@agentverse/protocol';
 import type { VillageState } from '../game/village-state.js';
 import { isEditable } from '../input/standalone-bindings.js';
 import { button, el, markMatch } from './dom.js';

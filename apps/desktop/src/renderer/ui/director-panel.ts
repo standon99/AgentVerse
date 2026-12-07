@@ -1,4 +1,4 @@
-import type { DirectorBrain, DirectorCommand, DirectorView } from '@agent-village/protocol';
+import type { DirectorBrain, DirectorCommand, DirectorView } from '@agentverse/protocol';
 import type { DirectorState } from '../game/director-state.js';
 import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';

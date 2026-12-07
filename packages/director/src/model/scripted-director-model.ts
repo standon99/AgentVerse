@@ -1,4 +1,4 @@
-import type { Point, VillagerView } from '@agent-village/sim';
+import type { Point, VillagerView } from '@agentverse/sim';
 import { describeIntent, describePlacement, MAX_PLACEMENTS, NO_USAGE, type PlanIntent, type PlanPlacement, type PlanTarget } from '../plan.js';
 import { planBuild, readBuildInstruction } from './scripted-builder.js';
 import type { DirectorModel, InstructionView, PlanRequest, PlanResult, PlanSituation } from './director-model.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ManualTime } from '@agent-village/director';
+import { ManualTime } from '@agentverse/director';
 import { ProceduralArtist } from '../artist/procedural/procedural-artist.js';
 import type { CustomPiece } from '../piece/piece.js';
 import { InMemoryPieceLibrary } from './library.js';

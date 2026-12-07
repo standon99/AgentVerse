@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { Director } from './director.js';
 import type { DirectorEvent } from './events.js';
 import type { DirectorModel, PlanRequest, PlanResult } from './model/director-model.js';

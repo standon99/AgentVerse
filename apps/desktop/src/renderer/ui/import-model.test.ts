@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClaudeCodeSessionItem, ExportConversationItem } from '@agent-village/protocol';
+import type { ClaudeCodeSessionItem, ExportConversationItem } from '@agentverse/protocol';
 import { conversationConfirmation, conversationRows, matches, MAX_IMPORT_ROWS, messageCountLabel, relativeTime, sessionConfirmation, sessionRows } from './import-model.js';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');

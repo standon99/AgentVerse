@@ -1,4 +1,4 @@
-import type { VillagerId } from '@agent-village/protocol';
+import type { VillagerId } from '@agentverse/protocol';
 import type { PointerButton, ScreenPoint } from './pointer-source.js';
 
 /** Movement below this many pixels between press and release still counts as a click. */

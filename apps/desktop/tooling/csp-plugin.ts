@@ -10,7 +10,7 @@ import type { Plugin } from 'vite';
  */
 export function cspPlugin(): Plugin {
   return {
-    name: 'agent-village:dev-csp',
+    name: 'agentverse:dev-csp',
     apply: 'serve',
     transformIndexHtml(html) {
       return html

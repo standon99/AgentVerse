@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AppSnapshot, VillagerActivity } from '@agent-village/protocol';
-import { freeVillagers } from '@agent-village/director';
+import type { AppSnapshot, VillagerActivity } from '@agentverse/protocol';
+import { freeVillagers } from '@agentverse/director';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
 import { AgentWorldLink } from './agent-world-link.js';
 import { WorldService } from './world-service.js';

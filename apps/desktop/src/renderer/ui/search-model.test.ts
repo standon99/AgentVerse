@@ -1,4 +1,4 @@
-import type { JournalEntry, VillagerView } from '@agent-village/protocol';
+import type { JournalEntry, VillagerView } from '@agentverse/protocol';
 import { describe, expect, it } from 'vitest';
 import { normalizeSearch, planSearch, searchKey, searchRange, searchSnippet, searchVillage } from './search-model.js';
 

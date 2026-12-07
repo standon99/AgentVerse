@@ -1,4 +1,4 @@
-import type { PermissionRequest } from '@agent-village/protocol';
+import type { PermissionRequest } from '@agentverse/protocol';
 import type { ScreenPoint } from '../input/pointer-source.js';
 import { button, el, truncate } from './dom.js';
 

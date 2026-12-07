@@ -1,4 +1,4 @@
-import type { Facing, MovementPlan, TilePoint } from '@agent-village/protocol';
+import type { Facing, MovementPlan, TilePoint } from '@agentverse/protocol';
 
 /** Where a villager is at one moment, in tile units (fractional while walking). */
 export interface MotionSample {

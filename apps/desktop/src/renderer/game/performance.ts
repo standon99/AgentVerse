@@ -1,4 +1,4 @@
-import type { PerformanceMachine } from '@agent-village/protocol';
+import type { PerformanceMachine } from '@agentverse/protocol';
 
 export type PerformanceLevel = 'eco' | 'balanced' | 'full';
 export type PerformanceChoice = 'automatic' | PerformanceLevel;

@@ -1,4 +1,4 @@
-import type { GameMode, ResourceCounts } from '@agent-village/protocol';
+import type { GameMode, ResourceCounts } from '@agentverse/protocol';
 import { el } from './dom.js';
 
 /** Tiny logs and a stone, one character per pixel; '.' is transparent. */

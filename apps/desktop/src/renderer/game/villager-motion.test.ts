@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MovementPlan } from '@agent-village/protocol';
+import type { MovementPlan } from '@agentverse/protocol';
 import { dominantFacing, VillagerMotion } from './villager-motion.js';
 
 const walk = (steps: [number, number][], startMs = 0, from = { x: 0, y: 0 }): MovementPlan => ({

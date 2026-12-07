@@ -18,7 +18,7 @@ import {
   type VillagerPatch,
   type VillagerProfile,
   type VillagerView,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import { briefingNote, conversationTitle, hasConversation } from './briefing-note.js';
 import { importedJournal, importedNote, originKey, type ImportedMessage, type KnownImports } from './chat-import/imported-conversation.js';
 import { automaticChatTitle, cleanManualChatTitle } from './chat-title.js';

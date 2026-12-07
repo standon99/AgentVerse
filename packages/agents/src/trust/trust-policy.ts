@@ -1,4 +1,4 @@
-import type { TrustLevel } from '@agent-village/protocol';
+import type { TrustLevel } from '@agentverse/protocol';
 import type { PathResolver } from './path-resolver.js';
 import { ShellCommandClassifier } from './shell-classifier.js';
 import { ToolDescriber } from './tool-description.js';

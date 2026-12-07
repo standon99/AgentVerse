@@ -1,5 +1,5 @@
 import { Container, Graphics, type Sprite } from 'pixi.js';
-import type { TilePoint, WorldFeature } from '@agent-village/protocol';
+import type { TilePoint, WorldFeature } from '@agentverse/protocol';
 import type { Surroundings } from '../art/feature-parts.js';
 import type { Ghost, GhostState, Highlight } from '../editor/ghost.js';
 import { POP_MS, POP_STEPS, SteppedGlide, steppedProgress } from '../editor/stepped.js';

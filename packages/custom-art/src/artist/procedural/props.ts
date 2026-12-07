@@ -1,6 +1,6 @@
 // Small things: flags, signposts, lamps, crate and barrel stacks, market carts.
 
-import type { SeededRandom } from '@agent-village/sim';
+import type { SeededRandom } from '@agentverse/sim';
 import { OUTLINE_INDEX } from '../../kit/palette.js';
 import { between, pickOne, type Archetype, type DrawContext } from './archetype.js';
 import { CLOTHS, FESTIVE_CLOTHS, MATERIALS, type ClothName } from './materials.js';

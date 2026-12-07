@@ -1,6 +1,6 @@
 // Trees and bushes, fountains, statues and obelisks.
 
-import type { SeededRandom } from '@agent-village/sim';
+import type { SeededRandom } from '@agentverse/sim';
 import { OUTLINE_INDEX } from '../../kit/palette.js';
 import { between, pickOne, type Archetype } from './archetype.js';
 import { CLOTHS, MATERIALS, type MaterialName } from './materials.js';

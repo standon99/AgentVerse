@@ -29,7 +29,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
   const smoke = chimneySmoke(outDir, files, pal);
   const smokeAt = (x, y) => ({ ...smoke, offset: [x + smoke.offset[0], y + smoke.offset[1]] });
   const project = (what) => ({ ...PROJECT_CREDIT, sources: [`drawn in code: tools/asset-pipeline/lib/build-city.mjs (${what})`] });
-  const derived = (rel, entry, change) => { const c = credit(rel, entry); return { ...c, notes: `${c.notes} / modified for Agent Village: ${change}` }; };
+  const derived = (rel, entry, change) => { const c = credit(rel, entry); return { ...c, notes: `${c.notes} / modified for AgentVerse: ${change}` }; };
   const asIs = (rel, entry, what) => { const c = credit(rel, entry); return { ...c, notes: `${c.notes} / used as it is: ${what}` }; };
 
   // The Liberated Palette (the LPC palette): darkened or recoloured pixels snap back onto it.
@@ -559,7 +559,7 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     outlineOutside(img, OUTLINE);
     const used = new Map();
     for (const p of look.parts) for (const l of ext.manifest.parts[p.part].layers) for (const c of files[l.file]?.credits || []) used.set(JSON.stringify(c), c);
-    const figCredits = [...used.values()].map((c) => ({ ...c, notes: `${c.notes || ''} / modified for Agent Village: the knight look composed in its idle pose and recoloured to stone greys for a statue`.replace(/^ \/ /, '') }));
+    const figCredits = [...used.values()].map((c) => ({ ...c, notes: `${c.notes || ''} / modified for AgentVerse: the knight look composed in its idle pose and recoloured to stone greys for a statue`.replace(/^ \/ /, '') }));
     prop('statue', img, [derived(PILLAR, 'Stone Pillar A', 'pillar base as the plinth'), ...figCredits], 'derived',
       { kind: 'statue', anchor: [16, img.h - 1], sortY: img.h - 2, footprint: [[0, 0]] });
   }

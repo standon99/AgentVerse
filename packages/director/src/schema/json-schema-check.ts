@@ -1,4 +1,4 @@
-import type { JsonSchema, JsonValue } from '@agent-village/sim';
+import type { JsonSchema, JsonValue } from '@agentverse/sim';
 
 /**
  * Checks a value against the subset of JSON Schema the sim's plan schema uses: type, enum, const,

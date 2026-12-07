@@ -1,4 +1,4 @@
-import type { JournalEntry } from '@agent-village/protocol';
+import type { JournalEntry } from '@agentverse/protocol';
 
 /** How big a briefing note may be. */
 export interface BriefingLimits {

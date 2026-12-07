@@ -34,7 +34,7 @@ import type {
   WorldIntentRequest,
   WorldUpdate,
   WorldView,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import { ChatImportService, type ClaudeCodeSessions, type ExportFiles } from './chat-import/chat-import-service.js';
 import type { DirectorService } from './director/director-service.js';
 import type { VillageController } from './village-controller.js';

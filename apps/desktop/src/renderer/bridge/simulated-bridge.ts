@@ -35,8 +35,8 @@ import type {
   WorldIntentRequest,
   WorldUpdate,
   WorldView,
-} from '@agent-village/protocol';
-import type { CustomKindDefinition, World } from '@agent-village/sim';
+} from '@agentverse/protocol';
+import type { CustomKindDefinition, World } from '@agentverse/sim';
 import { PreviewBrainFactory } from '../../core/director/brains.js';
 import { DirectorService } from '../../core/director/director-service.js';
 import type { CredentialManager } from '../../core/ports.js';

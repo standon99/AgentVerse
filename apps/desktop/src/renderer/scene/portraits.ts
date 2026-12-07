@@ -1,4 +1,4 @@
-import type { VillagerView } from '@agent-village/protocol';
+import type { VillagerView } from '@agentverse/protocol';
 import type { LookComposer } from '../art/look-composer.js';
 
 /** A part of a 64-pixel frame. */

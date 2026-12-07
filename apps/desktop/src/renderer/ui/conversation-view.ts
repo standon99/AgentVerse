@@ -1,4 +1,4 @@
-import type { JournalEntry, PermissionRequest, VillagerId, VillagerView } from '@agent-village/protocol';
+import type { JournalEntry, PermissionRequest, VillagerId, VillagerView } from '@agentverse/protocol';
 import type { VillageState } from '../game/village-state.js';
 import { chatMessages, isAtEnd, type ChatMessage } from './conversation-model.js';
 import type { MatchRange } from './search-model.js';

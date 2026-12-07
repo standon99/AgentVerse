@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionDecision, PermissionRequestId, VillagerId } from '@agent-village/protocol';
+import type { AgentEvent, PermissionDecision, PermissionRequestId, VillagerId } from '@agentverse/protocol';
 import type { ToolCall, TrustContext, TrustJudgement, TrustPolicy } from './trust/trust-policy.js';
 
 export interface PermissionBrokerOptions {

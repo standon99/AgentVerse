@@ -1,5 +1,5 @@
 {
-  "name": "@agent-village/agents",
+  "name": "@agentverse/agents",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@agent-village/protocol": "*",
+    "@agentverse/protocol": "*",
     "@anthropic-ai/claude-agent-sdk": "^0.3.337"
   },
   "devDependencies": {

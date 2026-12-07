@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ManualTime } from '@agent-village/director';
-import { validateCustomKind, createDefaultKinds } from '@agent-village/sim';
+import { ManualTime } from '@agentverse/director';
+import { validateCustomKind, createDefaultKinds } from '@agentverse/sim';
 import { footprintLabel } from '../../kit/conventions.js';
 import { gridOf, toCustomKind } from '../../piece/piece.js';
 import { ARCHETYPES, ProceduralArtist, titleFromText } from './procedural-artist.js';

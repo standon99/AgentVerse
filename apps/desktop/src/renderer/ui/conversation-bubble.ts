@@ -1,4 +1,4 @@
-import { namesPhrase, type VillagerActivity, type VillagerId, type VillagerView } from '@agent-village/protocol';
+import { namesPhrase, type VillagerActivity, type VillagerId, type VillagerView } from '@agentverse/protocol';
 import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';

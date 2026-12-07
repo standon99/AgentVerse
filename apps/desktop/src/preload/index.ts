@@ -8,7 +8,7 @@ import {
   type DirectorView,
   type PlaceableCatalogue,
   type WorldUpdate,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 
 /**
  * Exposes `window.village`. Only these functions cross into the page; `ipcRenderer` itself is

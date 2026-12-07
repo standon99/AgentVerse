@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlaceableInfo } from '@agent-village/protocol';
+import type { PlaceableInfo } from '@agentverse/protocol';
 import { cannotCover, shortfallText, isCreativeOnly, describePreview, formatAdvice, formatCost, formatFootprint, formatWork, groupEntries, groupOf } from './editor-format.js';
 
 const hut: PlaceableInfo = {

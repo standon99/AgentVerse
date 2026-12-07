@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { STOCK_PLACEABLES } from '@agent-village/sim';
+import { STOCK_PLACEABLES } from '@agentverse/sim';
 import { expect, it } from 'vitest';
 
 const repo = resolve(import.meta.dirname, '../../../../..');

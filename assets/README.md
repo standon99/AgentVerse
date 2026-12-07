@@ -1,6 +1,6 @@
 # assets/
 
-Generated art for Agent Village: layered villager parts, terrain, world
+Generated art for AgentVerse: layered villager parts, terrain, world
 features, buildings, props and effects, plus `manifest.json` describing all of
 it. Written for the engineer building the renderer.
 
@@ -9,7 +9,7 @@ it. Written for the engineer building the renderer.
 needs no art sources. Images are either third-party art under CC0, OGA-BY or
 CC-BY (used as is, or modified, with the change noted), or art made for this
 project with AI assistance, released as CC0 and credited to
-"Agent Village project (made with AI assistance)" so nobody mistakes it for
+"AgentVerse project (made with AI assistance)" so nobody mistakes it for
 community art. See `CREDITS.md` (by author) and `manifest.files` (per file;
 each file also has `origin`: `source`, `derived` or `project`). Ship
 `CREDITS.md` with the app.
@@ -409,7 +409,7 @@ front of the door, `sortY` = the footprint's front edge):
 | `mine` | 2x2 | 64×64 open stone pit with a timber-braced far wall, descending ladder, ore cart on southbound rails and a low spoil heap. Anchor `[16, 64]`, sort row `63`, door `[36, 64]`. |
 
 The mine master is listed in `tools/asset-pipeline/masters/town/pieces.json`.
-It was made for Agent Village with an image model, reduced to the set's pixel grid and palette, and released under CC0.
+It was made for AgentVerse with an image model, reduced to the set's pixel grid and palette, and released under CC0.
 From the repository root, convert the original and bottom-align the result in the 64×64 tile canvas:
 
 ```powershell
@@ -433,7 +433,7 @@ image for west and keep the same left edge: the footprint does not move), `rowbo
 `placeOn: water`, its foam ring is the waterline, bow east; mirror for west).
 
 The six 1x1 yard and field props are `barrel`, `crate`, `sacks`, `woodpile`,
-`flower_planter` and `scarecrow`. They are Agent Village project art drawn in
+`flower_planter` and `scarecrow`. They are AgentVerse project art drawn in
 `lib/build-props.mjs` on the master palette. Each is anchored at the centre of
 its tile's front edge. The scarecrow rises above its tile. Run
 `node tools/asset-pipeline/review-props.mjs` for the comparison and village scene

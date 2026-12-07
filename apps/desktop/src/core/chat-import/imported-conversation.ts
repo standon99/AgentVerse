@@ -1,4 +1,4 @@
-import type { ImportOrigin, JournalEntry, SharedContextNote } from '@agent-village/protocol';
+import type { ImportOrigin, JournalEntry, SharedContextNote } from '@agentverse/protocol';
 import { briefingNote } from '../briefing-note.js';
 
 /** One turn of an imported conversation: something the user wrote or the assistant answered in text. */

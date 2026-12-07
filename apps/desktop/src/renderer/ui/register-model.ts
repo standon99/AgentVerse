@@ -1,4 +1,4 @@
-import type { VillagerActivity, VillagerId, VillagerView } from '@agent-village/protocol';
+import type { VillagerActivity, VillagerId, VillagerView } from '@agentverse/protocol';
 
 /** The short state word each row shows, from the villager's activity. */
 export const STATE_WORDS: Record<VillagerActivity, string> = {

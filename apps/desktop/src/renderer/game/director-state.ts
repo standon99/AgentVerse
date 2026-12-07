@@ -1,4 +1,4 @@
-import type { DirectorBridge, DirectorView } from '@agent-village/protocol';
+import type { DirectorBridge, DirectorView } from '@agentverse/protocol';
 
 /** The view's copy of the director's state, for the town hall panel. */
 export class DirectorState {

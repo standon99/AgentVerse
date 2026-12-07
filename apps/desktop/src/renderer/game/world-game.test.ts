@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { WorldView } from '@agent-village/protocol';
+import type { WorldView } from '@agentverse/protocol';
 import type { GameAnimation } from '../art/manifest.js';
 import { ATTENTION_TUNING, freshAttention, updateAttention } from './attention.js';
 import { SimTimeEstimator } from './sim-clock.js';

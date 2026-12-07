@@ -1,4 +1,4 @@
-import type { AppBridge } from '@agent-village/protocol';
+import type { AppBridge } from '@agentverse/protocol';
 
 declare global {
   interface Window {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentEvent, VillagerProfile } from '@agent-village/protocol';
+import type { AgentEvent, VillagerProfile } from '@agentverse/protocol';
 import { PermissionBroker } from '../permission-broker.js';
 import { PathResolver } from '../trust/path-resolver.js';
 import { TrustPolicy } from '../trust/trust-policy.js';

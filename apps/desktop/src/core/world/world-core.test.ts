@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { AppSnapshot, VillagerActivity, WeatherChoice, WorldUpdate } from '@agent-village/protocol';
-import { World } from '@agent-village/sim';
+import type { AppSnapshot, VillagerActivity, WeatherChoice, WorldUpdate } from '@agentverse/protocol';
+import { World } from '@agentverse/sim';
 import { LOOK_PRESETS, pickLook } from '../looks.js';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
 import { AgentWorldLink, worldHoldFor, type WorldLinkPort } from './agent-world-link.js';

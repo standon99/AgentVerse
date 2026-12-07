@@ -1,4 +1,4 @@
-import type { PlaceableInfo, PlacementMode } from '@agent-village/protocol';
+import type { PlaceableInfo, PlacementMode } from '@agentverse/protocol';
 import { CREATIVE_ONLY_NOTE, cannotCover, formatAdvice, groupEntries, groupOf, formatCost, formatFootprint, isCreativeOnly, shortfallText, type GroupId } from '../editor/editor-format.js';
 import type { EditorController, EditorSnapshot, EditorTool } from '../editor/editor-controller.js';
 import type { CommandRegistry } from '../input/command-registry.js';

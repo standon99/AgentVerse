@@ -15,7 +15,7 @@ import type {
   WorldUpdate,
   WorldView,
   WorldVillager,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import { SimTimeEstimator } from './sim-clock.js';
 import { VillagerMotion } from './villager-motion.js';
 

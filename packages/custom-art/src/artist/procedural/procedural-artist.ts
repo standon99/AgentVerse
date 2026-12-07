@@ -1,5 +1,5 @@
-import { SeededRandom } from '@agent-village/sim';
-import type { Clock } from '@agent-village/director';
+import { SeededRandom } from '@agentverse/sim';
+import type { Clock } from '@agentverse/director';
 import { canvasFor, footprintLabel, isFootprint, type CanvasSize, type Footprint } from '../../kit/conventions.js';
 import { checkConventions, type ConventionIssue } from '../../grid/check.js';
 import { createPiece, MAX_DESCRIPTION_LENGTH, MAX_REQUEST_LENGTH, MAX_TITLE_LENGTH, pieceIdFor, type CustomPiece } from '../../piece/piece.js';

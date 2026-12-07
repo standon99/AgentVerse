@@ -23,7 +23,7 @@ import {
   type WorldIntentRequest,
   type WorldTarget,
   type WorldUpdate,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 
 /** The slice of Electron's `ipcMain` the router uses. */
 export interface IpcRegistrar {

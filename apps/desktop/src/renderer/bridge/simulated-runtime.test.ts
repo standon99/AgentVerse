@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { USER_MESSAGE_LABEL, type AgentEvent, type VillagerProfile } from '@agent-village/protocol';
+import { USER_MESSAGE_LABEL, type AgentEvent, type VillagerProfile } from '@agentverse/protocol';
 import { VillageController } from '../../core/village-controller.js';
 import { InMemoryVillageStore } from '../../core/village-store.js';
 import { SimulatedAgentRuntime, type Timer } from './simulated-runtime.js';

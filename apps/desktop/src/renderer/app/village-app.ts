@@ -1,4 +1,4 @@
-import type { AppBridge, TilePoint, VillagerActivity, VillagerChangeReply, VillagerId, VillagerView, WorldIntentRequest } from '@agent-village/protocol';
+import type { AppBridge, TilePoint, VillagerActivity, VillagerChangeReply, VillagerId, VillagerView, WorldIntentRequest } from '@agentverse/protocol';
 import type { AnimalArt } from '../art/animal-art.js';
 import { animalPose } from '../art/animals.js';
 import type { LookComposer, LookSheet } from '../art/look-composer.js';
@@ -15,7 +15,7 @@ import type { VillageState } from '../game/village-state.js';
 import { animalWorldActions, groundWorldActions, LEISURE_ACTIONS, villagerMenuEntries } from '../game/world-actions.js';
 import { feetPixel, isOldVillager, tileAt, villagerBounds, TILE_PX, VILLAGER_BODY, type Vec2 } from '../game/world-geometry.js';
 import type { AnimalTrack } from '../game/world-state.js';
-import type { WorldFeature } from '@agent-village/protocol';
+import type { WorldFeature } from '@agentverse/protocol';
 import type { WorldState } from '../game/world-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';

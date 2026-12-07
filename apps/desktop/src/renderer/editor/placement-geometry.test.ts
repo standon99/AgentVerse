@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlaceableInfo } from '@agent-village/protocol';
+import type { PlaceableInfo } from '@agentverse/protocol';
 import { areaBetween, dropTopLeft, footprintAnchor, footprintTiles, isDrawn, MAX_RECT, placementFor, placementKey, rectFromDrag } from './placement-geometry.js';
 
 const entry = (over: Partial<PlaceableInfo>): PlaceableInfo => ({

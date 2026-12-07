@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { Director } from './director.js';
 import { freeVillagers, type DirectorWorld } from './director-world.js';
 import type { DirectorEvent } from './events.js';

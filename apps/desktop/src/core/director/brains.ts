@@ -1,4 +1,4 @@
-import type { DirectorBrain } from '@agent-village/protocol';
+import type { DirectorBrain } from '@agentverse/protocol';
 import {
   AnthropicDirectorModel,
   DEFAULT_CLOUD_MODEL,
@@ -9,7 +9,7 @@ import {
   type DirectorModel,
   type PlanResult,
   type ThinkingOff,
-} from '@agent-village/director';
+} from '@agentverse/director';
 import type { DirectorBrainFactory } from './director-service.js';
 
 /** Everything works with no key and no network out of the box. */

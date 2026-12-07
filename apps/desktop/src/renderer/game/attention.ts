@@ -1,4 +1,4 @@
-import type { TilePoint } from '@agent-village/protocol';
+import type { TilePoint } from '@agentverse/protocol';
 
 /** Tunables for a villager that needs the user and walks over to the cursor. */
 export const ATTENTION_TUNING = {

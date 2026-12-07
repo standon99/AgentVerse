@@ -67,8 +67,6 @@ npm ci
 npm run dev
 ```
 
-The desktop app is still titled Agent Village in its window and file name.
-
 For a look with no key, run `npm run dev:web` and open http://localhost:5273/?scenario=starter.
 
 In a villager's Settings, paste your Anthropic API key under "Anthropic API key" and click Save key. It is encrypted with your operating system's secure storage (Electron `safeStorage`) and saved in the app's data folder.

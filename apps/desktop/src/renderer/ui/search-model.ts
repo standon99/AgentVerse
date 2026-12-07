@@ -1,4 +1,4 @@
-import type { VillagerId, VillagerView } from '@agent-village/protocol';
+import type { VillagerId, VillagerView } from '@agentverse/protocol';
 import { isConversational } from './conversation-model.js';
 
 export const SEARCH_DELAY_MS = 150;

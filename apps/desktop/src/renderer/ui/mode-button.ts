@@ -1,4 +1,4 @@
-import type { GameMode } from '@agent-village/protocol';
+import type { GameMode } from '@agentverse/protocol';
 import type { ContextMenu } from './context-menu.js';
 import { el } from './dom.js';
 

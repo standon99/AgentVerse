@@ -14,11 +14,11 @@ describe('claudeBinarySpecifiers', () => {
 
 describe('toUnpackedPath', () => {
   it('moves a path inside the archive to the unpacked folder beside it', () => {
-    expect(toUnpackedPath('C:\\Apps\\Agent Village\\resources\\app.asar\\node_modules\\x\\claude.exe')).toBe(
-      'C:\\Apps\\Agent Village\\resources\\app.asar.unpacked\\node_modules\\x\\claude.exe',
+    expect(toUnpackedPath('C:\\Apps\\AgentVerse\\resources\\app.asar\\node_modules\\x\\claude.exe')).toBe(
+      'C:\\Apps\\AgentVerse\\resources\\app.asar.unpacked\\node_modules\\x\\claude.exe',
     );
-    expect(toUnpackedPath('/Applications/Agent Village.app/Contents/Resources/app.asar/node_modules/x/claude')).toBe(
-      '/Applications/Agent Village.app/Contents/Resources/app.asar.unpacked/node_modules/x/claude',
+    expect(toUnpackedPath('/Applications/AgentVerse.app/Contents/Resources/app.asar/node_modules/x/claude')).toBe(
+      '/Applications/AgentVerse.app/Contents/Resources/app.asar.unpacked/node_modules/x/claude',
     );
   });
 
@@ -29,7 +29,7 @@ describe('toUnpackedPath', () => {
 });
 
 describe('findUnpackedClaudeExecutable', () => {
-  const root = '/Applications/Agent Village.app/Contents/Resources';
+  const root = '/Applications/AgentVerse.app/Contents/Resources';
 
   it('returns the unpacked binary for this machine', () => {
     const found = findUnpackedClaudeExecutable({

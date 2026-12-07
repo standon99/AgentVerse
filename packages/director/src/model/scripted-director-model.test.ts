@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World, type VillagerView } from '@agent-village/sim';
+import { World, type VillagerView } from '@agentverse/sim';
 import type { DirectorPlan } from '../plan.js';
 import type { InstructionView, IntentOutcome, PlanSituation } from './director-model.js';
 import { ScriptedDirectorModel } from './scripted-director-model.js';

@@ -1,4 +1,4 @@
-import type { PlaceableCategory, SeededRandom } from '@agent-village/sim';
+import type { PlaceableCategory, SeededRandom } from '@agentverse/sim';
 import type { CanvasSize, Footprint } from '../../kit/conventions.js';
 import type { BuildSpec } from '../../piece/piece.js';
 import type { ClothName, MaterialName } from './materials.js';

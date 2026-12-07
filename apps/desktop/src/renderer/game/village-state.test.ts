@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent, AgentEventListener, AppSnapshot, VillageBridge, VillagerView } from '@agent-village/protocol';
+import type { AgentEvent, AgentEventListener, AppSnapshot, VillageBridge, VillagerView } from '@agentverse/protocol';
 import { VillageState } from './village-state.js';
 
 const ID = 'v1';

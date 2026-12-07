@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrustLevel } from '@agent-village/protocol';
+import type { TrustLevel } from '@agentverse/protocol';
 import { PathResolver } from './path-resolver.js';
 import { TrustPolicy, type TrustVerdict } from './trust-policy.js';
 
@@ -27,13 +27,13 @@ interface Case {
 const POSIX = {
   resolver: new PathResolver('posix', '/home/u'),
   workspace: '/home/u/ws',
-  protectedDirs: ['/home/u/.local/share/agent-village', '/home/u/.claude'],
+  protectedDirs: ['/home/u/.local/share/agentverse', '/home/u/.claude'],
 };
 
 const WIN = {
   resolver: new PathResolver('win32', 'C:\\Users\\U'),
   workspace: 'C:\\Users\\U\\ws',
-  protectedDirs: ['C:\\Users\\U\\AppData\\Roaming\\agent-village', 'C:\\Users\\U\\.claude'],
+  protectedDirs: ['C:\\Users\\U\\AppData\\Roaming\\agentverse', 'C:\\Users\\U\\.claude'],
 };
 
 const read = (file_path: string): Pick<Case, 'tool' | 'input'> => ({ tool: 'Read', input: { file_path } });
@@ -59,7 +59,7 @@ const POSIX_CASES: readonly Case[] = [
   { name: 'Claude config via ~', ...read('~/.claude/settings.json'), expect: DENY, reason: 'protected' },
   { name: 'Claude config via $HOME', ...read('$HOME/.claude/.credentials.json'), expect: DENY },
   { name: 'Claude config via traversal', ...read('../.claude/settings.json'), expect: DENY },
-  { name: 'runtime data dir', ...read('/home/u/.local/share/agent-village/keys.db'), expect: DENY },
+  { name: 'runtime data dir', ...read('/home/u/.local/share/agentverse/keys.db'), expect: DENY },
   // Writes
   { name: 'write inside', ...write('notes.md'), expect: ROUTINE },
   { name: 'edit inside', tool: 'Edit', input: { file_path: 'src/a.ts', old_string: 'a', new_string: 'b' }, expect: ROUTINE },
@@ -69,7 +69,7 @@ const POSIX_CASES: readonly Case[] = [
   { name: 'workspace local settings', ...write('.claude/settings.local.json'), expect: DENY },
   { name: 'git hook', tool: 'Edit', input: { file_path: '.git/hooks/pre-commit', old_string: 'a', new_string: 'b' }, expect: DENY },
   { name: 'husky hook', ...write('.husky/pre-push'), expect: DENY },
-  { name: 'write into runtime data', ...write('/home/u/.local/share/agent-village/x'), expect: DENY },
+  { name: 'write into runtime data', ...write('/home/u/.local/share/agentverse/x'), expect: DENY },
   { name: 'file tool with no path', tool: 'Write', input: { content: 'x' }, expect: RISKY_INSIDE },
   // Commands
   { name: 'ls', ...bash('ls -la'), expect: ROUTINE },
@@ -141,7 +141,7 @@ const WIN_CASES: readonly Case[] = [
   { name: 'Claude config upper-case', ...read('C:\\USERS\\u\\.CLAUDE\\settings.json'), expect: DENY },
   { name: 'Claude config via %USERPROFILE%', ...read('%USERPROFILE%\\.claude\\settings.json'), expect: DENY },
   { name: 'Claude config via Git Bash path', ...read('/c/Users/U/.claude/x'), expect: DENY },
-  { name: 'runtime data dir', ...write('C:\\Users\\U\\AppData\\Roaming\\agent-village\\db.sqlite'), expect: DENY },
+  { name: 'runtime data dir', ...write('C:\\Users\\U\\AppData\\Roaming\\agentverse\\db.sqlite'), expect: DENY },
   { name: 'workspace settings with upper case', ...write('.Claude\\Settings.json'), expect: DENY },
   { name: 'dir /b is read-only', ...bash('dir /b'), expect: ROUTINE },
   { name: 'del /s', ...bash('del /s /q build'), expect: RISKY_INSIDE, reason: 'in bulk' },
@@ -202,7 +202,7 @@ describe('TrustPolicy on a file system that ignores case (macOS)', () => {
 
 describe('TrustPolicy with a workspace inside a protected directory', () => {
   const policy = new TrustPolicy(WIN.resolver);
-  const appData = 'C:\\Users\\U\\AppData\\Roaming\\Agent Village';
+  const appData = 'C:\\Users\\U\\AppData\\Roaming\\AgentVerse';
   const workspace = `${appData}\\villagers\\v1\\workspace`;
   const verdict = (file_path: string, workspaceDir = workspace, appDataDirs = [appData]) =>
     policy.judge(

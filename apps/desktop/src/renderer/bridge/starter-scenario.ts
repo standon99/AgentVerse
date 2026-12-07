@@ -1,4 +1,4 @@
-import { buildStarterVillage, clearVillage, type World } from '@agent-village/sim';
+import { buildStarterVillage, clearVillage, type World } from '@agentverse/sim';
 
 /** Prepares a generated world for the starter preview. */
 export function buildStarter(world: World): World {

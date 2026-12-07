@@ -1,4 +1,4 @@
-import type { VillagerLook } from '@agent-village/protocol';
+import type { VillagerLook } from '@agentverse/protocol';
 
 /**
  * Preset looks from the asset manifest (`themes.medieval.presets`), in the order new villagers

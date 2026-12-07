@@ -71,7 +71,7 @@ export function buildHomes(root, outDir, files, palette) {
     files[file] = { kind: 'building', origin: 'derived', credits: [
       ...credits.map(([source, entry, notes]) => {
         const info = credit(source, entry);
-        return { ...info, notes: `${info.notes} / modified for Agent Village: ${notes}` };
+        return { ...info, notes: `${info.notes} / modified for AgentVerse: ${notes}` };
       }),
       { ...PROJECT_CREDIT, sources: [`drawn in code: tools/asset-pipeline/lib/build-homes.mjs (${id} layout and details)`] },
     ] };

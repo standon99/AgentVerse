@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MAX_LISTED_SESSIONS } from '@agent-village/protocol';
+import { MAX_LISTED_SESSIONS } from '@agentverse/protocol';
 import { ClaudeCodeSessionSource, ClaudeConfigFolder, claudeConfigDir, LARGE_TRANSCRIPT_BYTES, LARGE_TRANSCRIPT_LINES } from './claude-code-sessions.js';
 import { nodeReadOnlyFiles, type AppFileWriter, type FileFacts, type FolderEntry, type ReadOnlyFiles } from './read-only-files.js';
 

@@ -1,4 +1,4 @@
-import type { JournalEntry, VillagerId, VillagerProfile } from '@agent-village/protocol';
+import type { JournalEntry, VillagerId, VillagerProfile } from '@agentverse/protocol';
 
 /** A villager who left the village: its last profile, kept with when it left. */
 export interface ArchivedVillager {

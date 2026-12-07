@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { query as sdkQuery, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { DEFAULT_CLAUDE_MODEL, type AgentEvent } from '@agent-village/protocol';
+import { DEFAULT_CLAUDE_MODEL, type AgentEvent } from '@agentverse/protocol';
 import { AgentRuntime, defaultProtectedDirs } from '../runtime.js';
 import { PathResolver } from '../trust/path-resolver.js';
 import { TrustPolicy } from '../trust/trust-policy.js';

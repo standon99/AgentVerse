@@ -1,4 +1,4 @@
-// Runs the terminal demo with plain Node: `npm run demo -w @agent-village/director -- "instruction" [flags]`.
+// Runs the terminal demo with plain Node: `npm run demo -w @agentverse/director -- "instruction" [flags]`.
 //
 // Node strips TypeScript types natively, but it does not map the package's `.js` import
 // specifiers (the form TypeScript and bundlers expect) onto the `.ts` files on disk. This hook

@@ -47,7 +47,7 @@ reads their PNG, JSON, CSV and Credits.txt files; it runs none of their code.
 - the build writes into `assets.building/` and replaces `assets/` only when it succeeds
 
 Project-made art (drawn in code with AI assistance) carries exactly one credit:
-author "Agent Village project (made with AI assistance)", CC0, no source URL
+author "AgentVerse project (made with AI assistance)", CC0, no source URL
 (`PROJECT_CREDIT` in `runtime/licences.mjs`). `assets:check` accepts a credit
 without a URL only in exactly that form.
 

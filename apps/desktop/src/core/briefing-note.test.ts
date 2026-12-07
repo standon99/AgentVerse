@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JournalEntry } from '@agent-village/protocol';
+import type { JournalEntry } from '@agentverse/protocol';
 import { BRIEFING_LIMITS, briefingNote, conversationTitle, cutAtSentence, exchangesOf, hasConversation } from './briefing-note.js';
 
 let counter = 0;

@@ -1,7 +1,7 @@
 // Building blocks shared by several archetypes: cloth (flags, banners, awnings), masonry, battlements,
 // windows, doors, roofs and poles. Each draws onto a Painter in the kit's style.
 
-import type { SeededRandom } from '@agent-village/sim';
+import type { SeededRandom } from '@agentverse/sim';
 import { OUTLINE_INDEX } from '../../kit/palette.js';
 import { between, pickOne } from './archetype.js';
 import { CLOTHS, FESTIVE_CLOTHS, MATERIALS, type ClothName } from './materials.js';

@@ -1,5 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js';
-import type { TilePoint } from '@agent-village/protocol';
+import type { TilePoint } from '@agentverse/protocol';
 import { dirtyRegions, type CellRect, type TerrainGrid, type TerrainPainter } from '../art/terrain-painter.js';
 
 /** Cells per side of a terrain chunk. 16 cells of 32 px is a 512 px canvas. */

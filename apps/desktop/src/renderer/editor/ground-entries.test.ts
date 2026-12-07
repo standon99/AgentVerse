@@ -1,4 +1,4 @@
-import type { GroundInfo } from '@agent-village/protocol';
+import type { GroundInfo } from '@agentverse/protocol';
 import { describe, expect, it } from 'vitest';
 import { groundEntries, isGroundEntry } from './ground-entries.js';
 

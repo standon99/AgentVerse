@@ -1,4 +1,4 @@
-import type { GroundInfo, PlaceableInfo } from '@agent-village/protocol';
+import type { GroundInfo, PlaceableInfo } from '@agentverse/protocol';
 
 /** Grounds that are never painted, whatever the simulation says: roads and fields come from building, water is not ground. */
 const NEVER_PAINTED = new Set(['road', 'tilled_soil', 'water']);

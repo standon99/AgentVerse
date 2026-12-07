@@ -11,7 +11,7 @@ import type {
   ProviderId,
   VillagerId,
   VillagerProfile,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import { ClaudeAgentProvider } from './claude/claude-provider.js';
 import { PermissionBroker } from './permission-broker.js';
 import { realDelay, type AgentProvider, type AgentSession } from './provider.js';

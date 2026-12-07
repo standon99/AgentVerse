@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { buildPrompt, estimateTokens, type PromptInput } from './prompt-builder.js';
 
 function input(world: World, overrides: Partial<PromptInput> = {}): PromptInput {

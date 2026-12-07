@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesPhrase, userMessageOf, type SharedContextNote } from '@agent-village/protocol';
+import { namesPhrase, userMessageOf, type SharedContextNote } from '@agentverse/protocol';
 import { composePrompt, contextFromField, MAX_PENDING_NOTES, senderNames, withNote } from './pending-context.js';
 
 function note(fromId: string, fromName: string, text = `Note from ${fromName}`): SharedContextNote {

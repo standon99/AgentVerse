@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { DirectorView } from '@agent-village/protocol';
-import { ManualTime } from '@agent-village/director';
-import { World } from '@agent-village/sim';
+import type { DirectorView } from '@agentverse/protocol';
+import { ManualTime } from '@agentverse/director';
+import { World } from '@agentverse/sim';
 import { InMemoryDocumentStore } from '../ports.js';
 import { PreviewBrainFactory, readBrain, thinkingOffFor } from './brains.js';
 import { DirectorService } from './director-service.js';

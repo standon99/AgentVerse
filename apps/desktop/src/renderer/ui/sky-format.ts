@@ -1,4 +1,4 @@
-import type { DayPhaseName, WeatherChoice, WeatherName } from '@agent-village/protocol';
+import type { DayPhaseName, WeatherChoice, WeatherName } from '@agentverse/protocol';
 
 const WEATHER_TEXT: Readonly<Record<WeatherName, string>> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Storm', fog: 'Fog' };
 const PHASE_TEXT: Readonly<Record<DayPhaseName, string>> = { dawn: 'at dawn', day: 'in daytime', dusk: 'at dusk', night: 'at night' };

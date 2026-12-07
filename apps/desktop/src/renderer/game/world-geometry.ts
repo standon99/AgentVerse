@@ -1,4 +1,4 @@
-import type { TilePoint } from '@agent-village/protocol';
+import type { TilePoint } from '@agentverse/protocol';
 
 /** World coordinates are art pixels; one tile is this many. Must match the manifest's `tileSize`. */
 export const TILE_PX = 32;

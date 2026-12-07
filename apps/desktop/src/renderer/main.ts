@@ -1,4 +1,4 @@
-import type { AppBridge, PerformanceMachine } from '@agent-village/protocol';
+import type { AppBridge, PerformanceMachine } from '@agentverse/protocol';
 import { VillageApp } from './app/village-app.js';
 import { AssetLoader } from './art/asset-loader.js';
 import { AnimalArt } from './art/animal-art.js';

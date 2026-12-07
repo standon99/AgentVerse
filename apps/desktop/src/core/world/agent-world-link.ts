@@ -1,4 +1,4 @@
-import type { AppSnapshot, VillagerActivity, VillagerId } from '@agent-village/protocol';
+import type { AppSnapshot, VillagerActivity, VillagerId } from '@agentverse/protocol';
 
 export interface TilePoint {
   readonly x: number;

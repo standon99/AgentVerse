@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ManualTime, NO_USAGE } from '@agent-village/director';
+import { ManualTime, NO_USAGE } from '@agentverse/director';
 import { canvasFor } from '../../kit/conventions.js';
 import { exampleOnCanvas, WORKED_EXAMPLES } from '../../kit/examples.js';
 import { encodeRows } from '../../grid/encoding.js';

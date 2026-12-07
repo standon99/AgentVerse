@@ -1,6 +1,6 @@
 import { cpus, totalmem } from 'node:os';
 import { powerMonitor } from 'electron';
-import type { PerformanceBridge, PerformanceMachine } from '@agent-village/protocol';
+import type { PerformanceBridge, PerformanceMachine } from '@agentverse/protocol';
 
 /** Supplies host inputs after Electron is ready and reports changes in power source. */
 export const performanceMachine: PerformanceBridge = {

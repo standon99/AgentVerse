@@ -10,7 +10,7 @@ import type {
   VillageBridge,
   VillagerProfile,
   VillagerView,
-} from '@agent-village/protocol';
+} from '@agentverse/protocol';
 import { longHistory, shortHistory } from '../bridge/seed-conversations.js';
 import { VillageState } from '../game/village-state.js';
 import { CommandRegistry } from '../input/command-registry.js';
@@ -167,7 +167,7 @@ class UiGallery {
 
   build(): void {
     this.element.append(
-      el('h1', { className: 'gallery-title', text: 'Agent Village · UI gallery' }),
+      el('h1', { className: 'gallery-title', text: 'AgentVerse · UI gallery' }),
       el('div', { className: 'gallery-grid' }, ...this.primitiveCells(), ...this.componentCells()),
     );
   }

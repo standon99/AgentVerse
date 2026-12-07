@@ -1,4 +1,4 @@
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { buildPlanSchema } from '../plan.js';
 import { buildPrompt } from '../prompt/prompt-builder.js';
 import type { PlanRequest } from './director-model.js';

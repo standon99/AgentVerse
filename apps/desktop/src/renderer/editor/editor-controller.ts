@@ -11,8 +11,8 @@ import type {
   ResourceCounts,
   TilePoint,
   WorldFeature,
-} from '@agent-village/protocol';
-import { FEATURE_VARIANT_LIMIT } from '@agent-village/sim';
+} from '@agentverse/protocol';
+import { FEATURE_VARIANT_LIMIT } from '@agentverse/sim';
 import { CREATIVE_ONLY_NOTE, describePreview, formatCost, groupOf, isCreativeOnly } from './editor-format.js';
 import type { Ghost, GhostState, Highlight } from './ghost.js';
 import { groundEntries, isGroundEntry } from './ground-entries.js';

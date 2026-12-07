@@ -12,7 +12,7 @@ import Anthropic, {
   RateLimitError,
 } from '@anthropic-ai/sdk';
 import type { Message, MessageStreamParams } from '@anthropic-ai/sdk/resources/messages/messages';
-import { NO_USAGE, portableSchema, type TokenUsage } from '@agent-village/director';
+import { NO_USAGE, portableSchema, type TokenUsage } from '@agentverse/director';
 import type { ArtFailureKind, TextModel, TextReply, TextRequest } from './text-model.js';
 
 /**

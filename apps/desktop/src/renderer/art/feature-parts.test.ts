@@ -1,4 +1,4 @@
-import type { WorldFeature } from '@agent-village/protocol';
+import type { WorldFeature } from '@agentverse/protocol';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

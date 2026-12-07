@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { WorldChange } from '@agent-village/protocol';
-import { World } from '@agent-village/sim';
+import type { WorldChange } from '@agentverse/protocol';
+import { World } from '@agentverse/sim';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
 import { WorldService } from './world-service.js';
 import { buildWorldView, translateEvent } from './world-translation.js';

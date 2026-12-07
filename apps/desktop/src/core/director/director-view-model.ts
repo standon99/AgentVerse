@@ -1,5 +1,5 @@
-import type { DirectorBrain, DirectorPlanView, DirectorView } from '@agent-village/protocol';
-import { describeIntent, type DirectorEvent, type LimitKind, type UsageSnapshot } from '@agent-village/director';
+import type { DirectorBrain, DirectorPlanView, DirectorView } from '@agentverse/protocol';
+import { describeIntent, type DirectorEvent, type LimitKind, type UsageSnapshot } from '@agentverse/director';
 
 /** The slice of the director the view is built from. `Director` satisfies it. */
 export interface DirectorReadout {

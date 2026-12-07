@@ -1,5 +1,5 @@
-import type { DirectorBrain, DirectorCommand, DirectorView } from '@agent-village/protocol';
-import { Director, type DirectorEvent, type DirectorModel, type DirectorWorld } from '@agent-village/director';
+import type { DirectorBrain, DirectorCommand, DirectorView } from '@agentverse/protocol';
+import { Director, type DirectorEvent, type DirectorModel, type DirectorWorld } from '@agentverse/director';
 import type { DocumentStore, Scheduler } from '../ports.js';
 import { DirectorViewModel } from './director-view-model.js';
 import { DEFAULT_BRAIN, readBrain } from './brains.js';

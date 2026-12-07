@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World } from '@agent-village/sim';
+import { World } from '@agentverse/sim';
 import { buildPlanSchema } from '../plan.js';
 import { checkJsonSchema, portableSchema } from './json-schema-check.js';
 

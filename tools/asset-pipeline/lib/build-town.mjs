@@ -33,7 +33,7 @@ export function buildTown(revRoot, outDir, files, palette) {
   const project = (what) => ({ ...PROJECT_CREDIT, sources: [`drawn in code: tools/asset-pipeline/lib/build-town.mjs (${what})`] });
   const derived = (rel, entry, change) => {
     const c = credit(rel, entry);
-    return { ...c, notes: `${c.notes} / modified for Agent Village: ${change}` };
+    return { ...c, notes: `${c.notes} / modified for AgentVerse: ${change}` };
   };
   const save = (img, rel, credits, kind, origin) => {
     if (img.isEmpty(0, 0, img.w, img.h)) throw new Error(`${rel}: empty image`);

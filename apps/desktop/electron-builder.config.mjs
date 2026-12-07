@@ -1,4 +1,4 @@
-// Packaging for Agent Village: a local app for running on your own machine, unsigned on Windows
+// Packaging for AgentVerse: a local app for running on your own machine, unsigned on Windows
 // and Linux, ad-hoc signed on macOS. Not for distribution: no installer, no notarisation, no
 // auto-update. Run `npm run package` from the repository root; it builds first and writes to
 // apps/desktop/release/.
@@ -10,10 +10,10 @@ const require = createRequire(import.meta.url);
 
 /** @type {import('electron-builder').Configuration} */
 export default {
-  appId: 'io.github.standon99.agentvillage',
+  appId: 'io.github.standon99.agentverse',
   // The same name as `productName` in package.json, which Electron uses as the app's name in
   // development too, so both share the safeStorage (Keychain) entry.
-  productName: 'Agent Village',
+  productName: 'AgentVerse',
 
   // npm workspaces hoist Electron to the repository root, where electron-builder does not look,
   // so it is told the exact version that `npm install` put there: the one `npm run dev` uses.
@@ -47,7 +47,7 @@ export default {
   },
 
   mac: {
-    // release/mac-<arch>/Agent Village.app plus a zip of it, for the architecture of the Node
+    // release/mac-<arch>/AgentVerse.app plus a zip of it, for the architecture of the Node
     // that runs the build (arm64 on Apple silicon, unless Node runs under Rosetta).
     target: ['zip'],
     category: 'public.app-category.entertainment',
@@ -65,7 +65,7 @@ export default {
     // (GNOME Keyring or KWallet); without one the app refuses to store it.
     target: ['dir'],
     // Otherwise derived from the scoped npm package name.
-    executableName: 'agent-village',
+    executableName: 'agentverse',
     category: 'Game',
   },
 };

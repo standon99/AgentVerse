@@ -1,4 +1,4 @@
-import type { JsonSchema } from '@agent-village/sim';
+import type { JsonSchema } from '@agentverse/sim';
 import { canvasFor, CONVENTION_TEXT, TILE_SIZE, type CanvasSize, type Footprint } from '../../kit/conventions.js';
 import { MASTER_PALETTE, rampsOf } from '../../kit/palette.js';
 import { exampleOnCanvas, WORKED_EXAMPLES } from '../../kit/examples.js';

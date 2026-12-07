@@ -9,8 +9,8 @@ import type {
   TilePoint,
   UndoReply,
   UndoState,
-} from '@agent-village/protocol';
-import { footprintOf, treeAdvice, treeRoomView, type FeatureKind, type FeatureView, type PlaceableDefinition, type PlacementRequest, type SimEvent, type World } from '@agent-village/sim';
+} from '@agentverse/protocol';
+import { footprintOf, treeAdvice, treeRoomView, type FeatureKind, type FeatureView, type PlaceableDefinition, type PlacementRequest, type SimEvent, type World } from '@agentverse/sim';
 import type { WorldService } from './world-service.js';
 
 /** The kinds the palette offers under "nature", in order. Only those the world knows are listed. */

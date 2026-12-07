@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APIConnectionError, AuthenticationError, BadRequestError, NotFoundError, OverloadedError, RateLimitError } from '@anthropic-ai/sdk';
 import type { Message, MessageStreamParams } from '@anthropic-ai/sdk/resources/messages/messages';
-import type { FetchLike } from '@agent-village/director';
+import type { FetchLike } from '@agentverse/director';
 import { AnthropicTextModel, DEFAULT_ART_MODEL, type StreamingMessagesClient } from './anthropic-text-model.js';
 import { OpenAiCompatibleTextModel } from './openai-text-model.js';
 import { artReplySchema } from './prompt.js';

@@ -15,8 +15,8 @@ import type {
   WorldUpdate,
   WorldView,
   WorldVillager,
-} from '@agent-village/protocol';
-import { World, type IntentTarget, type Point, type SimEvent, type VillagerView as SimVillager } from '@agent-village/sim';
+} from '@agentverse/protocol';
+import { World, type IntentTarget, type Point, type SimEvent, type VillagerView as SimVillager } from '@agentverse/sim';
 import type { DocumentStore, Scheduler } from '../ports.js';
 import { animalOf, buildWorldView, statusChanges, translateEvent, worldVillagers } from './world-translation.js';
 
