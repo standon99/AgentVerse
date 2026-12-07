@@ -7,6 +7,7 @@ import {
   SkyBlend,
   emptyLevels,
   fogBandX,
+  fogOnScreen,
   parseColour,
   seededRandom,
   skyTarget,
@@ -24,19 +25,22 @@ export interface SkyView {
   waterAt: (screenX: number, screenY: number) => boolean;
 }
 
+/** The app supplies the map bounds and the camera axis that rain does not use. */
+export type WeatherAmbience = Ambience & {
+  readonly fogWorld?: { readonly width: number; readonly height: number; readonly offsetY: number };
+};
+
 const BANDS = 9;
-/** Screen pixels per fog pixel: fog is soft and large, and does not change size as the camera zooms. */
+/** World pixels per fog pixel. */
 const FOG_SCALE = 4;
 /** Fog drifts this many art pixels a second, a little differently per band. */
 const FOG_DRIFT = [3, 5];
-/** Panning the map carries the fog along this far, so it feels part of the place without jumping. */
-const FOG_PARALLAX = 0.25;
 const FLASH_ALPHA = 0.42;
 /** Fixed seeds: the same sky pattern every run. */
 const SEED = 0x5eed;
 
 /**
- * The weather over the village, in screen space: one flat tint for the sky and time of day, fog
+ * The weather over the village: one flat tint for the sky and time of day, world-space fog
  * bands, rain with its splashes, and lightning, all from one batched texture. It is built to cost
  * nothing when idle: in clear daytime it is hidden and `update` returns at once; a steady tint
  * (cloud, night) is set once; only falling rain, drifting fog and lightning work every frame, and
@@ -77,6 +81,11 @@ export class WeatherLayer {
   private scatterScale = 0;
   private fogMs = 0;
   private fogBands = 0;
+  private fogZoom = 0;
+  private fogOffsetX = 0;
+  private fogOffsetY = 0;
+  private fogMapWidth = 0;
+  private fogMapHeight = 0;
   private moving = false;
   private shownWidth = 0;
   private shownHeight = 0;
@@ -125,9 +134,10 @@ export class WeatherLayer {
   }
 
   /** Brings the sky up to date. Cheap to call every frame: it returns at once when nothing changes. */
-  update(deltaMs: number, weather: WeatherName, phase: DayPhaseName, ambience: Ambience): void {
+  update(deltaMs: number, weather: WeatherName, phase: DayPhaseName, ambience: WeatherAmbience): void {
     const view = this.view;
     const reduced = ambience.reducedMotion;
+    const fogWorld = ambience.fogWorld;
     if (ambience.weatherParticles !== this.particleFraction) {
       this.particleFraction = ambience.weatherParticles;
       this.appliedKey = -1;
@@ -145,7 +155,10 @@ export class WeatherLayer {
       this.laidOutFor = -1;
     }
     const layout = view.width * 100003 + view.height * 31 + Math.max(1, Math.round(view.zoom));
-    if (this.settled && !this.moving && this.laidOutFor === layout) return;
+    const fogViewChanged = this.fogBands > 0 && fogWorld !== undefined &&
+      (this.fogZoom !== view.zoom || this.fogOffsetX !== view.offsetX || this.fogOffsetY !== fogWorld.offsetY ||
+        this.fogMapWidth !== fogWorld.width || this.fogMapHeight !== fogWorld.height);
+    if (this.settled && !this.moving && this.laidOutFor === layout && !fogViewChanged) return;
 
     if (!this.settled) {
       const instant = reduced || this.first;
@@ -177,18 +190,20 @@ export class WeatherLayer {
         this.laidOutFor = layout;
         this.fogMs = 0;
         if (raining) this.layoutRain(true);
-        if (fogging) this.driftFog(0);
-        this.flash.visible = false;
       }
+      if (fogging && fogWorld) this.driftFog(0, fogWorld);
+      this.lightning.step(0, false);
+      this.flash.visible = false;
       return;
     }
     this.laidOutFor = layout;
     if (raining) this.fallRain(deltaMs);
-    if (fogging) {
+    if (fogging && fogWorld) {
       this.fogMs += deltaMs;
-      this.driftFog(this.fogMs);
+      this.driftFog(this.fogMs, fogWorld);
     }
-    const strength = this.lightning.step(deltaMs, levels.lightning >= 1);
+    const strength = this.lightning.step(deltaMs, weather === 'storm' && levels.lightning >= 1 &&
+      this.particleFraction !== PERFORMANCE_LEVELS.eco.weatherParticles);
     this.flash.visible = strength > 0;
     this.flash.alpha = strength * FLASH_ALPHA;
   }
@@ -203,9 +218,8 @@ export class WeatherLayer {
     this.grade.visible = this.tint.visible;
     const fog = shown('fog');
     this.fogBands = particleCount(Math.ceil(fog * BANDS - 1e-9), this.particleFraction);
-    const stride = 1 / this.particleFraction;
     this.bands.forEach((band, i) => {
-      band.visible = i % stride === 0 && i < this.fogBands * stride;
+      band.visible = false;
       band.alpha = (this.bandAlpha[i] as number) * (0.4 + 0.6 * fog);
     });
     if (shown('rain') === 0) {
@@ -290,17 +304,26 @@ export class WeatherLayer {
     }
   }
 
-  private driftFog(elapsedMs: number): void {
+  private driftFog(elapsedMs: number, map: NonNullable<WeatherAmbience['fogWorld']>): void {
     const view = this.view;
+    this.fogZoom = view.zoom;
+    this.fogOffsetX = view.offsetX;
+    this.fogOffsetY = map.offsetY;
+    this.fogMapWidth = map.width;
+    this.fogMapHeight = map.height;
     const bandWidth = this.frames.fogSize.width * FOG_SCALE;
     const bandHeight = this.frames.fogSize.height * FOG_SCALE;
-    const period = view.width + bandWidth;
-    const shift = this.reduced ? 0 : view.offsetX * FOG_PARALLAX;
     const stride = 1 / this.particleFraction;
     for (let i = 0; i < this.fogBands * stride; i += stride) {
       const band = this.bands[i] as Sprite;
-      band.x = Math.round(fogBandX(this.bandPhase[i] as number, (this.bandSpeed[i] as number) * FOG_SCALE, elapsedMs, shift, period, bandWidth));
-      band.y = Math.round((this.bandRow[i] as number) * view.height - bandHeight / 2);
+      const x = fogBandX(this.bandPhase[i] as number, (this.bandSpeed[i] as number) * FOG_SCALE, elapsedMs, map.width, bandWidth);
+      const y = (this.bandRow[i] as number) * map.height - bandHeight / 2;
+      const position = fogOnScreen(x, y, bandWidth, bandHeight, view, map.offsetY);
+      band.visible = position !== undefined;
+      if (position) {
+        band.position.set(position.x, position.y);
+        band.scale.set(FOG_SCALE * view.zoom);
+      }
     }
   }
 

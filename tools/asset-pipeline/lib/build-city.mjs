@@ -745,5 +745,99 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
     ], 'derived', { kind: 'quarry', footprintSize: [2, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(2, 2), entrance: [[0, 1], [1, 1]], workFrom: 'a miner stands on an entrance tile facing north and plays tool_axe with tool.pickaxe' });
   }
 
+  // ---------- mine, 2x2: a shallow turf cut with a shaft below it ----------
+  {
+    const F = 64;
+    const img = new Img(64, F);
+    const rect = (x, y, w, h, ramp, step) => img.fillRect(x, y, w, h, ...pal(ramp, step));
+    const shape = (points, ramp, step) => {
+      const colour = pal(ramp, step);
+      for (let y = 0; y < img.h; y++) {
+        const crossings = [];
+        for (let i = 0; i < points.length; i++) {
+          const [ax, ay] = points[i], [bx, by] = points[(i + 1) % points.length];
+          if ((ay > y + 0.5) !== (by > y + 0.5)) crossings.push(ax + (bx - ax) * (y + 0.5 - ay) / (by - ay));
+        }
+        crossings.sort((a, b) => a - b);
+        for (let i = 0; i < crossings.length; i += 2) {
+          const left = Math.ceil(crossings[i] - 0.5);
+          img.fillRect(left, y, Math.ceil(crossings[i + 1] - 0.5) - left, 1, ...colour);
+        }
+      }
+    };
+
+    // Broken sod and exposed ground around the cut, with a worn path to the south.
+    shape([[5, 17], [12, 9], [22, 7], [26, 4], [43, 5], [53, 10], [61, 22], [60, 36], [55, 46], [59, 52], [54, 58], [44, 59], [43, 64], [28, 64], [25, 56], [12, 53], [5, 43], [2, 29]], 'grass', 1);
+    shape([[6, 19], [14, 10], [27, 6], [42, 7], [52, 11], [57, 21], [54, 37], [46, 45], [40, 46], [30, 52], [16, 48], [7, 40], [5, 28]], 'grass', 3);
+    shape([[8, 19], [17, 12], [25, 11], [30, 8], [43, 10], [54, 17], [58, 29], [55, 39], [47, 45], [44, 53], [44, 58], [40, 64], [29, 64], [27, 55], [21, 49], [11, 45], [6, 35]], 'soil', 0);
+    shape([[8, 20], [17, 13], [26, 12], [31, 9], [43, 11], [51, 16], [47, 22], [28, 21], [17, 30], [11, 39], [7, 33]], 'soil', 2);
+    for (const [x, y] of [[7, 17], [13, 12], [24, 9], [9, 37], [12, 44], [51, 17], [56, 35], [18, 47], [48, 49], [24, 51]]) {
+      rect(x, y, 3, 1, 'soil', 3);
+      rect(x + 1, y + 1, 2, 1, 'wood', 2);
+    }
+
+    // The far wall shows horizontal seams. The near wall is a narrow, broken lip.
+    shape([[10, 22], [17, 16], [28, 13], [41, 14], [50, 18], [54, 26], [52, 37], [44, 44], [38, 46], [30, 46], [21, 44], [14, 40], [9, 33]], 'roof', 1);
+    shape([[10, 23], [18, 17], [28, 14], [42, 15], [50, 19], [51, 25], [44, 24], [39, 22], [28, 22], [21, 25], [17, 34], [11, 33]], 'stone', 1);
+    shape([[10, 23], [18, 17], [28, 14], [40, 15], [44, 17], [28, 17], [18, 21], [13, 27], [12, 32], [10, 30]], 'stone', 3);
+    shape([[18, 32], [24, 27], [31, 24], [40, 24], [48, 28], [51, 34], [44, 40], [37, 43], [25, 42], [19, 39]], 'roof', 0);
+    shape([[12, 35], [20, 40], [26, 41], [30, 44], [42, 43], [51, 36], [54, 32], [52, 39], [45, 44], [39, 46], [30, 46], [21, 44], [14, 40]], 'roof', 3);
+    shape([[18, 29], [22, 26], [30, 23], [37, 23], [34, 26], [28, 26], [25, 29], [24, 34], [20, 36]], 'roof', 2);
+    shape([[23, 33], [27, 30], [30, 29], [31, 30], [27, 34], [26, 38], [23, 37]], 'roof', 1);
+    shape([[45, 21], [50, 22], [52, 26], [53, 32], [49, 37], [45, 38], [48, 33], [47, 28]], 'roof', 2);
+    shape([[25, 43], [28, 41], [33, 42], [30, 45]], 'stone', 0);
+    shape([[43, 41], [47, 38], [51, 37], [47, 42]], 'stone', 0);
+    for (const [x, y, w] of [[13, 27, 4], [18, 23, 5], [23, 19, 5], [30, 20, 8], [39, 19, 5], [46, 22, 3]]) {
+      rect(x, y, w, 1, 'roof', 2);
+    }
+
+    // Low timber shoring on the far and side edges. The left ladder fades into the shaft.
+    shape([[15, 16], [21, 13], [28, 12], [41, 12], [49, 15], [51, 18], [46, 18], [39, 15], [27, 15], [18, 19]], 'wood', 2);
+    shape([[15, 16], [21, 13], [28, 12], [41, 12], [49, 15], [49, 16], [40, 14], [27, 14], [20, 16], [16, 18]], 'wood', 4);
+    for (const [x, y, h] of [[16, 16, 8], [27, 13, 8], [39, 13, 7], [48, 17, 9], [51, 26, 9]]) {
+      rect(x, y, 4, h, 'wood', 1);
+      rect(x, y, 2, h - 1, 'wood', 3);
+      rect(x, y, 3, 1, 'wood', 4);
+    }
+    for (let y = 20; y < 39; y++) {
+      const x = 13 + Math.floor((y - 20) / 3);
+      const step = y < 30 ? 4 : y < 35 ? 3 : 1;
+      if (y % 4 === 1) rect(x, y, 8, 1, 'wood', step);
+      rect(x, y, 2, 1, 'wood', step);
+      rect(x + 7, y, 2, 1, 'wood', Math.max(1, step - 1));
+    }
+
+    // Tracks climb through a break in the near lip. The cart has an open tub and flanged wheels.
+    for (let y = 39; y < F; y++) {
+      const x = 31 + Math.floor((y - 39) / 8);
+      if (y % 4 === 0) rect(x - 2, y, 12, 2, 'wood', y < 46 ? 1 : 2);
+      rect(x, y, 2, 1, 'stone', y < 46 ? 0 : 2);
+      rect(x + 7, y, 2, 1, 'stone', y < 46 ? 0 : 3);
+    }
+    shape([[27, 49], [42, 48], [46, 52], [43, 59], [29, 59], [26, 54]], 'wood', 1);
+    rect(30, 56, 4, 4, 'metal', 0);
+    rect(40, 56, 4, 4, 'metal', 0);
+    rect(31, 57, 2, 2, 'stone', 2);
+    rect(41, 57, 2, 2, 'stone', 2);
+    shape([[25, 48], [29, 44], [42, 44], [47, 48], [42, 56], [30, 56]], 'stone', 0);
+    shape([[25, 48], [29, 44], [42, 44], [47, 48], [42, 51], [30, 51]], 'stone', 4);
+    shape([[28, 48], [30, 45], [41, 45], [44, 48], [41, 50], [31, 50]], 'metal', 0);
+    shape([[30, 48], [32, 46], [34, 46], [36, 48], [34, 49], [31, 49]], 'stone', 3);
+    shape([[35, 48], [38, 46], [41, 47], [42, 49], [36, 49]], 'stone', 1);
+    shape([[27, 50], [30, 51], [33, 55], [30, 55]], 'stone', 2);
+    rect(33, 52, 8, 1, 'stone', 1);
+
+    const ROCKS = 'Terrain/Rocks, Grasslands.png';
+    const rubble = trim(downsampleMode(cropTrim(src(ROCKS), 163, 333, 27, 14).img, 2)).img;
+    for (let i = 3; i < rubble.data.length; i += 4) rubble.data[i] = rubble.data[i] >= 128 ? 255 : 0;
+    img.drawAll(darken(rubble, 0.83), 50, 45, { flipX: true });
+    img.drawAll(rubble, 47, 48);
+    img.drawAll(rubble.crop(2, 0, 6, 5), 56, 52);
+    building('mine', img, [
+      derived(ROCKS, 'Rocks', 'grey pebbles for the low heap beside the rail'),
+      project('turf cut, shaded shaft, timber shoring, ladder, rail and ore cart'),
+    ], 'derived', { kind: 'mine', footprintSize: [2, 2], anchor: [16, F], sortY: F - 1, footprint: rectFoot(2, 2), door: [36, F], entrance: [[0, 1], [1, 1]] });
+  }
+
   return { buildings, props };
 }

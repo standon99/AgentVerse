@@ -8,6 +8,7 @@ import { CARRY_HANG, CARRY_LIFT, canDropAnimalOn, canDropOn, dropTargetAt, edgeS
 import type { EditorController, Grab } from '../editor/editor-controller.js';
 import { SteppedGlide } from '../editor/stepped.js';
 import { Camera, steppedLevel } from '../game/camera.js';
+import type { WeatherAmbience } from '../scene/weather-layer.js';
 import type { DirectorState } from '../game/director-state.js';
 import { choosePose, directionOf, PoseSwitcher, type ActionClips, type AgentPose, type PoseChoice } from '../game/villager-animator.js';
 import type { VillageState } from '../game/village-state.js';
@@ -171,8 +172,8 @@ export class VillageApp implements HitTester {
   /** The two villagers the open "Share context" choice is about. */
   private sharing: { readonly carriedId: VillagerId; readonly targetId: VillagerId } | undefined;
   private readonly animalSlots = new Map<string, AnimalSlot>();
-  /** Pixels the camera has been shifted to keep the map's centre clear of the editor pane. */
-  private editorShift = 0;
+  /** Pixels the camera has been shifted to clear the editor or Town hall. */
+  private panelShift = 0;
   /** Where on the map a lifted feature was gripped, in world pixels. */
   private grabWorld: Vec2 = { x: 0, y: 0 };
   /** Where the lifted feature is, as a pixel offset from where it stood. */
@@ -226,6 +227,8 @@ export class VillageApp implements HitTester {
   frame(deltaMs: number): void {
     const { scene, pointer, conversation, world } = this.deps;
     const viewport = scene.viewportSize;
+    const map = scene.worldPixels;
+    this.camera.keepInView({ minX: 0, minY: 0, maxX: map.width, maxY: map.height }, viewport.width, viewport.height);
     this.camera.advance(this.deps.localNow());
     // The part of the window not hidden by an open side panel: the villager being talked to and
     // its bubble are kept inside it.
@@ -263,7 +266,7 @@ export class VillageApp implements HitTester {
     }
     this.placeShareChoice();
     scene.drawEffects(localNow, this.fishing);
-    this.updateCamera(viewport, open);
+    this.updateCamera(viewport, open, map.width);
     for (const slot of this.slots.values()) {
       this.updateBubble(slot, deltaMs, pointerScreen);
     }
@@ -272,12 +275,17 @@ export class VillageApp implements HitTester {
     if (talkingSlot?.placed) {
       conversation.place(this.headAnchor(talkingSlot.feet), this.feetAnchor(talkingSlot.feet), open);
     }
+    this.camera.prepareRender();
     scene.applyCamera(this.camera);
     const ambience = { ...PERFORMANCE_LEVELS[this.deps.performanceLevel()], reducedMotion: this.deps.reducedMotion() };
     this.treeFading = scene.animateProps(simNow, viewport, deltaMs, world.weather, ambience);
     scene.drawGhosts(localNow, viewport, deltaMs, ambience.reducedMotion);
     this.updateGhostCard(pointerScreen);
-    scene.drawSky(deltaMs, world.weather, world.dayPhase, ambience);
+    const weatherAmbience: WeatherAmbience = {
+      ...ambience,
+      fogWorld: { width: map.width, height: map.height, offsetY: this.camera.originY },
+    };
+    scene.drawSky(deltaMs, world.weather, world.dayPhase, weatherAmbience);
     scene.render();
   }
 
@@ -401,16 +409,16 @@ export class VillageApp implements HitTester {
   }
 
   /**
-   * The editor pane covers the right of the window. While it slides in or out the camera shifts
-   * by half as much, so whatever was in the middle of the open map stays in the middle of it.
+   * As the editor or Town hall slides, shift toward the centre of the uncovered map.
    */
   private keepCentreClear(viewportWidth: number): void {
-    const shift = -Math.round(this.deps.editorPanel.coveredWidth(viewportWidth) / 2);
-    if (shift === this.editorShift) return;
+    const covered = Math.max(this.deps.editorPanel.coveredWidth(viewportWidth), this.deps.directorPanel.coveredWidth(viewportWidth));
+    const shift = -Math.round(covered / 2);
+    if (shift === this.panelShift) return;
     // The pane is sliding: keep drawing at full rate until it has settled.
     this.lastInputAt = this.deps.localNow();
-    if (this.centred) this.camera.panBy(shift - this.editorShift, 0);
-    this.editorShift = shift;
+    if (this.centred) this.camera.panBy(shift - this.panelShift, 0);
+    this.panelShift = shift;
   }
 
   private pointerCursor(pointer: ScreenPoint | undefined): '' | 'grab' | 'grabbing' | 'crosshair' | 'pointer' {
@@ -817,12 +825,11 @@ export class VillageApp implements HitTester {
     }
   }
 
-  private updateCamera(viewport: { width: number; height: number }, open: { width: number; height: number }): void {
+  private updateCamera(viewport: { width: number; height: number }, open: { width: number; height: number }, mapWidth: number): void {
     if (viewport.width <= 0 || viewport.height <= 0) {
       return;
     }
-    const { width, height } = this.deps.scene.worldPixels;
-    if (!this.centred && width > 0) {
+    if (!this.centred && mapWidth > 0) {
       const centre = this.deps.world.centre;
       this.camera.centerOn(feetPixel(centre.x, centre.y), viewport.width, viewport.height);
       this.centred = true;
@@ -833,8 +840,6 @@ export class VillageApp implements HitTester {
     if (focusSlot?.placed && open.width > 0) {
       this.camera.panToShow(focusSlot.feet, open.width, open.height, FOCUS_MARGIN);
     }
-    // Every frame rather than per command, so window resizes and panels opening are covered too.
-    this.camera.keepInView({ minX: 0, minY: 0, maxX: width, maxY: height }, open.width > 0 ? open.width : viewport.width, viewport.height);
   }
 
   private coveredRight(viewportWidth: number): number {

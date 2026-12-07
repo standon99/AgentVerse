@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Camera, MAGNET, MAX_ZOOM, MIN_ZOOM, SETTLE_AFTER_MS, ZOOM_GLIDE_MS, magnetLevel, steppedLevel } from './camera.js';
+import { Camera, MAGNET, MAX_ZOOM, MIN_ZOOM, SETTLE_AFTER_MS, ZOOM_GLIDE_MS, magnetLevel, minimumZoom, steppedLevel } from './camera.js';
 
 describe('Camera', () => {
   it('round-trips between world and screen', () => {
@@ -29,10 +29,10 @@ describe('Camera', () => {
     const camera = new Camera(MAX_ZOOM);
     camera.zoomBy({ x: 0, y: 0 }, 1.12, 0, false);
     expect(camera.zoom).toBe(MAX_ZOOM);
-    const low = new Camera(MIN_ZOOM);
+    const low = new Camera(1);
+    low.keepInView({ minX: 0, minY: 0, maxX: 2048, maxY: 1280 }, 2000, 1235);
     low.zoomBy({ x: 0, y: 0 }, 1 / 1.12, 0, false);
-    expect(low.zoom).toBe(MIN_ZOOM);
-    expect(MIN_ZOOM).toBe(0.75);
+    expect(low.zoom).toBe(2000 / 2048);
   });
 
   it('magnetises only near a whole level', () => {
@@ -49,21 +49,76 @@ describe('Camera', () => {
     expect(steppedLevel(2, 'out')).toBe(1);
     expect(steppedLevel(2.3, 'in')).toBe(3);
     expect(steppedLevel(2.3, 'out')).toBe(2);
-    expect(steppedLevel(1, 'out')).toBe(MIN_ZOOM);
-    expect(steppedLevel(MIN_ZOOM, 'in')).toBe(1);
+    expect(steppedLevel(1, 'out')).toBe(0);
+    expect(steppedLevel(0.75, 'in')).toBe(1);
     expect(steppedLevel(MAX_ZOOM, 'in')).toBe(MAX_ZOOM);
   });
 
-  it('centres an area smaller than the view', () => {
-    const area = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
+  it('uses the larger of the two coverage ratios, including fractions below one', () => {
+    expect(minimumZoom(2000, 1235, 2048, 1280)).toBe(0.9765625);
+    expect(minimumZoom(1000, 1235, 2048, 1280)).toBe(1235 / 1280);
+    expect(minimumZoom(800, 600, 2048, 1280)).toBeLessThan(0.75);
+  });
+
+  it('publishes the current viewport floor for render texture sizing', () => {
     const camera = new Camera(2);
-    camera.panBy(-1000, 1000);
-    camera.keepInView(area, 800, 600);
-    expect(camera.worldToScreen({ x: 50, y: 25 })).toEqual({ x: 400, y: 300 });
-    // At the far zoom-out a map smaller than a big window sits in the middle of it.
-    const far = new Camera(MIN_ZOOM);
-    far.keepInView({ minX: 0, minY: 0, maxX: 1600, maxY: 1600 }, 2000, 1500);
-    expect(far.worldToScreen({ x: 800, y: 800 })).toEqual({ x: 1000, y: 750 });
+    const map = { minX: 0, minY: 0, maxX: 2048, maxY: 1280 };
+    camera.keepInView(map, 800, 500);
+    camera.prepareRender();
+    expect(MIN_ZOOM).toBe(800 / 2048);
+    camera.keepInView(map, 2000, 1235);
+    camera.prepareRender();
+    expect(MIN_ZOOM).toBe(2000 / 2048);
+  });
+
+  it('raises zoom on resize and preserves the old centre when possible', () => {
+    const camera = new Camera(0.5);
+    const map = { minX: 0, minY: 0, maxX: 2048, maxY: 1280 };
+    camera.keepInView(map, 800, 500);
+    const centre = { x: 1024, y: 640 };
+    camera.centerOn(centre, 800, 500);
+    camera.zoomToLevel({ x: 400, y: 250 }, 0.4, 0, true);
+    camera.keepInView(map, 2000, 1235);
+    expect(camera.advance(200)).toBe(false);
+    expect(camera.zoom).toBe(0.9765625);
+    const screen = camera.worldToScreen(centre);
+    expect(screen.x).toBe(1000);
+    expect(Math.abs(screen.y - 617.5)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('clamps panel shifts, focus pans and reset zoom against the full window', () => {
+    const camera = new Camera(3);
+    camera.keepInView({ minX: 0, minY: 0, maxX: 600, maxY: 400 }, 1250, 900);
+    camera.zoomToLevel({ x: 450, y: 450 }, 2, 0, false);
+    expect(camera.zoom).toBe(2.25);
+    camera.panBy(-220, 0);
+    camera.panToShow({ x: 575, y: 200 }, 950, 900, 40);
+    expect(camera.worldToScreen({ x: 600, y: 400 })).toEqual({ x: 1250, y: 900 });
+    camera.panBy(1000, 1000);
+    expect(camera.offset).toEqual({ x: 0, y: 0 });
+  });
+
+  it('clamps every zoom glide frame, including at fractional edges', () => {
+    const camera = new Camera(2);
+    camera.keepInView({ minX: 0, minY: 0, maxX: 333, maxY: 201 }, 411, 267);
+    camera.zoomBy({ x: 410, y: 266 }, 0.1, 0, true);
+    for (let time = 0; time <= 300; time += 10) {
+      camera.advance(time);
+      expect(camera.originX).toBeLessThanOrEqual(0);
+      expect(camera.originY).toBeLessThanOrEqual(0);
+      const edge = camera.worldToScreen({ x: 333, y: 201 });
+      expect(edge.x).toBeGreaterThanOrEqual(411);
+      expect(edge.y).toBeGreaterThanOrEqual(267);
+    }
+    expect(camera.zoom).toBe(267 / 201);
+  });
+
+  it('skips a magnet level below the coverage minimum', () => {
+    const camera = new Camera(1.1);
+    camera.keepInView({ minX: 0, minY: 0, maxX: 400, maxY: 400 }, 404, 400);
+    camera.zoomBy({ x: 202, y: 200 }, 1.03 / 1.1, 0, false);
+    expect(camera.advance(SETTLE_AFTER_MS)).toBe(false);
+    expect(camera.zoom).toBeCloseTo(1.03);
   });
 
   it('never lets the map leave the view while zooming out', () => {
@@ -189,6 +244,7 @@ describe('Camera glide and fling', () => {
   it('carries on after a brisk pan, slows to a stop, and never leaves the bounds', () => {
     const camera = new Camera(1);
     const area = { minX: 0, minY: 0, maxX: 2000, maxY: 2000 };
+    camera.keepInView(area, 800, 600);
     camera.centerOn({ x: 1000, y: 1000 }, 800, 600);
     camera.drag(-20, 0, 1000);
     camera.drag(-20, 0, 1016);
@@ -230,4 +286,3 @@ describe('Camera glide and fling', () => {
     expect(reduced.animating).toBe(false);
   });
 });
-

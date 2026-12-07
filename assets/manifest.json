@@ -25467,6 +25467,56 @@
     ]
    ],
    "workFrom": "a miner stands on an entrance tile facing north and plays tool_axe with tool.pickaxe"
+  },
+  "mine": {
+   "file": "world/city/mine.png",
+   "size": [
+    64,
+    64
+   ],
+   "origin": "derived",
+   "kind": "mine",
+   "footprintSize": [
+    2,
+    2
+   ],
+   "anchor": [
+    16,
+    64
+   ],
+   "sortY": 63,
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "door": [
+    36,
+    64
+   ],
+   "entrance": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ]
   }
  },
  "connectors": {
@@ -45011,6 +45061,45 @@
      "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/build-city.mjs (cut benches, blocks, hoist frame, rope and chisel marks)"
+     ]
+    }
+   ]
+  },
+  "world/city/mine.png": {
+   "kind": "building",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Terrain/Rocks, Grasslands.png",
+     "authors": [
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Eliza Wyatt. / credit entry \"Rocks\" in Terrain/Credits.txt / modified for Agent Village: grey pebbles for the low heap beside the rail"
+    },
+    {
+     "authors": [
+      "Agent Village project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for Agent Village with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (turf cut, shaded shaft, timber shoring, ladder, rail and ore cart)"
      ]
     }
    ]

@@ -1,8 +1,8 @@
 import type { ScreenPoint } from '../input/pointer-source.js';
 import type { Vec2, WorldBounds } from './world-geometry.js';
 
-/** Zoom is continuous between these. Below 1 the art is drawn smaller than its pixels, which shows more of the map. */
-export const MIN_ZOOM = 0.75;
+/** The coverage floor published for the scene's synchronous render-texture sizing. */
+export let MIN_ZOOM = 1;
 /** Villagers are 64-pixel sprites, so beyond this they no longer fit a window comfortably. */
 export const MAX_ZOOM = 5;
 /** A zoom gesture that ends this close (as a fraction) to a whole level settles onto it. */
@@ -41,6 +41,8 @@ interface Glide {
  */
 export class Camera {
   private zoomLevel: number;
+  private minimum = 0;
+  private bounds: { area: WorldBounds; width: number; height: number } | undefined;
   /** The zoom being eased to (equal to `zoomLevel` when not gliding). */
   private goalZoom: number;
   private glide: Glide | undefined;
@@ -48,7 +50,7 @@ export class Camera {
   private settleAt: number | undefined;
   private settleAnchor: ScreenPoint = { x: 0, y: 0 };
   private settleSmooth = true;
-  /** Screen position of world (0, 0). Whole pixels, for the same crispness reason. */
+  /** Screen position of world (0, 0). Whole pixels except at fractional map edges. */
   private offsetX = 0;
   private offsetY = 0;
   /** Pan speed from the last drag movements, screen pixels per millisecond. */
@@ -63,7 +65,7 @@ export class Camera {
   private flingRestY = 0;
 
   constructor(initialZoom = 3) {
-    this.zoomLevel = clampZoom(initialZoom);
+    this.zoomLevel = this.clampZoom(initialZoom);
     this.goalZoom = this.zoomLevel;
   }
 
@@ -94,6 +96,11 @@ export class Camera {
     return { x: this.offsetX, y: this.offsetY };
   }
 
+  /** Publish this camera's floor just before the scene sizes its render texture. */
+  prepareRender(): void {
+    MIN_ZOOM = this.minimum || this.zoomLevel;
+  }
+
   worldToScreen(point: Vec2): ScreenPoint {
     return { x: point.x * this.zoomLevel + this.offsetX, y: point.y * this.zoomLevel + this.offsetY };
   }
@@ -107,6 +114,7 @@ export class Camera {
     this.finish();
     this.offsetX = Math.round(viewportWidth / 2 - world.x * this.zoomLevel);
     this.offsetY = Math.round(viewportHeight / 2 - world.y * this.zoomLevel);
+    this.clampPosition();
   }
 
   /**
@@ -124,7 +132,7 @@ export class Camera {
   }
 
   private zoomTo(anchor: ScreenPoint, goal: number, nowMs: number, smooth: boolean, gesture: boolean): void {
-    const next = clampZoom(goal);
+    const next = this.clampZoom(goal);
     this.settleAt = gesture ? nowMs + SETTLE_AFTER_MS : undefined;
     this.settleAnchor = anchor;
     this.settleSmooth = smooth;
@@ -139,6 +147,7 @@ export class Camera {
       this.zoomLevel = next;
       this.offsetX = Math.round(anchor.x - world.x * next);
       this.offsetY = Math.round(anchor.y - world.y * next);
+      this.clampPosition();
       return;
     }
     this.glide = { worldX: world.x, worldY: world.y, screenX: anchor.x, screenY: anchor.y, fromZoom: this.zoomLevel, startMs: nowMs };
@@ -169,6 +178,12 @@ export class Camera {
       this.flingMs = nowMs;
       this.flingRestX = 0;
       this.flingRestY = 0;
+      // An outward release at an edge has nowhere to fling.
+      if (this.bounds) {
+        const { area, width, height } = this.bounds;
+        if (clampAxis(this.offsetX + this.flingVx, area.minX * this.zoomLevel, area.maxX * this.zoomLevel, width) === this.offsetX) this.flingVx = 0;
+        if (clampAxis(this.offsetY + this.flingVy, area.minY * this.zoomLevel, area.maxY * this.zoomLevel, height) === this.offsetY) this.flingVy = 0;
+      }
     }
     this.dragVx = 0;
     this.dragVy = 0;
@@ -186,6 +201,7 @@ export class Camera {
       this.zoomLevel = zoom;
       this.offsetX = Math.round(glide.screenX - glide.worldX * zoom);
       this.offsetY = Math.round(glide.screenY - glide.worldY * zoom);
+      this.clampPosition();
       if (t >= 1) this.glide = undefined;
     }
     if (this.flingVx !== 0 || this.flingVy !== 0) {
@@ -208,7 +224,7 @@ export class Camera {
     if (this.settleAt !== undefined && !this.glide && nowMs >= this.settleAt) {
       this.settleAt = undefined;
       const level = magnetLevel(this.goalZoom);
-      if (level !== this.goalZoom) this.zoomTo(this.settleAnchor, level, nowMs, this.settleSmooth, false);
+      if (level >= this.minimum && level !== this.goalZoom) this.zoomTo(this.settleAnchor, level, nowMs, this.settleSmooth, false);
     }
     return this.animating;
   }
@@ -233,12 +249,14 @@ export class Camera {
   }
 
   panBy(dx: number, dy: number): void {
-    this.offsetX = Math.round(this.offsetX + dx);
-    this.offsetY = Math.round(this.offsetY + dy);
+    const x = this.offsetX, y = this.offsetY;
+    if (dx !== 0) this.offsetX = Math.round(x + dx);
+    if (dy !== 0) this.offsetY = Math.round(y + dy);
+    this.clampPosition();
     if (this.glide) {
-      // A pan during a zoom glide moves the point the glide keeps in place.
-      this.glide.screenX += dx;
-      this.glide.screenY += dy;
+      // Carry only the pan the map had room for into the rest of the glide.
+      this.glide.screenX += this.offsetX - x;
+      this.glide.screenY += this.offsetY - y;
     }
   }
 
@@ -262,23 +280,37 @@ export class Camera {
     return { minX: topLeft.x, minY: topLeft.y, maxX: bottomRight.x, maxY: bottomRight.y };
   }
 
-  /**
-   * Stops panning and zooming from losing `area` (where the villagers roam). Per axis: when the
-   * area is larger than the screen, the screen must stay wholly over it; when it is smaller (zoomed
-   * far out) it is centred. Call after every camera change and on resize.
-   */
-  keepInView(area: WorldBounds, viewportWidth: number, viewportHeight: number): void {
-    const x = clampAxis(this.offsetX, area.minX * this.zoomLevel, area.maxX * this.zoomLevel, viewportWidth);
-    const y = clampAxis(this.offsetY, area.minY * this.zoomLevel, area.maxY * this.zoomLevel, viewportHeight);
-    // Hitting the edge ends a fling in that direction: it never pushes against the bounds.
+  /** Updates the map and full viewport bounds, preserving the old centre on resize. */
+  keepInView(area: WorldBounds, width: number, height: number): void {
+    if (width <= 0 || height <= 0 || area.maxX <= area.minX || area.maxY <= area.minY) return;
+    const previous = this.bounds;
+    if (previous && previous.width === width && previous.height === height &&
+      previous.area.minX === area.minX && previous.area.minY === area.minY &&
+      previous.area.maxX === area.maxX && previous.area.maxY === area.maxY) return;
+
+    const oldCentre = this.screenToWorld({ x: (previous?.width ?? width) / 2, y: (previous?.height ?? height) / 2 });
+    this.bounds = { area, width, height };
+    this.minimum = minimumZoom(width, height, area.maxX - area.minX, area.maxY - area.minY);
+    this.zoomLevel = this.clampZoom(this.zoomLevel);
+    this.goalZoom = this.zoomLevel;
+    this.glide = undefined;
+    this.settleAt = undefined;
+    this.centerOn(oldCentre, width, height);
+  }
+
+  private clampPosition(): void {
+    if (!this.bounds) return;
+    const { area, width, height } = this.bounds;
+    const x = clampAxis(this.offsetX, area.minX * this.zoomLevel, area.maxX * this.zoomLevel, width);
+    const y = clampAxis(this.offsetY, area.minY * this.zoomLevel, area.maxY * this.zoomLevel, height);
     if (x !== this.offsetX) this.flingVx = 0;
     if (y !== this.offsetY) this.flingVy = 0;
-    if (this.glide) {
-      this.glide.screenX += x - this.offsetX;
-      this.glide.screenY += y - this.offsetY;
-    }
     this.offsetX = x;
     this.offsetY = y;
+  }
+
+  private clampZoom(zoom: number): number {
+    return Math.max(this.minimum || Number.EPSILON, Math.min(MAX_ZOOM, zoom));
   }
 }
 
@@ -295,16 +327,13 @@ function shortfall(value: number, low: number, high: number): number {
  * @param start where the area starts and ends, in zoomed world pixels (without the offset).
  */
 function clampAxis(offset: number, start: number, end: number, viewport: number): number {
-  const size = end - start;
-  // Offsets that put the area's start at the left edge, and its end at the right edge.
-  const startAtEdge = 0 - start;
-  const endAtEdge = viewport - end;
-  if (size <= viewport) return Math.round((startAtEdge + endAtEdge) / 2);
-  return Math.round(Math.min(startAtEdge, Math.max(endAtEdge, offset)));
+  // Keep exact fractional edges where rounding would expose a strip outside the map.
+  return Math.min(0 - start, Math.max(viewport - end, offset));
 }
 
-function clampZoom(zoom: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+/** The smallest zoom at which both axes of the map cover the viewport. */
+export function minimumZoom(width: number, height: number, mapWidth: number, mapHeight: number): number {
+  return Math.max(width / mapWidth, height / mapHeight);
 }
 
 /** The whole level (1 to 5) a zoom is within `MAGNET` of, or the zoom itself when it is not near one. */
@@ -316,5 +345,5 @@ export function magnetLevel(zoom: number): number {
 /** The whole level after (`in`) or before (`out`) a zoom, within the limits: what the + and - keys go to. */
 export function steppedLevel(zoom: number, direction: 'in' | 'out'): number {
   const eps = 1e-6;
-  return clampZoom(direction === 'in' ? Math.floor(zoom + eps) + 1 : Math.ceil(zoom - eps) - 1);
+  return Math.min(MAX_ZOOM, direction === 'in' ? Math.floor(zoom + eps) + 1 : Math.ceil(zoom - eps) - 1);
 }

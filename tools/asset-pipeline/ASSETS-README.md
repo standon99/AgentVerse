@@ -391,6 +391,10 @@ front of the door, `sortY` = the footprint's front edge):
 | `watchtower` | 2x2 | blue-grey stone tower with a corbelled, crenellated parapet, arrow slits, a lit window, arched door, blue flag |
 | `stone_keep` | 4x4 | donjon with a roof hut and flag behind a crenellated curtain wall between two corner towers; arched gate (downscaled LPC arched doors), torches, red banners |
 | `quarry` | 2x2 | grey rock with cut benches, dressed blocks, rubble and a timber hoist; `workFrom` says where the miner stands |
+| `mine` | 2x2 | 64×64 turf cut with a shaded stone shaft, timber shoring, ladder, southbound rail, ore cart and LPC grey pebbles; anchor `[16, 64]`, sort row `63`, rail exit `[36, 64]` |
+
+The mine is drawn in code with the measured palette and credited LPC rocks for the scree.
+After building the assets, run `node tools/asset-pipeline/review-mine.mjs` for the 6× grass comparison with the quarry and hut in `art-renders/mine.png`.
 
 `tavern` and `townhouse` roofs overhang their footprint by 4px each side, so their anchor is
 `[20, ...]` (the image starts 4px left of the footprint).
