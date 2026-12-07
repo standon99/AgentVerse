@@ -3,117 +3,75 @@ import {
   APPEAR_MS,
   BOB_PERIOD_MS,
   BOB_PX,
-  FOLLOW_DISTANCE,
   MERGE_MS,
   appearPose,
   appearProgress,
   bobOffset,
   drawnGhosts,
-  easeToward,
-  followTargets,
   ghostDepth,
-  isSettled,
   mergePose,
-  pointBack,
-  recordTrail,
+  wanderOffset,
+  wanderPoint,
+  wanderSchedule,
 } from './ghost-motion.js';
-import type { Vec2 } from './world-geometry.js';
 
-const close = (a: Vec2, b: Vec2): void => {
-  expect(a.x, `x of ${JSON.stringify(a)} vs ${JSON.stringify(b)}`).toBeCloseTo(b.x, 5);
-  expect(a.y, `y of ${JSON.stringify(a)} vs ${JSON.stringify(b)}`).toBeCloseTo(b.y, 5);
-};
-
-/** A villager that walked east along y = 100 from x = 0 to x = `to`, two pixels a frame. */
-function walkedEast(to: number): Vec2[] {
-  const trail: Vec2[] = [];
-  for (let x = 0; x <= to; x += 2) recordTrail(trail, { x, y: 100 });
-  return trail;
-}
-
-describe('recordTrail', () => {
-  it('keeps the newest point first, skips tiny moves and trims what no ghost needs', () => {
-    const trail = walkedEast(200);
-    expect(trail[0]).toEqual({ x: 200, y: 100 });
-    recordTrail(trail, { x: 201, y: 100 });
-    expect(trail[0]).toEqual({ x: 200, y: 100 });
-    const oldest = trail.at(-1) as Vec2;
-    expect(200 - oldest.x).toBeGreaterThanOrEqual(FOLLOW_DISTANCE + 10);
-    expect(200 - oldest.x).toBeLessThan(FOLLOW_DISTANCE + 12 + 16 + 4);
+describe('wandering', () => {
+  it('repeats a seed’s path and varies paths between seeds', () => {
+    const path = (seed: number) => Array.from({ length: 20 }, (_, step) => wanderOffset(seed, step * 500));
+    expect(path(195)).toEqual(path(195));
+    expect(path(195)).not.toEqual(path(196));
   });
 
-  it('starts again after a jump, such as being put down elsewhere', () => {
-    const trail = walkedEast(100);
-    recordTrail(trail, { x: 500, y: 500 });
-    expect(trail).toEqual([{ x: 500, y: 500 }]);
-  });
-});
-
-describe('pointBack and followTargets', () => {
-  it('puts the first ghost a little back along where the villager walked, and out to one side', () => {
-    const trail = walkedEast(200);
-    close(pointBack({ x: 200, y: 100 }, trail, FOLLOW_DISTANCE, 'e'), { x: 200 - FOLLOW_DISTANCE, y: 100 });
-    const first = followTargets({ x: 200, y: 100 }, trail, 'e', 1)[0] as Vec2;
-    expect(first.x).toBeCloseTo(200 - FOLLOW_DISTANCE);
-    expect(Math.abs(first.y - 100)).toBeGreaterThan(16);
-  });
-
-  it('never floats a ghost straight above a villager who stands facing you, where its speech bubble is', () => {
-    for (const target of followTargets({ x: 50, y: 50 }, [], 's', 3)) {
-      expect(Math.abs(target.x - 50)).toBeGreaterThan(16);
-      expect(target.y).toBeLessThanOrEqual(50);
+  it('picks points within the band and away from the speech bubble, crossing sides every third drift', () => {
+    for (let seed = 0; seed < 32; seed++) {
+      for (let step = 0; step < 24; step++) {
+        const point = wanderPoint(seed, step);
+        expect(Math.abs(point.x)).toBeGreaterThanOrEqual(14);
+        expect(Math.abs(point.x)).toBeLessThanOrEqual(34);
+        expect(point.y).toBeGreaterThanOrEqual(-40);
+        expect(point.y).toBeLessThanOrEqual(4);
+        expect(Math.abs(point.x) <= 12 && point.y < -30).toBe(false);
+      }
+      const sides = Array.from({ length: 24 }, (_unused, step) => Math.sign(wanderPoint(seed, step).x));
+      const crossings = sides.filter((side, step) => step > 0 && side !== sides[step - 1]).length;
+      expect(crossings).toBeGreaterThanOrEqual(7);
+      expect(crossings).toBeLessThanOrEqual(8);
     }
   });
 
-  it('follows the path round a corner rather than cutting across', () => {
-    const trail: Vec2[] = [];
-    for (let x = 0; x <= 100; x += 2) recordTrail(trail, { x, y: 0 });
-    for (let y = 2; y <= 20; y += 2) recordTrail(trail, { x: 100, y });
-    // Twenty pixels down, then twelve back along the eastward leg.
-    close(pointBack({ x: 100, y: 20 }, trail, 32, 's'), { x: 88, y: 0 });
-  });
-
-  it('stands behind the facing when there is no trail, and continues past a short one', () => {
-    close(pointBack({ x: 50, y: 50 }, [], FOLLOW_DISTANCE, 's'), { x: 50, y: 50 - FOLLOW_DISTANCE });
-    close(pointBack({ x: 50, y: 50 }, [], FOLLOW_DISTANCE, 'w'), { x: 50 + FOLLOW_DISTANCE, y: 50 });
-    // Walked ten pixels north: the rest of the tile continues south, the way it came.
-    close(pointBack({ x: 50, y: 40 }, [{ x: 50, y: 40 }, { x: 50, y: 50 }], FOLLOW_DISTANCE, 'n'), { x: 50, y: 40 + FOLLOW_DISTANCE });
-  });
-
-  it('puts the second ghost on the other side and the third further out and further back', () => {
-    const feet = { x: 200, y: 100 };
-    const [first, second, third] = followTargets(feet, walkedEast(200), 'e', 3) as [Vec2, Vec2, Vec2];
-    expect(second.x).toBeCloseTo(first.x);
-    expect(Math.sign(second.y - 100)).toBe(-Math.sign(first.y - 100));
-    expect(third.x).toBeLessThan(first.x);
-    expect(Math.abs(third.y - 100)).toBeGreaterThan(Math.abs(first.y - 100));
-  });
-});
-
-describe('easeToward', () => {
-  it('lags behind and catches up without overshooting', () => {
-    let at: Vec2 = { x: 0, y: 0 };
-    const target = { x: 32, y: 0 };
-    at = easeToward(at, target, 16, false);
-    expect(at.x).toBeGreaterThan(0);
-    expect(at.x).toBeLessThan(8);
-    for (let i = 0; i < 200 && !isSettled(at, target); i++) {
-      at = easeToward(at, target, 16, false);
-      expect(at.x).toBeLessThanOrEqual(32);
+  it('drifts and lingers within the duration ranges and faces the direction it travelled', () => {
+    for (let seed = 0; seed < 16; seed++) {
+      let start = 0;
+      for (let step = 0; step < 12; step++) {
+        const { driftMs, lingerMs } = wanderSchedule(seed, step);
+        expect(driftMs).toBeGreaterThanOrEqual(1400);
+        expect(driftMs).toBeLessThanOrEqual(2600);
+        expect(lingerMs).toBeGreaterThanOrEqual(300);
+        expect(lingerMs).toBeLessThanOrEqual(1200);
+        const to = wanderPoint(seed, step + 1);
+        const direction = to.x < wanderPoint(seed, step).x ? 'left' : 'right';
+        expect(wanderOffset(seed, start + driftMs / 2).direction).toBe(direction);
+        expect(wanderOffset(seed, start + driftMs)).toEqual({ ...to, direction });
+        expect(wanderOffset(seed, start + driftMs + lingerMs)).toEqual({ ...to, direction });
+        start += driftMs + lingerMs;
+      }
     }
-    expect(at).toEqual(target);
   });
 
-  it('does not depend on the frame rate', () => {
-    const target = { x: 100, y: 0 };
-    let fine: Vec2 = { x: 0, y: 0 };
-    for (let i = 0; i < 10; i++) fine = easeToward(fine, target, 10, false);
-    const coarse = easeToward({ x: 0, y: 0 }, target, 100, false);
-    expect(fine.x).toBeCloseTo(coarse.x, 5);
+  it('moves continuously, including when a drift or linger ends', () => {
+    for (const seed of [1, 23, 567, 4294967295]) {
+      for (let ms = 0; ms < 30000; ms += 16) {
+        const before = wanderOffset(seed, ms);
+        const after = wanderOffset(seed, ms + 16);
+        expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(1.5);
+      }
+    }
   });
 
-  it('snaps with reduced motion', () => {
-    expect(easeToward({ x: 0, y: 0 }, { x: 40, y: 9 }, 16, true)).toEqual({ x: 40, y: 9 });
+  it('stays at the first point with reduced motion', () => {
+    const still = wanderOffset(42, 0, true);
+    expect(still).toMatchObject(wanderPoint(42, 0));
+    expect(wanderOffset(42, 30000, true)).toEqual(still);
   });
 });
 
@@ -202,9 +160,8 @@ describe('drawnGhosts', () => {
 });
 
 describe('ghostDepth', () => {
-  it('sorts behind the villager when above it on screen, in front when below, just behind when level', () => {
-    expect(ghostDepth(68, 100)).toBeLessThan(100);
-    expect(ghostDepth(120, 100)).toBeGreaterThan(100);
-    expect(ghostDepth(100.2, 100)).toBe(99.5);
+  it('sorts just in front of the villager', () => {
+    expect(ghostDepth(100)).toBe(100.5);
+    expect(ghostDepth(99.6)).toBe(100.5);
   });
 });

@@ -189,6 +189,9 @@ export class VillageApp implements HitTester {
 
   constructor(private readonly deps: VillageAppDeps) {
     this.ghostCard = new GhostCard(deps.bubbleLayer);
+    const { scene } = deps;
+    const { manifest, sprites } = scene['art'];
+    scene.ghosts.useStrip(sprites.effect('subagent_ghost').map((frame) => scene['atlasTexture'](frame)), manifest.effects.subagent_ghost?.frameMs ?? 220);
     deps.state.subscribe(() => this.syncWithState());
     deps.world.subscribe({ population: () => this.syncWithState(), reset: () => this.syncWithState() });
     deps.world.subscribe({ animals: () => this.syncAnimals(), reset: () => this.syncAnimals() });
@@ -339,14 +342,11 @@ export class VillageApp implements HitTester {
   }
 
   /** Tells the scene where a villager's ghosts should follow; costs nothing for one without subagents or ghosts. */
-  private followGhosts(slot: VillagerSlot, view: VillagerView | undefined, feet: Vec2, lift: number, onTop: boolean, pose: PoseChoice): void {
+  private followGhosts(slot: VillagerSlot, view: VillagerView | undefined, feet: Vec2, lift: number, onTop: boolean): void {
     const ghosts = this.deps.scene.ghosts;
     const subagents = view?.subagents;
     if (!subagents && !ghosts.isFollowing(slot.id)) return;
-    // The ghost wears the villager's look without its shadow, walking when it walks and standing otherwise.
-    const animation = pose.animation === 'walk' ? 'walk' : 'idle';
-    const frame = slot.sheet?.splitFrame('body', animation, pose.direction, pose.animation === animation ? pose.frame : 0);
-    ghosts.follow(slot.id, subagents?.map((s) => s.id) ?? [], { feet, lift, onTop, facing: pose.direction, frame });
+    ghosts.follow(slot.id, subagents?.map((s) => s.id) ?? [], { feet, lift, onTop });
   }
 
   /** The animal drawn under a screen point (the one in front, if several), for picking up, erasing and menus. */
@@ -590,7 +590,7 @@ export class VillageApp implements HitTester {
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
     const dormant = activity === 'dormant';
     scene.drawVillager(slot.id, { feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow) }, localNow);
-    this.followGhosts(slot, view, slot.feet, 0, false, this.pose);
+    this.followGhosts(slot, view, slot.feet, 0, false);
   }
 
   /** Keeps a view slot and a scene sprite for every animal in the world. */
@@ -709,7 +709,7 @@ export class VillageApp implements HitTester {
     const shadow = held ? sheet?.splitFrame('shadow', 'idle', 's', 0) : undefined;
     const view = state.villager(slot.id);
     scene.drawVillager(slot.id, { feet, frame: body, shadow, lift: held ? CARRY_LIFT : 0, onTop: held, sleeping: view?.activity === 'dormant', old: false }, localNow);
-    this.followGhosts(slot, view, feet, held ? CARRY_LIFT : 0, held, { animation: 'idle', tool: null, direction: 's', frame: 0 });
+    this.followGhosts(slot, view, feet, held ? CARRY_LIFT : 0, held);
     // Held over another villager, the ring under it replaces the marker on the ground: letting go shares context.
     const target = held ? this.shareTargetAt(carry.screen, slot.id) : undefined;
     scene.showTargetRing(target?.feet);

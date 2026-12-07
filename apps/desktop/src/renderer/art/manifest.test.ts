@@ -72,13 +72,13 @@ it('loads terrain detail, building animations and water shimmer from the real ma
     }) }),
   });
   const { sprites, decals } = await VillageArt.load(loader, new Map());
-  for (const [id, width, height, frameMs] of [['water_glint', 12, 6, 200], ['water_wave', 20, 5, 240]] as const) {
-    expect(manifest.effects[id]).toEqual({ file: `world/effects/${id}.png`, frameSize: [width, height], frames: 6, frameMs });
+  for (const [id, width, height, frameMs, count] of [['water_glint', 12, 6, 200, 6], ['water_wave', 20, 5, 240, 6], ['subagent_ghost', 16, 16, 220, 4]] as const) {
+    expect(manifest.effects[id]).toEqual({ file: `world/effects/${id}.png`, frameSize: [width, height], frames: count, frameMs });
     expect(requests).toHaveBeenCalledWith(`world/effects/${id}.png`);
     const frames = sprites.effect(id);
-    expect(frames).toHaveLength(6);
+    expect(frames).toHaveLength(count);
     expect(frames[0]).toMatchObject({ w: width, h: height });
-    expect(frames[5]?.x).toBe(frames[0]!.x + 5 * width);
+    expect(frames[count - 1]?.x).toBe(frames[0]!.x + (count - 1) * width);
   }
   const details = Object.values(manifest.terrain.grounds).flatMap((ground) => ground.detail?.flatMap((layer) => layer.pieces) ?? []);
   expect(details.length).toBeGreaterThan(0);

@@ -1,24 +1,7 @@
-import type { SheetDirection } from '../art/manifest.js';
-import { TILE_PX, type Vec2 } from './world-geometry.js';
+import type { Vec2 } from './world-geometry.js';
 
-/**
- * How a subagent's ghost moves: where it floats behind its villager, how it eases there, and the
- * curves of its appearing out of the villager and hopping back in. Pure functions of positions
- * and elapsed time, so the scene only draws what these say.
- */
-
-/** The ghost's look relative to its villager's sprite. */
-export const GHOST_SCALE = 0.85;
-export const GHOST_ALPHA = 0.5;
-/** A cool white-blue, multiplied into the villager's colours. */
-export const GHOST_TINT = 0x86b4ff;
-/**
- * A second copy of the sprite is added on top as light, which lifts the ghost toward a pale glow:
- * a tint alone can only darken, and a see-through villager over grass just looks green.
- */
-export const GHOST_GLOW_TINT = 0x7fb0f0;
-export const GHOST_GLOW_ALPHA = 0.8;
-/** At most this many ghosts are drawn per villager; the last drawn one carries a "+N" badge for the rest. */
+export const GHOST_ALPHA = 0.92;
+/** The last drawn ghost carries a "+N" badge for the rest. */
 export const MAX_DRAWN_GHOSTS = 3;
 
 export const APPEAR_MS = 400;
@@ -33,39 +16,6 @@ const APPEAR_START_SCALE = 0.3;
 /** The size it shrinks to by the end of its hop. */
 const MERGE_END_SCALE = 0.25;
 
-/**
- * Where the ghosts float: a little behind the villager along where it walked, and out to its
- * sides. Never straight behind: for a villager standing and facing you that is above its head,
- * under its speech bubble.
- */
-export const FOLLOW_DISTANCE = 10;
-/** How far back and to which side each drawn ghost floats, in world pixels. */
-const SPOTS: readonly { readonly back: number; readonly side: number }[] = [
-  { back: FOLLOW_DISTANCE, side: -24 },
-  { back: FOLLOW_DISTANCE, side: 24 },
-  { back: FOLLOW_DISTANCE + 12, side: -44 },
-];
-const FAN_BACK = 12;
-/** Time constant of the follow easing: about two thirds of the way there after this long. */
-export const FOLLOW_EASE_MS = 160;
-/** Closer than this to its spot, in world pixels, a ghost counts as there. */
-const SETTLED_PX = 0.5;
-
-/** Feet positions closer than this to the last one recorded are not worth a trail point. */
-const TRAIL_STEP = 2;
-/** A jump longer than this (put down somewhere, placed afresh) starts the trail again. */
-const TRAIL_JUMP = 2 * TILE_PX;
-/** The trail keeps enough path for the furthest ghost and a little more. */
-const TRAIL_LENGTH = FOLLOW_DISTANCE + FAN_BACK + TILE_PX / 2;
-
-/** One step behind someone facing each way, as a unit vector (screen y grows downward). */
-const BEHIND: Readonly<Record<SheetDirection, Vec2>> = {
-  n: { x: 0, y: 1 },
-  s: { x: 0, y: -1 },
-  e: { x: -1, y: 0 },
-  w: { x: 1, y: 0 },
-};
-
 /** Where a ghost is drawn this frame: its feet, and its size and opacity as shares of the full ghost's. */
 export interface GhostPose {
   readonly x: number;
@@ -74,87 +24,48 @@ export interface GhostPose {
   readonly alpha: number;
 }
 
-/**
- * Adds the villager's feet to its trail, newest first, and trims the trail to the length the
- * ghosts need. A big jump clears the trail, so ghosts do not trace a line across the map.
- */
-export function recordTrail(trail: Vec2[], feet: Vec2): void {
-  const newest = trail[0];
-  if (newest !== undefined) {
-    const step = Math.hypot(feet.x - newest.x, feet.y - newest.y);
-    if (step < TRAIL_STEP) return;
-    if (step > TRAIL_JUMP) trail.length = 0;
-  }
-  trail.unshift({ x: feet.x, y: feet.y });
-  let length = 0;
-  for (let i = 1; i < trail.length; i++) {
-    const a = trail[i - 1] as Vec2;
-    const b = trail[i] as Vec2;
-    length += Math.hypot(b.x - a.x, b.y - a.y);
-    if (length >= TRAIL_LENGTH) {
-      trail.length = i + 1;
-      return;
-    }
-  }
+function hash(seed: number, step: number): number {
+  let value = seed + Math.imul(step, 0x9e3779b9);
+  value = Math.imul(value ^ (value >>> 16), 0x21f0aaad);
+  value = Math.imul(value ^ (value >>> 15), 0x735a2d97);
+  return (value ^ (value >>> 15)) >>> 0;
 }
 
 /**
- * The point `distance` pixels back from `feet` along the trail. Past the trail's end it carries
- * on in the direction the trail was heading, or behind the villager's facing when there is no
- * trail at all, so a ghost's spot never jumps as the trail grows.
+ * A ghost roams one side of its villager for three drifts, then crosses to the other, so it is
+ * seen moving about rather than forever passing across the villager's body.
  */
-export function pointBack(feet: Vec2, trail: readonly Vec2[], distance: number, facing: SheetDirection): Vec2 {
-  let previous = feet;
-  let remaining = distance;
-  let direction = BEHIND[facing];
-  for (const point of trail) {
-    const dx = point.x - previous.x;
-    const dy = point.y - previous.y;
-    const segment = Math.hypot(dx, dy);
-    if (segment <= 1e-6) continue;
-    if (segment >= remaining) {
-      const t = remaining / segment;
-      return { x: previous.x + dx * t, y: previous.y + dy * t };
-    }
-    remaining -= segment;
-    direction = { x: dx / segment, y: dy / segment };
-    previous = point;
+export function wanderPoint(seed: number, step: number): Vec2 {
+  const stay = Math.floor((step + (hash(seed, 5) % 3)) / 3);
+  const side = (hash(seed, 0) + stay) % 2 === 0 ? 1 : -1;
+  return { x: side * (14 + hash(seed, step * 4 + 1) % 21), y: -40 + hash(seed, step * 4 + 2) % 45 };
+}
+
+/** Time to drift from point step to step + 1, then linger there. */
+export function wanderSchedule(seed: number, step: number): { driftMs: number; lingerMs: number } {
+  return { driftMs: 1400 + hash(seed, step * 4 + 3) % 1201, lingerMs: 300 + hash(seed, step * 4 + 4) % 901 };
+}
+
+export interface WanderOffset extends Vec2 {
+  readonly direction: 'left' | 'right';
+}
+
+export function wanderOffset(seed: number, elapsedMs: number, reducedMotion = false): WanderOffset {
+  let step = 0;
+  let remaining = Math.max(0, elapsedMs);
+  let schedule = wanderSchedule(seed, step);
+  while (!reducedMotion && remaining > schedule.driftMs + schedule.lingerMs) {
+    remaining -= schedule.driftMs + schedule.lingerMs;
+    schedule = wanderSchedule(seed, ++step);
   }
-  return { x: previous.x + direction.x * remaining, y: previous.y + direction.y * remaining };
-}
-
-/**
- * Where each of `count` ghosts wants to float: the first two on either side of the villager, a
- * little behind it along its trail, and the third further out and further back.
- */
-export function followTargets(feet: Vec2, trail: readonly Vec2[], facing: SheetDirection, count: number): Vec2[] {
-  const targets: Vec2[] = [];
-  for (let i = 0; i < count; i++) {
-    const { back, side } = SPOTS[Math.min(i, SPOTS.length - 1)] as { back: number; side: number };
-    const anchor = pointBack(feet, trail, back, facing);
-    const dx = anchor.x - feet.x;
-    const dy = anchor.y - feet.y;
-    const size = Math.hypot(dx, dy);
-    const along = size > 1e-6 ? { x: dx / size, y: dy / size } : BEHIND[facing];
-    targets.push({ x: anchor.x - along.y * side, y: anchor.y + along.x * side });
-  }
-  return targets;
-}
-
-/**
- * Moves a ghost part of the way to its spot, so it lags behind and catches up rather than
- * snapping. Frame-rate independent. With reduced motion it is simply there.
- */
-export function easeToward(current: Vec2, target: Vec2, deltaMs: number, reducedMotion: boolean): Vec2 {
-  if (reducedMotion) return target;
-  const k = 1 - Math.exp(-Math.max(0, deltaMs) / FOLLOW_EASE_MS);
-  const next = { x: current.x + (target.x - current.x) * k, y: current.y + (target.y - current.y) * k };
-  return isSettled(next, target) ? target : next;
-}
-
-/** Whether a ghost is close enough to its spot that easing has nothing left to show. */
-export function isSettled(current: Vec2, target: Vec2): boolean {
-  return Math.hypot(target.x - current.x, target.y - current.y) < SETTLED_PX;
+  const from = wanderPoint(seed, step);
+  const to = wanderPoint(seed, step + 1);
+  const direction = to.x < from.x ? 'left' : 'right';
+  if (reducedMotion || remaining === 0) return { ...from, direction };
+  if (remaining >= schedule.driftMs) return { ...to, direction };
+  const t = remaining / schedule.driftMs;
+  const eased = t * t * (3 - 2 * t);
+  return { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased, direction };
 }
 
 /** How far a ghost has come out of its villager, 0 to 1, easing out. Reduced motion: out at once. */
@@ -164,7 +75,7 @@ export function appearProgress(elapsedMs: number, reducedMotion: boolean): numbe
   return 1 - (1 - t) ** 3;
 }
 
-/** A ghost slipping out: from the villager's feet to its spot, growing from small and fading in. */
+/** A ghost slipping out: from the villager's chest to its spot, growing from small and fading in. */
 export function appearPose(from: Vec2, to: Vec2, elapsedMs: number, reducedMotion: boolean): GhostPose {
   const t = appearProgress(elapsedMs, reducedMotion);
   return {
@@ -207,13 +118,12 @@ export function drawnGhosts<T>(running: readonly T[]): { readonly drawn: readonl
 }
 
 /**
- * A ghost's place in the depth sort, like any standing sprite: by where its feet are, so it is
- * behind its villager when above it on screen and in front when below; level with it, just behind.
+ * A ghost's place in the depth sort: always just in front of its villager. It is a third of the
+ * villager's size, so behind the body it would simply vanish, and it floats, so it has no ground
+ * position of its own to sort by.
  */
-export function ghostDepth(ghostFeetY: number, villagerFeetY: number): number {
-  const y = Math.round(ghostFeetY);
-  const villager = Math.round(villagerFeetY);
-  return y === villager ? villager - 0.5 : y;
+export function ghostDepth(villagerFeetY: number): number {
+  return Math.round(villagerFeetY) + 0.5;
 }
 
 function clamp01(value: number): number {

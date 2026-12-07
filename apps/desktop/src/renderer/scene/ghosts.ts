@@ -1,27 +1,20 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
-import type { VillagerId } from '@agent-village/protocol';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { FrameRef } from '../art/look-composer.js';
-import type { SheetDirection } from '../art/manifest.js';
+import type { VillagerId } from '@agent-village/protocol';
 import {
   APPEAR_MS,
   GHOST_ALPHA,
-  GHOST_GLOW_ALPHA,
-  GHOST_GLOW_TINT,
-  GHOST_SCALE,
-  GHOST_TINT,
   MAX_DRAWN_GHOSTS,
   appearPose,
   bobOffset,
   drawnGhosts,
-  easeToward,
-  followTargets,
   ghostDepth,
-  isSettled,
   mergePose,
-  recordTrail,
+  wanderOffset,
   type GhostPose,
+  type WanderOffset,
 } from '../game/ghost-motion.js';
-import { TILE_PX, VILLAGER_BODY, type Vec2 } from '../game/world-geometry.js';
+import { TILE_PX, type Vec2 } from '../game/world-geometry.js';
 import type { ViewBounds } from './tall-trees.js';
 
 /** The villager a set of ghosts follows, as drawn this frame. */
@@ -31,9 +24,6 @@ export interface GhostOwner {
   readonly lift: number;
   /** Drawn in front of everything (while carried); so are its ghosts. */
   readonly onTop: boolean;
-  readonly facing: SheetDirection;
-  /** The villager's picture without its ground shadow, which the ghost wears. */
-  readonly frame: FrameRef | undefined;
 }
 
 /** A ghost under the pointer, and where its head is for placing a card over it. */
@@ -46,20 +36,14 @@ export interface GhostHit {
 interface Ghost {
   readonly container: Container;
   readonly sprite: Sprite;
-  /** The same picture again, added as light, so the ghost glows pale instead of looking like a dim villager. */
-  readonly glow: Sprite;
+  readonly seed: number;
+  direction: WanderOffset['direction'];
   badge: Graphics | undefined;
   badgeCount: number;
   phase: 'appearing' | 'following' | 'merging';
   since: number;
-  /** Where it floats when following, eased toward its spot. */
-  at: Vec2;
   /** Where the hop into the villager starts. */
   from: Vec2;
-  /** Put straight on its spot next time it is drawn (it was off screen). */
-  snap: boolean;
-  frame: FrameRef | undefined;
-  readonly bobPhase: number;
   /** Feet and size as last drawn, for hit testing; undefined while hidden or merging. */
   shown: { readonly x: number; readonly y: number; readonly scale: number } | undefined;
 }
@@ -68,19 +52,17 @@ interface Follower {
   feet: Vec2;
   lift: number;
   onTop: boolean;
-  facing: SheetDirection;
-  frame: FrameRef | undefined;
   running: readonly string[];
   /** Told about this frame; a villager no longer drawn loses its ghosts. */
   followed: boolean;
-  readonly trail: Vec2[];
+  inView: boolean;
   readonly ghosts: Map<string, Ghost>;
 }
 
-/** Ghosts float this far above the ground, in world pixels, before bobbing. */
-const HOVER_PX = 4;
+const GHOST_SIZE = 16;
+const HIT_PADDING = 3;
 /** The hop lands this far up the villager's body from its feet. */
-const MERGE_INTO_PX = 14;
+const CHEST_PX = 14;
 /** Ghosts of a villager this far outside the view (in world pixels) are not drawn or moved. */
 const CULL_MARGIN = 2 * TILE_PX;
 
@@ -99,24 +81,33 @@ const GLYPHS: Readonly<Record<string, readonly string[]>> = {
   '9': ['111', '101', '111', '001', '111'],
 };
 
-/**
- * The ghosts of villagers' subagents: pale copies of the villager's own sprite that slip out of
- * it, float behind it and hop back in when their subagent is done. A view of agent state only:
- * nothing here touches the world simulation. Ghosts live in the scene's depth-sorted layer.
- */
+function ghostSeed(id: string): number {
+  let seed = 2166136261;
+  for (let index = 0; index < id.length; index++) seed = Math.imul(seed ^ id.charCodeAt(index), 16777619);
+  return seed >>> 0;
+}
+
+/** Subagents' ghosts live in the same depth-sorted layer as their villagers. */
 export class Ghosts {
   private readonly followers = new Map<VillagerId, Follower>();
   private animating = false;
+  private textures: readonly Texture[] = [];
+  private frameMs = 220;
 
   constructor(
     private readonly layer: Container,
-    private readonly texture: (frame: FrameRef) => Texture,
+    _villagerTexture: (frame: FrameRef) => Texture,
     /** The depth of a carried villager, which its ghosts sort around. */
     private readonly topDepth: number,
     private readonly colours: { readonly ink: string; readonly paper: string },
   ) {}
 
-  /** True while a ghost is appearing, hopping in or catching up, when the view needs smooth frames. */
+  useStrip(textures: readonly Texture[], frameMs: number): void {
+    this.textures = textures;
+    this.frameMs = frameMs;
+  }
+
+  /** True while a ghost is appearing or hopping in, when the view needs smooth frames. */
   get isAnimating(): boolean {
     return this.animating;
   }
@@ -134,20 +125,18 @@ export class Ghosts {
     let follower = this.followers.get(villagerId);
     if (!follower) {
       if (running.length === 0) return;
-      follower = { feet: owner.feet, lift: 0, onTop: false, facing: owner.facing, frame: undefined, running, followed: true, trail: [], ghosts: new Map() };
+      follower = { feet: owner.feet, lift: 0, onTop: false, running, followed: true, inView: false, ghosts: new Map() };
       this.followers.set(villagerId, follower);
     }
-    follower.feet = { x: owner.feet.x, y: owner.feet.y };
+    follower.feet = owner.feet;
     follower.lift = owner.lift;
     follower.onTop = owner.onTop;
-    follower.facing = owner.facing;
-    follower.frame = owner.frame;
     follower.running = running;
     follower.followed = true;
   }
 
   /** Moves and draws every ghost for this frame. Ghosts of villagers off screen are skipped. */
-  update(view: ViewBounds, nowMs: number, deltaMs: number, reducedMotion: boolean): void {
+  update(view: ViewBounds, nowMs: number, _deltaMs: number, reducedMotion: boolean): void {
     this.animating = false;
     for (const [villagerId, follower] of this.followers) {
       if (!follower.followed) {
@@ -156,6 +145,17 @@ export class Ghosts {
         continue;
       }
       follower.followed = false;
+      const { feet } = follower;
+      if (feet.x < view.left - CULL_MARGIN || feet.x > view.right + CULL_MARGIN || feet.y < view.top - CULL_MARGIN || feet.y > view.bottom + CULL_MARGIN) {
+        if (follower.inView) this.hide(follower);
+        follower.inView = false;
+        if (follower.running.length === 0) {
+          for (const ghost of follower.ghosts.values()) ghost.container.destroy({ children: true });
+          this.followers.delete(villagerId);
+        }
+        continue;
+      }
+      follower.inView = true;
       const { drawn, extra } = drawnGhosts(follower.running);
       for (const [id, ghost] of follower.ghosts) {
         if (drawn.includes(id) || ghost.phase === 'merging') continue;
@@ -169,38 +169,36 @@ export class Ghosts {
         }
       }
       for (const id of drawn) {
-        if (!follower.ghosts.has(id)) follower.ghosts.set(id, this.create(follower, nowMs, reducedMotion));
+        if (!follower.ghosts.has(id)) follower.ghosts.set(id, this.create(id, feet, nowMs, reducedMotion));
       }
       if (follower.ghosts.size === 0) {
         if (follower.running.length === 0) this.followers.delete(villagerId);
         continue;
       }
-      const { feet } = follower;
-      if (feet.x < view.left - CULL_MARGIN || feet.x > view.right + CULL_MARGIN || feet.y < view.top - CULL_MARGIN || feet.y > view.bottom + CULL_MARGIN) {
-        this.hide(follower);
-        continue;
-      }
-      recordTrail(follower.trail, feet);
-      const targets = followTargets(feet, follower.trail, follower.facing, drawn.length);
-      const into = { x: feet.x, y: feet.y - MERGE_INTO_PX };
+      const chest = { x: feet.x, y: feet.y - CHEST_PX };
       for (const [id, ghost] of follower.ghosts) {
         const slot = drawn.indexOf(id);
         let pose: GhostPose | undefined;
         if (ghost.phase === 'merging') {
-          pose = mergePose(ghost.from, into, nowMs - ghost.since, reducedMotion);
+          pose = mergePose(ghost.from, chest, nowMs - ghost.since, reducedMotion);
           if (!pose) {
             this.remove(follower, id, ghost);
             continue;
           }
           this.animating = true;
         } else {
-          const target = targets[slot] ?? feet;
-          ghost.at = ghost.snap ? target : easeToward(ghost.at, target, deltaMs, reducedMotion);
-          ghost.snap = false;
-          if (!isSettled(ghost.at, target)) this.animating = true;
-          if (ghost.phase === 'appearing' && nowMs - ghost.since >= APPEAR_MS) ghost.phase = 'following';
-          if (ghost.phase === 'appearing') this.animating = true;
-          pose = ghost.phase === 'appearing' ? appearPose(feet, ghost.at, nowMs - ghost.since, reducedMotion) : { x: ghost.at.x, y: ghost.at.y, scale: 1, alpha: 1 };
+          const elapsed = nowMs - ghost.since;
+          const offset = wanderOffset(ghost.seed, elapsed - APPEAR_MS, reducedMotion);
+          const target = { x: feet.x + offset.x, y: feet.y + offset.y };
+          ghost.direction = offset.direction;
+          if (ghost.phase === 'appearing' && elapsed >= APPEAR_MS) ghost.phase = 'following';
+          if (ghost.phase === 'appearing') {
+            this.animating = true;
+            const raised = { x: target.x, y: target.y - bobOffset(nowMs, ghost.seed, reducedMotion) };
+            pose = appearPose(chest, raised, elapsed, reducedMotion);
+          } else {
+            pose = { ...target, scale: 1, alpha: 1 };
+          }
         }
         this.draw(follower, ghost, pose, nowMs, reducedMotion, slot === MAX_DRAWN_GHOSTS - 1 ? extra : 0);
       }
@@ -211,76 +209,59 @@ export class Ghosts {
   ghostAt(point: Vec2): GhostHit | undefined {
     let best: (GhostHit & { readonly depth: number }) | undefined;
     for (const [villagerId, follower] of this.followers) {
+      if (!follower.inView) continue;
       for (const [subagentId, ghost] of follower.ghosts) {
         const shown = ghost.shown;
         if (!shown || (best && ghost.container.zIndex <= best.depth)) continue;
-        const halfWidth = (VILLAGER_BODY.width / 2) * shown.scale;
-        const top = shown.y - VILLAGER_BODY.height * shown.scale;
-        if (point.x < shown.x - halfWidth || point.x > shown.x + halfWidth || point.y < top || point.y > shown.y) continue;
+        const halfWidth = GHOST_SIZE * shown.scale / 2 + HIT_PADDING;
+        const top = shown.y - GHOST_SIZE * shown.scale;
+        if (point.x < shown.x - halfWidth || point.x > shown.x + halfWidth || point.y < top - HIT_PADDING || point.y > shown.y + HIT_PADDING) continue;
         best = { villagerId, subagentId, head: { x: shown.x, y: top }, depth: ghost.container.zIndex };
       }
     }
     return best ? { villagerId: best.villagerId, subagentId: best.subagentId, head: best.head } : undefined;
   }
 
-  private create(follower: Follower, nowMs: number, reducedMotion: boolean): Ghost {
+  private create(id: string, feet: Vec2, nowMs: number, reducedMotion: boolean): Ghost {
     const sprite = new Sprite();
-    sprite.tint = GHOST_TINT;
-    const glow = new Sprite();
-    glow.tint = GHOST_GLOW_TINT;
-    glow.blendMode = 'add';
+    sprite.anchor.set(0.5, 1);
     const container = new Container();
-    container.addChild(sprite, glow);
+    container.addChild(sprite);
     container.visible = false;
     this.layer.addChild(container);
     return {
       container,
       sprite,
-      glow,
+      seed: ghostSeed(id),
+      direction: 'right',
       badge: undefined,
       badgeCount: 0,
       phase: reducedMotion ? 'following' : 'appearing',
       since: nowMs,
-      at: { x: follower.feet.x, y: follower.feet.y },
-      from: follower.feet,
-      // With reduced motion a ghost simply appears at its spot.
-      snap: reducedMotion,
-      frame: undefined,
-      bobPhase: Math.floor(Math.random() * 1600),
+      from: feet,
       shown: undefined,
     };
   }
 
   private draw(follower: Follower, ghost: Ghost, pose: GhostPose, nowMs: number, reducedMotion: boolean, badgeCount: number): void {
-    const { container, sprite, glow } = ghost;
-    if (follower.frame !== ghost.frame) {
-      ghost.frame = follower.frame;
-      if (follower.frame) {
-        for (const layer of [sprite, glow]) {
-          layer.texture = this.texture(follower.frame);
-          layer.anchor.set(follower.frame.footX / follower.frame.size, follower.frame.footY / follower.frame.size);
-        }
-      }
-    }
-    container.visible = follower.frame !== undefined;
+    const { container, sprite, seed } = ghost;
+    const phaseMs = seed % (this.frameMs * Math.max(1, this.textures.length));
+    const frame = reducedMotion || this.textures.length === 0 ? 0 : Math.floor((nowMs + phaseMs) / this.frameMs) % this.textures.length;
+    sprite.texture = this.textures[frame] ?? Texture.EMPTY;
+    container.visible = this.textures.length > 0;
     const merging = ghost.phase === 'merging';
-    const float = merging ? 0 : HOVER_PX + bobOffset(nowMs, ghost.bobPhase, reducedMotion);
+    const float = ghost.phase === 'following' ? bobOffset(nowMs, seed, reducedMotion) : 0;
     const x = Math.round(pose.x);
-    const y = Math.round(pose.y);
-    container.position.set(x, y - follower.lift);
-    const scale = GHOST_SCALE * pose.scale;
-    for (const layer of [sprite, glow]) {
-      layer.position.set(0, -float);
-      layer.scale.set(scale);
-    }
+    const y = Math.round(pose.y) - follower.lift;
+    container.position.set(x, y);
+    sprite.position.set(0, -float);
+    sprite.scale.set(ghost.direction === 'left' ? -pose.scale : pose.scale, pose.scale);
     sprite.alpha = GHOST_ALPHA * pose.alpha;
-    glow.alpha = GHOST_GLOW_ALPHA * pose.alpha;
-    // Hopping in, it is in front of the villager it enters.
-    const depth = merging ? Math.round(follower.feet.y) + 0.5 : ghostDepth(y, follower.feet.y);
-    const z = follower.onTop ? this.topDepth + Math.sign(depth - follower.feet.y) * 0.5 : depth;
+    // Wandering or hopping in, a ghost is drawn in front of its villager.
+    const z = follower.onTop ? this.topDepth + 0.5 : ghostDepth(follower.feet.y);
     if (container.zIndex !== z) container.zIndex = z;
-    ghost.shown = merging || !container.visible ? undefined : { x, y: y - follower.lift - float, scale };
-    this.drawBadge(ghost, badgeCount, -float - Math.round(VILLAGER_BODY.height * scale));
+    ghost.shown = merging || !container.visible ? undefined : { x, y: y - float, scale: pose.scale };
+    this.drawBadge(ghost, badgeCount, -float - Math.round(GHOST_SIZE * pose.scale));
   }
 
   /** A small dark "+N" tag at the ghost's shoulder, redrawn only when N changes. */
@@ -313,7 +294,6 @@ export class Ghosts {
       }
       ghost.container.visible = false;
       ghost.shown = undefined;
-      ghost.snap = true;
       ghost.phase = 'following';
     }
   }

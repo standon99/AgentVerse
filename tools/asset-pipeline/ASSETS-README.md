@@ -274,6 +274,8 @@ wrong). Centre a frame on the point of impact: draw it at `(x - 32, y - 16)`.
 - `water_glint` has six 12x6 frames at 200 ms per frame.
 - `water_wave` has six 20x5 frames at 240 ms per frame.
 
+- `subagent_ghost` is a project-drawn sheet ghost with four 16x16 frames at 220 ms per frame (`lib/ghost.mjs`).
+
 ### Water shimmer
 
 Shimmer appears on empty water tiles with water on at least two sides, so along one-tile rivers too (about one in three gets a glint, one in eight a wave). A tile hash
