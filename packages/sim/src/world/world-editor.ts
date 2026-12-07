@@ -8,7 +8,7 @@ import { diffWater, type WaterChange, type WaterField, type WaterSystem } from '
 import { drawVariant, takesVariant } from './feature-variant.js';
 import { footprintOf, type FeatureKind, type KindRegistries } from './kinds.js';
 import type { SimClock } from './sim-clock.js';
-import { copyFeature, type Feature, type FeatureView, type Placer, type SiteState, type TileGrid } from './tile-grid.js';
+import { copyFeature, type DamSite, type DamState, type Feature, type FeatureView, type Placer, type SiteState, type TileGrid } from './tile-grid.js';
 
 export interface WorldEditorDeps {
   readonly grid: TileGrid;
@@ -120,7 +120,7 @@ export class WorldEditor {
       }
       delete feature.site;
     }
-    if (feature.dam !== undefined) this.holdDamIfComplete(feature.dam.group);
+    if (feature.dam !== undefined) this.holdDamIfComplete(feature.dam.group, by, feature.id);
     // A stump left by felling belongs to nature, even when the user ordered the work.
     if (kindId === 'stump' && oldKind.tags.includes('tree')) feature.placedBy = 'world';
     else if (by !== 'world') feature.placedBy = by;
@@ -204,13 +204,47 @@ export class WorldEditor {
     return this.deps.water.compute(new GridWaterTerrain(this.deps.grid, this.deps.kinds.features, overrides, raised));
   }
 
-  /** A dam holds water only once every tile of it is built. Until then each finished tile is just stone. */
-  holdDamIfComplete(group: string): void {
-    const open = this.deps.grid.allFeatures().some((other) => other.site?.dam?.group === group);
-    if (open) return;
-    for (const other of this.deps.grid.allFeatures()) {
-      if (other.dam?.group === group) other.dam = { ...other.dam, holding: true };
+  planDamExtension(feature: Feature, plan: DamSite, by: Placer): void {
+    const before = copyFeature(feature);
+    feature.pendingDam = plan;
+    this.emitFeature(feature.x, feature.y, before, feature, by);
+  }
+
+  cancelDamExtension(group: string, by: Placer): boolean {
+    let cancelled = false;
+    for (const feature of this.deps.grid.allFeatures()) {
+      if (feature.pendingDam?.group !== group) continue;
+      const before = copyFeature(feature);
+      delete feature.pendingDam;
+      this.emitFeature(feature.x, feature.y, before, feature, by);
+      cancelled = true;
     }
+    return cancelled;
+  }
+
+  restoreDam(feature: Feature, dam: DamState): void {
+    const before = copyFeature(feature);
+    feature.dam = { ...dam };
+    delete feature.pendingDam;
+    this.deps.grid.touch();
+    this.emitFeature(feature.x, feature.y, before, feature, 'user');
+    this.recomputeWater();
+  }
+
+  /** Switch the whole line to the new plan together, after the last site is finished. */
+  holdDamIfComplete(group: string, by: Placer, completingId?: string): void {
+    const features = this.deps.grid.allFeatures();
+    if (features.some((other) => other.site?.dam?.group === group)) return;
+    const changes: { before: Feature; after: Feature }[] = [];
+    for (const other of features) {
+      const dam = other.pendingDam?.group === group ? other.pendingDam : other.dam;
+      if (other.kind !== 'dam' || dam?.group !== group) continue;
+      if (other.id !== completingId) changes.push({ before: copyFeature(other), after: other });
+      other.dam = { ...dam, holding: true };
+      delete other.pendingDam;
+    }
+    this.deps.grid.touch();
+    for (const { before, after } of changes) this.emitFeature(after.x, after.y, before, after, by);
   }
 
   private scheduleChange(kind: FeatureKind): number | null {

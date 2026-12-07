@@ -42,6 +42,7 @@ export interface PlannedPiece {
   /** The placeable this piece is built as; a road may contain bridge pieces, a wall gate pieces. */
   readonly placeable: string;
   /** Set on each tile of a dam: the crest it shares, and whether this tile is the spillway. */
+  readonly absorbed?: true;
   readonly dam?: { readonly crest: number; readonly spillway: boolean; readonly axis: DamAxis };
 }
 
@@ -149,7 +150,7 @@ export class PlacementPlanner {
       field,
       def.id,
       where,
-      (x, y) => this.damBlocked(x, y, req.source),
+      (x, y, absorbed) => this.damBlocked(x, y, req.source, absorbed),
       (x, y) => this.damDrown(x, y),
       (x, y) => this.damTree(x, y),
       (raised) => this.d.editor.previewWater(new Map(), raised),
@@ -161,14 +162,14 @@ export class PlacementPlanner {
   }
 
   /** A built thing, a road, a farm plot or protected ground: the dam line may not pass through it. */
-  private damBlocked(x: number, y: number, source: PlacementSource): DamObjection | null {
+  private damBlocked(x: number, y: number, source: PlacementSource, absorbed: boolean): DamObjection | null {
     const g = this.d.grid;
     const where = formatPoint({ x, y });
     const feature = g.featureAt(x, y);
     if (feature !== undefined) {
       const kind = this.d.kinds.features.get(feature.kind);
       const built = kind !== undefined && (hasTag(kind, 'built') || hasTag(kind, 'site') || hasTag(kind, 'crop') || kind.emitsWater || kind.blocksWater || kind.crossesWater === true);
-      if (built) return { code: 'no_room', reason: `the line would pass through something built (a ${kind?.label ?? feature.kind} at ${where})` };
+      if (built && !absorbed) return { code: 'no_room', reason: `the line would pass through something built (a ${kind?.label ?? feature.kind} at ${where})` };
     }
     const ground = g.groundAt(x, y);
     if (ground === 'road') return { code: 'no_room', reason: `the line would pass through something built (a road at ${where})` };
@@ -776,8 +777,10 @@ export class PlacementPlanner {
     const tileKinds: string[] = [];
     for (const p of pieces) {
       const pd = this.d.catalog.get(p.placeable) ?? def;
-      for (const [item, n] of Object.entries(pd.cost)) cost[item] = (cost[item] ?? 0) + n;
-      workMs += pd.workMs;
+      if (!p.absorbed) {
+        for (const [item, n] of Object.entries(pd.cost)) cost[item] = (cost[item] ?? 0) + n;
+        workMs += pd.workMs;
+      }
       for (let dy = 0; dy < p.h; dy++) {
         for (let dx = 0; dx < p.w; dx++) {
           tiles.push({ x: p.x + dx, y: p.y + dy });

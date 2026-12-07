@@ -67,14 +67,17 @@ export interface Feature {
   site?: SiteState;
   /** Set on a finished dam tile. Water reads it; the view reads the spillway and the axis. */
   dam?: DamState;
+  /** The plan this tile will join when all of its new tiles are built. */
+  pendingDam?: DamSite;
 }
 
 export type FeatureView = Readonly<Omit<Feature, 'site'>> & { readonly site?: Readonly<SiteState> };
 
 /** A deep copy safe to hand out: callers cannot reach into the live site state. */
 export function copyFeature(f: Feature | FeatureView): Feature {
-  const { site, dam, ...rest } = f;
+  const { site, dam, pendingDam, ...rest } = f;
   const copy: Feature = dam === undefined ? { ...rest } : { ...rest, dam: { ...dam } };
+  if (pendingDam !== undefined) copy.pendingDam = { ...pendingDam };
   if (site === undefined) return copy;
   const siteDam = site.dam === undefined ? {} : { dam: { ...site.dam } };
   return { ...copy, site: { ...site, needs: { ...site.needs }, delivered: { ...site.delivered }, ...siteDam } };

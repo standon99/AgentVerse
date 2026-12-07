@@ -185,7 +185,7 @@ const CONDITIONS: readonly ConditionRule[] = [
   },
   {
     id: 'damCanBeBuilt',
-    describe: () => 'a stone dam can be laid across the stream here',
+    describe: () => 'a stone dam can be laid across the water here',
     check: (ctx) => {
       if (ctx.target.focus === null) return 'nowhere to put a dam';
       const source = ctx.source === 'autonomy' ? 'director' : ctx.source;
@@ -361,11 +361,12 @@ const TILE_RULES: readonly TileRule[] = [
   },
   {
     id: 'damable',
-    describe: 'an empty tile with water',
+    describe: 'a water tile for a dam',
     check: (sim, x, y) => {
       const where = formatPoint({ x, y });
       if (sim.grid.waterAt(x, y) === 0) return `there is no water to dam at ${where}`;
-      if (sim.grid.featureAt(x, y) !== undefined) return `tile ${where} is already occupied`;
+      const feature = sim.grid.featureAt(x, y);
+      if (feature !== undefined && feature.kind !== 'dam') return `tile ${where} is already occupied`;
       return null;
     },
   },

@@ -50,6 +50,11 @@ export class ConstructionService {
     for (const piece of plan.pieces) {
       const def = this.d.catalog.get(piece.placeable);
       if (def === undefined) continue;
+      if (piece.absorbed && piece.dam !== undefined) {
+        const feature = this.d.grid.featureAt(piece.x, piece.y)!;
+        this.d.editor.planDamExtension(feature, { ...piece.dam, group: placementId }, source);
+        continue;
+      }
       // An animal stands among whatever is there; nothing is cleared for it.
       if ('animal' in def.becomes) {
         this.d.animals.add(def.becomes.animal, { x: piece.x, y: piece.y });
@@ -85,8 +90,8 @@ export class ConstructionService {
       });
       siteIds.push(site.id);
     }
-    if (immediate && plan.pieces.some((piece) => piece.dam !== undefined)) {
-      this.d.editor.holdDamIfComplete(placementId);
+    if (siteIds.length === 0 && plan.pieces.some((piece) => piece.dam !== undefined)) {
+      this.d.editor.holdDamIfComplete(placementId, source);
       this.d.editor.recomputeWater();
     }
     return { placementId, siteIds };
@@ -212,6 +217,15 @@ export class ConstructionService {
   cancel(f: Feature, by: PlacementSource, reason: string): void {
     const site = f.site;
     if (site === undefined) return;
+    const group = site.dam?.group;
+    if (group !== undefined && this.d.editor.cancelDamExtension(group, by)) {
+      // An extension with a missing tile must leave the old dam holding.
+      for (const other of this.openSites()) {
+        if (other.id === f.id || other.site?.dam?.group !== group) continue;
+        this.d.endTasksOn(other.id, reason);
+        this.cancel(other, by, reason);
+      }
+    }
     const near = [...this.d.villagers.values()].sort((a, b) => Math.max(Math.abs(a.x - f.x), Math.abs(a.y - f.y)) - Math.max(Math.abs(b.x - f.x), Math.abs(b.y - f.y)) || (a.id < b.id ? -1 : 1));
     for (const [item, n] of Object.entries(site.delivered)) {
       let left = n;

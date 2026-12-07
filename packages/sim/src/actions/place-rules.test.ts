@@ -108,7 +108,9 @@ describe('actions happen at a place that fits them, facing their target', () => 
   });
 
   it('building: beside the site\'s footprint, facing it; a dam: on the bank beside the dam tile, facing it', () => {
-    const world = withInventory(sketchWorld({ ...STREAM, mode: 'survival' }), { mia: { wood: 9, stone: 4 } });
+    // The stream has one level tile upstream, so the dam can raise water here.
+    const elevation = STREAM.elevation!.map((row, y) => y === 3 ? '9876533210000000' : row);
+    const world = withInventory(sketchWorld({ ...STREAM, elevation, mode: 'survival' }), { mia: { wood: 9, stone: 4 } });
     const seen = watch(world);
     world.place({ placeable: 'hut', at: { x: 8, y: 0 }, source: 'user' });
     expect(submit(world, 'mia', 'construct')).toMatchObject({ accepted: true });

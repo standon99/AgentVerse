@@ -382,15 +382,15 @@ describe('placing', () => {
     expect(controller.isDrawing).toBe(false);
   });
 
-  it('a dam ghost is the whole line the planner adds, and the status line is the lake report', async () => {
+  it('shows the whole dam ghost and reports the lake and the cost of its missing tiles', async () => {
     const { controller, bridge } = await editor();
     bridge.previewReply = () => ({
       ok: true,
       tiles: [{ x: 1, y: 4 }, { x: 2, y: 4 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 5, y: 4 }],
       tileKinds: ['dam', 'dam', 'dam', 'dam', 'dam'],
       dam: { axis: 'row', spillway: { x: 3, y: 4 } },
-      cost: { stone: 10, wood: 5 },
-      workSeconds: 60,
+      cost: { stone: 6, wood: 3 },
+      workSeconds: 36,
       summary: 'Stone dam, 5 tiles. A lake of 9 tiles would form. The water leaves over the spillway.',
       advice: ['The water would leave the valley at 0,3 before it reached the spillway.'],
     });
@@ -404,6 +404,7 @@ describe('placing', () => {
     expect(controller.ghost()?.features.filter((f) => f.dam?.spillway).map((f) => [f.x, f.y])).toEqual([[3, 4]]);
     expect(controller.ghost()?.state).toBe('caution');
     expect(controller.snapshot().status).toContain('A lake of 9 tiles would form.');
+    expect(controller.snapshot().status).toContain('Cost: 6 stone, 3 wood.');
     expect(controller.snapshot().advice?.[0]).toContain('0,3');
   });
 

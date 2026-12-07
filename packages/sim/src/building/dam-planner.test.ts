@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runUntil, sketchWorld, type SketchOptions } from '../testing/sketch-world.js';
 import { World } from '../world.js';
 import { OFF_MAP } from '../water/water-system.js';
-import { DAM_BUILT, DAM_NO_WATER, DAM_NOT_STRAIGHT, DAM_TOO_FLAT } from './dam-planner.js';
+import { DAM_BUILT, DAM_NO_LAKE, DAM_NO_WATER, DAM_NOT_STRAIGHT, DAM_TOO_FLAT } from './dam-planner.js';
 
 /** A valley with banks above a stone dam's crest. The stream runs south down column 5. */
 function valley(tweaks: { readonly tree?: boolean; readonly notch?: boolean } = {}): SketchOptions {
@@ -27,7 +27,7 @@ function valley(tweaks: { readonly tree?: boolean; readonly notch?: boolean } = 
     '99999199999',
     '99999199999',
   ];
-  if (tweaks.notch === true) elevation[3] = '22222228999';
+  if (tweaks.notch === true) elevation[3] = '44444228999';
   return { mode: 'creative', rows, elevation, villagers: { mia: [9, 1] } };
 }
 
@@ -76,7 +76,7 @@ describe('planning a dam', () => {
 
     const world = sketchWorld(valley());
     expect(world.previewPlacement({ placeable: 'dam', from: { x: 0, y: 0 }, to: { x: 4, y: 0 }, source: 'user' })).toMatchObject({ ok: false, reason: DAM_NO_WATER });
-    expect(world.previewPlacement({ placeable: 'dam', at: { x: 0, y: 0 }, source: 'user' }).ok === false && world.previewPlacement({ placeable: 'dam', at: { x: 0, y: 0 }, source: 'user' })).toMatchObject({ ok: false, reason: 'There is no running water at 0,0 for a dam to cross.' });
+    expect(world.previewPlacement({ placeable: 'dam', at: { x: 0, y: 0 }, source: 'user' }).ok === false && world.previewPlacement({ placeable: 'dam', at: { x: 0, y: 0 }, source: 'user' })).toMatchObject({ ok: false, reason: 'There is no water at 0,0 for a dam to cross.' });
     expect(world.previewPlacement({ placeable: 'dam', from: { x: 0, y: 0 }, to: { x: 2, y: 2 }, source: 'user' })).toMatchObject({ ok: false, reason: DAM_NOT_STRAIGHT });
 
     world.applyUserEdit({ type: 'placeFeature', x: 3, y: 5, kind: 'wall' });
@@ -145,10 +145,10 @@ describe('planning a dam', () => {
 
   it('allows a dam whose water leaves the valley somewhere else, and says where', () => {
     const world = sketchWorld(valley({ notch: true }));
-    const preview = world.previewPlacement({ placeable: 'dam', at: { x: 5, y: 5 }, source: 'user' });
+    const preview = world.previewPlacement({ placeable: 'great_dam', at: { x: 5, y: 5 }, source: 'user' });
     if (!preview.ok) throw new Error(preview.reason);
     expect(preview.advice.join(' ')).toMatch(/The water would leave the valley at \d+,\d+ before it reached the spillway/);
-    expect(world.place({ placeable: 'dam', at: { x: 5, y: 5 }, source: 'user' }).accepted).toBe(true);
+    expect(world.place({ placeable: 'great_dam', at: { x: 5, y: 5 }, source: 'user' }).accepted).toBe(true);
   });
 });
 
@@ -204,9 +204,10 @@ describe('an old one-tile dam', () => {
     expect(new Set(dams.map((f) => f.dam?.group)).size).toBe(1);
     expect(dams.every((f) => f.dam?.axis === 'row' && f.dam.holding)).toBe(true);
     expect(dams.filter((f) => f.dam?.spillway)).toHaveLength(1);
-    // Every tile shares the crest above the lowest ground under the run, and the spillway is over that ground.
+    // The old wall clears the ground of every tile, with the spillway over the lowest one.
     const lowest = Math.min(...dams.map((f) => loaded.map.elevationAt(f.x, f.y)));
-    expect(dams.every((f) => f.dam?.crest === lowest + 2)).toBe(true);
+    const highest = Math.max(...dams.map((f) => loaded.map.elevationAt(f.x, f.y)));
+    expect(dams.every((f) => f.dam?.crest === highest + 2)).toBe(true);
     expect(loaded.map.elevationAt(dams.find((f) => f.dam?.spillway)!.x, 5)).toBe(lowest);
   });
 
@@ -275,4 +276,172 @@ describe('dams on generated streams', () => {
     for (const tile of downstream) expect(world.water!.flowsTo[tile]).toBe(before.flowsTo[tile]);
     expect(world.water!.flowsTo[downstream.at(-1)!]).toBe(OFF_MAP);
   });
+});
+
+/** The saved village's x=28..48, y=6..26 crop, with 7 subtracted. Heights 10?12
+ * are capped at 9, above the water and dam. The last row keeps the inlet off the map edge. */
+const villageElevation = [
+  '011222345678889999888',
+  '001223345567788888888',
+  '011223444566777777788',
+  '111233444455666677778',
+  '122234444445555666777',
+  '233344444444444566677',
+  '444444443322244555667',
+  '556554333211124555667',
+  '566654433210124445567',
+  '666654433211124444567',
+  '677655444322244444677',
+  '777765444444444445677',
+  '888776544445555555678',
+  '999876554455566556678',
+  '999876655555666666778',
+  '899986666665555666789',
+  '889987777766656667789',
+  '889988877766666677899',
+  '999999987766666778999',
+  '999999988877667789999',
+  '999999999888778889999',
+  '999999999999999999999',
+];
+
+it('builds the saved-village stream dam in survival and holds the previewed lake', () => {
+  const rows = villageElevation.map((_, y) => y === 20 ? '............S........' : '.....................');
+  const base = sketchWorld({
+    rows, elevation: villageElevation, autonomy: true,
+    villagers: { mia: [3, 10], ash: [4, 10], kit: [5, 10] },
+  });
+  expect(base.applyUserEdit({ type: 'placeFeature', x: 1, y: 10, kind: 'storehouse' }).ok).toBe(true);
+  const store = base.map.featureAt(1, 10)!;
+  const world = World.restore(JSON.parse(JSON.stringify({
+    ...base.snapshot(), mode: 'survival', stock: { [store.id]: { stone: 32, wood: 16 } },
+  })));
+  const before = world.water!;
+  // The edge cuts off the rest of the northwest outlet. The inlet and pond are intact.
+  expect(world.map.waterAt(12, 8)).toBe(3);
+  expect(before.standing[12 + 8 * 21]).toBe(1);
+  expect([...before.depth.slice(12 * 21, 13 * 21)].flatMap((depth, x) => depth > 0 ? [x] : [])).toEqual([11]);
+  expect(world.map.waterAt(3, 4)).toBe(1);
+  expect(before.flowsTo[3 + 4 * 21]).toBe(3 + 3 * 21);
+  expect(world.map.waterAt(12, 20)).toBe(1);
+
+  const request = { placeable: 'dam', at: { x: 11, y: 12 }, source: 'user' as const };
+  const preview = world.previewPlacement(request);
+  if (!preview.ok) throw new Error(preview.reason);
+  expect(lakeCount(preview.summary)).toBeGreaterThanOrEqual(3);
+  expect(preview).toMatchObject({ dam: { axis: 'row', spillway: request.at }, cost: { stone: 32, wood: 16 } });
+  const placed = world.place(request);
+  if (!placed.accepted) throw new Error(placed.reason);
+  expect(placed.siteIds).toHaveLength(preview.tiles.length);
+  runUntil(world, () => world.sites().length === 0, 600_000);
+  const wall = world.features().filter((feature) => feature.kind === 'dam');
+  expect(wall).toHaveLength(preview.tiles.length);
+  expect(wall.every((feature) => feature.dam?.holding)).toBe(true);
+  expect(world.storehouses()[0]?.stock).toEqual({});
+  const spillway = wall.find((feature) => feature.dam?.spillway)!;
+  expect(spillway.dam!.crest - 1).toBeGreaterThan(world.map.elevationAt(spillway.x, spillway.y));
+  expect(world.water!.standing.reduce((count, flag, index) => count + (flag === 1 && before.standing[index] !== 1 ? 1 : 0), 0)).toBe(lakeCount(preview.summary));
+});
+
+function pond(): World {
+  return sketchWorld({
+    rows: ['.........', '.....S...', ...Array<string>(9).fill('.........')],
+    elevation: [
+      '999999999', '999998999', '999996999',
+      '999222299', '999222299', '999222299', '999222299', '999222299',
+      '999995999', '999994999', '999993999',
+    ],
+    villagers: { mia: [1, 1] },
+  });
+}
+
+it('chooses the shorter bank-to-bank axis on a pond and raises its inflow side', () => {
+  const world = pond();
+  const request = { placeable: 'dam', at: { x: 4, y: 5 }, source: 'director' as const };
+  const before = world.map.waterAt(4, 4);
+  expect(before).toBe(3);
+  const preview = world.previewPlacement(request);
+  expect(preview).toMatchObject({
+    ok: true, tiles: [2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 5 })),
+    dam: { axis: 'row', spillway: { x: 3, y: 5 } },
+    summary: expect.stringContaining('Water rises 1 level behind the dam.'),
+  });
+  expect(world.place(request)).toMatchObject({ accepted: true });
+  world.completeConstructionNow();
+  expect(world.map.waterAt(4, 4)).toBe(before + 1);
+  expect(world.map.waterAt(4, 6)).toBe(before);
+});
+
+it('uses the pond planner when a director directs a villager to build a dam', () => {
+  const world = pond();
+  const at = { x: 3, y: 5 };
+  const preview = world.previewPlacement({ placeable: 'dam', at, source: 'director' });
+  if (!preview.ok) throw new Error(preview.reason);
+  const intent = world.submitIntent({ villagerId: 'mia', actionId: 'build_dam', target: { type: 'tile', ...at }, source: 'director' });
+  expect(intent).toMatchObject({ accepted: true });
+  runUntil(world, () => world.sites().length > 0, 60_000);
+  expect(world.sites().map(({ x, y }) => ({ x, y }))).toEqual(preview.tiles);
+});
+
+it('refuses a crossing dam on a different axis', () => {
+  const world = pond();
+  for (const y of [5, 6]) expect(world.applyUserEdit({ type: 'placeFeature', kind: 'dam', x: 5, y }).ok).toBe(true);
+  const reply = world.previewPlacement({ placeable: 'dam', from: { x: 3, y: 5 }, to: { x: 6, y: 5 }, source: 'user' });
+  expect(reply).toMatchObject({ ok: false, reason: expect.stringContaining(DAM_BUILT) });
+});
+
+it('absorbs the old wall beyond a drag and keeps it holding during construction and reload', () => {
+  const world = pond();
+  for (const x of [5, 6, 7]) expect(world.applyUserEdit({ type: 'placeFeature', kind: 'dam', x, y: 5 }).ok).toBe(true);
+  const before = world.features().filter((feature) => feature.kind === 'dam');
+  const water = world.water!.depth;
+  world.setMode('survival');
+  const request = { placeable: 'dam', from: { x: 3, y: 5 }, to: { x: 5, y: 5 }, source: 'user' as const };
+  const preview = world.previewPlacement(request);
+  if (!preview.ok) throw new Error(preview.reason);
+  expect(preview).toMatchObject({
+    ok: true, tiles: [2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 5 })), pieces: 3, cost: { stone: 6, wood: 3 }, workMs: 36_000,
+  });
+  expect(world.place(request)).toMatchObject({ accepted: true, cost: { stone: 6, wood: 3 } });
+  const restored = World.restore(JSON.parse(JSON.stringify(world.snapshot())));
+  expect(restored.sites()).toHaveLength(3);
+  expect(restored.water!.depth).toEqual(water);
+  for (const feature of before) expect(restored.map.featureAt(feature.x, feature.y)?.dam).toEqual(feature.dam);
+  restored.completeConstructionNow();
+  const wall = restored.features().filter((feature) => feature.kind === 'dam');
+  expect(wall).toHaveLength(6);
+  expect(new Set(wall.map((feature) => feature.dam?.group)).size).toBe(1);
+  expect(wall.filter((feature) => feature.dam?.spillway)).toHaveLength(1);
+  expect(wall.every((feature) => feature.dam?.crest === 7 && feature.dam.holding && feature.pendingDam === undefined)).toBe(true);
+});
+
+it('refuses a site where the tied crest only raises the spillway, and never falls back to one level', () => {
+  const options = valley();
+  const elevation = [...options.elevation!];
+  elevation[2] = '99999499999';
+  elevation[3] = '99999499999';
+  elevation[4] = '99999399999';
+  elevation[5] = '33333233333';
+  const oneLevel = sketchWorld({ ...options, elevation });
+  const request = { placeable: 'dam', at: { x: 5, y: 5 }, source: 'user' as const };
+  expect(oneLevel.previewPlacement(request)).toMatchObject({ ok: false, reason: DAM_TOO_FLAT });
+
+  elevation[5] = '99943234999';
+  const dryLake = sketchWorld({ ...options, elevation });
+  expect(dryLake.previewPlacement(request)).toMatchObject({ ok: false, reason: DAM_NO_LAKE });
+});
+
+it.each([false, true])('loads a legacy dam above a three-deep pond (joined: %s)', (joined) => {
+  const world = pond();
+  const xs = joined ? [5, 6] : [5];
+  for (const x of xs) expect(world.map.waterAt(x, 5)).toBe(3);
+  for (const x of xs) expect(world.applyUserEdit({ type: 'placeFeature', kind: 'dam', x, y: 5 }).ok).toBe(true);
+  const saved = world.snapshot();
+  const loaded = World.restore(JSON.parse(JSON.stringify({
+    ...saved, features: saved.features.map(({ dam: _dam, ...feature }) => feature),
+  })));
+  const dams = loaded.features().filter((feature) => feature.kind === 'dam');
+  expect(dams.map((feature) => feature.x)).toEqual(xs);
+  expect(dams.every((feature) => feature.dam?.crest === 7)).toBe(true);
+  expect(dams.filter((feature) => feature.dam?.spillway)).toHaveLength(1);
 });

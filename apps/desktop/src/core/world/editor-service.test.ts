@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameMode, PlaceableCatalogue, TilePoint, WorldUpdate } from '@agent-village/protocol';
-import type { World } from '@agent-village/sim';
+import { TileGrid, World } from '@agent-village/sim';
 import { InMemoryDocumentStore, type Scheduler } from '../ports.js';
 import { EditorService, NATURE_KINDS, UNDO_LIMIT } from './editor-service.js';
 import { WorldService } from './world-service.js';
@@ -554,3 +554,45 @@ function findWater(world: World): TilePoint {
   for (let y = 0; y < world.map.height; y++) for (let x = 0; x < world.map.width; x++) if (world.map.waterAt(x, y) > 0) return { x, y };
   throw new Error('No water in the test world');
 }
+
+it.each([
+  ['creative', true], ['survival', true], ['survival', false],
+] as const)('undo restores an absorbed dam tile in %s (finished: %s)', async (mode, finished) => {
+  const elevation = [
+    '999999999', '999998999', '999996999',
+    '999222299', '999222299', '999222299', '999222299', '999222299',
+    '999995999', '999994999', '999993999',
+  ];
+  const grid = new TileGrid(9, elevation.length, 'grass');
+  elevation.forEach((row, y) => [...row].forEach((level, x) => grid.setElevation(x, y, Number(level))));
+  grid.addFeature({ id: 'f1', kind: 'spring', x: 5, y: 1, w: 1, h: 1, usesLeft: 0, placedBy: 'world', changeAtMs: null });
+  const world = World.fromParts({ grid, seed: 1, villagers: [{ id: 'mia', name: 'Mia', at: { x: 1, y: 1 } }] });
+  const service = new WorldService({
+    store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000,
+    newSeed: () => 3, reportError: () => undefined, log: () => undefined, prepare: () => world,
+  });
+  await service.start();
+  const editor = new EditorService(service);
+  const at = { x: 4, y: 5 };
+  const preview = editor.preview({ placeable: 'dam', at });
+  if (!preview.ok) throw new Error(preview.reason);
+  const bank = preview.tiles[0]!;
+  expect(world.applyUserEdit({ type: 'placeFeature', kind: 'dam', ...bank })).toMatchObject({ ok: true });
+  const before = world.features().find((feature) => feature.kind === 'dam')!;
+  world.setMode(mode);
+  expect(editor.preview({ placeable: 'dam', at })).toMatchObject({
+    ok: true, tiles: preview.tiles,
+    cost: mode === 'creative' ? {} : { stone: 2 * (preview.tiles.length - 1), wood: preview.tiles.length - 1 },
+  });
+  expect(editor.place({ placeable: 'dam', at })).toMatchObject({ ok: true });
+  if (mode === 'survival') {
+    expect(world.map.featureAt(bank.x, bank.y)?.dam).toEqual(before.dam);
+    expect(world.sites()).toHaveLength(preview.tiles.length - 1);
+    if (finished) world.completeConstructionNow();
+  }
+  if (finished) expect(world.map.featureAt(bank.x, bank.y)?.dam?.group).not.toBe(before.dam?.group);
+  expect(editor.undo()).toMatchObject({ ok: true });
+  expect(world.map.featureAt(bank.x, bank.y)).toEqual(before);
+  expect(world.features().filter((feature) => feature.kind === 'dam')).toEqual([before]);
+  expect(world.sites()).toHaveLength(0);
+});

@@ -378,6 +378,14 @@ export class EditorService {
     }
     for (const change of entry.changes) {
       if (!change.after) continue;
+      if (change.before?.id === change.after.id && change.before.dam && change.after.dam) {
+        const result = world.applyUserEdit({
+          type: 'restoreDam', x: change.x, y: change.y, id: change.before.id,
+          group: change.after.pendingDam?.group ?? change.after.dam.group, dam: change.before.dam,
+        });
+        if (!result.ok) problems.push(result.reason);
+        continue;
+      }
       const current = world.map.featureAt(change.x, change.y);
       if (current && current.id === change.after.id) world.applyUserEdit({ type: 'removeFeature', x: change.x, y: change.y });
       else if (!current && change.after.kind !== 'construction_site') problems.push('something it made was already gone');
@@ -431,7 +439,8 @@ export class EditorService {
       else byTile.set(key, { x: event.x, y: event.y, before: event.before, after: event.after });
     }
     const animalsAdded = events.flatMap((event) => (event.type === 'animalAdded' ? [event.animalId] : []));
-    return { result, changes: [...byTile.values()].filter((c) => c.before?.id !== c.after?.id || c.before?.kind !== c.after?.kind), animalsAdded };
+    return { result, changes: [...byTile.values()].filter((c) => c.before?.id !== c.after?.id || c.before?.kind !== c.after?.kind ||
+      c.before?.dam?.group !== c.after?.dam?.group || c.before?.pendingDam?.group !== c.after?.pendingDam?.group), animalsAdded };
   }
 
   private naturalKind(id: string): FeatureKind | undefined {

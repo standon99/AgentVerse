@@ -83,6 +83,7 @@ export interface WorldParts extends WorldExtensions {
 export type UserEdit =
   /** `variant` picks which of the kind's pictures it is drawn with (a whole number below `FEATURE_VARIANT_LIMIT`); left out, one is drawn from the seeded source. */
   | { readonly type: 'placeFeature'; readonly x: number; readonly y: number; readonly kind: string; readonly variant?: number }
+  | { readonly type: 'restoreDam'; readonly x: number; readonly y: number; readonly id: string; readonly group: string; readonly dam: NonNullable<Feature['dam']> }
   | { readonly type: 'removeFeature'; readonly x: number; readonly y: number }
   /** Paints a tile's ground. Refused under water, a road or something built; a tile already of that ground is left alone. */
   | { readonly type: 'setGround'; readonly x: number; readonly y: number; readonly ground: string }
@@ -245,7 +246,7 @@ export class World {
     this.notes = [...init.notes];
     this.editor = new WorldEditor({ grid: this.grid, kinds: this.kinds, water: new WaterSystem(), bus: this.bus, clock: this.clock, rng: this.rng, ids: this.ids });
     // Old one-tile dams have no crest stored. Give each one before the first water pass.
-    repairLegacyDams(this.grid);
+    repairLegacyDams(this.grid, () => this.editor.previewWater(new Map()));
     // Water is derived from terrain, never stored; compute it before anything looks.
     this.editor.recomputeWater();
     // After the first pass, so a lake that fills later takes the trees with it, and generation does not.
@@ -690,7 +691,7 @@ export class World {
     const p: PlacementPlan = outcome.plan;
     const spillway = p.pieces.find((piece) => piece.dam?.spillway);
     const dam = spillway?.dam === undefined ? undefined : { axis: spillway.dam.axis, spillway: { x: spillway.x, y: spillway.y } };
-    return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, ...(dam === undefined ? {} : { dam }), pieces: p.pieces.length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
+    return { ok: true, placeable: p.placeable, tiles: p.tiles, tileKinds: p.tileKinds, ...(dam === undefined ? {} : { dam }), pieces: p.pieces.filter((piece) => !piece.absorbed).length, cost: p.cost, workMs: p.workMs, summary: p.summary, advice: p.advice };
   }
 
   /**
@@ -705,6 +706,7 @@ export class World {
     const refused = sites.find((f) => !this.construction.mayCancel(f, source));
     if (refused !== undefined) return { ok: false, reason: `the site at ${formatPoint(refused)} was placed by the user; only the user may cancel it` };
     for (const f of sites) {
+      if (this.grid.featureById(f.id) === undefined) continue;
       this.endTasksOn(f.id, 'the construction was cancelled');
       this.construction.cancel(f, source, `cancelled by ${source}`);
     }
@@ -1175,6 +1177,14 @@ export class World {
           this.removeByUser(f);
           this.grid.markUserTile(edit.x, edit.y, true);
         });
+      }
+      case 'restoreDam': {
+        if (!inBounds(edit.x, edit.y)) return refuse(`tile ${edit.x},${edit.y} is off the map`);
+        const feature = this.grid.featureAt(edit.x, edit.y);
+        if (feature?.id !== edit.id || feature.kind !== 'dam') return refuse('the dam tile has changed');
+        if (feature.pendingDam === undefined && feature.dam?.group === edit.dam.group) return allow(() => undefined);
+        if ((feature.pendingDam?.group ?? feature.dam?.group) !== edit.group) return refuse('the dam tile has changed');
+        return allow(() => this.editor.restoreDam(feature, edit.dam));
       }
       case 'moveFeature':
         return this.planMove(edit.from, edit.to);

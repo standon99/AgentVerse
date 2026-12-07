@@ -180,7 +180,7 @@ export const DEFAULT_ACTIONS: readonly ActionDefinition[] = [
     id: 'build_dam',
     title: 'Build a dam',
     description:
-      'Lay a stone dam across the stream at the target, tied into the banks. Villagers supply and build each tile; the lake rises when the last tile is finished. Target a running-water tile.',
+      'Lay a stone dam across the water at the target, tied into the banks. Villagers supply and build each tile; the lake rises when the last tile is finished. Target a water tile.',
     target: { accepts: ['tile', 'landmark'], tileRule: 'damable', stand: 'orthogonal', standRule: 'bank' },
     durationMs: 8 * S,
     preconditions: [{ check: 'damCanBeBuilt' }],

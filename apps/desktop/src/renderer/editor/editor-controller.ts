@@ -13,7 +13,7 @@ import type {
   WorldFeature,
 } from '@agent-village/protocol';
 import { FEATURE_VARIANT_LIMIT } from '@agent-village/sim';
-import { CREATIVE_ONLY_NOTE, describePreview, groupOf, isCreativeOnly } from './editor-format.js';
+import { CREATIVE_ONLY_NOTE, describePreview, formatCost, groupOf, isCreativeOnly } from './editor-format.js';
 import type { Ghost, GhostState, Highlight } from './ghost.js';
 import { groundEntries, isGroundEntry } from './ground-entries.js';
 import { extendStroke, startStroke, type Stroke } from './ground-stroke.js';
@@ -799,7 +799,10 @@ export class EditorController {
       const reply = this.preview?.key === key ? this.preview.reply : undefined;
       if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
       // A dam's summary is the lake report. Other placeables keep the usual materials sentence.
-      if (reply?.ok && (entry.id === 'dam' || entry.id === 'great_dam')) return { text: reply.summary, tone: 'normal', advice: reply.advice };
+      if (reply?.ok && (entry.id === 'dam' || entry.id === 'great_dam')) {
+        const cost = Object.keys(reply.cost).length > 0 ? ` Cost: ${formatCost(reply.cost)}.` : '';
+        return { text: reply.summary + cost, tone: 'normal', advice: reply.advice };
+      }
       if (reply?.ok) return { text: describePreview(entry, reply, this.deps.world.gameMode, this.deps.world.resources), tone: 'normal', advice: reply.advice };
     }
     const how: Record<PlacementMode, string> = {

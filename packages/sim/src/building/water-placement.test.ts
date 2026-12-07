@@ -24,10 +24,12 @@ describe('a bridge or dam needs water to stand on', () => {
   });
 
   it('refuses a dam on dry ground the same way, and still dams real water', () => {
-    const world = sketchWorld(STREAM);
+    // A level stretch just above the dam can fill to the new spillway.
+    const elevation = STREAM.elevation!.map((row, y) => y === 3 ? '987644321000' : row);
+    const world = sketchWorld({ ...STREAM, elevation });
     const dry = { placeable: 'dam', at: { x: 5, y: 5 }, source: 'director' } as const;
-    expect(world.previewPlacement(dry)).toMatchObject({ ok: false, reason: 'There is no running water at 5,5 for a dam to cross.' });
-    expect(world.place(dry)).toMatchObject({ accepted: false, reason: 'There is no running water at 5,5 for a dam to cross.' });
+    expect(world.previewPlacement(dry)).toMatchObject({ ok: false, reason: 'There is no water at 5,5 for a dam to cross.' });
+    expect(world.place(dry)).toMatchObject({ accepted: false, reason: 'There is no water at 5,5 for a dam to cross.' });
     expect(world.sites()).toEqual([]);
     expect(world.place({ placeable: 'dam', at: { x: 5, y: 3 }, source: 'director' })).toMatchObject({ accepted: true });
     expect(world.place({ placeable: 'bridge', at: { x: 7, y: 3 }, source: 'director' })).toMatchObject({ accepted: true, tiles: [{ x: 7, y: 3 }] });
