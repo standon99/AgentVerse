@@ -156,6 +156,8 @@ export interface VillageAppDeps {
   readonly sound?: VillageSound;
   /** Whether the user asked the system for less motion: the camera then never glides. */
   readonly reducedMotion: () => boolean;
+  /** The tile the view starts on instead of the middle of the village (the preview's `?at=`). */
+  readonly startAt?: TilePoint;
 }
 
 /**
@@ -913,7 +915,7 @@ export class VillageApp implements HitTester {
       return;
     }
     if (!this.centred && mapWidth > 0) {
-      const centre = this.deps.world.centre;
+      const centre = this.deps.startAt ?? this.deps.world.centre;
       this.camera.centerOn(feetPixel(centre.x, centre.y), viewport.width, viewport.height);
       this.centred = true;
     }

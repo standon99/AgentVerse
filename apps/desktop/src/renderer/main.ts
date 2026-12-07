@@ -55,6 +55,7 @@ async function main(): Promise<void> {
   const search = window.location.search;
   let bridge: AppBridge;
   let previewLabel: string | undefined;
+  let startAt: import('@agentverse/protocol').TilePoint | undefined;
   if (window.village) {
     bridge = window.village;
   } else {
@@ -62,6 +63,7 @@ async function main(): Promise<void> {
     // view does not carry the simulation and director.
     const { SimulatedBridge, parseDemoKinds, parseScenario, parseSeed } = await import('./bridge/simulated-bridge.js');
     const { parseSky } = await import('./bridge/preview-sky.js');
+    startAt = (await import('./bridge/preview-view.js')).parseStartView(search);
     const scenario = parseScenario(search);
     if (scenario === 'ui-gallery') {
       // A review page of every UI component, without the village.
@@ -202,6 +204,7 @@ async function main(): Promise<void> {
     performanceLevel: () => level,
     sound: audio,
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ...(startAt ? { startAt } : {}),
   });
   new NoticeBanner(overlay, state, commands, previewLabel);
 
