@@ -134,6 +134,16 @@ describe('planning a dam', () => {
     }
   });
 
+  it('lets the user, and only the user, drown ground the user shaped', () => {
+    const world = sketchWorld(valley());
+    expect(world.applyUserEdit({ type: 'setGround', x: 4, y: 3, ground: 'meadow' }).ok).toBe(true);
+    const director = world.previewPlacement({ placeable: 'dam', at: { x: 5, y: 5 }, source: 'director' });
+    expect(director.ok, JSON.stringify(director)).toBe(false);
+    if (!director.ok) expect(director.reason).toContain('which the user shaped');
+    const user = world.place({ placeable: 'dam', at: { x: 5, y: 5 }, source: 'user' });
+    expect(user.accepted, JSON.stringify(user)).toBe(true);
+  });
+
   it('refuses a dam that would drown a protected zone, whoever asks', () => {
     const world = sketchWorld(valley());
     world.applyUserEdit({ type: 'protectZone', id: 'mill', label: 'mill race', rect: { x0: 4, y0: 3, x1: 4, y1: 3 } });

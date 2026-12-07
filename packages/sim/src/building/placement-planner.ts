@@ -151,7 +151,7 @@ export class PlacementPlanner {
       def.id,
       where,
       (x, y, absorbed) => this.damBlocked(x, y, req.source, absorbed),
-      (x, y) => this.damDrown(x, y),
+      (x, y) => this.damDrown(x, y, req.source),
       (x, y) => this.damTree(x, y),
       (raised) => this.d.editor.previewWater(new Map(), raised),
     );
@@ -180,7 +180,7 @@ export class PlacementPlanner {
   }
 
   /** What the new lake must not cover. Wild trees are not in this list; they are lost when it fills. */
-  private damDrown(x: number, y: number): DamObjection | null {
+  private damDrown(x: number, y: number, source: PlacementSource): DamObjection | null {
     const g = this.d.grid;
     const where = formatPoint({ x, y });
     const feature = g.featureAt(x, y);
@@ -197,7 +197,8 @@ export class PlacementPlanner {
     for (const villager of this.d.villagers.values()) {
       if (villager.x === x && villager.y === y) return { code: 'no_room', reason: `it would drown the tile ${villager.name} stands on at ${where}` };
     }
-    if (g.isUserTile(x, y)) return { code: 'protected', reason: `it would drown tile ${where}, which the user shaped` };
+    // Ground the user merely touched does not stop the user's own dam: they see the lake before they agree to it.
+    if (source !== 'user' && g.isUserTile(x, y)) return { code: 'protected', reason: `it would drown tile ${where}, which the user shaped` };
     const zone = this.d.protection.zoneAt(x, y);
     if (zone !== undefined) return { code: 'protected', reason: `it would drown tile ${where} inside the protected zone "${zone.label}"` };
     return null;
