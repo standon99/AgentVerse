@@ -243,70 +243,243 @@ export function buildHomes(root, outDir, files, palette) {
   }
 
   {
-    const img = new Img(128, 112);
-    const paving = recolour(stone, ['#867e7f', '#958080', '#af9b8f', '#c4b499'].map(hexRgb));
-    const roofTile = recolour(stone, ['#a2794b', '#ad844f', '#c4b499', '#d4be95'].map(hexRgb));
-    const shade = pal('stone', 3), lime = pal('highlight', 1);
-    const wall = (x, top, width, height) => {
-      rect(img, x, top, width, height, ink);
-      texture(img, plaster, x + 1, top + 1, width - 2, height - 2);
-      rect(img, x + width - 3, top + 2, 2, height - 3, shade);
-      for (let course = 6; width >= 12 && course < height - 5; course += 5) {
-        const start = x + (course % 2 ? 2 : width - 8);
-        rect(img, start, top + course, 5, 2, straw[6]);
-      }
-      rect(img, x + 1, top + height - 4, width - 2, 3, shade);
-    };
-    const flatRoof = (x, top, width, depth) => {
-      rect(img, x, top, width, depth, ink);
-      rect(img, x + 1, top + 1, width - 2, depth - 2, lime);
-      texture(img, roofTile, x + 4, top + 4, width - 8, depth - 10);
-      rect(img, x + 4, top + 4, width - 8, 2, oak[1]);
-      rect(img, x + width - 6, top + 5, 2, depth - 11, oak[2]);
-      rect(img, x + 2, top + depth - 5, width - 4, 3, shade);
-    };
-    texture(img, paving, 23, 45, 82, 64);
-    rect(img, 49, 106, 30, 6, shade);
-    rect(img, 50, 106, 28, 2, lime);
-    wall(2, 25, 124, 35);
-    flatRoof(1, 3, 126, 26);
-    img.drawAll(window.crop(4, 5, 16, 21), 57, 32);
-    for (const x of [2, 99]) {
-      wall(x, 69, 27, 28);
-      flatRoof(x - 1, 23, 29, 50);
-      const innerEdge = x < 64 ? x + 27 : x - 5;
-      rect(img, innerEdge, 60, 5, 34, shade);
-      rect(img, innerEdge, 61, 1, 33, oak[2]);
-      img.drawAll(window.crop(5, 6, 14, 18), x + 6, 75);
-    }
-    // Clay pots and a bench sit inside the gate, on the flagstones.
-    for (const [x, y] of [[39, 80], [47, 88]]) {
-      rect(img, x + 1, y, 9, 9, ink);
-      rect(img, x + 2, y + 1, 7, 7, pal('brick', 2));
-      rect(img, x + 2, y + 1, 2, 5, pal('cloth_warm', 3));
-      rect(img, x, y - 2, 11, 4, ink);
-      rect(img, x + 1, y - 2, 9, 2, pal('brick', 4));
-      for (const [dx, dy, width, height] of [[1, -8, 9, 5], [3, -12, 6, 10], [0, -6, 11, 3]]) {
-        rect(img, x + dx, y + dy, width, height, pal('foliage', 2));
-        rect(img, x + dx + 1, y + dy, width - 2, 2, pal('foliage', 4));
+    const img = new Img(128, 162);
+    const box = (x, y, w, h, colour) => rect(img, x, y, w, h, colour);
+    const rgb = hexRgb;
+    const ivory = pal('highlight', 1), chalk = pal('highlight', 2);
+    const limeShade = pal('highlight', 0), mortar = rgb('#afa69a');
+    const timber = oak[1], woodLight = oak[3];
+    const ember = pal('sand', 0), gold = pal('sand', 2);
+    const clay = ['#5b2927', '#843721', '#a44730', '#bc5536', '#d46d43', '#e58c56'].map(rgb);
+    const slab = recolour(stone, ['#867e7f', '#a49792', '#bcb1a3', '#d0c2ad'].map(rgb));
+    const shadowSlab = recolour(stone, ['#595e70', '#767185', '#8b8390', '#a19696'].map(rgb));
+    const leaves = ['#19332d', '#25562e', '#468232', '#75a743', '#a4bf51'].map(rgb);
+
+    function polygon(points, paint) {
+      const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+      for (let y = Math.min(...ys); y < Math.max(...ys); y++) {
+        for (let x = Math.min(...xs); x < Math.max(...xs); x++) {
+          let inside = false;
+          for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+            const [ax, ay] = points[i], [bx, by] = points[j];
+            if ((ay > y + 0.5) !== (by > y + 0.5) &&
+                x + 0.5 < ax + (bx - ax) * (y + 0.5 - ay) / (by - ay)) inside = !inside;
+          }
+          if (inside) img.set(x, y, ...(typeof paint === 'function' ? paint(x, y) : paint));
+        }
       }
     }
-    for (const x of [75, 91]) rect(img, x, 76, 3, 13, ink);
-    rect(img, 73, 75, 23, 9, ink);
-    rect(img, 74, 76, 21, 2, oak[3]);
-    rect(img, 74, 80, 21, 2, oak[2]);
-    for (const x of [2, 78]) {
-      wall(x, 95, 48, 15);
-      rect(img, x + 1, 95, 46, 3, lime);
+
+    function oval(cx, cy, rx, ry, colour) {
+      for (let y = -ry; y <= ry; y++) {
+        const half = Math.floor(rx * Math.sqrt(1 - (y / ry) ** 2));
+        box(cx - half, cy + y, half * 2 + 1, 1, colour);
+      }
     }
-    for (const x of [47, 77]) {
-      wall(x, 91, 5, 19);
-      rect(img, x, 91, 5, 2, lime);
+
+    function whitewash(x, y, w, h) {
+      box(x, y, w, h, ink);
+      box(x + 1, y + 1, w - 2, h - 2, ivory);
+      box(x + 1, y + 4, 2, h - 8, chalk);
+      box(x + w - 4, y + 3, 3, h - 5, limeShade);
+      box(x + 1, y + 1, w - 2, 4, mortar);
+      texture(img, foundation, x + 1, y + h - 7, w - 2, 6);
+      for (let i = 0; i < w - 8; i += 9) {
+        const top = y + 7 + (i * 7 % Math.max(1, h - 16));
+        box(x + 4 + i, top, 3 + i % 4, 1, i % 2 ? chalk : limeShade);
+        box(x + 5 + i, top + 1, 2, 1, i % 2 ? chalk : limeShade);
+      }
     }
+
+    // The concave pan is dark beside the raised, sunlit roll of each tile.
+    function pan(run, fall, shaded = false) {
+      const course = Math.floor(fall / 6);
+      const bead = (run + course * 3 + 210) % 7;
+      const end = fall % 6;
+      const weathered = (Math.floor((run + course * 3) / 7) * 7 + course * 11) % 13 < 3;
+      if (end === 5) return clay[shaded ? 0 : 1];
+      if (bead === 0) return clay[shaded ? 1 : 2];
+      if (bead === 1) return clay[shaded ? 3 : 5];
+      if (bead === 2 || end === 4) return clay[shaded ? 2 : 4];
+      return clay[(shaded ? 1 : 3) + Number(weathered)];
+    }
+
+    function casement(cx, y, w, h, lit) {
+      const x = cx - Math.floor(w / 2);
+      box(x - 4, y + 1, w + 8, h - 1, ink);
+      box(x - 3, y + 2, w + 6, h - 3, pal('cloth_cool', 0));
+      for (let slat = y + 4; slat < y + h - 1; slat += 3) {
+        box(x - 3, slat, 3, 1, pal('cloth_cool', 1));
+        box(x + w, slat, 3, 1, pal('cloth_cool', 1));
+      }
+      box(x, y, w, h, timber);
+      box(x + 1, y + 1, w - 2, h - 2, lit ? ember : pal('roof', 0));
+      if (lit) {
+        box(x + 1, y + 2, w - 2, 2, gold);
+        box(x + 1, y + Math.floor(h / 2) + 1, w - 2, 2, gold);
+      }
+      box(cx, y + 1, 1, h - 2, timber);
+      box(x, y + Math.floor(h / 2), w, 1, timber);
+      box(x - 2, y - 2, w + 4, 2, chalk);
+      box(x - 2, y + h, w + 4, 2, mortar);
+      box(x - 2, y + h, w + 4, 1, chalk);
+    }
+
+    // Ground shadows lie under the rear eave and extend out from the left wing.
+    texture(img, slab, 25, 88, 78, 70);
+    polygon([[25, 88], [102, 88], [102, 106], [69, 106], [49, 101], [47, 123],
+      [38, 145], [25, 150]], (x, y) => shadowSlab.get(x - 25, y - 88).slice(0, 3));
+    box(49, 156, 30, 5, ink);
+    box(50, 156, 28, 2, limeShade);
+    box(50, 158, 28, 2, mortar);
+
+    // Rear range. The short shaded hips meet a long horizontal roll at the ridge.
+    whitewash(5, 41, 118, 55);
+    box(6, 43, 116, 3, pal('stone', 3));
+    polygon([[2, 42], [3, 32], [26, 12], [102, 12], [125, 32], [126, 42],
+      [123, 47], [5, 47]], ink);
+    polygon([[4, 41], [5, 33], [27, 14], [101, 14], [123, 33], [124, 41]], (x, y) => {
+      const hip = 15 + Math.floor((41 - y) * 0.44);
+      if (x === hip) return clay[5];
+      if (x === 127 - hip) return clay[2];
+      if (x > 127 - hip) return pan(y * 2, x - (127 - hip), true);
+      if (x < hip) return pan(y * 2, hip - x);
+      return pan(x, y - 14);
+    });
+    box(5, 41, 118, 2, clay[2]);
+    box(5, 43, 118, 2, clay[0]);
+    box(26, 12, 76, 4, clay[1]);
+    for (let x = 27; x < 101; x += 8) box(x, 12, Math.min(7, 102 - x), 2, clay[4]);
+    chimney(img, 87, 3, 23);
+    box(88, 23, 7, 1, limeShade);
+
+    casement(42, 60, 15, 19, true);
+    casement(86, 60, 15, 19, true);
+    box(54, 62, 20, 29, ink);
+    for (let x = 56; x < 73; x += 4) {
+      box(x, 64, 3, 26, timber);
+      box(x, 64, 1, 24, woodLight);
+    }
+    box(56, 71, 17, 2, oak[0]);
+    box(56, 83, 17, 2, oak[0]);
+    box(68, 77, 2, 2, ember);
+    box(51, 59, 26, 4, timber);
+    box(52, 59, 24, 1, woodLight);
+    box(52, 91, 24, 3, mortar);
+    box(53, 91, 22, 1, chalk);
+
+    // Wings share a section, mirrored around the courtyard. The inside walls
+    // descend from the low eaves to the paving, while the high edges face out.
+    for (const left of [true, false]) {
+      const mirror = (x) => left ? x : 127 - x;
+      const plane = (points, paint) => polygon(
+        points.map(([x, y]) => [left ? x : 128 - x, y]), paint);
+      const x = left ? 5 : 99;
+      plane([[24, 66], [36, 77], [36, 111], [30, 142], [24, 146]], left ? mortar : limeShade);
+      plane([[29, 79], [35, 82], [35, 114], [29, 139]], left ? pal('stone', 3) : ivory);
+      plane([[28, 135], [35, 111], [35, 118], [29, 145]], pal('stone', 1));
+      whitewash(x, 116, 24, 36);
+      plane([[5, 106], [29, 119], [29, 126], [5, 126]], ink);
+      plane([[6, 109], [27, 120], [27, 125], [6, 125]], left ? chalk : limeShade);
+      plane([[5, 53], [9, 48], [36, 69], [36, 74]], mortar);
+      plane([[2, 58], [9, 51], [36, 72], [33, 124], [3, 111]], ink);
+      plane([[4, 58], [9, 54], [34, 73], [31, 121], [4, 109]],
+        (px, y) => pan(y, mirror(px) - 3, left));
+      plane([[3, 108], [33, 121], [33, 125], [3, 112]], clay[0]);
+      plane([[4, 108], [32, 120], [32, 122], [4, 110]], left ? clay[3] : clay[4]);
+      plane([[4, 59], [6, 57], [6, 108], [4, 109]], left ? clay[3] : clay[5]);
+      casement(left ? 16 : 111, 128, 9, 12, left);
+    }
+
+    function plantedPot(x, y) {
+      oval(x + 2, y + 1, 8, 2, pal('stone', 3));
+      polygon([[x - 6, y - 10], [x + 7, y - 10], [x + 5, y], [x + 2, y + 2],
+        [x - 3, y + 2], [x - 5, y]], ink);
+      oval(x, y - 5, 5, 6, clay[2]);
+      box(x - 4, y - 8, 3, 7, clay[4]);
+      oval(x, y - 10, 7, 3, clay[0]);
+      box(x - 6, y - 12, 12, 2, clay[5]);
+      for (const [dx, dy, rx, ry] of [[-4, -15, 4, 3], [3, -16, 5, 3], [0, -19, 3, 4]]) {
+        oval(x + dx, y + dy, rx, ry, leaves[1]);
+        oval(x + dx - 1, y + dy - 1, rx - 1, 1, leaves[3]);
+      }
+    }
+
+    // A diagonal garden bench and glazed water jar leave the central route open.
+    polygon([[34, 112], [46, 102], [46, 110], [35, 121]], ink);
+    polygon([[35, 113], [45, 104], [45, 108], [35, 117]], timber);
+    polygon([[34, 118], [45, 109], [50, 112], [39, 122]], woodLight);
+    polygon([[34, 118], [39, 121], [50, 112], [50, 114], [39, 125], [34, 121]], timber);
+    box(37, 122, 2, 6, ink);
+    box(47, 115, 2, 5, ink);
+    plantedPot(48, 140);
+    oval(67, 134, 8, 3, pal('stone', 3));
+    oval(65, 129, 7, 8, ink);
+    oval(65, 129, 6, 7, pal('cloth_cool', 0));
+    oval(63, 127, 3, 5, pal('cloth_cool', 1));
+    box(61, 127, 2, 3, pal('cloth_cool', 2));
+    oval(65, 121, 5, 3, ink);
+    oval(65, 120, 4, 1, pal('cloth_cool', 2));
+
+    // Lemon tree in a raised bed. Its trunk and flagstones stay visible below the canopy.
+    oval(86, 133, 16, 6, pal('stone', 3));
+    oval(85, 131, 13, 7, pal('stone', 0));
+    oval(85, 129, 13, 6, mortar);
+    oval(85, 129, 10, 4, timber);
+    for (const [x, y] of [[77, 126], [73, 129], [78, 132], [85, 134], [93, 132], [97, 129]]) {
+      box(x, y, 3, 1, limeShade);
+    }
+    polygon([[79, 130], [83, 126], [84, 108], [78, 101], [81, 98], [87, 108],
+      [92, 101], [94, 102], [88, 114], [87, 126], [91, 130], [86, 129]], ink);
+    polygon([[82, 128], [85, 125], [85, 110], [88, 109], [86, 126], [88, 128]], woodLight);
+    for (const [x, y, rx, ry] of [[85, 92, 15, 13], [76, 95, 10, 10], [95, 95, 9, 10],
+      [84, 102, 13, 10], [94, 103, 8, 7]]) oval(x, y, rx, ry, leaves[0]);
+    for (const [x, y, rx, ry] of [[85, 92, 14, 12], [76, 94, 9, 9], [94, 94, 9, 8],
+      [83, 101, 12, 9], [94, 102, 7, 7]]) oval(x, y, rx, ry, leaves[1]);
+    for (const [x, y, rx, ry] of [[81, 88, 9, 6], [74, 93, 6, 5], [91, 89, 8, 5],
+      [81, 99, 8, 5], [94, 97, 6, 4], [91, 105, 5, 2]]) oval(x, y, rx, ry, leaves[2]);
+    for (const [x, y, w] of [[77, 84, 7], [87, 85, 5], [72, 90, 5], [80, 93, 5],
+      [91, 91, 5], [74, 98, 4], [86, 99, 4], [95, 95, 3], [81, 105, 4]]) {
+      box(x, y, w, 2, leaves[3]);
+      box(x + 1, y, 2, 1, leaves[4]);
+    }
+    for (const [x, y] of [[75, 94], [86, 88], [96, 100], [86, 104], [80, 100]]) {
+      box(x, y, 3, 3, timber);
+      box(x, y, 2, 2, ember);
+      box(x, y, 1, 1, gold);
+    }
+    plantedPot(94, 145);
+
+    // Low street wall, with the open leaves turned back into the courtyard.
+    for (const [x, w] of [[4, 46], [78, 46]]) {
+      whitewash(x, 148, w, 12);
+      box(x + 1, 153, w - 2, 4, ivory);
+      box(x - 1, 146, w + 2, 6, ink);
+      for (let dx = 0; dx < w; dx++) {
+        for (let dy = 0; dy < 4; dy++) img.set(x + dx, 147 + dy, ...pan(dx, dy));
+      }
+    }
+    for (const left of [true, false]) {
+      const side = (x) => left ? x : 127 - x;
+      const points = [[42, 137], [50, 143], [50, 158], [42, 150]];
+      polygon(points.map(([x, y]) => [side(x), y]), ink);
+      for (let i = 0; i < 6; i++) {
+        box(side(43 + i), 139 + i, 1, 11, i % 2 ? timber : woodLight);
+        box(side(43 + i), 146 + i, 1, 2, clay[0]);
+      }
+      const x = left ? 46 : 75;
+      whitewash(x, 139, 7, 21);
+      box(x - 2, 137, 11, 5, ink);
+      box(x - 1, 137, 9, 2, clay[4]);
+      box(x - 1, 139, 9, 1, clay[2]);
+    }
+    box(77, 142, 3, 3, ink);
+    box(75, 145, 7, 7, ink);
+    box(76, 146, 5, 4, ember);
+    box(77, 146, 2, 3, gold);
+
     save('courtyard_house', img, 4, 3, 0, 64, [1, 2], [
-      [STONE, 'Jagged Stone Walls', 'recoloured flagstones'],
-      [PLASTER, 'Grainy Plain Wall', 'whitewashed walls and recoloured flat roofs'],
-      [WINDOWS, 'Brick House A', 'small inset casements'],
+      [STONE, 'Jagged Stone Walls', 'recoloured flagstones, foundation and chimney masonry'],
     ]);
   }
 

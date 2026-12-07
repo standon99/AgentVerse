@@ -101,7 +101,7 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
   hut: home(3),
   cottage: home(2),
   house: home(5),
-  courtyard_house: home(1),
+  courtyard_house: home(3),
   townhouse: home(4),
   town_hall: onStreet(5),
   tavern: onStreet(4),

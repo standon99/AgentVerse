@@ -25858,7 +25858,7 @@
    "file": "world/town/courtyard_house.png",
    "size": [
     128,
-    112
+    162
    ],
    "origin": "derived",
    "kind": "courtyard_house",
@@ -25868,9 +25868,9 @@
    ],
    "anchor": [
     16,
-    112
+    162
    ],
-   "sortY": 111,
+   "sortY": 161,
    "footprint": [
     [
      0,
@@ -25923,7 +25923,7 @@
    ],
    "door": [
     64,
-    112
+    162
    ],
    "entrance": [
     [
@@ -46233,42 +46233,7 @@
       "https://opengameart.org/content/lpc-interior-castle-tiles",
       "https://github.com/ElizaWy/LPC"
      ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: recoloured flagstones"
-    },
-    {
-     "source": "lpc-revised/Structure/Walls/Grainy Plain Wall.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://opengameart.org/content/lpc-arabic-elements",
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Grainy Plain Wall\" in Structure/Walls/Credits.txt / modified for Agent Village: whitewashed walls and recoloured flat roofs"
-    },
-    {
-     "source": "lpc-revised/Structure/Structures/Brick House A.png",
-     "authors": [
-      "Lanea Zimmerman (Sharm)",
-      "Eliza Wyatt (DeathsDarling)"
-     ],
-     "licensesOffered": [
-      "OGA-BY 3.0"
-     ],
-     "usedUnder": [
-      "OGA-BY 3.0"
-     ],
-     "urls": [
-      "https://github.com/ElizaWy/LPC"
-     ],
-     "notes": "credit entry \"Brick House A\" in Structure/Structures/Credits.txt / modified for Agent Village: small inset casements"
+     "notes": "Original by Lanea Zimmerman. Recolors by Eliza Wyatt. / credit entry \"Jagged Stone Walls\" in Structure/Walls/Credits.txt / modified for Agent Village: recoloured flagstones, foundation and chimney masonry"
     },
     {
      "authors": [

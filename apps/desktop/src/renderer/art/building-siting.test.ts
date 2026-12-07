@@ -18,6 +18,7 @@ it('matches stock building siting rows to the height above the sprite footprint'
     expect(sprite, id).toBeDefined();
     const { anchor, footprintSize } = sprite!;
     const rise = Math.ceil((anchor[1] - footprintSize[1] * 32) / 32);
+    if (id === 'courtyard_house') expect(rise).toBe(3);
     checked.push(id);
     expect(besideRoad.rise, id).toBe(rise);
     expect(rules.find((rule) => rule.type === 'back_clear')?.rows, id).toBe(rise);
