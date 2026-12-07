@@ -172,6 +172,22 @@ describe('Camera', () => {
 });
 
 describe('Camera glide and fling', () => {
+  it('centres a point in the area beside an open panel without changing zoom', () => {
+    const camera = new Camera(2);
+    const point = { x: 400, y: 250 };
+    camera.glideToCentre(point, 400, 300, 1000, true);
+    expect(camera.centring).toBe(true);
+    camera.advance(1000 + ZOOM_GLIDE_MS / 2);
+    expect(camera.worldToScreen(point).x).toBeGreaterThan(200);
+    camera.advance(1000 + ZOOM_GLIDE_MS);
+    expect(camera.worldToScreen(point)).toEqual({ x: 200, y: 150 });
+    expect(camera.zoom).toBe(2);
+    expect(camera.centring).toBe(false);
+    camera.glideToCentre(point, 600, 300, 2000, false);
+    expect(camera.worldToScreen(point)).toEqual({ x: 300, y: 150 });
+    expect(camera.animating).toBe(false);
+  });
+
   it('eases to the goal around the cursor and then rests', () => {
     const camera = new Camera(2);
     camera.centerOn({ x: 0, y: 0 }, 800, 600);

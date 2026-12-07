@@ -259,7 +259,7 @@ p {
 /* ---- Notice banner and preview tag ---- */
 .notice-banner {
   position: absolute;
-  top: var(--u6);
+  top: var(--search-bottom, var(--u6));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1148,6 +1148,128 @@ p {
 .sky-indicator canvas {
   display: block;
   image-rendering: pixelated;
+}
+
+/* ---- Village search ---- */
+#overlay > .village-search {
+  position: absolute;
+  z-index: 25;
+}
+
+.village-search .button {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  height: var(--search-height, 32px);
+  width: 100%;
+  margin: var(--u1) 0;
+}
+
+.village-search .village-search-toggle {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.village-search-field:focus-within {
+  outline: var(--u1) solid var(--c-focus);
+  outline-offset: var(--u1);
+}
+
+.pixel-ui .village-search-field input {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.village-search-field input::placeholder {
+  color: var(--c-muted);
+}
+
+.village-search-glyph {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  clip-path: polygon(2px 0, 8px 0, 8px 2px, 10px 2px, 10px 8px, 13px 11px, 13px 13px,
+    11px 13px, 8px 10px, 2px 10px, 2px 8px, 0 8px, 0 2px, 2px 2px,
+    2px 8px, 8px 8px, 8px 2px, 2px 2px);
+}
+
+.village-search-results {
+  position: absolute;
+  top: calc(100% + var(--u2));
+  right: 0;
+  width: max(100%, 260px);
+  max-height: min(480px, 68vh);
+  overflow-y: auto;
+  background: var(--c-paper);
+  box-shadow: var(--frame-paper);
+}
+
+.village-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-bottom: var(--u1) solid var(--c-paper-deep);
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.village-search-row[aria-selected='true'] {
+  background: var(--c-paper-deep);
+  box-shadow: inset var(--u2) 0 var(--c-accent);
+}
+
+.village-search-portrait {
+  padding: var(--u1);
+}
+
+.village-search-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+}
+
+.village-search-name {
+  font-family: var(--font-display);
+}
+
+.village-search-name,
+.village-search-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.village-search-chat {
+  display: flex;
+  gap: var(--u2);
+  white-space: nowrap;
+}
+
+.village-search-empty {
+  padding: var(--u4);
+}
+
+.search-match {
+  background: var(--c-gold-hi);
+  color: var(--c-ink);
+  font-weight: bold;
 }
 
 /* ---- Game mode and resources ---- */

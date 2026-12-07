@@ -156,6 +156,8 @@ async function main(): Promise<void> {
     commands,
     pointer,
     bubbleLayer: overlay,
+    corner,
+    portrait: portraitPainter(art.looks, HEAD_PORTRAIT),
     conversation: new ConversationBubble(overlay, state, commands, new InlineTextEntry()),
     menu,
     wakePopup: new WakePopup(panels, portraitPainter(art.looks)),

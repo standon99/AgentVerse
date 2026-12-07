@@ -53,7 +53,7 @@ export class DomKeySource implements KeySource {
   }
 }
 
-function isEditable(target: EventTarget | null): boolean {
+export function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }

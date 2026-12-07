@@ -475,7 +475,7 @@ export class SimulatedBridge implements AppBridge {
 
   /** Puts a saved villager in the store before the controller loads it. */
   private async seedScenario(store: InMemoryVillageStore, scenario: Scenario): Promise<void> {
-    const seeded: readonly Scenario[] = ['dormant', 'dormant-old', 'dormant-long', 'claude-no-key', 'long-history'];
+    const seeded: readonly Scenario[] = ['dormant', 'dormant-old', 'dormant-long', 'claude-no-key', 'long-history', 'town'];
     if (!seeded.includes(scenario)) {
       return;
     }
@@ -498,6 +498,14 @@ export class SimulatedBridge implements AppBridge {
       scenario === 'long-history' || scenario === 'dormant-long' ? longHistory(now) : scenario === 'claude-no-key' ? [] : shortHistory(lastActive);
     if (journal.length > 0) {
       await store.appendJournal(id, journal);
+    }
+    if (scenario === 'town') {
+      const mossId = 'moss';
+      await store.saveProfile({ ...profile, id: mossId, name: 'Moss', workspaceDir: '/simulated/villagers/moss/workspace' });
+      await store.appendJournal(mossId, [
+        { id: 'seed-town-1', at: lastActive, role: 'user', text: 'Can you review the release checklist?' },
+        { id: 'seed-town-2', at: lastActive, role: 'assistant', text: 'The release checklist looks good. I added a reminder to test the bridge.' },
+      ]);
     }
   }
 

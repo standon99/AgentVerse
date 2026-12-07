@@ -13,12 +13,13 @@ import type { VillageArt } from '../art/village-art.js';
 import type { AtlasFrame } from '../art/world-sprites.js';
 import { MIN_ZOOM, type Camera } from '../game/camera.js';
 import type { WorldState } from '../game/world-state.js';
-import { TILE_PX, tileCentre, type Vec2 } from '../game/world-geometry.js';
+import { TILE_PX, VILLAGER_BODY, tileCentre, type Vec2 } from '../game/world-geometry.js';
 import { EditorLayer } from './editor-layer.js';
 import type { Ambience } from '../game/performance.js';
 import { Ghosts } from './ghosts.js';
 import { LampLights } from './lamp-lights.js';
 import { MARKER_OLD, MARKER_SLEEP, MARKER_TARGET } from './markers.js';
+import { SearchMarkers } from './search-markers.js';
 import { TallTrees } from './tall-trees.js';
 import { TerrainLayer } from './terrain-layer.js';
 import { WaterShimmer } from './water-shimmer.js';
@@ -264,7 +265,8 @@ export class VillageScene {
     this.targetRing.visible = false;
     this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.shadows, this.sorted, this.editor.above, this.markers);
     this.textureSprite.visible = false;
-    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay);
+    this.searchMarkers = new SearchMarkers(getComputedStyle(document.documentElement));
+    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay, this.searchMarkers.container);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
       tiles: (changed) => {
@@ -307,6 +309,21 @@ export class VillageScene {
   /** The world's size in pixels, for keeping the camera over it. */
   get worldPixels(): { width: number; height: number } {
     return { width: this.state.width * TILE_PX, height: this.state.height * TILE_PX };
+  }
+
+  readonly searchMarkers: SearchMarkers;
+
+  /** The drawn body and its status markers, in world pixels. */
+  searchAnchors(id: VillagerId): { head: Vec2; feet: Vec2 } | undefined {
+    const sprites = this.villagers.get(id);
+    if (!sprites?.body.visible) return undefined;
+    const { body, shadow, sleep, old } = sprites;
+    const headY = Math.min(
+      body.y - VILLAGER_BODY.height,
+      sleep.visible ? sleep.y - sleep.height : Infinity,
+      old.visible ? old.y - old.height : Infinity,
+    );
+    return { head: { x: body.x, y: headY }, feet: { x: body.x, y: shadow.y } };
   }
 
   /** Adds and removes villager sprites so there is exactly one set per id. */

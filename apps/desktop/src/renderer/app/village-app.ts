@@ -37,6 +37,8 @@ import type { InlineConfirm } from '../ui/inline-confirm.js';
 import type { SettingsPanel } from '../ui/settings-panel.js';
 import type { ShareBubble } from '../ui/share-bubble.js';
 import { shareChoices } from '../ui/share-choices.js';
+import { SearchBar } from '../ui/search-bar.js';
+import type { SearchResult } from '../ui/search-model.js';
 import { SpeechBubble } from '../ui/speech-bubble.js';
 import type { Toasts } from '../ui/toast.js';
 import type { WakePopup } from '../ui/wake-popup.js';
@@ -125,6 +127,8 @@ export interface VillageAppDeps {
   readonly pointer: PointerSource;
   /** Layer for the passive per-villager speech bubbles. */
   readonly bubbleLayer: HTMLElement;
+  readonly corner: HTMLElement;
+  readonly portrait: (view: VillagerView) => HTMLElement;
   readonly conversation: ConversationBubble;
   readonly menu: ContextMenu;
   readonly wakePopup: WakePopup;
@@ -187,9 +191,13 @@ export class VillageApp implements HitTester {
   private settle: { readonly featureId: string; readonly glide: SteppedGlide } | undefined;
   /** What a hovered subagent ghost is doing. */
   private readonly ghostCard: GhostCard;
+  private readonly search: SearchBar;
+  private searchDestination: VillagerId | undefined;
 
   constructor(private readonly deps: VillageAppDeps) {
     this.ghostCard = new GhostCard(deps.bubbleLayer);
+    this.search = new SearchBar(deps.bubbleLayer, deps.corner, deps.state, deps.portrait,
+      (result) => this.pickSearchResult(result), () => deps.chat.clearMatch());
     const { scene } = deps;
     const { manifest, sprites } = scene['art'];
     scene.ghosts.useStrip(sprites.effect('subagent_ghost').map((frame) => scene['atlasTexture'](frame)), manifest.effects.subagent_ghost?.frameMs ?? 220);
@@ -216,6 +224,8 @@ export class VillageApp implements HitTester {
       down: () => {
         this.lastInputAt = deps.localNow();
         // A press on the map catches a map that is still coasting.
+        this.searchDestination = undefined;
+        this.camera.cancelCentreGlide();
         this.camera.halt();
       },
     });
@@ -287,6 +297,17 @@ export class VillageApp implements HitTester {
       fogWorld: { width: map.width, height: map.height, offsetY: this.camera.originY },
     };
     scene.drawSky(deltaMs, world.weather, world.dayPhase, weatherAmbience);
+    const { search } = this;
+    scene.searchMarkers.draw(search.matches, search.hovered, search.selected, this.camera.zoom, localNow, ambience.reducedMotion, (id) => {
+      const anchors = scene.searchAnchors(id);
+      if (!anchors) return undefined;
+      const bubble = talking === id ? conversation.element : this.slots.get(id)?.bubble.element;
+      return {
+        head: this.camera.worldToScreen(anchors.head),
+        feet: this.camera.worldToScreen(anchors.feet),
+        overlayTop: bubble && !bubble.hidden && !bubble.classList.contains('below') ? bubble.getBoundingClientRect().top : undefined,
+      };
+    });
     scene.render();
   }
 
@@ -826,6 +847,18 @@ export class VillageApp implements HitTester {
     }
   }
 
+  private pickSearchResult(result: SearchResult): void {
+    if (result.chat) {
+      this.deps.commands.execute('villager.openChat', { villagerId: result.id });
+      this.deps.chat.revealMatch(result.chat.messageId, result.chat.messageRange);
+    } else {
+      this.closeTransientUi();
+      this.closeSidePanels();
+    }
+    this.lastInputAt = this.deps.localNow();
+    this.searchDestination = result.id;
+  }
+
   private updateCamera(viewport: { width: number; height: number }, open: { width: number; height: number }, mapWidth: number): void {
     if (viewport.width <= 0 || viewport.height <= 0) {
       return;
@@ -835,6 +868,17 @@ export class VillageApp implements HitTester {
       this.camera.centerOn(feetPixel(centre.x, centre.y), viewport.width, viewport.height);
       this.centred = true;
     }
+    if (this.searchDestination) {
+      const track = this.search.selected === this.searchDestination ? this.deps.world.villager(this.searchDestination) : undefined;
+      const sample = track?.motion.sample(this.deps.world.simNow());
+      if (sample || this.search.selected !== this.searchDestination) this.searchDestination = undefined;
+      if (sample) {
+        this.camera.glideToCentre(feetPixel(sample.x, sample.y), open.width || viewport.width, viewport.height,
+          this.deps.localNow(), !this.deps.reducedMotion());
+        return;
+      }
+    }
+    if (this.camera.centring) return;
     // Keep the villager the user is talking to on screen and out from under a side panel.
     const focus = this.deps.conversation.openFor ?? this.deps.chat.openFor;
     const focusSlot = focus ? this.slots.get(focus) : undefined;

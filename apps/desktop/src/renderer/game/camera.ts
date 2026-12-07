@@ -30,6 +30,7 @@ interface Glide {
   screenX: number;
   screenY: number;
   readonly fromZoom: number;
+  readonly fromScreen?: ScreenPoint;
   readonly startMs: number;
 }
 
@@ -74,6 +75,11 @@ export class Camera {
     return this.glide !== undefined || this.settleAt !== undefined || this.flingVx !== 0 || this.flingVy !== 0;
   }
 
+  /** Whether a point is gliding into the centre of the view. */
+  get centring(): boolean {
+    return this.glide?.fromScreen !== undefined;
+  }
+
   /** The zoom the camera is heading for (the current one when still). */
   get targetZoom(): number {
     return this.goalZoom;
@@ -115,6 +121,26 @@ export class Camera {
     this.offsetX = Math.round(viewportWidth / 2 - world.x * this.zoomLevel);
     this.offsetY = Math.round(viewportHeight / 2 - world.y * this.zoomLevel);
     this.clampPosition();
+  }
+
+  /** Glides a point to the centre of the available viewport at the current zoom. */
+  glideToCentre(world: Vec2, width: number, height: number, nowMs: number, smooth: boolean): void {
+    if (!smooth) {
+      this.centerOn(world, width, height);
+      return;
+    }
+    this.stopFling();
+    this.settleAt = undefined;
+    this.goalZoom = this.zoomLevel;
+    this.glide = {
+      worldX: world.x, worldY: world.y, screenX: width / 2, screenY: height / 2,
+      fromScreen: this.worldToScreen(world), fromZoom: this.zoomLevel, startMs: nowMs,
+    };
+  }
+
+  /** Cancels a centre glide when the user starts to pan. */
+  cancelCentreGlide(): void {
+    if (this.glide?.fromScreen) this.glide = undefined;
   }
 
   /**
@@ -199,8 +225,10 @@ export class Camera {
       const eased = 1 - (1 - t) * (1 - t) * (1 - t);
       const zoom = t >= 1 ? this.goalZoom : glide.fromZoom + (this.goalZoom - glide.fromZoom) * eased;
       this.zoomLevel = zoom;
-      this.offsetX = Math.round(glide.screenX - glide.worldX * zoom);
-      this.offsetY = Math.round(glide.screenY - glide.worldY * zoom);
+      const x = glide.fromScreen ? glide.fromScreen.x + (glide.screenX - glide.fromScreen.x) * eased : glide.screenX;
+      const y = glide.fromScreen ? glide.fromScreen.y + (glide.screenY - glide.fromScreen.y) * eased : glide.screenY;
+      this.offsetX = Math.round(x - glide.worldX * zoom);
+      this.offsetY = Math.round(y - glide.worldY * zoom);
       this.clampPosition();
       if (t >= 1) this.glide = undefined;
     }
@@ -253,7 +281,7 @@ export class Camera {
     if (dx !== 0) this.offsetX = Math.round(x + dx);
     if (dy !== 0) this.offsetY = Math.round(y + dy);
     this.clampPosition();
-    if (this.glide) {
+    if (this.glide && !this.glide.fromScreen) {
       // Carry only the pan the map had room for into the rest of the glide.
       this.glide.screenX += this.offsetX - x;
       this.glide.screenY += this.offsetY - y;

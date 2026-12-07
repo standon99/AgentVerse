@@ -4,6 +4,7 @@ import type { VillageCommands } from '../input/commands.js';
 import type { VillageState } from '../game/village-state.js';
 import { ConversationView, conversationContent } from './conversation-view.js';
 import { button, el } from './dom.js';
+import type { MatchRange } from './search-model.js';
 import { SidePanel } from './side-panel.js';
 
 const ACTIVITY_TEXT: Record<VillagerActivity, string> = {
@@ -60,6 +61,7 @@ export class ChatPanel {
     });
     this.panel.onClose(() => {
       this.villagerId = undefined;
+      this.conversation.clearMatch();
     });
     state.subscribe(() => this.update());
   }
@@ -89,6 +91,14 @@ export class ChatPanel {
     this.update();
     this.conversation.scrollToLatest();
     this.prompt.focus();
+  }
+
+  revealMatch(messageId: string, range: MatchRange): void {
+    this.conversation.revealMatch(messageId, range);
+  }
+
+  clearMatch(): void {
+    this.conversation.clearMatch();
   }
 
   focusPrompt(): void {
