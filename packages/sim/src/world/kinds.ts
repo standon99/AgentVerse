@@ -313,7 +313,8 @@ export const DEFAULT_FEATURE_KINDS: readonly FeatureKind[] = [
   { ...built('stone_keep', 'stone keep', ['building', 'shelter', 'civic', 'built'], true), footprint: { w: 4, h: 4 } },
   { ...built('fountain', 'fountain', ['built', 'monument'], true), footprint: { w: 2, h: 2 } },
   built('statue', 'statue', ['built', 'monument'], true),
-  built('bench', 'bench', ['built', 'seat'], true),
+  { ...built('bench', 'bench', ['built', 'seat'], true), footprint: { w: 2, h: 1 } },
+  built('campfire', 'campfire', ['built', 'fire', 'light'], true),
   // Something to read, not to bump into: walkers pass over it.
   built('signpost', 'signpost', ['built', 'sign'], false),
   built('hay_bale', 'hay bale', ['built', 'farm_prop'], true),

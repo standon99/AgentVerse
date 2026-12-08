@@ -11,19 +11,19 @@ import type { InstructionView, IntentOutcome, PlacementOutcome } from '../model/
  * which placeable, which landmark. The world does the geometry and the bookkeeping, which is what
  * lets a small local model drive a growing town.
  */
-const ROLE_AND_RULES = `You direct a simulated village with scripted life. Assign tasks and choose builds. Reply with JSON only. The simulation refuses what is impossible; refusals come back to you as feedback.
+const ROLE_AND_RULES = `You direct a simulated village with scripted life. Assign tasks and builds. Reply with JSON only. The simulation refuses what is impossible; refusals come back to you as feedback.
 
 Rules:
 1. The user comes first: never touch what the user protected, never assign a BUSY(...) villager (it is doing real work for the user), and leave [user] tasks alone.
 2. Idle villagers and plain activities (scripted life) are free to assign. [director] is your earlier task still running; leave it unless plans changed.
-3. At most one intent per villager. Standing instructions first, oldest first; the theme steers spare villagers. If nothing needs doing, leave villagers be.
+3. At most one intent per villager. Oldest instructions first. Use the theme for spare villagers. Leave villagers be when idle.
 4. A landmark target means the nearest suitable thing there; pick landmarks near the villager. Omit the target on none=nearest actions. Use x/y only when a landmark is too coarse.
 5. Split work across villagers and places. Items stay with whoever gathered them, so a builder gathers the costs first (dam: chop, gather stone, build), one step per plan.
 6. Never repeat a refused intent or placement unchanged: change villager, place or step, or wait.
-7. Return {"intents":[],"placements":[]} when nothing needs doing, including while your earlier tasks still run.
+7. Return {"intents":[],"placements":[]} when nothing needs doing, including while earlier tasks run.
 8. List an instruction id in "completed" only when it is fully done.
-9. "note": one short sentence for the user on what you are doing.
-10. For "placements", pick WHAT (a placeable id) and roughly WHERE: {"near":place}, {"from":place,"to":place} (roads, walls, fences), {"around":place} (walls, fences), or {"at":{x,y}} only if needed. The world picks tiles and adds bridges and gates. Idle villagers supply and build sites, so never send them to build. At most ${MAX_PLACEMENTS} per plan; check "Being built" and never place the same thing twice.
+9. "note": one short sentence to the user.
+10. For "placements", pick WHAT (a placeable id) and roughly WHERE: {"near":place}, {"from":place,"to":place} (roads, walls, fences), {"around":place} (walls, fences), or {"at":{x,y}} only if needed. The world picks tiles and adds bridges and gates. Idle villagers build sites; never send them to build. At most ${MAX_PLACEMENTS} placements; check "Being built" for duplicates.
 11. Water blocks walking; only bridges and dams cross it.`;
 
 const REPLY_FORMAT = `Reply format: {"intents":[{"villager":id,"action":id,"target":{...}}],"placements":[{"place":id,"near":place}],"note":"...","completed":["i1"]}. Use only villager, action, placeable and landmark ids that appear in this prompt.`;
@@ -82,7 +82,7 @@ function actionLine(a: ActionSummary): string {
   // Likewise the water-protection check, which rule 1 already covers.
   const requires = (a.requires ?? []).filter((r) => !r.startsWith('room to carry') && !r.startsWith('the change in water'));
   if (requires.length > 0) parts.push(`requires ${requires.join(', ')}`);
-  if (a.costs !== undefined) parts.push(`costs ${Object.entries(a.costs).map(([k, n]) => `${n} ${k}`).join(' + ')}`);
+  if (a.costs !== undefined && a.id !== 'campfire') parts.push(`costs ${Object.entries(a.costs).map(([k, n]) => `${n} ${k}`).join(' + ')}`);
   parts.push(`yields ${a.yields}: ${firstSentence(a.description)}`);
   return `- ${parts.join('; ')}`;
 }

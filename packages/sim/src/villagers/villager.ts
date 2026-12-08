@@ -13,6 +13,8 @@ export const NEED_DRIFT_PER_SECOND: Readonly<Needs> = { energy: -0.05, social: -
 
 /** What an intent's target resolved to, in a form that survives a snapshot. */
 export interface TaskTarget {
+  readonly seat?: number;
+  readonly temporaryFire?: true;
   readonly kind: 'none' | 'tile' | 'feature' | 'landmark' | 'villager';
   /** The tile acted on, or null for actions done on the spot. */
   readonly focus: Point | null;
@@ -32,11 +34,12 @@ export interface Task {
   readonly intentId: string;
   readonly actionId: string;
   readonly source: IntentSource;
-  readonly target: TaskTarget;
+  target: TaskTarget;
   phase: 'walking' | 'performing';
   /** Tiles the villager may stand on to perform; empty means "where it already is". */
   goals: Point[];
   performEndsAtMs: number | null;
+  performStartedAtMs?: number;
   /** The other half of a two-villager action (chat partner); its task ends with this one. */
   linkedVillagerId: string | null;
   replans: number;

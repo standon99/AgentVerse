@@ -89,6 +89,7 @@ const BUILT_IN_ACTIONS: ActionClips = {
   fish: { animation: 'tool_rod', tool: 'tool.fishing_rod' },
   build: { animation: 'tool_hammer', tool: 'tool.hammer' },
   rest: { animation: 'sit', tool: null },
+  sit_bench: { animation: 'sit', tool: null, pose: 2 },
   celebrate: { animation: 'hop', tool: null },
 };
 
@@ -104,7 +105,7 @@ const BODY_BY_TAG: Readonly<Record<string, Clip>> = {
   sit: SIT,
   sleep: SIT,
   eat: SIT,
-  campfire: SIT,
+  campfire: { ...SIT, pose: 1 },
   talk: EMOTE,
 };
 
@@ -240,9 +241,9 @@ export class PoseSwitcher {
   private frameMs = 0;
 
   /** Adjusts `pose` in place to what should actually be drawn at `nowMs`. */
-  apply(pose: PoseChoice, animations: Readonly<Record<string, GameAnimation>>, nowMs: number): void {
+  apply(pose: PoseChoice, animations: Readonly<Record<string, GameAnimation>>, nowMs: number, immediate = false): void {
     const changed = pose.animation !== this.animation || pose.tool !== this.tool || (pose.prop ?? null) !== this.prop;
-    if (changed && this.frame >= 0 && pose.animation !== 'walk' && nowMs - this.frameSinceMs < Math.min(this.frameMs, POSE_HOLD_MAX_MS) && nowMs >= this.frameSinceMs) {
+    if (!immediate && changed && this.frame >= 0 && pose.animation !== 'walk' && nowMs - this.frameSinceMs < Math.min(this.frameMs, POSE_HOLD_MAX_MS) && nowMs >= this.frameSinceMs) {
       // Still inside the old frame: keep drawing it.
       pose.animation = this.animation;
       pose.tool = this.tool;

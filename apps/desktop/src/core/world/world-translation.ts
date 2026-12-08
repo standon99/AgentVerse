@@ -179,9 +179,10 @@ export function worldVillagers(world: World): WorldVillager[] {
         action = {
           actionId: task.actionId,
           animation: definition.animation,
-          startMs: task.performEndsAtMs - definition.durationMs,
-          durationMs: definition.durationMs,
-          facing: view.facing,
+          startMs: task.performStartedAtMs ?? task.performEndsAtMs - definition.durationMs,
+          durationMs: task.performStartedAtMs === undefined ? definition.durationMs : task.performEndsAtMs - task.performStartedAtMs,
+          facing: task.actionId === 'sit_bench' ? 's' : view.facing,
+          ...(task.target.seat !== undefined ? { seat: task.target.seat } : {}),
           target: task.target.focus ? { x: task.target.focus.x, y: task.target.focus.y } : null,
         };
       }
@@ -239,6 +240,7 @@ export function translateEvent(
             startMs: event.timeMs,
             durationMs: event.durationMs,
             facing: event.facing,
+            ...(event.seat !== undefined ? { seat: event.seat } : {}),
             target: event.target ? { x: event.target.x, y: event.target.y } : null,
           },
         },

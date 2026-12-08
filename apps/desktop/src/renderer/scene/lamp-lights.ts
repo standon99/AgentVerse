@@ -13,14 +13,22 @@ export class LampLights {
     this.container.visible = false;
   }
 
-  add(id: string, x: number, y: number): void {
+  add(id: string, x: number, y: number, scaleX = 1, scaleY = scaleX): void {
     this.remove(id);
     const sprite = new Sprite(this.glow);
     sprite.anchor.set(0.5);
     sprite.blendMode = 'add';
     sprite.position.set(x, y);
+    sprite.scale.set(scaleX, scaleY);
     this.container.addChild(sprite);
     this.glows.set(id, sprite);
+  }
+
+  setGlow(id: string, level: number): void {
+    const sprite = this.glows.get(id);
+    if (!sprite) return;
+    sprite.visible = level > 0;
+    sprite.alpha = level;
   }
 
   remove(id: string): void {

@@ -110,9 +110,9 @@ export interface ActionDefinition {
   readonly durationMaxMs?: number;
   /**
    * Only one villager at a time: `target` reserves the target feature (one on a bench), `stand`
-   * the tile it is performed from (one per side of a well).
+   * the tile it is performed from (one per side of a well), or a seat along a bench.
    */
-  readonly exclusive?: 'target' | 'stand';
+  readonly exclusive?: 'target' | 'stand' | 'seat';
   /** For two-villager actions: the internal action the target villager performs meanwhile. */
   readonly partnerAction?: string;
   /** The action the same villager attempts next near the completed task. */

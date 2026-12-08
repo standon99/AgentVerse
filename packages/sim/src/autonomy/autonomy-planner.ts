@@ -1,5 +1,6 @@
 import { chebyshev } from '../core/geometry.js';
 import { hasTag } from '../world/kinds.js';
+import { nearbyCampfires } from '../actions/campfires.js';
 import type { Intent, IntentResult, IntentTarget } from '../actions/action-types.js';
 import type { SimServices } from '../actions/sim-services.js';
 import type { Villager } from '../villagers/villager.js';
@@ -116,7 +117,7 @@ export const DEFAULT_AUTONOMY_OPTIONS: readonly AutonomyOption[] = [
   { actionId: 'forage', score: () => 6 },
   { actionId: 'clear_stump', score: (v) => (v.count('wood') < 10 ? 3 : 0) },
   // Spare wood goes on the fire, so woodcutting never stalls on full arms.
-  { actionId: 'campfire', score: (v, c) => (v.count('wood') >= 6 && !c.siteNeeds.has('wood') && c.sim.weather.effects.firesAllowed ? (c.sim.clock.phase === 'day' ? 12 : 35) : 0) },
+  { actionId: 'campfire', score: (v, c) => (c.sim.weather.effects.firesAllowed && ((c.present.has('fire') && nearbyCampfires(c.sim, v).length > 0) || (v.count('wood') >= 6 && !c.siteNeeds.has('wood'))) ? (c.sim.clock.phase === 'dusk' || c.sim.clock.phase === 'night' ? 35 : 12) : 0) },
   { actionId: 'celebrate', score: (v) => (v.needs.social > 80 ? 4 : 1) },
 ];
 

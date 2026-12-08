@@ -56,6 +56,7 @@ export type SimEvent =
       readonly durationMs: number;
       readonly facing: Direction;
       readonly target: Point | null;
+      readonly seat?: number;
     }
   | {
       readonly type: 'actionFinished';

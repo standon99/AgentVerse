@@ -88,7 +88,7 @@ const withDoorstep = (requirements: readonly SitingRequirement[] = []): readonly
 const standingPieces: readonly string[] = [
   'cottage', 'house', 'courtyard_house',
   'hut', 'townhouse', 'town_hall', 'tavern', 'shop', 'workshop', 'storehouse', 'watchtower', 'stone_keep', 'quarry', 'mine',
-  'signpost', 'lamp_post', 'bench', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
+  'signpost', 'lamp_post', 'bench', 'campfire', 'well', 'fountain', 'statue', 'hay_bale', 'cart', 'wagon', 'market_stall',
   'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow',
 ];
 /** The same from the building's side: it is not put where something already stands on what would be its doorstep. */
@@ -125,6 +125,10 @@ const ownSiting: Readonly<Record<string, readonly SitingRequirement[]>> = {
     recommend({ type: 'away_from_feature', kinds: ['signpost'], atLeast: 6 }, 9, 'should not stand by another signpost'),
   ],
   lamp_post: [besideRoad(1, 7, 'belongs beside a road'), recommend({ type: 'away_from_feature', kinds: ['lamp_post'], atLeast: 3 }, 3, 'should not crowd another lamp')],
+  campfire: [
+    { ...recommend({ type: 'near_ground', grounds: ['grass', 'meadow', 'dirt', 'sand', 'stone'], within: 0 }, 4, 'belongs on open ground'), quiet: true },
+    { ...recommend({ type: 'away_from_feature', kinds: [...entrances, 'market_stall', 'tree', 'young_tree', 'sapling', 'crop_seedling', 'crop_growing', 'crop_ripe'], atLeast: 2 }, 6, 'should have a tile of clearance from buildings, trees and crops'), quiet: true },
+  ],
   bench: [besideRoad(1, 4, 'is better beside a road or a square')],
   well: [recommend({ type: 'near_feature', kinds: houses, within: 6 }, 5, 'should be near the houses it serves')],
   fountain: [squareRoad],
@@ -255,7 +259,8 @@ const stockPlaceables: readonly Omit<PlaceableDefinition, 'siting'>[] = [
   housing('stone_keep', 'Stone keep', 'A great fortified hall, slow to build and heavy on stone; shelter in storms.', { w: 4, h: 4 }, { wood: 10, stone: 30 }, 240),
   decoration('fountain', 'Fountain', 'A stone fountain for a square.', { w: 2, h: 2 }, { stone: 8 }, 40),
   decoration('statue', 'Statue', 'A statue for a square or a crossing.', { w: 1, h: 1 }, { stone: 4 }, 30),
-  decoration('bench', 'Bench', 'A bench to sit on.', { w: 1, h: 1 }, { wood: 2 }, 8),
+  decoration('bench', 'Bench', 'A bench to sit on.', { w: 2, h: 1 }, { wood: 2 }, 8),
+  decoration('campfire', 'Campfire', 'A ring of stones with a fire in it. Villagers gather round it in the evening.', { w: 1, h: 1 }, { wood: 2, stone: 1 }, 8),
   decoration('signpost', 'Signpost', 'Points the way; walkers pass over it.', { w: 1, h: 1 }, { wood: 1 }, 5),
   { ...decoration('hay_bale', 'Hay bale', 'A hay bale for a farm; appears at once.', { w: 1, h: 1 }, {}, 0), category: 'farming', instant: true },
   decoration('barrel', 'Barrel', 'An oak barrel with iron hoops.', { w: 1, h: 1 }, { wood: 2 }, 6),

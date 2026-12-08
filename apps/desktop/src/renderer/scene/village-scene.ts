@@ -4,9 +4,10 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { DayPhaseName, WeatherName } from '@agentverse/protocol';
 import type { TilePoint, VillagerId, WorldFeature } from '@agentverse/protocol';
+import { campfireLit, fireFrame, fireGlow } from '../game/fire-display.js';
 import { animationFrame, animationPhase } from '../art/building-animations.js';
 import { featureArt, treeShadowId } from '../art/feature-art.js';
-import { CONTEXTUAL_KINDS, featureParts, type Surroundings } from '../art/feature-parts.js';
+import { CONTEXTUAL_KINDS, featureParts, seatFallbackParts, type Surroundings } from '../art/feature-parts.js';
 import type { FrameRef } from '../art/look-composer.js';
 import type { SpriteDefinition } from '../art/manifest.js';
 import type { VillageArt } from '../art/village-art.js';
@@ -32,6 +33,7 @@ import { WeatherLayer, type SkyView } from './weather-layer.js';
 export interface VillagerDrawing {
   /** Feet, in world pixels. */
   readonly feet: Vec2;
+  readonly sortKey?: number;
   readonly frame: FrameRef | undefined;
   readonly bag?: Vec2 & { readonly row: number; readonly level: number };
   readonly cart?: Vec2 & { readonly flip: boolean; readonly frame: number };
@@ -82,6 +84,7 @@ interface AnimatedProp {
   readonly textures: readonly Texture[];
   readonly frameMs: number;
   readonly phase?: number;
+  readonly fire?: 'campfire_flame' | 'campfire_smoke' | 'forge_fire';
   shown: number;
 }
 
@@ -189,6 +192,7 @@ export class VillageScene {
   private readonly world = new Container();
   private readonly weather: WeatherLayer;
   private readonly lamps: LampLights;
+  private readonly fires: LampLights;
   private readonly sky: SkyView;
   /** Where the camera has the world's origin, and its zoom, for putting weather on the map. */
   private camX = 0;
@@ -271,13 +275,14 @@ export class VillageScene {
     this.sky = { width: 0, height: 0, zoom: 1, offsetX: 0, waterAt: (x, y) => this.waterAtScreen(x, y) };
     this.weather = new WeatherLayer(weatherArt.frames, style, this.sky);
     this.lamps = new LampLights(weatherArt.frames.glow);
+    this.fires = new LampLights(weatherArt.frames.glow);
     this.targetRing = this.atlasSprite(MARKER_TARGET);
     this.targetRing.anchor.set(0.5, 0.5);
     this.targetRing.visible = false;
     this.world.addChild(this.terrain.container, this.effects, this.decks, this.dropOutline, this.targetRing, this.editor.ground, this.crops, this.shadows, butterflySprites, this.sorted, this.editor.above, this.markers);
     this.textureSprite.visible = false;
     this.searchMarkers = new SearchMarkers(getComputedStyle(document.documentElement));
-    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.weather.overlay, this.searchMarkers.container);
+    app.stage.addChild(this.textureSprite, this.weather.grade, this.lamps.container, this.fires.container, this.weather.overlay, this.searchMarkers.container);
     this.unsubscribe = state.subscribe({
       reset: () => this.rebuild(),
       tiles: (changed) => {
@@ -369,6 +374,12 @@ export class VillageScene {
     }
   }
 
+  seatDepth(featureId: string): number | undefined {
+    const feature = this.placed.get(featureId);
+    const depths = feature && [...feature.parts.map(({ base }) => base.z), ...feature.extras.map(({ node }) => node.zIndex)];
+    return depths?.length ? Math.max(...depths) : undefined;
+  }
+
   drawVillager(id: VillagerId, drawing: VillagerDrawing, nowMs: number): void {
     const sprites = this.villagers.get(id);
     if (!sprites) return;
@@ -383,7 +394,7 @@ export class VillageScene {
     body.visible = drawing.frame !== undefined;
     const lift = drawing.lift ?? 0;
     body.position.set(x, y - lift);
-    const depth = drawing.onTop ? ON_TOP_DEPTH : y;
+    const depth = drawing.onTop ? ON_TOP_DEPTH : drawing.sortKey ?? y;
     if (body.zIndex !== depth) body.zIndex = depth;
     const shadow = sprites.shadow;
     if (drawing.shadow && drawing.shadow !== sprites.shadowFrame) {
@@ -481,22 +492,40 @@ export class VillageScene {
     this.waterShimmer.update({ left, top, right, bottom }, nowMs, weather, ambience);
     this.butterflies.update(left, top, right, bottom, nowMs, deltaMs, weather, ambience.butterflies);
     const animate = ambience.animatedProps && !ambience.reducedMotion;
-    for (const props of this.animated.values()) {
+    const campfiresInUse = new Set<string>();
+    for (const { action } of this.state.villagers()) {
+      if (action?.actionId !== 'campfire' || !action.target) continue;
+      const fire = this.state.featureAt(action.target.x, action.target.y);
+      if (fire?.kind === 'campfire') campfiresInUse.add(fire.id);
+    }
+    const phase = this.state.dayPhase;
+    for (const [id, props] of this.animated) {
       for (const prop of props) {
-        if (!animate && prop.shown === 0) continue;
+        if (prop.fire && prop.fire !== 'forge_fire') {
+          prop.sprite.visible = campfireLit(weather, phase, campfiresInUse.has(id));
+          if (!prop.sprite.visible) {
+            this.fires.setGlow(id, 0);
+            continue;
+          }
+        }
+        if (!prop.fire && !animate && prop.shown === 0) continue;
         const { sprite } = prop;
         const x = sprite.x - sprite.anchor.x * sprite.texture.width;
         const y = sprite.y - sprite.anchor.y * sprite.texture.height;
         if (x > right || y > bottom || x + sprite.texture.width < left || y + sprite.texture.height < top) continue;
-        const index = !animate ? 0 : prop.phase === undefined
+        const index = prop.fire ? fireFrame(ambience, prop.textures.length, prop.frameMs, nowMs, prop.phase ?? 0) : !animate ? 0 : prop.phase === undefined
           ? Math.floor(Math.max(0, nowMs) / prop.frameMs) % prop.textures.length
           : animationFrame({ frames: prop.textures.length, frameMs: prop.frameMs }, nowMs + prop.phase * prop.frameMs);
+        if (prop.fire === 'forge_fire' || prop.fire === 'campfire_flame') {
+          this.fires.setGlow(id, fireGlow(ambience, index, phase, prop.fire === 'forge_fire'));
+        }
         if (index !== prop.shown) {
           prop.shown = index;
           sprite.texture = prop.textures[index] as Texture;
         }
       }
     }
+    this.fires.setLevel(1);
     return this.tallTrees.update({ left, top, right, bottom }, () => this.villagerFeet(), this.lift?.featureId, nowMs, deltaMs, weather, ambience);
   }
 
@@ -614,6 +643,8 @@ export class VillageScene {
     this.sky.offsetX = this.camX;
     this.lamps.container.scale.set(zoom);
     this.lamps.container.position.set(this.camX, this.camY);
+    this.fires.container.scale.set(zoom);
+    this.fires.container.position.set(this.camX, this.camY);
     const whole = Math.max(1, Math.ceil(zoom - WHOLE_EPSILON));
     if (Math.abs(zoom - whole) < WHOLE_EPSILON) {
       this.drawnViaTexture = false;
@@ -747,6 +778,7 @@ export class VillageScene {
     this.animated.delete(id);
     this.tallTrees.remove(id);
     this.lamps.remove(id);
+    this.fires.remove(id);
   }
 
   private surroundings(): Surroundings {
@@ -798,12 +830,18 @@ export class VillageScene {
           sprite.zIndex = depth;
           this.sorted.addChild(sprite);
           parts.push({ sprite, frame: first, clickable: false, base: { x: sprite.x, y: sprite.y, z: depth } });
+          if (animation.id === 'forge_fire' || animation.id === 'campfire_flame') {
+            const forge = animation.id === 'forge_fire';
+            this.fires.add(feature.id, sprite.x + first.w / 2, sprite.y + first.h + (forge ? 10 : 1), forge ? 0.7 : 0.95, forge ? 0.7 : 0.6);
+            this.fires.setGlow(feature.id, 0);
+          }
           const list = this.animated.get(feature.id) ?? [];
           list.push({
             sprite,
             textures: frames.map((frame) => this.atlasTexture(frame)),
             frameMs: animation.frameMs,
             phase: animationPhase(feature.id, animation.id, frames.length),
+            ...(animation.id === 'forge_fire' || animation.id === 'campfire_flame' || animation.id === 'campfire_smoke' ? { fire: animation.id } : {}),
             shown: 0,
           });
           this.animated.set(feature.id, list);
@@ -842,7 +880,9 @@ export class VillageScene {
   /** The sprites of a feature, made but not added to a layer: the village adds them, the editor's ghost adds its own. */
   private makeParts(feature: WorldFeature, around: Surroundings, artOrigin?: { x: number; y: number }): MadePart[] {
     const made: MadePart[] = [];
-    for (const plan of featureParts(this.art.manifest, this.art.theme, feature, around, artOrigin)) {
+    const plans = featureParts(this.art.manifest, this.art.theme, feature, around, artOrigin);
+    const seat = plans.length === 0 && this.state.kind(feature.kind)?.tags.includes('seat');
+    for (const plan of seat ? seatFallbackParts(this.art.manifest, feature) : plans) {
       const frame = feature.kind === 'cart' && feature.cartFrame !== undefined
         ? this.art.sprites.strip('cart_loads')[feature.cartFrame] ?? this.art.sprites.frame(plan.id)
         : this.art.sprites.frame(plan.id);
