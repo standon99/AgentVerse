@@ -1,4 +1,4 @@
-import type { AudioBufferLike, AudioContextLike, AudioNodeLike } from './context.js';
+import type { AudioBufferLike, AudioContextLike, AudioNodeLike, Playing } from './context.js';
 import {
   EVENT_VOICES,
   PITCH_SPREAD,
@@ -8,16 +8,30 @@ import {
   type BlowMemory,
   type VoiceSeat,
 } from './events.js';
-import { playChop, playMine } from './synth.js';
+import { choosePick, pickRate, playPick } from './pick.js';
+import { PICK_FILES } from './samples.js';
+import { playChop } from './synth.js';
 
 export type WorkKind = 'chop' | 'mine' | 'none';
+
+/** Where blows play, and the recorded pick blows loaded so far. */
+export interface BlowOutput {
+  readonly ctx: AudioContextLike;
+  readonly dest: AudioNodeLike;
+  readonly noise: AudioBufferLike;
+  readonly samples: { get(file: string): AudioBufferLike | undefined };
+}
 
 interface Seat extends VoiceSeat {
   stop: () => void;
   release: () => void;
 }
 
-/** Axe and pick blows: one memory per villager, a few voice seats, short nodes detached when they end. */
+/**
+ * Axe and pick blows: one memory per villager, a few voice seats, short nodes detached when
+ * they end. The axe is synthesised; the pick is one of the recorded blows, never the same one
+ * twice in a row, and silent until they have loaded.
+ */
 export class BlowVoices {
   private readonly memories = new Map<string, BlowMemory>();
   private readonly seats: Seat[] = Array.from({ length: EVENT_VOICES }, () => ({
@@ -27,6 +41,8 @@ export class BlowVoices {
     stop: () => undefined,
     release: () => undefined,
   }));
+  private readonly picks: (AudioBufferLike | undefined)[] = PICK_FILES.map(() => undefined);
+  private lastPick = -1;
 
   constructor(private readonly random: () => number) {}
 
@@ -63,7 +79,7 @@ export class BlowVoices {
     viewWidth: number,
     viewHeight: number,
     cap: number,
-    output: { ctx: AudioContextLike; dest: AudioNodeLike; noise: AudioBufferLike } | undefined,
+    output: BlowOutput | undefined,
   ): void {
     let memory = this.memories.get(id);
     if (kind === 'none') {
@@ -77,19 +93,32 @@ export class BlowVoices {
     if (!blowLanded(memory, frame, frameCount, strike) || !output) return;
     const mix = eventPlacement(x, y, zoom, viewWidth, viewHeight);
     if (!mix) return;
-    const { ctx, dest, noise } = output;
+    const { ctx, dest } = output;
     const now = ctx.currentTime;
     const index = claimVoice(this.seats, mix.gain, cap, now);
     const seat = this.seats[index];
     if (!seat) return;
+    const played = kind === 'mine' ? this.pick(output, now, mix.gain, mix.pan) : this.chop(output, now, mix.gain, mix.pan);
+    if (!played) return;
     if (seat.live) seat.stop();
-    const pitch = 1 + (this.random() * 2 - 1) * PITCH_SPREAD;
-    const play = kind === 'mine' ? playMine : playChop;
-    const played = play(ctx, dest, now, mix.gain, mix.pan, pitch, noise);
     seat.gain = mix.gain;
     seat.endAt = played.endAt;
     seat.live = true;
     seat.stop = played.stop;
     seat.release = played.release;
+  }
+
+  private chop(output: BlowOutput, now: number, gain: number, pan: number): Playing {
+    const pitch = 1 + (this.random() * 2 - 1) * PITCH_SPREAD;
+    return playChop(output.ctx, output.dest, now, gain, pan, pitch, output.noise);
+  }
+
+  private pick(output: BlowOutput, now: number, gain: number, pan: number): Playing | undefined {
+    for (let i = 0; i < PICK_FILES.length; i++) this.picks[i] = output.samples.get(PICK_FILES[i] ?? '');
+    const choice = choosePick(this.picks, this.lastPick, this.random);
+    const blow = this.picks[choice];
+    if (!blow) return undefined;
+    this.lastPick = choice;
+    return playPick(output.ctx, output.dest, now, gain, pan, pickRate(this.random), blow);
   }
 }

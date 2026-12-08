@@ -13,9 +13,10 @@ import { cspPlugin } from './tooling/csp-plugin.js';
 
 const rendererRoot = resolve(import.meta.dirname, 'src/renderer');
 /**
- * The approved art and its manifest. Served as the page's public folder: at the site root while
- * developing, and copied next to the built page, so the view loads it with the same relative
- * URLs everywhere (`manifest.json`, `characters/...`, `world/...`). CREDITS.md travels with it.
+ * The approved art, the recorded sounds and their manifest. Served as the page's public folder:
+ * at the site root while developing, and copied whole next to the built page, so the view loads
+ * them with the same relative URLs everywhere (`manifest.json`, `characters/...`, `world/...`,
+ * `audio/...`). CREDITS.md travels with them.
  */
 const assetsDir = resolve(import.meta.dirname, '../../assets');
 

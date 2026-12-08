@@ -37,6 +37,7 @@ export interface FilterLike extends AudioNodeLike {
 export interface BufferSourceLike extends AudioNodeLike {
   buffer: AudioBufferLike | null;
   loop: boolean;
+  readonly playbackRate: AudioParamLike;
   start(when?: number, offset?: number, duration?: number): void;
   stop(when?: number): void;
 }
@@ -55,6 +56,8 @@ export interface CompressorLike extends AudioNodeLike {
 
 export interface AudioBufferLike {
   readonly length: number;
+  /** Seconds. */
+  readonly duration: number;
   getChannelData(channel: number): Float32Array;
 }
 
@@ -70,6 +73,7 @@ export interface AudioContextLike {
   createBuffer(channels: number, length: number, sampleRate: number): AudioBufferLike;
   createStereoPanner(): StereoPannerLike;
   createDynamicsCompressor(): CompressorLike;
+  decodeAudioData(data: ArrayBuffer): Promise<AudioBufferLike>;
   resume(): Promise<void>;
   suspend(): Promise<void>;
 }

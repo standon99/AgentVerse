@@ -1,0 +1,30 @@
+{
+  "birds": {
+    "file": "birds-isaiah658.ogg",
+    "title": "Ambient Bird Sounds",
+    "what": "garden birds, with natural quiet gaps",
+    "author": "isaiah658",
+    "licence": "CC0",
+    "url": "https://opengameart.org/content/ambient-bird-sounds",
+    "measured": "Vorbis stereo, 30.69 s, peak 0.48, RMS 0.034, starts and ends near silence"
+  },
+  "crickets": {
+    "file": "crickets-wolfgang.mp3",
+    "title": "Crickets Ambient Noise - loopable",
+    "what": "crickets, made to loop",
+    "author": "Wolfgang_",
+    "licence": "CC0",
+    "url": "https://opengameart.org/content/crickets-ambient-noise-loopable",
+    "measured": "MP3 stereo, 11.45 s, steady RMS 0.022, peak 0.12, made to loop"
+  },
+  "pick": {
+    "file": "pick-hitting-rock-spookymodem.wav",
+    "title": "Mining Pick",
+    "what": "a pick hitting rock, four blows",
+    "author": "spookymodem",
+    "licence": "CC-BY 3.0",
+    "url": "https://opengameart.org/content/mining-pick",
+    "measured": "PCM 16 bit stereo 44.1 kHz, 4.19 s, blows start at about 0.44, 1.52, 2.54 and 3.52 s, peak 0.43",
+    "note": "cut into single blows and mixed to mono"
+  }
+}

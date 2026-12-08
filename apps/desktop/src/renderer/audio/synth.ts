@@ -1,7 +1,6 @@
 import { seededRandom } from '../game/weather-model.js';
 import type { AudioBufferLike, AudioContextLike, AudioNodeLike, BufferSourceLike, GainLike, Playing } from './context.js';
 import { wire } from './context.js';
-import type { Chirp, CricketBurst } from './schedule.js';
 
 /** Master level. Ambience sits under speech; the limiter after it catches the rest. */
 export const MASTER_GAIN = 0.4;
@@ -30,8 +29,6 @@ export const BODY_GAIN = 0.14;
 export const BODY_HZ = 400;
 export const BODY_Q = 0.7;
 
-export const CHIRP_ATTACK_SEC = 0.008;
-
 /** Axe: a sine falling 180 Hz to 70 Hz in 80 ms, plus a short high-passed noise click. */
 export const CHOP_FROM_HZ = 180;
 export const CHOP_TO_HZ = 70;
@@ -39,13 +36,6 @@ export const CHOP_SEC = 0.08;
 export const CHOP_THUMP_GAIN = 0.8;
 export const CHOP_CLICK_GAIN = 0.3;
 export const CHOP_CLICK_HZ = 1800;
-
-/** Pick: three inharmonic partials between 1.8 and 4 kHz, gone in 150 ms, plus a tiny click. */
-export const MINE_PARTIALS = [1840, 2730, 3970] as const;
-export const MINE_GAINS = [0.45, 0.3, 0.19] as const;
-export const MINE_SEC = 0.15;
-export const MINE_CLICK_GAIN = 0.22;
-export const MINE_CLICK_HZ = 3400;
 
 const SILENT = 0.0001;
 
@@ -113,68 +103,6 @@ export function buildRain(ctx: AudioContextLike, destination: AudioNodeLike, noi
   return { source, hiss, body };
 }
 
-/** One bird chirp: a sine swept between two pitches, fast attack, gone before 120 ms. */
-export function playChirp(ctx: AudioContextLike, destination: AudioNodeLike, chirp: Chirp): Playing {
-  const osc = ctx.createOscillator();
-  osc.type = 'sine';
-  const gain = ctx.createGain();
-  const pan = ctx.createStereoPanner();
-  const start = chirp.time;
-  const end = start + Math.max(0.02, chirp.duration);
-  const attack = Math.min(CHIRP_ATTACK_SEC, chirp.duration * 0.35);
-  const fromHz = Math.max(1, chirp.fromHz);
-  const toHz = Math.abs(chirp.toHz - fromHz) < 1 ? fromHz + 20 : Math.max(1, chirp.toHz);
-  osc.frequency.setValueAtTime(fromHz, start);
-  osc.frequency.exponentialRampToValueAtTime(toHz, end);
-  gain.gain.setValueAtTime(SILENT, start);
-  gain.gain.linearRampToValueAtTime(Math.max(SILENT, chirp.gain), start + attack);
-  gain.gain.exponentialRampToValueAtTime(SILENT, end);
-  pan.pan.setValueAtTime(chirp.pan, start);
-  osc.connect(gain);
-  gain.connect(pan);
-  pan.connect(destination);
-  osc.start(start);
-  osc.stop(end + 0.02);
-  return wire(end + 0.02, [osc, gain, pan]);
-}
-
-/**
- * One cricket burst: a sine near 4 to 5 kHz, its amplitude pulsed at 30 to 50 Hz
- * for half a second. The pulse oscillator drives the amplitude gain directly.
- */
-export function playCricket(ctx: AudioContextLike, destination: AudioNodeLike, burst: CricketBurst): Playing {
-  const start = burst.time;
-  const end = start + burst.duration;
-  const carrier = ctx.createOscillator();
-  carrier.type = 'sine';
-  carrier.frequency.setValueAtTime(Math.max(1, burst.freqHz), start);
-  const pulse = ctx.createOscillator();
-  pulse.type = 'sine';
-  pulse.frequency.setValueAtTime(burst.pulseHz, start);
-  const depth = ctx.createGain();
-  depth.gain.setValueAtTime(0.45, start);
-  const amp = ctx.createGain();
-  amp.gain.setValueAtTime(0.55, start);
-  const env = ctx.createGain();
-  const pan = ctx.createStereoPanner();
-  env.gain.setValueAtTime(SILENT, start);
-  env.gain.linearRampToValueAtTime(Math.max(SILENT, burst.gain), start + 0.02);
-  env.gain.setValueAtTime(Math.max(SILENT, burst.gain), Math.max(start + 0.02, end - 0.04));
-  env.gain.exponentialRampToValueAtTime(SILENT, end);
-  pan.pan.setValueAtTime(burst.pan, start);
-  pulse.connect(depth);
-  depth.connect(amp.gain);
-  carrier.connect(amp);
-  amp.connect(env);
-  env.connect(pan);
-  pan.connect(destination);
-  carrier.start(start);
-  pulse.start(start);
-  carrier.stop(end + 0.02);
-  pulse.stop(end + 0.02);
-  return wire(end + 0.02, [carrier, pulse, depth, amp, env, pan]);
-}
-
 /** `loud` is the placement gain (centre of the view at the reference zoom is 1). `pitch` is near 1. */
 export function playChop(
   ctx: AudioContextLike,
@@ -217,52 +145,4 @@ export function playChop(
   click.start(time, 0, 0.03);
   click.stop(end);
   return wire(end, [osc, thump, click, clickFilter, clickGain, pan]);
-}
-
-export function playMine(
-  ctx: AudioContextLike,
-  destination: AudioNodeLike,
-  time: number,
-  loud: number,
-  panValue: number,
-  pitch: number,
-  noise: AudioBufferLike,
-): Playing {
-  const end = time + MINE_SEC;
-  const pan = ctx.createStereoPanner();
-  pan.pan.setValueAtTime(panValue, time);
-  pan.connect(destination);
-  const nodes: { disconnect(): void; stop?(when?: number): void }[] = [pan];
-  for (let i = 0; i < MINE_PARTIALS.length; i++) {
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(Math.max(1, (MINE_PARTIALS[i] ?? 1800) * pitch), time);
-    const gain = ctx.createGain();
-    const peak = Math.max(SILENT, (MINE_GAINS[i] ?? 0.02) * loud);
-    gain.gain.setValueAtTime(SILENT, time);
-    gain.gain.linearRampToValueAtTime(peak, time + 0.003);
-    gain.gain.exponentialRampToValueAtTime(SILENT, end);
-    osc.connect(gain);
-    gain.connect(pan);
-    osc.start(time);
-    osc.stop(end + 0.02);
-    nodes.push(osc, gain);
-  }
-  const click = ctx.createBufferSource();
-  click.buffer = noise;
-  click.loop = false;
-  const clickFilter = ctx.createBiquadFilter();
-  clickFilter.type = 'bandpass';
-  clickFilter.frequency.setValueAtTime(MINE_CLICK_HZ, time);
-  clickFilter.Q.setValueAtTime(1.4, time);
-  const clickGain = ctx.createGain();
-  clickGain.gain.setValueAtTime(Math.max(SILENT, MINE_CLICK_GAIN * loud), time);
-  clickGain.gain.exponentialRampToValueAtTime(SILENT, time + 0.012);
-  click.connect(clickFilter);
-  clickFilter.connect(clickGain);
-  clickGain.connect(pan);
-  click.start(time, 0.05, 0.02);
-  click.stop(end);
-  nodes.push(click, clickFilter, clickGain);
-  return wire(end + 0.02, nodes);
 }

@@ -14,6 +14,7 @@ import { buildCity } from './lib/build-city.mjs';
 import { buildProps } from './lib/build-props.mjs';
 import { buildButterflies } from './lib/build-critters.mjs';
 import { buildAnimals } from './lib/build-animals.mjs';
+import { buildAudio } from './lib/build-audio.mjs';
 import { drawBookSheet, BOOK_PLACES } from './lib/book.mjs';
 import { composeFrame } from './runtime/compose.mjs';
 import { Img } from './lib/img.mjs';
@@ -88,6 +89,7 @@ const city = buildCity(REV, OUT, files, palette, { manifest: charManifest, loadI
 const props = buildProps(OUT, files, palette);
 const homes = buildHomes(REV, OUT, files, palette);
 const animals = buildAnimals(OUT, files);
+const audio = buildAudio(OUT, files);
 // the open book drawn over a seated villager (the read action)
 const bookFile = 'characters/props/book.sit.png';
 drawBookSheet().save(path.join(OUT, bookFile));
@@ -142,6 +144,7 @@ const manifest = {
   animals,
   effects: { ...world.effects, ...buildButterflies(OUT, files) },
   themes: THEMES,
+  audio,
   customArt: { palette, conventions: CONVENTIONS, examples, projectAuthor: PROJECT_AUTHOR, dataFiles: extraFiles },
   buildNotes: { recolour: chars.report.dropped, excludedParts: chars.report.excluded },
   files,
@@ -157,7 +160,7 @@ fs.renameSync(OUT, FINAL);
 OUT = FINAL;
 const size = dirSize(OUT);
 console.log(`assets written to ${OUT}`);
-console.log(`parts: ${Object.keys(chars.parts).length}, presets: ${Object.keys(PRESETS).length}, images: ${Object.keys(files).length}, size: ${(size / 1048576).toFixed(2)} MB`);
+console.log(`parts: ${Object.keys(chars.parts).length}, presets: ${Object.keys(PRESETS).length}, images: ${Object.values(files).filter((f) => f.kind !== 'audio').length}, sounds: ${Object.values(files).filter((f) => f.kind === 'audio').length}, size: ${(size / 1048576).toFixed(2)} MB`);
 for (const d of chars.report.dropped) console.log(`note: ${d}`);
 for (const d of chars.report.excluded) console.log(`excluded: ${d}`);
 

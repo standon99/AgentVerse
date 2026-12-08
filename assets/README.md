@@ -1,8 +1,9 @@
 # assets/
 
 Generated art for AgentVerse: layered villager parts, terrain, world
-features, buildings, props and effects, plus `manifest.json` describing all of
-it. Written for the engineer building the renderer.
+features, buildings, props and effects, three recorded sounds, plus
+`manifest.json` describing all of it. Written for the engineer building the
+renderer.
 
 **Do not edit by hand.** Regenerate with `npm run assets:build` (see
 `tools/asset-pipeline/README.md`); verify with `npm run assets:check`, which
@@ -10,7 +11,7 @@ needs no art sources. Images are either third-party art under CC0, OGA-BY or
 CC-BY (used as is, or modified, with the change noted), or art made for this
 project with AI assistance, released as CC0 and credited to
 "AgentVerse project (made with AI assistance)" so nobody mistakes it for
-community art. See `CREDITS.md` (by author) and `manifest.files` (per file;
+community art. Sounds are third-party recordings under CC0 or CC-BY. See `CREDITS.md` (by author) and `manifest.files` (per file;
 each file also has `origin`: `source`, `derived` or `project`). Ship
 `CREDITS.md` with the app.
 
@@ -49,10 +50,12 @@ Run the tests with `node --test tools/asset-pipeline/runtime/ tools/asset-pipeli
 | `growth` | sapling / young / mature sprite per tree family |
 | `customArt` | master palette, drawing conventions and worked examples for user-made pieces |
 | `themes` | maps the simulation's kinds to art ids (one theme now: `medieval`) |
+| `audio` | the recorded sounds: `birds` and `crickets` (`file`, looped) and `pick` (`files`, one blow each); see "Sounds" below |
 | `buildNotes` | what the build had to drop or work around (read this) |
-| `files` | every image: kind, part, and `credits[]` |
+| `files` | every image and sound: kind, part, and `credits[]` |
 
-A `credits[]` entry: `{ sources[], authors[], licensesOffered[], usedUnder[], urls[], notes, creditFrom? }`.
+A `credits[]` entry: `{ sources[], authors[], licensesOffered[], usedUnder[], urls[], notes, creditFrom?, title? }`
+(`title` names a recording, for its attribution).
 `licensesOffered` is everything the authors offer; `usedUnder` is the allowed
 option(s) this project relies on.
 
@@ -511,6 +514,22 @@ language model writing a palette-index grid):
   sortY, footprint, rows: [[index, ...], ...] }`).
 - `runtime/pixelgrid.mjs`: `gridToRgba(grid, palette)` and
   `rgbaToGrid(image, palette, { nearest })`, with tests.
+
+## Sounds (`audio`)
+
+Three recordings from OpenGameArt, listed in
+`tools/asset-pipeline/audio/sources.json` and credited in `CREDITS.md` under
+"Sounds". Each has `files` entries of kind `audio`.
+
+| Sound | Files | What |
+|---|---|---|
+| `birds` | `audio/birds.ogg` (`file`) | "Ambient Bird Sounds" by isaiah658, CC0, copied unchanged; loop it |
+| `crickets` | `audio/crickets.mp3` (`file`) | "Crickets Ambient Noise - loopable" by Wolfgang_, CC0, copied unchanged; loop it |
+| `pick` | `audio/pick.1.wav` to `audio/pick.3.wav` (`files`) | "Mining Pick" by spookymodem, CC-BY 3.0: the first three blows, cut by `lib/wav.mjs` and mixed to mono (16 bit PCM at 44.1 kHz, 10 ms before each blow to 0.7 s after, 5 ms fade in, 60 ms fade out) |
+
+Load them with `fetch` and `AudioContext.decodeAudioData` (the app's
+Content-Security-Policy has no `media-src`, so not with an `<audio>` element).
+Rain and the axe chop are synthesised in the renderer and have no files.
 
 ## Themes
 

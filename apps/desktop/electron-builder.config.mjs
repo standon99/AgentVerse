@@ -23,7 +23,9 @@ export default {
 
   // Only the built app. electron-builder adds package.json and the production `dependencies`
   // (the Agent SDK and its platform binary package) itself. Dev dependencies, which include
-  // everything bundled into `out`, are never copied.
+  // everything bundled into `out`, are never copied. `out/renderer` holds the art and the
+  // recorded sounds (`audio/*.ogg`, `*.mp3`, `*.wav`) copied from assets/; no pattern here
+  // leaves any of them out.
   files: ['out/**/*', '!out/**/*.map'],
 
   // No native Node modules to rebuild.

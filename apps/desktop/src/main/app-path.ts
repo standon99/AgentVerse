@@ -1,8 +1,23 @@
-import { isAbsolute, join, normalize, relative } from 'node:path';
+import { extname, isAbsolute, join, normalize, relative } from 'node:path';
 
 /** The built village page is served from `app://village/`, a proper origin of its own. */
 export const APP_SCHEME = 'app';
 export const APP_HOST = 'village';
+
+/**
+ * Content types the app scheme sets itself, by extension: the recorded sounds, which the page
+ * fetches and decodes. Other files keep the type Chromium gives a local file.
+ */
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+};
+
+/** The content type to serve `file` with, or undefined to keep Chromium's own. */
+export function contentTypeFor(file: string): string | undefined {
+  return CONTENT_TYPES[extname(file).toLowerCase()];
+}
 
 /** The file an `app://village/...` URL names inside `rootDir`, or undefined when it is outside or malformed. */
 export function resolveAppPath(rootDir: string, url: string): string | undefined {
