@@ -62,6 +62,8 @@ Sharing calls no model. The app writes a plain-text briefing from the teller's s
 
 The screenshot was taken before the town register was added, so it shows only the orchestrator's part of the panel.
 
+Each call describes the current village in text, including a character grid of the whole map with tile coordinates. The model gets no picture.
+
 The orchestrator has three interchangeable "brains":
 
 | Brain | What it is | Needs |

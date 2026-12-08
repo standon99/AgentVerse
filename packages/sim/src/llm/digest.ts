@@ -11,6 +11,7 @@ import type { TileGrid } from '../world/tile-grid.js';
 import type { WeatherSystem } from '../world/weather.js';
 import type { PlaceableCatalog } from '../building/placeables.js';
 import { cluster } from '../world/landmarks.js';
+import { renderMapGrid } from './map-grid.js';
 
 export interface DigestInput {
   readonly theme: WorldTheme;
@@ -58,7 +59,7 @@ const MAX_PER_KIND = 4;
  * A compact plain-text world summary for the director. Plain lines rather than JSON: about half
  * the tokens for the same facts, and models read it just as well. Layout:
  *
- *   theme and guidance / time / totals / villagers / landmarks / protected zones / recent events
+ *   theme and guidance / time / totals / villagers / landmarks / protected zones / recent events / map
  */
 export class DigestBuilder {
   private readonly input: DigestInput;
@@ -74,7 +75,7 @@ export class DigestBuilder {
     lines.push(`Time: ${clock.describe()}. Map ${grid.width}x${grid.height}, x east, y south.`);
     lines.push(this.weatherLine());
     lines.push(this.totals());
-    lines.push(`Villagers (id@place doing; E=energy S=social C=curiosity 0-100; carrying ${this.itemKey()}):`);
+    lines.push(`Villagers (id@x,y [place] doing; E=energy S=social C=curiosity 0-100; carrying ${this.itemKey()}):`);
     for (const v of this.input.villagers) lines.push(this.villagerLine(v));
     lines.push('Landmarks (id area: contents):');
     lines.push(...this.landmarkLines());
@@ -91,6 +92,7 @@ export class DigestBuilder {
       lines.push(`Protected by the user (never change): ${this.input.zones.map((z) => `${z.label} x${z.rect.x0}-${z.rect.x1},y${z.rect.y0}-${z.rect.y1}`).join('; ')}`);
     }
     if (this.input.notes.length > 0) lines.push(`Recent: ${this.input.notes.slice(-6).join('; ')}`);
+    lines.push(renderMapGrid(grid));
     return lines.join('\n');
   }
 
@@ -161,13 +163,13 @@ export class DigestBuilder {
       .filter((item) => v.count(item.id) > 0)
       .map((item) => `${this.code(item.id)}${v.count(item.id)}`)
       .join(' ');
-    return `${v.id}@${place} ${doing} E${Math.round(n.energy)} S${Math.round(n.social)} C${Math.round(n.curiosity)}${carry === '' ? '' : ` ${carry}`}`;
+    return `${v.id}@${formatPoint(v.position)} ${place}${doing} E${Math.round(n.energy)} S${Math.round(n.social)} C${Math.round(n.curiosity)}${carry === '' ? '' : ` ${carry}`}`;
   }
 
   private placeOf(v: Villager): string {
     const near = this.input.landmarks.near(v.position, 3);
-    if (near === undefined) return formatPoint(v.position);
-    return near.inside ? near.landmark.id : `near_${near.landmark.id}`;
+    if (near === undefined) return '';
+    return `${near.inside ? '' : 'near_'}${near.landmark.id} `;
   }
 
   private landmarkLines(): string[] {

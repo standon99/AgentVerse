@@ -17,12 +17,14 @@ describe('buildPrompt', () => {
     expect(system).toContain('refuses what is impossible; refusals come back to you as feedback');
     expect(system).toContain('Never repeat a refused intent or placement unchanged');
     // Placing: what and roughly where; the world does the rest.
-    expect(system).toContain('pick WHAT (a placeable id) and roughly WHERE');
+    expect(system).toContain('pick a placeable id and use landmarks for easy siting');
+    expect(system).toContain('For exact spots or layouts use {"at":{x,y}} on open tiles in the map');
     expect(system).toContain('never send them to build');
     for (const p of world.describePlaceables().placeables) expect(system).toContain(`- ${p.id} ${p.size} [${p.where}]`);
     // Landmarks, "nearest", splitting work, empty plans, completion.
     expect(system).toContain('A landmark target means the nearest suitable thing there');
     expect(system).toContain('Omit the target on none=nearest actions');
+    expect(system).toContain('the digest ends with a map: read x down the column header, y at the left');
     expect(system).toContain('Split work across villagers');
     expect(system).toContain('Return {"intents":[],"placements":[]} when nothing needs doing');
     expect(system).toContain('id in "completed" only when it is fully done');
@@ -35,10 +37,15 @@ describe('buildPrompt', () => {
   });
 
   it('keeps the system text identical across calls whatever changes, so it caches', () => {
-    const a = buildPrompt(input(world)).system;
-    world.step(60_000);
-    const b = buildPrompt(input(world, { theme: 'medieval', instructions: [{ id: 'i1', text: 'dam it', progress: {} }], since: ['x'] })).system;
-    expect(b).toBe(a);
+    const a = buildPrompt(input(world));
+    const other = World.generate({ seed: 4, villagerCount: 6 });
+    const b = buildPrompt(input(other, { theme: 'medieval', instructions: [{ id: 'i1', text: 'dam it', progress: {} }], since: ['x'] }));
+    const heading = 'Map (one character per tile; columns x, rows y):';
+    expect(a.context).toContain(heading);
+    expect(b.context).toContain(heading);
+    expect(b.context.slice(b.context.indexOf(heading))).not.toBe(a.context.slice(a.context.indexOf(heading)));
+    expect(a.system).not.toContain(heading);
+    expect(b.system).toBe(a.system);
   });
 
   it('orders the changing context: theme, instructions with progress, feedback, then the digest', () => {
@@ -68,7 +75,7 @@ describe('buildPrompt', () => {
     expect(context).toContain('Standing instructions: none.');
   });
 
-  it('stays under 4,800 tokens per call for a 30-villager world, even with a busy context', () => {
+  it('stays under 5,800 tokens per call for a 30-villager world, even with a busy context', () => {
     const big = World.generate({ seed: 'digest', villagerCount: 30 });
     big.step(10 * 60_000);
     const villagers = big.villagers();
@@ -106,8 +113,9 @@ describe('buildPrompt', () => {
       `prompt size, 30 villagers: system ${prompt.system.length} chars ~${system} tokens; busy context ${prompt.context.length} chars ~${context} tokens (total ~${system + context}); ` +
         `typical context ${typical.context.length} chars ~${typicalContext} tokens (total ~${system + typicalContext})`,
     );
-    expect(system + context).toBeLessThan(4800);
-    expect(system + typicalContext).toBeLessThan(4500);
+    // The map, coordinates and map rules add at most 1,000 estimated tokens to the old budgets.
+    expect(system + context).toBeLessThan(4800 + 1000);
+    expect(system + typicalContext).toBeLessThan(4500 + 1000);
     // Above the 512-token minimum Haiku 5.5 needs before it caches a prefix.
     expect(system).toBeGreaterThan(512);
   });

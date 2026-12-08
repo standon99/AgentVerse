@@ -23,7 +23,7 @@ export const DEFAULT_GLYPHS: GlyphTable = {
     rock: 'o',
     pebbles: "'",
     bush: 'b',
-    bare_bush: 'b',
+    bare_bush: ';',
     flowers: '*',
     dam: 'D',
     spring: 'S',
@@ -66,9 +66,9 @@ export const DEFAULT_GLYPHS: GlyphTable = {
     rowboat: 'E',
     well: 'O',
     market_stall: 'M',
-    lamp_post: 'i',
+    lamp_post: '!',
     construction_site: '&',
-    placeholder: '?',
+    placeholder: '+',
   },
   shallowWater: '~',
   deepWater: '=',
@@ -130,10 +130,14 @@ export class AsciiMap {
 
   private tile(map: MapView, x: number, y: number): string {
     const f = map.featureAt(x, y);
-    if (f !== undefined) return this.glyphs.features[f.kind] ?? this.glyphs.unknown;
+    if (f !== undefined) return this.kindGlyph(this.glyphs.features, f.kind);
     const water = map.waterAt(x, y);
     if (water >= 2) return this.glyphs.deepWater;
     if (water === 1) return this.glyphs.shallowWater;
-    return this.glyphs.ground[map.groundAt(x, y)] ?? this.glyphs.unknown;
+    return this.kindGlyph(this.glyphs.ground, map.groundAt(x, y));
+  }
+
+  private kindGlyph(table: GlyphTable['features'], kind: string): string {
+    return Object.hasOwn(table, kind) ? (table[kind] ?? this.glyphs.unknown) : this.glyphs.unknown;
   }
 }

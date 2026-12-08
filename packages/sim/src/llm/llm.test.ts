@@ -4,6 +4,7 @@ import { DEFAULT_ACTIONS } from '../actions/default-actions.js';
 import { createDefaultKinds } from '../world/kinds.js';
 import { World } from '../world.js';
 import { parseDirectorPlan } from './director-plan.js';
+import { MAP_HEADING, renderMapGrid } from './map-grid.js';
 
 describe('describeActions', () => {
   const world = World.generate({ seed: 3, villagerCount: 10 });
@@ -35,9 +36,12 @@ describe('digest', () => {
     const world = World.generate({ seed: 'digest', villagerCount: 30 });
     world.step(10 * 60_000);
     const text = world.digest();
-    expect(text.length / 3.5).toBeLessThan(1200);
+    const mapStart = text.indexOf(`\n${MAP_HEADING}`);
+    expect(mapStart / 3.5).toBeLessThan(1200);
+    expect(text.slice(mapStart + 1)).toBe(renderMapGrid(world.map));
+    expect(text.length).toBeLessThan(1200 * 3.5 + 1 + 3200);
     expect(text).toContain('wild meadow');
-    for (const v of world.villagers()) expect(text).toContain(`${v.id}@`);
+    for (const v of world.villagers()) expect(text).toContain(`\n${v.id}@${v.x},${v.y} `);
   });
 
   it('marks busy villagers, protected zones and recent notable events', () => {
@@ -118,6 +122,10 @@ describe('digest of a town', () => {
     // Huts and other multi-tile things are counted once, not per tile.
     world.completeConstructionNow();
     expect(world.digest()).toMatch(/hut 1\b/);
-    expect(world.digest().length / 3.5).toBeLessThan(1400);
+    const finished = world.digest();
+    const mapStart = finished.indexOf(`\n${MAP_HEADING}`);
+    expect(mapStart).toBeGreaterThan(0);
+    expect(mapStart / 3.5).toBeLessThan(1400);
+    expect(finished.length).toBeLessThan(1400 * 3.5 + 1 + 3200);
   });
 });
