@@ -1,7 +1,7 @@
 # Credits
 
-Third-party images in this folder are used under CC0, OGA-BY or CC-BY. The manifest identifies original project art.
-The art is not covered by the project's code licence. Per-file details (every source file, all licence options offered,
+Third-party images and sounds in this folder are used under CC0, OGA-BY or CC-BY. The manifest identifies original project art.
+The art and sounds are not covered by the project's code licence. Per-file details (every source file, all licence options offered,
 the option used, URLs, notes) are in `manifest.json` under `files`.
 
 Sources:
@@ -17,6 +17,12 @@ world sprites were cropped from their sheets; the east-west bridge was split int
 the game recolours at run time with the palettes in the manifest.
 
 Project props: `barrel`, `crate`, `swag`, `sacks`, `woodpile`, `flower_planter`, `scarecrow`. See their per-file credits in the manifest.
+
+## Sounds
+
+- `audio/birds.ogg`: "Ambient Bird Sounds" by isaiah658, https://opengameart.org/content/ambient-bird-sounds, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
+- `audio/crickets.mp3`: "Crickets Ambient Noise - loopable" by Wolfgang_, https://opengameart.org/content/crickets-ambient-noise-loopable, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
+- `audio/pick.1.wav`, `audio/pick.2.wav`, `audio/pick.3.wav`: "Mining Pick" by spookymodem, https://opengameart.org/content/mining-pick, licensed under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changes: cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate.
 
 ## By author
 
@@ -104,6 +110,12 @@ Project props: `barrel`, `crate`, `swag`, `sacks`, `woodpile`, `flower_planter`,
 - Licence(s) used: OGA-BY 3.0
 - Sources: https://github.com/ElizaWy/LPC https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis https://opengameart.org/content/lpc-interior-castle-tiles
 - Work used in: world/features, world/town
+
+### isaiah658
+
+- Licence(s) used: CC0
+- Sources: https://opengameart.org/content/ambient-bird-sounds
+- Work used in: audio/birds.ogg
 
 ### JaidynReiman
 
@@ -208,6 +220,12 @@ Project props: `barrel`, `crate`, `swag`, `sacks`, `woodpile`, `flower_planter`,
 - Sources: https://gitlab.com/vagabondgame/lpc-characters https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lpc-7-womens-shirts https://opengameart.org/content/lpc-be-seated https://opengameart.org/content/lpc-hand-tools https://opengameart.org/content/lpc-jump-expanded https://opengameart.org/content/lpc-ladies https://opengameart.org/content/lpc-male-jumping-animation-by-durrani https://opengameart.org/content/lpc-medieval-fantasy-character-sprites https://opengameart.org/content/lpc-revised-character-basics https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - Work used in: body.human, legs.skirt, tool.axe, tool.hammer, tool.pickaxe, world/city
 
+### spookymodem
+
+- Licence(s) used: CC-BY 3.0
+- Sources: https://opengameart.org/content/mining-pick
+- Work used in: audio/pick.1.wav, audio/pick.2.wav, audio/pick.3.wav
+
 ### Stephen Challener (Redshrike)
 
 - Licence(s) used: CC-BY 3.0, CC-BY 3.0+, OGA-BY 3.0, OGA-BY 3.0+
@@ -243,3 +261,9 @@ Project props: `barrel`, `crate`, `swag`, `sacks`, `woodpile`, `flower_planter`,
 - Licence(s) used: OGA-BY 3.0
 - Sources: http://opengameart.org/content/sara-wizard https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing https://opengameart.org/content/lpc-expanded-pants https://opengameart.org/content/lpc-sara
 - Work used in: legs.leggings
+
+### Wolfgang_
+
+- Licence(s) used: CC0
+- Sources: https://opengameart.org/content/crickets-ambient-noise-loopable
+- Work used in: audio/crickets.mp3

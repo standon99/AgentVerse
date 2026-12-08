@@ -294,6 +294,15 @@ async function main() {
       characterImages.length > 0 && characterImages.every((r) => r.status === 200),
       `${characterImages.filter((r) => r.status === 200).length}/${characterImages.length} character images, ${images.length} images in all`,
     );
+    // The recorded sounds load only after a click or key, so fetch one of each kind from the page.
+    const sounds = await cdp.eval(`Promise.all(['audio/birds.ogg', 'audio/crickets.mp3', 'audio/pick.1.wav'].map((path) =>
+      fetch(path).then(async (r) => ({ path, status: r.status, type: r.headers.get('content-type'), bytes: (await r.arrayBuffer()).byteLength }))
+        .catch((e) => ({ path, status: 0, type: null, bytes: 0, error: String(e) }))))`);
+    record(
+      'Sounds load from the app scheme (.ogg, .mp3, .wav)',
+      sounds.every((s) => s.status === 200 && s.bytes > 0),
+      sounds.map((s) => `${s.path} ${s.status} ${s.type ?? ''} ${s.bytes} bytes${s.error ? ` ${s.error}` : ''}`).join('; '),
+    );
     record('No failed requests', failures.length === 0, failures.length ? failures.slice(0, 5).join('; ') : `${all.length} requests`);
     record('No console errors', consoleErrors.length === 0, consoleErrors.length ? consoleErrors.slice(0, 5).join(' | ') : undefined);
 

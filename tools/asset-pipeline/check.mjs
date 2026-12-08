@@ -1,11 +1,12 @@
-// Check assets/ without the art sources. Fails (exit 1) if any image lacks a
-// manifest entry, an allowed licence, an author or a source URL; if the
-// manifest points at a missing file; or if a stray file is present.
+// Check assets/ without the art sources. Fails (exit 1) if any image or sound lacks a
+// manifest entry, an allowed licence, an author or a source URL; if a sound is empty;
+// if the manifest points at a missing file; or if a stray file is present.
 // usage: node check.mjs [--assets <dir>]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_LICENCES, normaliseLicence, isProjectCredit, PROJECT_AUTHOR } from './runtime/licences.mjs';
+import { ALLOWED_LICENCES } from './runtime/licences.mjs';
+import { audioErrors, audioFilesOf, creditErrors, isAudioFile } from './lib/check-files.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--assets');
@@ -36,23 +37,13 @@ const dataFiles = new Set(m.customArt?.dataFiles || []);
 for (const f of dataFiles) if (!onDisk.includes(f)) err(`customArt.dataFiles: missing ${f}`);
 for (const f of onDisk) {
   if (['manifest.json', 'README.md', 'CREDITS.md'].includes(f) || dataFiles.has(f)) continue;
-  if (!f.endsWith('.png')) { err(`unexpected file ${f}`); continue; }
+  const sound = isAudioFile(f);
+  if (!f.endsWith('.png') && !sound) { err(`unexpected file ${f}`); continue; }
   const e = m.files?.[f];
   if (!e) { err(`${f}: no entry in manifest.files`); continue; }
-  if (!pngSize(path.join(ROOT, f))) err(`${f}: not a PNG`);
-  if (!e.credits?.length) err(`${f}: no credits`);
-  for (const c of e.credits || []) {
-    // project-made art: exactly the project credit (this author, CC0, no URL) and nothing looser
-    if (c.projectMade || (c.authors || []).includes(PROJECT_AUTHOR)) {
-      if (!isProjectCredit(c)) err(`${f}: project-made credit is not exactly the project credit (author "${PROJECT_AUTHOR}", CC0, no URL)`);
-      continue;
-    }
-    if (!c.authors?.length || c.authors.some((a) => !String(a).trim())) err(`${f}: credit without author (${c.sources?.join(', ')})`);
-    if (!c.urls?.length || c.urls.some((u) => !/^https?:\/\//.test(u))) err(`${f}: credit without a source URL (${c.sources?.join(', ')})`);
-    if (!c.usedUnder?.length) err(`${f}: credit without a licence`);
-    for (const l of c.usedUnder || []) if (!allowed.has(l) || normaliseLicence(l) !== l) err(`${f}: licence "${l}" not in the allowed list`);
-    if (!(c.licensesOffered || []).some((l) => normaliseLicence(String(l).replace(/\s*\(.*\)\s*$/, '')))) err(`${f}: none of the offered licences is allowed`);
-  }
+  if (sound) audioErrors(f, e, fs.statSync(path.join(ROOT, f)).size).forEach(err);
+  else if (!pngSize(path.join(ROOT, f))) err(`${f}: not a PNG`);
+  creditErrors(f, e.credits, allowed).forEach(err);
 }
 // 2. every file the manifest names exists
 const named = new Set();
@@ -130,6 +121,17 @@ for (const [id, a] of Object.entries(m.animals || {})) {
   if (!a.variants?.[a.defaultVariant]) err(`animals.${id}: default variant ${a.defaultVariant} missing`);
 }
 for (const [id, p] of Object.entries(m.characters.props || {})) need(p.file, `characters.props.${id}`);
+// sounds: each names files listed as audio, and every audio file belongs to a sound
+const sounds = new Set();
+for (const [id, a] of Object.entries(m.audio || {})) {
+  if (!audioFilesOf(a).length) err(`audio.${id}: no file or files`);
+  for (const f of audioFilesOf(a)) {
+    need(f, `audio.${id}`);
+    sounds.add(f);
+    if (m.files?.[f]?.kind !== 'audio') err(`audio.${id}: ${f} is not listed in manifest.files as audio`);
+  }
+}
+for (const [f, e] of Object.entries(m.files || {})) if (e.kind === 'audio' && !sounds.has(f)) err(`${f}: audio file not used by manifest.audio`);
 // animated sprites (the fountain): a horizontal strip of frames
 for (const [k, group] of [['features', m.features], ['buildings', m.buildings], ['props', m.props]])
   for (const [id, e] of Object.entries(group)) if (e.frames && e.frameSize && e.file) {
@@ -140,11 +142,11 @@ for (const [id, e] of Object.entries(m.effects || {})) {
   const s = sizeOf(e.file);
   if (s && (s[0] !== e.frames * e.frameSize[0] || s[1] !== e.frameSize[1])) err(`effects.${id}: ${e.file} is ${s}, expected ${e.frames} frames of ${e.frameSize}`);
 }
-for (const f of onDisk) if (f.endsWith('.png') && !named.has(f)) err(`${f}: on disk but not used by the manifest`);
+for (const f of onDisk) if ((f.endsWith('.png') || isAudioFile(f)) && !named.has(f)) err(`${f}: on disk but not used by the manifest`);
 
 if (errors.length) {
   console.error(`assets check FAILED (${errors.length}):`);
   for (const e of errors.slice(0, 200)) console.error(`  ${e}`);
   process.exit(1);
 }
-console.log(`assets check passed: ${onDisk.filter((f) => f.endsWith('.png')).length} images, ${Object.keys(m.parts).length} parts, ${Object.keys(m.presets).length} presets`);
+console.log(`assets check passed: ${onDisk.filter((f) => f.endsWith('.png')).length} images, ${onDisk.filter(isAudioFile).length} sounds, ${Object.keys(m.parts).length} parts, ${Object.keys(m.presets).length} presets`);

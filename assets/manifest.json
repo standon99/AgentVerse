@@ -28829,6 +28829,26 @@
    ]
   }
  },
+ "audio": {
+  "birds": {
+   "file": "audio/birds.ogg",
+   "loop": true,
+   "note": "looped at dawn and in the day when clear or cloudy"
+  },
+  "crickets": {
+   "file": "audio/crickets.mp3",
+   "loop": true,
+   "note": "looped at dusk and at night, except in rain or a storm"
+  },
+  "pick": {
+   "files": [
+    "audio/pick.1.wav",
+    "audio/pick.2.wav",
+    "audio/pick.3.wav"
+   ],
+   "note": "one blow each, mono; one is chosen at random (never the same twice in a row) as a pick lands"
+  }
+ },
  "customArt": {
   "palette": {
    "transparentIndex": 0,
@@ -47255,6 +47275,131 @@
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/build-critters.mjs (fox ground shadow); colours chosen from the Liberated Palette (LPC)"
      ]
+    }
+   ]
+  },
+  "audio/birds.ogg": {
+   "kind": "audio",
+   "origin": "source",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/birds-isaiah658.ogg"
+     ],
+     "title": "Ambient Bird Sounds",
+     "authors": [
+      "isaiah658"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/ambient-bird-sounds"
+     ],
+     "notes": "used unchanged"
+    }
+   ]
+  },
+  "audio/crickets.mp3": {
+   "kind": "audio",
+   "origin": "source",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/crickets-wolfgang.mp3"
+     ],
+     "title": "Crickets Ambient Noise - loopable",
+     "authors": [
+      "Wolfgang_"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/crickets-ambient-noise-loopable"
+     ],
+     "notes": "used unchanged"
+    }
+   ]
+  },
+  "audio/pick.1.wav": {
+   "kind": "audio",
+   "origin": "derived",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/pick-hitting-rock-spookymodem.wav"
+     ],
+     "title": "Mining Pick",
+     "authors": [
+      "spookymodem"
+     ],
+     "licensesOffered": [
+      "CC-BY 3.0"
+     ],
+     "usedUnder": [
+      "CC-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/mining-pick"
+     ],
+     "notes": "cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate"
+    }
+   ]
+  },
+  "audio/pick.2.wav": {
+   "kind": "audio",
+   "origin": "derived",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/pick-hitting-rock-spookymodem.wav"
+     ],
+     "title": "Mining Pick",
+     "authors": [
+      "spookymodem"
+     ],
+     "licensesOffered": [
+      "CC-BY 3.0"
+     ],
+     "usedUnder": [
+      "CC-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/mining-pick"
+     ],
+     "notes": "cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate"
+    }
+   ]
+  },
+  "audio/pick.3.wav": {
+   "kind": "audio",
+   "origin": "derived",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/pick-hitting-rock-spookymodem.wav"
+     ],
+     "title": "Mining Pick",
+     "authors": [
+      "spookymodem"
+     ],
+     "licensesOffered": [
+      "CC-BY 3.0"
+     ],
+     "usedUnder": [
+      "CC-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/mining-pick"
+     ],
+     "notes": "cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate"
     }
    ]
   },

@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { net, protocol } from 'electron';
-import { APP_HOST, APP_SCHEME, resolveAppPath } from './app-path.js';
+import { APP_HOST, APP_SCHEME, contentTypeFor, resolveAppPath } from './app-path.js';
 
 export const APP_INDEX_URL = `${APP_SCHEME}://${APP_HOST}/index.html`;
 
@@ -14,16 +14,24 @@ export function registerAppScheme(): void {
 }
 
 /**
- * Serves files under `rootDir` (the built renderer, with the art copied beside it) and nothing
- * else: any path that would leave the folder is refused.
+ * Serves files under `rootDir` (the built renderer, with the art and sounds copied beside it)
+ * and nothing else: any path that would leave the folder is refused. Sounds get their content
+ * type from `contentTypeFor`.
  */
 export function serveAppScheme(rootDir: string): void {
-  protocol.handle(APP_SCHEME, (request) => {
+  protocol.handle(APP_SCHEME, async (request) => {
     const file = resolveAppPath(rootDir, request.url);
     if (!file) {
       return new Response('Not found', { status: 404 });
     }
-    return net.fetch(pathToFileURL(file).toString());
+    const response = await net.fetch(pathToFileURL(file).toString());
+    const type = contentTypeFor(file);
+    if (!type || !response.ok) {
+      return response;
+    }
+    const headers = new Headers(response.headers);
+    headers.set('Content-Type', type);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   });
 }
 

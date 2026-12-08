@@ -5,25 +5,9 @@ import { AmbientBlend } from './ambience.js';
 import { BlowVoices, type WorkKind } from './blows.js';
 import { MasterLevel } from './master-level.js';
 import type { AudioContextLike, GainLike, Playing } from './context.js';
-import {
-  BIRD_VOICES,
-  BIRD_VOICES_ECO,
-  CRICKET_VOICES,
-  CRICKET_VOICES_ECO,
-  LOOKAHEAD_SEC,
-  blankBurst,
-  blankChirp,
-  freshBirdPlan,
-  freshCricketPlan,
-  planBirds,
-  planCrickets,
-  type Chirp,
-  type CricketBurst,
-} from './schedule.js';
-import {
-  EVENT_VOICES,
-  EVENT_VOICES_ECO,
-} from './events.js';
+import { EVENT_VOICES, EVENT_VOICES_ECO } from './events.js';
+import { BIRDS_LOOP, CRICKETS_LOOP, LoopLayer } from './loops.js';
+import { SAMPLE_FILES, SampleBank, type FetchFile } from './samples.js';
 import {
   BODY_GAIN,
   HISS_GAIN,
@@ -35,10 +19,6 @@ import {
   buildMaster,
   buildRain,
   makeNoise,
-  playChirp,
-  playChop,
-  playCricket,
-  playMine,
   type RainGraph,
 } from './synth.js';
 
@@ -63,11 +43,16 @@ export interface VillageSound {
 }
 
 export interface VillageAudioOptions {
+  /** Eco changes only how many axe and pick blows may sound at once. */
   readonly performanceLevel: () => PerformanceLevel;
   /** Start muted. The button's saved choice. Sound is on unless this is set. */
   readonly muted?: boolean;
   /** Tests pass a fake. The page uses one real `AudioContext`, created on the first gesture. */
   readonly createContext?: () => AudioContextLike;
+  /** Fetches the recorded sounds. Tests pass a fake; the page uses `fetch`. */
+  readonly fetchFile?: FetchFile;
+  /** What the sound files' paths are relative to. Defaults to `document.baseURI`. */
+  readonly assetBase?: string;
   onUnavailable?: () => void;
 }
 
@@ -82,10 +67,11 @@ export function webAudioAvailable(): boolean {
 }
 
 /**
- * One audio context for the page, created on the first pointer or key, suspended
- * while the page is hidden. Ambience is a handful of long-lived nodes. Chirps,
- * cricket bursts and blows are short nodes detached when they end. Mute stops
- * scheduling and ramps the master gain to zero.
+ * One audio context for the page, created on the first pointer or key, suspended while the
+ * page is hidden. Rain is synthesised from a looping noise bed; birds and crickets are recorded
+ * loops, fetched and decoded in the background once the context exists and silent until then.
+ * Blows are short nodes detached when they end. Mute stops the loops and blows and ramps the
+ * master gain to zero.
  */
 export class VillageAudio implements VillageSound {
   private muted: boolean;
@@ -95,16 +81,13 @@ export class VillageAudio implements VillageSound {
   private master: GainLike | undefined;
   private rain: RainGraph | undefined;
   private noise: ReturnType<typeof makeNoise> | undefined;
+  private samples: SampleBank | undefined;
   private readonly blend = new AmbientBlend();
   private readonly random = seededRandom(0x51a7c0de);
-  private readonly birdPlan = freshBirdPlan();
-  private readonly cricketPlan = freshCricketPlan();
-  private readonly chirps: Chirp[] = Array.from({ length: 32 }, blankChirp);
-  private readonly bursts: CricketBurst[] = Array.from({ length: 8 }, blankBurst);
+  private readonly birds = new LoopLayer(BIRDS_LOOP, this.random);
+  private readonly crickets = new LoopLayer(CRICKETS_LOOP, this.random);
   private readonly blows = new BlowVoices(this.random);
   private readonly fading: Playing[] = [];
-  /** Audio time up to which birds and crickets are already booked. */
-  private horizon = 0;
   private readonly level: MasterLevel;
   /** Called if the context cannot be constructed. The button uses it to show muted and disabled. */
   onUnavailable: (() => void) | undefined;
@@ -152,18 +135,18 @@ export class VillageAudio implements VillageSound {
     else void this.ctx.resume().catch(() => undefined);
   }
 
-  /** Ramp the master to zero over 100 ms, or back over a second. Scheduling stops while muted. */
+  /** Ramp the master to zero over 100 ms and stop the loops then, or ramp back over a second. */
   setMuted(muted: boolean): void {
     if (this.muted === muted) return;
     this.muted = muted;
-    this.birdPlan.primed = false;
-    this.cricketPlan.primed = false;
-    this.horizon = 0;
     if (!this.ctx || !this.master) {
       this.level.set(muted ? 0 : MASTER_GAIN);
       return;
     }
-    this.level.ramp(this.master.gain, this.ctx.currentTime, muted ? 0 : MASTER_GAIN, muted ? MUTE_RAMP_SEC : UNMUTE_RAMP_SEC);
+    const now = this.ctx.currentTime;
+    this.level.ramp(this.master.gain, now, muted ? 0 : MASTER_GAIN, muted ? MUTE_RAMP_SEC : UNMUTE_RAMP_SEC);
+    if (!muted) return;
+    for (const layer of [this.birds, this.crickets]) this.keepFading(layer.stop(now + MUTE_RAMP_SEC));
   }
 
   tick(deltaMs: number, weather: WeatherName, phase: DayPhaseName): void {
@@ -171,57 +154,11 @@ export class VillageAudio implements VillageSound {
     this.applyRain();
     const now = this.ctx?.currentTime ?? 0;
     this.reap(now);
-    if (!this.scheduling()) {
-      this.birdPlan.primed = false;
-      this.cricketPlan.primed = false;
-      return;
-    }
-    const ctx = this.ctx;
-    const dest = this.master;
-    if (!ctx || !dest) return;
-    if (this.horizon < now) this.horizon = now;
-    const until = now + LOOKAHEAD_SEC;
-    if (until <= this.horizon) return;
-    const from = this.horizon;
-    this.horizon = until;
+    const { ctx, master, samples } = this;
+    if (!this.scheduling() || !ctx || !master || !samples) return;
     const levels = this.blend.levels;
-    const eco = this.options.performanceLevel() === 'eco';
-    if (levels.birds > 0 && levels.birdPace > 0) {
-      const n = planBirds(
-        this.birdPlan,
-        this.random,
-        from,
-        until,
-        eco ? BIRD_VOICES_ECO : BIRD_VOICES,
-        // Fading in, the pace is near zero; a gap divided by it would be minutes long.
-        Math.max(1, levels.birdPace),
-        levels.birds,
-        this.chirps,
-      );
-      for (let i = 0; i < n; i++) {
-        const chirp = this.chirps[i];
-        if (chirp) this.fading.push(playChirp(ctx, dest, chirp));
-      }
-    } else {
-      this.birdPlan.primed = false;
-    }
-    if (levels.crickets > 0) {
-      const n = planCrickets(
-        this.cricketPlan,
-        this.random,
-        from,
-        until,
-        eco ? CRICKET_VOICES_ECO : CRICKET_VOICES,
-        levels.crickets,
-        this.bursts,
-      );
-      for (let i = 0; i < n; i++) {
-        const burst = this.bursts[i];
-        if (burst) this.fading.push(playCricket(ctx, dest, burst));
-      }
-    } else {
-      this.cricketPlan.primed = false;
-    }
+    this.keepFading(this.birds.update(ctx, master, levels.birds, samples.get(BIRDS_LOOP.file), now));
+    this.keepFading(this.crickets.update(ctx, master, levels.crickets, samples.get(CRICKETS_LOOP.file), now));
   }
 
   hearWork(
@@ -236,10 +173,8 @@ export class VillageAudio implements VillageSound {
     viewWidth: number,
     viewHeight: number,
   ): void {
-    const ctx = this.ctx;
-    const dest = this.master;
-    const noise = this.noise;
-    const output = this.scheduling() && ctx && dest && noise ? { ctx, dest, noise } : undefined;
+    const { ctx, master: dest, noise, samples } = this;
+    const output = this.scheduling() && ctx && dest && noise && samples ? { ctx, dest, noise, samples } : undefined;
     const cap = this.options.performanceLevel() === 'eco' ? EVENT_VOICES_ECO : EVENT_VOICES;
     this.blows.hear(id, kind, frame, frameCount, strike, x, y, zoom, viewWidth, viewHeight, cap, output);
   }
@@ -257,6 +192,9 @@ export class VillageAudio implements VillageSound {
     this.rain = buildRain(ctx, master, this.noise);
     this.rain.source.start(ctx.currentTime);
     this.applyRain();
+    const fetchFile = this.options.fetchFile ?? ((url: string) => fetch(url));
+    this.samples = new SampleBank(ctx, fetchFile, this.options.assetBase ?? document.baseURI);
+    this.samples.load(SAMPLE_FILES);
   }
 
   private applyRain(): void {
@@ -264,6 +202,10 @@ export class VillageAudio implements VillageSound {
     if (!rain) return;
     rain.hiss.gain.value = HISS_GAIN * this.blend.levels.rain;
     rain.body.gain.value = BODY_GAIN * this.blend.levels.body;
+  }
+
+  private keepFading(item: Playing | undefined): void {
+    if (item) this.fading.push(item);
   }
 
   private reap(now: number): void {
