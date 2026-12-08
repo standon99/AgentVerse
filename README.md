@@ -1,3 +1,5 @@
+<img src="assets/app-icon/icon.png" width="96" alt="AgentVerse icon">
+
 # AgentVerse
 
 Your AI agents live as villagers in a pixel village.

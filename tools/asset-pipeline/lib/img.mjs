@@ -11,14 +11,22 @@ export class Img {
     this.data = data || Buffer.alloc(w * h * 4);
   }
   static load(file) {
-    const png = PNG.sync.read(fs.readFileSync(file));
+    return Img.fromPng(fs.readFileSync(file));
+  }
+  /** Decodes PNG bytes to RGBA pixels. */
+  static fromPng(bytes) {
+    const png = PNG.sync.read(bytes);
     return new Img(png.width, png.height, png.data);
   }
   save(file) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, this.toPng());
+  }
+  /** Encodes the image with the pipeline's PNG settings. */
+  toPng() {
     const png = new PNG({ width: this.w, height: this.h });
     this.data.copy(png.data);
-    fs.writeFileSync(file, PNG.sync.write(png, { deflateLevel: 9, filterType: -1 }));
+    return PNG.sync.write(png, { deflateLevel: 9, filterType: -1 });
   }
   idx(x, y) {
     return (y * this.w + x) * 4;

@@ -31,7 +31,7 @@ Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flow
 
 - Licence(s) used: CC0
 - Sources: 
-- Work used in: characters/props, custom-art/examples, world/animals, world/building-animations, world/city, world/dam, world/effects, world/nature, world/terrain, world/town
+- Work used in: app-icon/icon-32.png, app-icon/icon.icns, app-icon/icon.ico, app-icon/icon.png, characters/props, custom-art/examples, world/animals, world/building-animations, world/city, world/dam, world/effects, world/nature, world/terrain, world/town
 
 ### Ahmad3366
 

@@ -33,6 +33,9 @@ The four recorded sounds are kept here in `audio/`, with their authors,
 licences and source pages in `audio/sources.json`; `lib/build-audio.mjs`
 copies birds, crickets and the two hammer blows and cuts the pick recording into single blows.
 
+The app icons are generated from the three PNGs in `masters/app-icon/`.
+See the size tables in `ASSETS-README.md` when replacing the masters and rebuilding.
+
 ## What the build refuses
 
 - any generator part or source file without an attribution-only licence

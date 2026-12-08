@@ -13,6 +13,7 @@ import { systemClock, timerScheduler } from '../core/ports.js';
 import { VillageController } from '../core/village-controller.js';
 import { VillageCore } from '../core/village-core.js';
 import { WorldService } from '../core/world/world-service.js';
+import { windowIconPath } from './app-path.js';
 import { ClaudeCodeSessionSource, ClaudeConfigFolder, claudeConfigDir, isExistingFolder } from './chat-import/claude-code-sessions.js';
 import { ClaudeExportFiles } from './chat-import/claude-export-files.js';
 import { nodeAppFileWriter, nodeReadOnlyFiles } from './chat-import/read-only-files.js';
@@ -137,6 +138,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
   const window = new VillageWindow({
     preloadPath: join(options.mainDir, '../preload/index.cjs'),
     rendererDir: join(options.mainDir, '../renderer'),
+    iconPath: windowIconPath(options.mainDir, options.devServerUrl),
     devServerUrl: options.devServerUrl,
     onVisibilityChange: (visible) => core.setHostVisible(visible),
     onClosed: () => usage.stop(),

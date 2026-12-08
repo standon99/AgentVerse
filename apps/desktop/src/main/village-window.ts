@@ -4,6 +4,7 @@ import type { PushPayload, RendererSink } from './ipc-router.js';
 
 export interface VillageWindowOptions {
   readonly preloadPath: string;
+  readonly iconPath: string;
   /** Dev server URL while developing; undefined in a built app. */
   readonly devServerUrl: string | undefined;
   /** The built renderer (index.html, scripts and the art), served over the app scheme. */
@@ -38,6 +39,7 @@ export class VillageWindow implements RendererSink {
       minWidth: 640,
       minHeight: 420,
       title: 'AgentVerse',
+      icon: this.options.iconPath,
       show: false,
       backgroundColor: '#2f5d2a',
       autoHideMenuBar: true,

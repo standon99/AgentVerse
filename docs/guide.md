@@ -366,7 +366,7 @@ Platforms: developed and run on Windows 11 only. It is built from cross-platform
 
 Known limitations:
 
-- `npm run package` builds a local, unsigned app for the system it runs on (output in `apps/desktop/release/`). It has been verified on Windows only, including the bundled Claude Code program starting from inside the package. There is no installer, signing, notarisation or auto-update, and no app icon yet.
+- `npm run package` builds a local, unsigned app for the system it runs on (output in `apps/desktop/release/`). It includes the AgentVerse app icon. It has been verified on Windows only, including the bundled Claude Code program starting from inside the package. There is no installer, signing, notarisation or auto-update.
 - Switching a villager between providers (simulated, Claude, local model) starts a new session; the previous provider's conversation memory is no longer used.
 - A local-model villager has no tools: it cannot read or change files, run commands or start helpers. It sends no API key, so a server that needs one is refused, and it remembers only its last 20 exchanges.
 - Trust rules do not follow symbolic links, and shell commands are classified by pattern. It is not a sandbox.
