@@ -18,10 +18,20 @@ each file also has `origin`: `source`, `derived` or `project`). Ship
 ## App icons
 
 `app-icon/` holds the project-made Windows ICO, macOS ICNS, Linux and window PNG,
-and browser favicon. To change the icon, replace `icon-16.png`, `icon-24.png` and
-`icon-32.png` in `tools/asset-pipeline/masters/app-icon/` and rebuild the assets.
-Keep the original dimensions and use only alpha 0 or 255. The build copies pixels
-at integer scales and centres the macOS art on transparent canvases.
+and browser favicon. Replace the masters in `tools/asset-pipeline/masters/app-icon/`
+and rebuild the assets to change the icon. Keep their original dimensions.
+
+- `icon-16.png` (16 × 16) supplies the smallest Windows and macOS tiles.
+- `icon-24.png` (24 × 24) supplies the 24 and 48 pixel Windows tiles.
+- `icon-32.png` (32 × 32) supplies the larger Windows tiles, window PNG and favicon.
+- `icon-mac-24.png` (24 × 24) supplies the 32 and 64 pixel macOS canvases.
+- `icon-mac-32.png` (32 × 32) supplies the 128 through 1024 pixel macOS canvases.
+
+The tile masters use alpha 0 or 255, and the macOS masters are fully opaque.
+macOS 26 and later put icons with other silhouettes on a system plate, so the
+build scales the full-bleed macOS masters in whole pixels, extends their edge
+colours where needed, and clips them to Apple's continuous rounded-square shape.
+The 16 pixel macOS icon keeps the tile.
 
 | File | Canvas sizes, masters and scales |
 |---|---|
@@ -29,15 +39,15 @@ at integer scales and centres the macOS art on transparent canvases.
 | `icon.png` | 512 (32 × 16) |
 | `icon-32.png` | 32 (unchanged master) |
 
-| ICNS chunk | Canvas size | Master × scale | Margin per side |
-|---|---:|---:|---:|
-| `icp4` | 16 | 16 × 1 | 0 |
-| `icp5`, `ic11` | 32 | 24 × 1 | 4 |
-| `icp6`, `ic12` | 64 | 24 × 2 | 8 |
-| `ic07` | 128 | 32 × 3 | 16 |
-| `ic08`, `ic13` | 256 | 32 × 6 | 32 |
-| `ic09`, `ic14` | 512 | 32 × 13 | 48 |
-| `ic10` | 1024 | 32 × 26 | 96 |
+| ICNS chunk | Canvas size | Master | Scale | Shape |
+|---|---:|---|---:|---|
+| `icp4` | 16 | `icon-16.png` | 1 | Tile |
+| `icp5`, `ic11` | 32 | `icon-mac-24.png` | 1 | Apple |
+| `ic12` | 64 | `icon-mac-24.png` | 2 | Apple |
+| `ic07` | 128 | `icon-mac-32.png` | 3 | Apple |
+| `ic08`, `ic13` | 256 | `icon-mac-32.png` | 6 | Apple |
+| `ic09`, `ic14` | 512 | `icon-mac-32.png` | 13 | Apple |
+| `ic10` | 1024 | `icon-mac-32.png` | 26 | Apple |
 
 Reference logic you can port (plain JS, no dependencies, with tests):
 

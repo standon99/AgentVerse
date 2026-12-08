@@ -4,18 +4,22 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
-import { buildAppIcon, centreIcon } from './build-app-icon.mjs';
+import { buildAppIcon, centreIcon, shapeIcon } from './build-app-icon.mjs';
 import { iconErrors } from './check-files.mjs';
 import { readIcns, readIco, writeIco } from './icon-containers.mjs';
 import { ICO_SIZES, ICNS_SIZES, PNG_SIZES } from './icon-sizes.mjs';
 import { Img } from './img.mjs';
+import { appleIconCoverage } from './apple-icon-shape.mjs';
 
 function fixtures(context) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agentverse-app-icon-'));
   context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const master = (size) => path.join(directory, `icon-${size}.png`);
+  const master = (size, shaped = false) => path.join(directory, shaped ? `icon-mac-${size}.png` : `icon-${size}.png`);
   for (const size of [16, 24, 32]) {
     new Img(size, size).fill(size, 100, 200).save(master(size));
+  }
+  for (const size of [24, 32]) {
+    new Img(size, size).fill(200, 100, size).save(master(size, true));
   }
   return { directory, master };
 }
@@ -23,9 +27,10 @@ function fixtures(context) {
 test('the output size tables use the specified masters, integer scales and retina types', () => {
   assert.deepEqual(ICO_SIZES, [[16, 16, 1], [24, 24, 1], [32, 32, 1], [48, 24, 2], [64, 32, 2], [128, 32, 4], [256, 32, 8]]);
   assert.deepEqual(ICNS_SIZES, [
-    [16, 16, 1, 'icp4'], [32, 24, 1, 'icp5'], [64, 24, 2, 'icp6'], [128, 32, 3, 'ic07'],
-    [256, 32, 6, 'ic08'], [512, 32, 13, 'ic09'], [1024, 32, 26, 'ic10'],
-    [32, 24, 1, 'ic11'], [64, 24, 2, 'ic12'], [256, 32, 6, 'ic13'], [512, 32, 13, 'ic14'],
+    [16, 16, 1, 'icp4', false], [32, 24, 1, 'icp5', true], [128, 32, 3, 'ic07', true],
+    [256, 32, 6, 'ic08', true], [512, 32, 13, 'ic09', true], [1024, 32, 26, 'ic10', true],
+    [32, 24, 1, 'ic11', true], [64, 24, 2, 'ic12', true], [256, 32, 6, 'ic13', true],
+    [512, 32, 13, 'ic14', true],
   ]);
   assert.deepEqual(PNG_SIZES, [[512, 32, 16, 'icon.png'], [32, 32, 1, 'icon-32.png']]);
 });
@@ -58,9 +63,12 @@ test('builds four credited icons with unchanged favicon bytes and matching retin
   assert.equal(Img.fromPng(bytes['app-icon/icon.png']).w, 512);
   assert.deepEqual(readIco(bytes['app-icon/icon.ico']).slice(0, 3).map(({ png }) => png), [16, 24, 32].map((size) => fs.readFileSync(master(size))));
   const chunks = readIcns(bytes['app-icon/icon.icns']);
-  for (const retina of chunks.slice(7)) {
-    assert.deepEqual(retina.png, chunks.find(({ size }) => size === retina.size).png);
+  for (const [type, equivalent] of [['ic11', 'icp5'], ['ic13', 'ic08'], ['ic14', 'ic09']]) {
+    assert.deepEqual(chunks.find((chunk) => chunk.type === type).png, chunks.find((chunk) => chunk.type === equivalent).png);
   }
+  assert.deepEqual(chunks[0].png, fs.readFileSync(master(16)));
+  assert.deepEqual(files['app-icon/icon.icns'].credits[0].sources,
+    ['icon-16.png', 'icon-mac-24.png', 'icon-mac-32.png'].map((name) => `tools/asset-pipeline/masters/app-icon/${name}`));
   for (const file of ['app-icon/icon.ico', 'app-icon/icon.icns']) {
     assert.deepEqual(iconErrors(file, files[file], bytes[file]), []);
   }
@@ -93,4 +101,50 @@ test('a master with partial alpha names the file', (context) => {
   image.set(0, 0, 20, 40, 60, 128);
   image.save(master(32));
   assert.throws(() => buildAppIcon(directory, {}, directory), /icon-32\.png: partly transparent/);
+});
+
+test('Apple rendering extends edge colours and preserves master RGB with mask alpha', () => {
+  const master = new Img(4, 4);
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) master.set(x, y, 10 + x, 20 + y, 30 + x + y);
+  }
+  const canvas = 16;
+  const image = shapeIcon(master, 2, canvas);
+  const coverage = appleIconCoverage(canvas);
+  assert.throws(() => shapeIcon(master, 2, 15), /whole-pixel/);
+  for (let y = 0; y < canvas; y++) {
+    for (let x = 0; x < canvas; x++) {
+      const alpha = Math.round(coverage[y * canvas + x] * 255);
+      const masterX = x < 4 ? 0 : x >= 12 ? 3 : Math.floor((x - 4) / 2);
+      const masterY = y < 4 ? 0 : y >= 12 ? 3 : Math.floor((y - 4) / 2);
+      assert.deepEqual(image.get(x, y), alpha ? [...master.get(masterX, masterY).slice(0, 3), alpha] : [0, 0, 0, 0]);
+    }
+  }
+  assert.deepEqual(image.get(2, 8), master.get(0, 2));
+  assert.deepEqual(image.get(13, 8), master.get(3, 2));
+  assert.deepEqual(image.get(8, 2), master.get(2, 0));
+  assert.deepEqual(image.get(8, 13), master.get(2, 3));
+});
+
+test('a macOS master with non-opaque pixels names the file', (context) => {
+  const { master, directory } = fixtures(context);
+  for (const alpha of [0, 128]) {
+    const image = new Img(24, 24).fill(1, 2, 3);
+    image.set(0, 0, 1, 2, 3, alpha);
+    image.save(master(24, true));
+    assert.throws(() => buildAppIcon(directory, {}, directory), /icon-mac-24\.png: expected a fully opaque master/);
+  }
+});
+
+test('a macOS master with incorrect dimensions names the file', (context) => {
+  const { master, directory } = fixtures(context);
+  new Img(32, 31).fill(1, 2, 3).save(master(32, true));
+  assert.throws(() => buildAppIcon(directory, {}, directory), /icon-mac-32\.png: expected/);
+});
+
+test('the ICO built from the real masters matches the ICO table', (context) => {
+  const { directory } = fixtures(context);
+  buildAppIcon(directory, {});
+  const entries = readIco(fs.readFileSync(path.join(directory, 'app-icon/icon.ico')));
+  assert.deepEqual(entries.map(({ size }) => size), ICO_SIZES.map(([canvas]) => canvas));
 });
