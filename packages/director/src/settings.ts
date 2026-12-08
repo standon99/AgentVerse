@@ -5,9 +5,7 @@ export interface DirectorSettings {
    */
   readonly cadenceMs: number | null;
   /**
-   * The shortest gap between calls set off by progress on a standing instruction (a villager the
-   * director sent finished or failed). Lets multi-step goals move on without waiting a full
-   * cadence, while a burst of finished tasks still becomes one call.
+   * The shortest gap before recalling the director when a plan ends or stalls.
    */
   readonly followUpGapMs: number;
   readonly maxCallsPerHour: number;
@@ -22,7 +20,7 @@ export const DEFAULT_SETTINGS: DirectorSettings = {
   dailyTokenBudget: 1_000_000,
 };
 
-/** Inclusive bounds. A cadence under 10 s would mostly re-plan work still in progress. */
+/** Inclusive setting bounds. */
 export const SETTING_BOUNDS: { readonly [K in keyof DirectorSettings]: readonly [number, number] } = {
   cadenceMs: [10_000, 3_600_000],
   followUpGapMs: [2_000, 600_000],
@@ -45,7 +43,7 @@ export function clampSettings(base: DirectorSettings, change: Partial<DirectorSe
     const [lo, hi] = SETTING_BOUNDS[key];
     out[key] = Math.round(Math.min(hi, Math.max(lo, v)));
   }
-  // A follow-up may come sooner than the cadence, never later. Off has no cadence to fit under.
+  // Keep the minimum recall gap within the chosen pace.
   if (out.cadenceMs !== null) out.followUpGapMs = Math.min(out.followUpGapMs, out.cadenceMs);
   return out;
 }

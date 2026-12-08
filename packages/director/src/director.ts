@@ -1,12 +1,19 @@
-import type { SimEvent } from '@agentverse/sim';
 import { freeVillagers, type DirectorWorld } from './director-world.js';
 import type { DirectorEvent, DirectorState, DirectorStatus, Instruction, LimitKind, PlanTrigger, SkipReason } from './events.js';
 import type { DirectorModel, IntentOutcome, PlacementOutcome, PlanFailureKind, PlanRequest, PlanResult } from './model/director-model.js';
-import { buildPlanSchema, describeIntent, describePlacement, NO_USAGE, type DirectorPlan, type PlanIntent, type PlanPlacement } from './plan.js';
+import { buildPlanSchema, NO_USAGE, type DirectorPlan } from './plan.js';
 import { buildPrompt } from './prompt/prompt-builder.js';
+import { blocksPlan, isPlanRecall, nextRecall, resolveRecall, retryAt, updateStalledCalls } from './recall.js';
 import { clampSettings, DEFAULT_SETTINGS, type DirectorSettings } from './settings.js';
+import { PlanWork } from './plan-work.js';
+import { readSnapshot, SNAPSHOT_FORMAT, type DirectorSnapshot } from './snapshot.js';
+import { submitPlan, type Refusals } from './submit-plan.js';
 import type { Cancel, Clock, Scheduler } from './time.js';
-import { DEFAULT_PRICES, nextUtcDay, UsageMeter, type MeterState, type PriceTable, type UsageSnapshot } from './usage/usage-meter.js';
+import { DEFAULT_PRICES, nextUtcDay, UsageMeter, type PriceTable, type UsageSnapshot } from './usage/usage-meter.js';
+
+import { handleWorldEvent } from './world-events.js';
+
+export { SNAPSHOT_FORMAT, type DirectorSnapshot } from './snapshot.js';
 
 export interface DirectorDeps {
   readonly world: DirectorWorld;
@@ -17,19 +24,6 @@ export interface DirectorDeps {
   readonly prices?: PriceTable;
 }
 
-export interface DirectorSnapshot {
-  readonly format: typeof SNAPSHOT_FORMAT;
-  readonly version: 1;
-  readonly playing: boolean;
-  readonly theme: string;
-  readonly settings: DirectorSettings;
-  readonly instructions: readonly Instruction[];
-  readonly nextInstruction: number;
-  readonly meter: MeterState;
-}
-
-export const SNAPSHOT_FORMAT = 'agent-village-director';
-
 /** Bounds that keep the prompt small whatever the user types. */
 export const MAX_INSTRUCTIONS = 8;
 export const MAX_INSTRUCTION_LENGTH = 300;
@@ -39,22 +33,21 @@ export const MAX_THEME_LENGTH = 300;
 const STICKY_FAILURES: ReadonlySet<PlanFailureKind> = new Set(['no_key', 'auth', 'not_found', 'bad_request', 'refusal']);
 
 /**
- * A refused intent is not sent again unchanged for this long, unless something that could change
- * the answer happens first: the villager finishes or loses a task, gets busy or free, or the user
- * edits the map or its protection.
- */
-const REFUSAL_MEMORY_MS = 3 * 60_000;
-
-/**
  * The orchestrator the app holds. It turns the user's standing instructions and theme into
  * villager intents by asking a `DirectorModel` for a plan, submits the plan through the world's
  * single validated entry point, and feeds the results back into the next prompt.
  *
- * It spends nothing when there is nothing to do: no call while off (`cadenceMs` null), paused or
- * hidden, with no free villager, or when nothing relevant changed since the last plan; and it stops at an hourly call
- * limit and a daily token budget, leaving villagers to the sim's scripted life. One request runs
- * at a time; anything that asks for a plan meanwhile is queued behind it. Nothing it does throws
- * into the host: failures become `error` events.
+ * It normally waits for villagers to carry out the last plan. With a standing instruction,
+ * `plan_done` follows completed work, `plan_stalled` checks on waiting construction, and
+ * `retry` gives a fruitless plan or transient failure another chance. These recalls share
+ * a timer with regular cadence looks, but their deadlines are separate from the cadence.
+ * A new instruction can interrupt the wait, and a cadence look can after the patience limit.
+ *
+ * It spends nothing when off (`cadenceMs` null), paused or hidden, with no free villager,
+ * or when a regular look finds nothing relevant changed since the last plan. It stops at an
+ * hourly call limit and a daily token budget, leaving villagers to the sim's scripted life.
+ * One request runs at a time; new instructions received meanwhile are queued behind it.
+ * Nothing it does throws into the host: failures become `error` events.
  */
 export class Director {
   private readonly world: DirectorWorld;
@@ -72,20 +65,38 @@ export class Director {
   private playing = false;
   private visible = true;
   private inFlight: Promise<void> | null = null;
-  private queued: PlanTrigger | null = null;
+  /** Whether an instruction arrived during the active request. */
+  private queued = false;
+  /** Invalidates responses from before a restore or disposal. */
+  private worldRevision = 0;
   /** Something relevant happened since the last plan. Starts true: nothing has been planned yet. */
   private dirty = true;
   private timer: { at: number; trigger: PlanTrigger; cancel: Cancel } | null = null;
   private lastCallAt: number | null = null;
-  private lastLookAt: number | null = null;
+  /** Deadline of the next regular look, independent of plan recalls. */
+  private cadenceAt: number | null = null;
+  /** Time when looks can resume after a usage limit. */
+  private limitUntil = 0;
+  /** When pending work began, for the regular look's patience limit. */
+  private appliedAt: number | null = null;
+  /** Time from which the next stall wait is measured. */
+  private progressAt = 0;
+  /** Number of consecutive stalled recalls that reached the model, capped at the longest wait. */
+  private stalledCalls = 0;
+  /** Whether completed work can prompt a recall for a standing instruction. */
+  private finished = false;
+  /** Deadline for another attempt after a fruitless plan or transient failure. */
+  private retryDue: number | null = null;
+  /** Retries made since the last relevant change or accepted work. */
+  private retryAttempts = 0;
+  /** Tracks director tasks and construction still in progress. */
+  private work = new PlanWork();
   private limited: LimitKind | null = null;
   private lastOutcomes: IntentOutcome[] = [];
   private lastPlacements: PlacementOutcome[] = [];
   /** Results of director tasks since the last plan was requested. */
   private since: string[] = [];
-  /** Director tasks still running, villager id to action id. */
-  private readonly running = new Map<string, string>();
-  private readonly refused = new Map<string, { message: string; villager: string; at: number }>();
+  private readonly refused: Refusals = new Map();
   private lastStatus: DirectorStatus | null = null;
 
   constructor(deps: DirectorDeps) {
@@ -96,7 +107,25 @@ export class Director {
     this.prices = deps.prices ?? DEFAULT_PRICES;
     this.meter = new UsageMeter(this.prices);
     this.settingsValue = clampSettings(DEFAULT_SETTINGS, deps.settings ?? {});
-    this.unsubscribeWorld = this.world.on((e) => this.onWorldEvent(e));
+    this.reconcile();
+    this.unsubscribeWorld = this.world.on((event) => handleWorldEvent(event, this.work, {
+      markDirty: () => {
+        this.dirty = true;
+      },
+      changed: () => this.changed(),
+      remember: (summary) => {
+        this.since.push(summary);
+      },
+      count: (key) => this.count(key),
+      forgetRefusals: (id) => this.forgetRefusals(id),
+      progressed: () => this.progressed(),
+      instantPlacement: () => {
+        this.progressAt = this.clock.now();
+        this.stalledCalls = updateStalledCalls(this.stalledCalls, 'progress');
+        if (this.work.pending) this.scheduleRecall();
+      },
+      siteEnded: (placement, site, done, completed) => this.siteEnded(placement, site, done, completed),
+    }));
   }
 
   // ---- Events -------------------------------------------------------------------------------
@@ -115,7 +144,7 @@ export class Director {
     // Off still remembers play: the panel button is disabled, but restore and a later pace need the flag.
     if (this.playing) return;
     this.playing = true;
-    this.armAt(this.soonest(), 'play');
+    this.scheduleLook(this.soonest(), 'play');
     this.refreshStatus();
   }
 
@@ -130,7 +159,7 @@ export class Director {
   setVisible(visible: boolean): void {
     if (this.visible === visible) return;
     this.visible = visible;
-    if (visible) this.armAt(this.soonest(), 'visible');
+    if (visible) this.scheduleLook(this.soonest(), 'visible');
     else this.disarm();
     this.refreshStatus();
   }
@@ -142,6 +171,8 @@ export class Director {
       visible: this.visible,
       model: this.model.label,
       nextCheckAt: this.active() ? (this.timer?.at ?? null) : null,
+      runningTasks: this.work.running.size,
+      buildingPlacements: this.work.placements.size,
       limit: this.limited,
     };
   }
@@ -157,13 +188,14 @@ export class Director {
     const nowOff = this.settingsValue.cadenceMs === null;
     if (nowOff) {
       // Drop anything waiting to call the model. The playing flag is left as it was.
-      this.queued = null;
+      this.queued = false;
       this.disarm();
     } else if (wasOff) {
-      if (this.playing && this.visible) this.armAt(this.soonest(), 'cadence');
-    } else if (this.active()) {
-      this.disarm();
-      this.armCadence();
+      this.cadenceAt = this.soonest();
+      if (this.playing && this.visible) this.scheduleLook(this.soonest(), 'cadence');
+    } else if (this.active() && this.settingsValue.cadenceMs !== null) {
+      this.cadenceAt = this.clock.now() + this.settingsValue.cadenceMs;
+      this.scheduleRecall();
     }
     this.refreshStatus();
     return this.settingsValue;
@@ -186,7 +218,7 @@ export class Director {
     const theme = text.trim().slice(0, MAX_THEME_LENGTH);
     if (theme === this.theme) return;
     this.theme = theme;
-    this.dirty = true;
+    this.changed();
   }
 
   getTheme(): string {
@@ -211,14 +243,17 @@ export class Director {
     }
     const instruction: Instruction = { id: `i${this.nextInstruction++}`, text: clean, createdAt: now, progress: {} };
     this.book.push(instruction);
-    this.dirty = true;
+    this.changed();
+    if (this.stalledCalls > 0) this.progressAt = now;
+    this.stalledCalls = updateStalledCalls(this.stalledCalls, 'instruction');
+    this.retryDue = null;
     this.emit({ type: 'instructionAdded', at: now, instruction });
     // Off keeps the instruction on the list and does not ask the model. A later pace acts on it.
     if (this.settingsValue.cadenceMs === null) return instruction;
     if (!this.playing) this.skip('paused', 'Instruction saved. The director will act on it when you press play.');
     else if (!this.visible) this.skip('hidden', 'Instruction saved. The director will act on it when the village is shown again.');
-    else if (this.inFlight !== null) this.queued = 'instruction';
-    else this.armAt(now, 'instruction');
+    else if (this.inFlight !== null) this.queued = true;
+    else this.scheduleLook(now, 'instruction');
     return instruction;
   }
 
@@ -230,6 +265,7 @@ export class Director {
     const before = this.book.length;
     this.book = this.book.filter((i) => i.id !== id);
     if (this.book.length === before) return false;
+    this.scheduleRecall();
     this.emit({ type: 'instructionRemoved', at: this.clock.now(), id });
     return true;
   }
@@ -251,7 +287,9 @@ export class Director {
 
   /** Stops timers and stops listening to the world. */
   dispose(): void {
+    this.worldRevision++;
     this.playing = false;
+    this.queued = false;
     this.disarm();
     this.unsubscribeWorld();
     this.listeners.clear();
@@ -259,6 +297,7 @@ export class Director {
 
   // ---- Persistence --------------------------------------------------------------------------
 
+  /** Captures settings, instructions and usage for saving. */
   snapshot(): DirectorSnapshot {
     return {
       format: SNAPSHOT_FORMAT,
@@ -284,9 +323,24 @@ export class Director {
     this.book = s.instructions.slice(0, MAX_INSTRUCTIONS).map((i) => ({ ...i, progress: { ...i.progress } }));
     this.nextInstruction = s.nextInstruction;
     this.meter = new UsageMeter(this.prices, s.meter);
-    this.dirty = true;
+    this.disarm();
+    this.worldRevision++;
+    this.work = new PlanWork();
+    this.retryDue = null;
+    this.cadenceAt = null;
+    this.appliedAt = null;
+    this.stalledCalls = 0;
+    this.finished = false;
+    this.limitUntil = 0;
+    this.queued = false;
+    this.lastCallAt = null;
+    this.limited = null;
+    this.since = [];
+    this.refused.clear();
+    this.changed();
+    this.reconcile();
+    this.playing = false;
     if (s.playing) this.play();
-    else this.pause();
     this.refreshStatus();
     return true;
   }
@@ -303,21 +357,31 @@ export class Director {
     return this.lastCallAt === null ? now : Math.max(now, this.lastCallAt + this.settingsValue.followUpGapMs);
   }
 
-  /**
-   * The next regular look comes a cadence after the last look (call or skip), so a skipped look
-   * pushes the next one a full cadence out rather than re-firing at once.
-   */
-  private armCadence(): void {
-    const cadence = this.settingsValue.cadenceMs;
-    if (cadence === null) return;
-    const now = this.clock.now();
-    this.armAt(Math.max(now, (this.lastLookAt ?? now) + cadence), 'cadence');
+  /** Schedules the next look, preserving any pending instruction, play or visibility look. */
+  private scheduleRecall(): void {
+    if (!this.active() || this.inFlight !== null || this.timer?.trigger === 'instruction' ||
+        this.timer?.trigger === 'play' || this.timer?.trigger === 'visible') {
+      this.refreshStatus();
+      return;
+    }
+    const next = this.recall();
+    this.scheduleLook(Math.max(next.at, this.limitUntil), next.trigger);
+    this.refreshStatus();
   }
 
-  /** Arms the single timer for `at`, unless it is already armed for something sooner. */
-  private armAt(at: number, trigger: PlanTrigger): void {
-    if (!this.active()) return;
-    if (this.timer !== null && this.timer.at <= at) return;
+  /** Chooses between the regular cadence and the next eligible plan recall. */
+  private recall() {
+    return nextRecall({
+      cadenceAt: this.cadenceAt ?? this.clock.now() + (this.settingsValue.cadenceMs ?? 0),
+      soonest: this.soonest(), standing: this.book.length > 0,
+      tasks: this.work.running.size, placements: this.work.placements.size, progressAt: this.progressAt,
+      stalledCalls: this.stalledCalls, finished: this.finished, retryAt: this.retryDue,
+    });
+  }
+
+  /** Arms or replaces the single timer for the chosen deadline and trigger. */
+  private scheduleLook(at: number, trigger: PlanTrigger): void {
+    if (!this.active() || (this.timer?.at === at && this.timer.trigger === trigger)) return;
     this.timer?.cancel();
     const cancel = this.scheduler.schedule(at - this.clock.now(), () => {
       this.timer = null;
@@ -344,27 +408,53 @@ export class Director {
   private async considerUnsafe(trigger: PlanTrigger): Promise<void> {
     // Off never reaches the model, even if a timer or a queued trigger was already in hand.
     if (this.settingsValue.cadenceMs === null || !this.active()) return;
-    if (this.inFlight !== null) {
-      this.queued ??= trigger;
+    if (this.inFlight !== null) return;
+    const now = this.clock.now();
+    this.reconcile();
+    const due = resolveRecall(trigger, this.recall(), now);
+    if (due === null) {
+      this.scheduleRecall();
       return;
     }
-    const now = this.clock.now();
-    this.lastLookAt = now;
+    trigger = due;
+    // The next regular look comes a cadence after the last regular look (call or skip), so a
+    // skipped regular look pushes the next one a full cadence out rather than re-firing at once.
+    if (this.cadenceAt === null || this.cadenceAt <= now || trigger === 'play' || trigger === 'visible') {
+      this.cadenceAt = now + this.settingsValue.cadenceMs;
+    }
     const limit = this.checkLimits(now);
+    this.limitUntil = limit?.resumesAt ?? 0;
     if (limit !== null) {
-      this.armAt(limit.resumesAt, 'cadence');
+      this.scheduleRecall();
+      return;
+    }
+    if (trigger === 'plan_done') this.finished = false;
+    // Move past a due stall deadline even if no villager is free to act.
+    if (trigger === 'plan_stalled') this.progressAt = now;
+    // Consume a due retry so a skipped look cannot fire it again immediately.
+    if (trigger === 'retry') this.retryDue = null;
+    if (blocksPlan(trigger, this.appliedAt, now)) {
+      this.skip('plan_in_progress', 'Villagers are still carrying out the last plan.');
+      this.scheduleRecall();
       return;
     }
     if (freeVillagers(this.world).length === 0) {
-      this.skip('no_free_villagers', 'Every villager is busy with the user\'s work or the user\'s tasks; nothing to assign.');
-      this.armCadence();
+      this.skip('no_free_villagers', "Every villager is busy with the user's work or the user's tasks; nothing to assign.");
+      this.scheduleRecall();
       return;
     }
-    if (!this.dirty) {
+    const earlyCadence = trigger === 'cadence' && this.finished && this.book.length > 0;
+    if ((!this.dirty || earlyCadence) && !isPlanRecall(trigger)) {
       this.skip('nothing_changed', 'Nothing relevant changed since the last plan.');
-      this.armCadence();
+      this.scheduleRecall();
       return;
     }
+    // Increase the stall wait only for a look that reaches the model.
+    if (trigger === 'plan_stalled') this.stalledCalls = updateStalledCalls(this.stalledCalls, trigger);
+    // Count retries that reach the model. Other calls supersede a pending retry.
+    if (trigger === 'retry') this.retryAttempts++;
+    else this.retryDue = null;
+    this.finished = false;
     const run = this.callModel(trigger, now);
     this.inFlight = run;
     this.refreshStatus();
@@ -373,11 +463,13 @@ export class Director {
     } finally {
       this.inFlight = null;
     }
-    this.armCadence();
-    this.refreshStatus();
-    const next = this.queued;
-    this.queued = null;
-    if (next !== null) await this.consider('queued');
+    if (!this.queued) {
+      this.scheduleRecall();
+      return;
+    }
+    this.queued = false;
+    this.disarm();
+    await this.consider('queued');
   }
 
   private checkLimits(now: number): { resumesAt: number } | null {
@@ -407,6 +499,7 @@ export class Director {
   // ---- One planning round -------------------------------------------------------------------
 
   private async callModel(trigger: PlanTrigger, now: number): Promise<void> {
+    const revision = this.worldRevision;
     const request: PlanRequest = this.buildRequest();
     const since = this.since;
     this.since = [];
@@ -421,13 +514,18 @@ export class Director {
       // Models promise not to reject; a host-supplied one might.
       result = { ok: false, kind: 'unknown', message: error instanceof Error ? error.message : String(error), usage: NO_USAGE, calls: 1 };
     }
+    if (revision !== this.worldRevision) return;
     const done = this.clock.now();
     this.meter.record(done, model.priceKey, result.calls, result.usage);
     this.emit({ type: 'usage', at: done, meter: this.meter.snapshot(done) });
     if (!result.ok) {
       this.since = [...since, ...this.since];
-      // Transient failures try again at the next cadence; the rest wait for a change.
-      if (!STICKY_FAILURES.has(result.kind)) this.dirty = true;
+      // Give transient failures a bounded retry. Sticky failures wait for a change.
+      if (!STICKY_FAILURES.has(result.kind)) {
+        this.retryDue = retryAt(done, this.retryAttempts);
+        // Leave ordinary cadence available without a standing goal or a retry left.
+        if (this.book.length === 0 || this.retryDue === null) this.dirty = true;
+      }
       this.emit({ type: 'error', at: done, kind: result.kind, message: result.message });
       return;
     }
@@ -465,44 +563,10 @@ export class Director {
   }
 
   private apply(plan: DirectorPlan, usage: PlanResult['usage'], at: number): void {
-    for (const [key, r] of this.refused) if (at - r.at >= REFUSAL_MEMORY_MS) this.refused.delete(key);
-    const outcomes: IntentOutcome[] = [];
-    const toSend: PlanIntent[] = [];
-    for (const intent of plan.intents) {
-      const earlier = this.refused.get(describeIntent(intent));
-      if (earlier !== undefined) outcomes.push({ intent, status: 'repeat', message: `refused last time: ${earlier.message}` });
-      else toSend.push(intent);
-    }
-    const placementOutcomes: PlacementOutcome[] = [];
-    const placeNow: PlanPlacement[] = [];
-    for (const placement of plan.placements) {
-      const earlier = this.refused.get(describePlacement(placement));
-      if (earlier !== undefined) placementOutcomes.push({ placement, status: 'repeat', message: `refused last time: ${earlier.message}` });
-      else placeNow.push(placement);
-    }
-    const sent = toSend.length === 0 && placeNow.length === 0 ? { results: [], placements: [], errors: [] } : this.world.submitDirectorPlan({ intents: toSend, placements: placeNow });
-    placeNow.forEach((placement, i) => {
-      const r = sent.placements[i];
-      if (r === undefined) placementOutcomes.push({ placement, status: 'rejected', code: 'unreadable', message: sent.errors.join('; ') || 'the world could not read this placement' });
-      else if (r.accepted) placementOutcomes.push({ placement, status: 'accepted', message: [r.summary, ...r.advice].join(' ') });
-      else {
-        this.refused.set(describePlacement(placement), { message: r.reason, villager: '', at });
-        placementOutcomes.push({ placement, status: 'rejected', code: r.code, message: r.reason });
-      }
+    const { outcomes, placementOutcomes } = submitPlan(this.world, this.refused, plan, at, (villager, action) => {
+      this.work.running.set(villager, action);
     });
     this.lastPlacements = placementOutcomes;
-    toSend.forEach((intent, i) => {
-      const r = sent.results[i];
-      if (r === undefined) {
-        outcomes.push({ intent, status: 'rejected', code: 'unreadable', message: sent.errors.join('; ') || 'the world could not read this intent' });
-      } else if (r.accepted) {
-        this.running.set(r.villagerId, r.actionId);
-        outcomes.push({ intent, status: 'accepted', message: r.summary });
-      } else {
-        this.refused.set(describeIntent(intent), { message: r.reason, villager: intent.villager, at });
-        outcomes.push({ intent, status: 'rejected', code: r.code, message: r.reason });
-      }
-    });
     this.lastOutcomes = outcomes;
     const completed: string[] = [];
     for (const id of plan.completed) {
@@ -512,75 +576,26 @@ export class Director {
       completed.push(id);
       this.emit({ type: 'instructionCompleted', at, instruction });
     }
+    const results = [...outcomes, ...placementOutcomes];
+    // Accepted work clears retries and can be followed until it finishes.
+    if (results.some((outcome) => outcome.status === 'accepted')) {
+      this.retryAttempts = 0;
+      this.retryDue = null;
+      if (this.work.pending) {
+        this.progressAt = at;
+        this.appliedAt = at;
+      } else {
+        this.finished = true;
+      }
+      this.dirty = true;
+    } else if (results.length === 0 || results.some((outcome) => outcome.status !== 'repeat')) {
+      // Give a fruitless plan a bounded retry. A plan of remembered refusals waits for a change.
+      this.retryDue = retryAt(at, this.retryAttempts);
+    }
     this.emit({ type: 'planApplied', at, note: plan.note, outcomes, placements: placementOutcomes, completed, usage });
   }
 
   // ---- Listening to the world ---------------------------------------------------------------
-
-  private onWorldEvent(e: SimEvent): void {
-    switch (e.type) {
-      case 'actionFinished':
-        if (e.source !== 'director') return;
-        this.running.delete(e.villagerId);
-        this.forgetRefusals(e.villagerId);
-        this.since.push(e.summary);
-        this.count(e.actionId);
-        this.progressed();
-        return;
-      case 'taskEnded':
-        if (this.running.get(e.villagerId) !== e.actionId) return;
-        this.running.delete(e.villagerId);
-        this.forgetRefusals(e.villagerId);
-        this.since.push(`${e.villagerId}'s ${e.actionId} ${e.outcome}: ${e.reason}`);
-        this.progressed();
-        return;
-      case 'villagerRemoved':
-      case 'villagerBusyChanged':
-        this.forgetRefusals(e.villagerId);
-        this.dirty = true;
-        return;
-      case 'villagerAdded':
-      case 'dayPhaseChanged':
-      case 'weatherChanged':
-        this.dirty = true;
-        return;
-      case 'placementAccepted':
-        if (e.source !== 'director') {
-          this.dirty = true;
-          return;
-        }
-        this.count(`place:${e.placeable}`);
-        // Things that appear at once (animals, hay bales) are built the moment they are placed.
-        if (e.siteIds.length === 0) {
-          this.count(`built:${e.placeable}`);
-          this.progressed();
-        }
-        return;
-      case 'siteCompleted':
-        // A placement of the director's is fully built: count it, and move a standing goal on.
-        if (e.placedBy !== 'director' || !e.placementDone) return;
-        this.count(`built:${e.partOf}`);
-        this.since.push(`${e.partOf.replace(/_/g, ' ')} finished at ${e.at.x},${e.at.y}`);
-        this.progressed();
-        return;
-      case 'zoneChanged':
-        this.forgetRefusals(null);
-        this.dirty = true;
-        return;
-      case 'featureMoved':
-      case 'customKindChanged':
-        this.forgetRefusals(null);
-        this.dirty = true;
-        return;
-      case 'featureChanged':
-        if (e.by !== 'user') return;
-        this.forgetRefusals(null);
-        this.dirty = true;
-        return;
-      default:
-        return;
-    }
-  }
 
   /** Adds one to a progress counter on every standing instruction. */
   private count(key: string): void {
@@ -592,10 +607,38 @@ export class Director {
     for (const [key, r] of this.refused) if (villagerId === null || r.villager === villagerId) this.refused.delete(key);
   }
 
-  /** A director task ended. With an instruction standing, plan the next step soon. */
-  private progressed(): void {
+  /** Marks the world or instructions as changed and renews the retry allowance. */
+  private changed(): void {
     this.dirty = true;
-    if (this.book.length > 0) this.armAt(this.soonest(), 'follow_up');
+    this.retryAttempts = 0;
+  }
+
+  /** Updates the progress time and enables a completion recall when the last work ends. */
+  private progressed(schedule = true, resetStall = true): void {
+    this.changed();
+    if (resetStall) this.stalledCalls = updateStalledCalls(this.stalledCalls, 'progress');
+    this.progressAt = this.clock.now();
+    if (!this.work.pending && this.appliedAt !== null) {
+      this.appliedAt = null;
+      this.retryDue = null;
+      this.finished = this.book.length > 0;
+    }
+    if (schedule) this.scheduleRecall();
+  }
+
+  /** Records completion or removal of a tracked construction site. */
+  private siteEnded(placement: string, site: string, done = false, completed = false): void {
+    if (this.work.endSite(placement, site, done)) this.progressed(true, completed);
+  }
+
+  /** Checks tracked work against the world and updates timing for work found or ended. */
+  private reconcile(): void {
+    const progressed = this.work.reconcile(this.world);
+    if (this.work.pending && this.appliedAt === null) {
+      this.progressAt = this.clock.now();
+      this.appliedAt = this.progressAt;
+    }
+    if (progressed) this.progressed(false);
   }
 
   // ---- Reporting ----------------------------------------------------------------------------
@@ -616,7 +659,8 @@ export class Director {
   private refreshStatus(): void {
     const status = this.status();
     const last = this.lastStatus;
-    if (last !== null && last.state === status.state && last.nextCheckAt === status.nextCheckAt && last.limit === status.limit && last.model === status.model) return;
+    if (last !== null && last.state === status.state && last.nextCheckAt === status.nextCheckAt && last.limit === status.limit && last.model === status.model &&
+        last.runningTasks === status.runningTasks && last.buildingPlacements === status.buildingPlacements) return;
     this.lastStatus = status;
     this.emit({ type: 'statusChanged', at: this.clock.now(), status });
   }
@@ -630,22 +674,4 @@ export class Director {
       }
     }
   }
-}
-
-function readSnapshot(raw: unknown): DirectorSnapshot | string {
-  if (!isRecord(raw)) return 'not an object';
-  if (raw['format'] !== SNAPSHOT_FORMAT) return 'not a director snapshot';
-  if (raw['version'] !== 1) return `unsupported version ${String(raw['version'])}`;
-  if (typeof raw['playing'] !== 'boolean' || typeof raw['theme'] !== 'string' || typeof raw['nextInstruction'] !== 'number') return 'missing fields';
-  if (!isRecord(raw['settings']) || !isRecord(raw['meter']) || !Array.isArray(raw['instructions'])) return 'missing fields';
-  for (const i of raw['instructions']) {
-    if (!isRecord(i) || typeof i['id'] !== 'string' || typeof i['text'] !== 'string' || typeof i['createdAt'] !== 'number' || !isRecord(i['progress'])) return 'a bad instruction';
-  }
-  const m = raw['meter'];
-  if (typeof m['calls'] !== 'number' || !isRecord(m['usage']) || typeof m['costUsd'] !== 'number' || typeof m['day'] !== 'string' || !Array.isArray(m['recentCalls'])) return 'a bad usage meter';
-  return raw as unknown as DirectorSnapshot;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }

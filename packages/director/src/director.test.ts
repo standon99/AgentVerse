@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { World } from '@agentverse/sim';
+import { World, type SimEvent } from '@agentverse/sim';
 import { Director } from './director.js';
 import type { DirectorEvent } from './events.js';
 import type { DirectorModel, PlanRequest, PlanResult } from './model/director-model.js';
@@ -361,5 +361,340 @@ describe('snapshot and restore', () => {
     expect(errors.at(-1)).toMatchObject({ type: 'error', kind: 'restore' });
     expect(other.getTheme()).toBe('a city');
     other.dispose();
+  });
+});
+
+function requested() {
+  return ofType('planRequested').map(({ trigger, at }) => [trigger, at - T0]);
+}
+
+async function startWork(tasks: number, building = false, standing = true, cadenceMs = 3_600_000) {
+  director.updateSettings({ cadenceMs, followUpGapMs: 10_000 });
+  model.answer = () => Promise.resolve(ok({
+    intents: villagerIds().slice(0, tasks).map((villager) => ({ villager, action: 'celebrate' })),
+    placements: building ? [{ place: 'hut', near: villagerIds()[0] ?? '' }] : [],
+    note: '', completed: [],
+  }));
+  director.play();
+  if (standing) director.instruct('Make a square');
+  time.advance(0);
+  await director.settle();
+  expect(director.status()).toMatchObject({ runningTasks: tasks, buildingPlacements: building ? 1 : 0 });
+  model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: ['i1', 'i2'] }));
+}
+
+function finishTasks() {
+  for (let index = 0; index < 30 && director.status().runningTasks > 0; index++) world.step(1000);
+  expect(director.status().runningTasks).toBe(0);
+}
+
+describe('plan recall', () => {
+  it('recalls once after the last of three tasks', async () => {
+    await startWork(3);
+    for (const [index, id] of villagerIds().slice(0, 2).entries()) {
+      expect(world.cancelTask(id, 'user').ok).toBe(true);
+      expect(director.status().runningTasks).toBe(2 - index);
+      await run(20_000);
+      expect(requested()).toEqual([['instruction', 0]]);
+    }
+    finishTasks();
+    await run(20_000);
+    expect(requested()).toEqual([['instruction', 0], ['plan_done', 40_000]]);
+    expect(ofType('instructionCompleted')).toHaveLength(1);
+  });
+
+  it.each([true, false])('waits for both tasks and construction (building finishes first: %s)', async (buildingFirst) => {
+    await startWork(2, true);
+    const finishBuilding = () => expect(world.completeConstructionNow()).toBe(1);
+    if (buildingFirst) finishBuilding();
+    else finishTasks();
+    await run(5000);
+    expect(requested()).toEqual([['instruction', 0]]);
+    if (buildingFirst) finishTasks();
+    else finishBuilding();
+    await run(4999);
+    expect(requested()).toEqual([['instruction', 0]]);
+    await run(1);
+    expect(requested()).toEqual([['instruction', 0], ['plan_done', 10_000]]);
+    expect(model.requests[1]?.context).toMatch(/Since then: /);
+    expect(ofType('instructionCompleted')[0]?.instruction.progress).toMatchObject({ celebrate: 2, 'built:hut': 1 });
+  });
+
+  it('recalls after two minutes without progress and backs off after a stall call', async () => {
+    await startWork(1, true);
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: [] }));
+    await run(30_000);
+    finishTasks();
+    await run(119_999);
+    expect(requested()).toEqual([['instruction', 0]]);
+    await run(1);
+    expect(requested()).toEqual([['instruction', 0], ['plan_stalled', 150_000]]);
+    expect(model.requests[1]?.context).toMatch(/Being built .*hut/s);
+    await run(239_999);
+    expect(model.requests).toHaveLength(2);
+    await run(1);
+    expect(requested()).toEqual([['instruction', 0], ['plan_stalled', 150_000], ['plan_stalled', 390_000]]);
+  });
+
+  it('recalls a plan that never progresses at two, six and fourteen minutes', async () => {
+    await startWork(0, true);
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: [] }));
+    for (const [index, wait] of [120_000, 240_000, 480_000].entries()) {
+      await run(wait - 1);
+      expect(model.requests).toHaveLength(index + 1);
+      await run(1);
+    }
+    expect(requested()).toEqual([
+      ['instruction', 0],
+      ['plan_stalled', 120_000],
+      ['plan_stalled', 360_000],
+      ['plan_stalled', 840_000],
+    ]);
+  });
+
+  it('keeps waiting when pieces of the same placement finish', async () => {
+    const emit = interceptWorld();
+    const from = villagerIds()[0] ?? '';
+    const to = world.landmarks().find((landmark) => landmark.kind === 'stream')?.id ?? '';
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [{ place: 'road', from, to }], note: '', completed: [] }));
+    director.updateSettings({ cadenceMs: 3_600_000 });
+    director.play();
+    director.instruct('Build a road');
+    await run(1000);
+    expect(director.status().buildingPlacements).toBe(1);
+    expect(world.sites().length).toBeGreaterThan(2);
+    for (let piece = 0; piece < 2; piece++) {
+      await run(100_000);
+      const feature = world.sites()[0];
+      if (!feature?.site) throw new Error('Expected an open road piece');
+      const site = feature.site;
+      emit.mute = true;
+      expect(world.cancelPlacement(feature.id, 'director').ok).toBe(true);
+      emit.mute = false;
+      emit.send({ type: 'siteCompleted', timeMs: 0, featureId: feature.id, placementId: site.placementId, placeable: site.placeable, partOf: site.partOf, placementDone: false, at: feature, placedBy: 'director' });
+      expect(requested()).toEqual([['instruction', 0]]);
+      expect(director.status().buildingPlacements).toBe(1);
+    }
+    await run(119_999);
+    expect(model.requests).toHaveLength(1);
+    await run(1);
+    expect(requested()[1]).toEqual(['plan_stalled', 321_000]);
+  });
+
+  it('skips regular looks a full pace apart until the plan exceeds 15 minutes', async () => {
+    await startWork(1, false, false, 300_000);
+    await run(900_000);
+    expect(requested()).toEqual([['play', 0]]);
+    expect(ofType('skipped').map(({ at, reason }) => [at - T0, reason])).toEqual(
+      [300_000, 600_000, 900_000].map((at) => [at, 'plan_in_progress']),
+    );
+    expect(director.status().nextCheckAt).toBe(T0 + 1_200_000);
+    await run(300_000);
+    expect(requested()).toEqual([['play', 0], ['cadence', 1_200_000]]);
+  });
+
+  it('handles a new instruction mid-plan without changing the pace deadline', async () => {
+    await startWork(1, true, true, 60_000);
+    await run(5000);
+    director.instruct('Change the square');
+    await run(1000);
+    expect(requested()).toEqual([['instruction', 0], ['instruction', 5000]]);
+    expect(director.status()).toMatchObject({ runningTasks: 1, buildingPlacements: 1, nextCheckAt: T0 + 60_000 });
+  });
+
+  it('leaves finished and stalled work to the timer when no instruction stands', async () => {
+    await startWork(1, true, false);
+    finishTasks();
+    await run(125_000);
+    expect(world.completeConstructionNow()).toBe(1);
+    await run(125_000);
+    expect(requested()).toEqual([['play', 0]]);
+    expect(director.status().nextCheckAt).toBe(T0 + 3_600_000);
+  });
+});
+
+describe('retry recall', () => {
+  it('tries a fruitless plan again after 30 seconds and two minutes, then waits for a change', async () => {
+    await startWork(0);
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: [] }));
+    await run(29_999);
+    expect(model.requests).toHaveLength(1);
+    await run(1);
+    await run(119_999);
+    expect(model.requests).toHaveLength(2);
+    await run(1);
+    await run(180_000);
+    expect(requested()).toEqual([['instruction', 0], ['retry', 30_000], ['retry', 150_000]]);
+    expect(director.status().nextCheckAt).toBe(T0 + 3_600_000);
+    await run(3_600_000 - 330_000);
+    expect(ofType('skipped').at(-1)?.reason).toBe('nothing_changed');
+    expect(model.requests).toHaveLength(3);
+  });
+
+  it('retries a transient failure and stops at a sticky one', async () => {
+    director.updateSettings({ cadenceMs: 3_600_000 });
+    model.answer = () => Promise.resolve({ ok: false, kind: 'network', message: 'offline', usage: USAGE, calls: 1 });
+    director.play();
+    director.instruct('Make a square');
+    time.advance(0);
+    await director.settle();
+    await run(29_999);
+    expect(model.requests).toHaveLength(1);
+    model.answer = () => Promise.resolve({ ok: false, kind: 'auth', message: 'bad key', usage: USAGE, calls: 1 });
+    await run(1);
+    await run(150_000);
+    expect(requested()).toEqual([['instruction', 0], ['retry', 30_000]]);
+    expect(ofType('error').map((e) => e.kind)).toEqual(['network', 'auth']);
+  });
+
+  it('stops retrying before spending another call on a remembered refusal', async () => {
+    model.answer = () => Promise.resolve(ok({ intents: [{ villager: 'missing', action: 'celebrate' }], placements: [], note: '', completed: [] }));
+    director.play();
+    director.instruct('Celebrate');
+    time.advance(0);
+    await director.settle();
+    await run(200_000);
+    expect(requested()).toEqual([['instruction', 0], ['retry', 30_000]]);
+    expect(ofType('planApplied').map((event) => event.outcomes[0]?.status)).toEqual(['rejected', 'repeat']);
+  });
+
+  it('lets world changes reset the retry count after exhausting it', async () => {
+    await startWork(0, false, true, 60_000);
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: [] }));
+    await run(151_000);
+    expect(requested()).toEqual([['instruction', 0], ['retry', 30_000], ['retry', 150_000]]);
+    world.addVillager('newcomer', 'Newcomer');
+    await run(30_000);
+    expect(requested().at(-1)).toEqual(['cadence', 180_000]);
+    const retryDue = director.status().nextCheckAt ?? 0;
+    expect(retryDue).toBe(T0 + 210_000);
+    await run(retryDue - time.now());
+    expect(requested().at(-1)).toEqual(['retry', 210_000]);
+  });
+
+  it('checks the hourly limit and free villagers before following a retry deadline', async () => {
+    director.updateSettings({ maxCallsPerHour: 1 });
+    await startWork(0);
+    await run(30_000);
+    expect(model.requests).toHaveLength(1);
+    expect(ofType('limitReached')[0]?.limit).toBe('calls_per_hour');
+    expect(director.status().nextCheckAt).toBe(T0 + 3_600_000);
+    for (const id of villagerIds()) world.setVillagerBusy(id, true, 'Owner work');
+    await run(3_600_000 - 30_000);
+    expect(model.requests).toHaveLength(1);
+    expect(ofType('skipped').at(-1)?.reason).toBe('no_free_villagers');
+  });
+
+  const disable = {
+    off: () => director.updateSettings({ cadenceMs: null }),
+    paused: () => director.pause(),
+    hidden: () => director.setVisible(false),
+  };
+  it.each(Object.keys(disable) as (keyof typeof disable)[])('%s blocks both plan completion and retry calls', async (state) => {
+    await startWork(1);
+    finishTasks();
+    expect(director.status().nextCheckAt).toBe(T0 + 10_000);
+    disable[state]();
+    await run(150_000);
+    expect(requested()).toEqual([['instruction', 0]]);
+    expect(time.pending).toBe(0);
+
+    director.dispose();
+    director = new Director({ world, model, clock: time, scheduler: time });
+    model.answer = () => Promise.resolve(ok({ intents: [], placements: [], note: '', completed: [] }));
+    director.play();
+    director.instruct('Make another square');
+    time.advance(0);
+    await director.settle();
+    expect(director.status().nextCheckAt).toBe(T0 + 180_000);
+    disable[state]();
+    await run(150_000);
+    expect(model.requests).toHaveLength(2);
+    expect(time.pending).toBe(0);
+  });
+});
+
+function interceptWorld() {
+  director.dispose();
+  let handler: (event: SimEvent) => void = () => {};
+  const control = { mute: false, send: (event: SimEvent) => handler(event) };
+  const filtered = new Proxy(world, {
+    get(target, key) {
+      if (key === 'on') return (listener: typeof handler) => {
+        handler = listener;
+        return target.on((event) => { if (!control.mute) listener(event); });
+      };
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  director = new Director({ world: filtered, model, clock: time, scheduler: time });
+  director.on((event) => events.push(event));
+  return control;
+}
+
+describe('tracking live work', () => {
+  const endTask = {
+    cancelled: (id: string) => world.cancelTask(id, 'user').ok,
+    removed: (id: string) => world.removeVillager(id),
+    busy: (id: string) => { world.setVillagerBusy(id, true, 'Owner work'); return true; },
+    reassigned: (id: string) => world.submitIntent({ villagerId: id, actionId: 'rest', source: 'user' }).accepted,
+  };
+  it.each(Object.keys(endTask) as (keyof typeof endTask)[])('clears a task when the villager is %s', async (path) => {
+    await startWork(1);
+    expect(endTask[path](villagerIds()[0] ?? '')).toBe(true);
+    expect(director.status().runningTasks).toBe(0);
+    await run(10_000);
+    expect(requested()).toEqual([['instruction', 0], ['plan_done', 10_000]]);
+  });
+
+  const endSite = {
+    cancelled: (site: NonNullable<ReturnType<World['sites']>[number]>) => world.cancelPlacement(site.id, 'director').ok,
+    erased: (site: NonNullable<ReturnType<World['sites']>[number]>) => world.applyUserEdit({ type: 'removeFeature', x: site.x, y: site.y }).ok,
+  };
+  it.each(Object.keys(endSite) as (keyof typeof endSite)[])('clears a placement when its last site is %s', async (path) => {
+    await startWork(0, true);
+    const site = world.sites()[0];
+    if (!site) throw new Error('Expected a hut site');
+    expect(endSite[path](site)).toBe(true);
+    expect(director.status().buildingPlacements).toBe(0);
+    await run(10_000);
+    expect(requested()).toEqual([['instruction', 0], ['plan_done', 10_000]]);
+  });
+
+  it('reconciles both tasks and placements when their end events are missed', async () => {
+    const emit = interceptWorld();
+    await startWork(1, true, true, 60_000);
+    emit.mute = true;
+    expect(world.removeVillager(villagerIds()[0] ?? '')).toBe(true);
+    expect(world.completeConstructionNow()).toBe(1);
+    expect(director.status()).toMatchObject({ runningTasks: 1, buildingPlacements: 1 });
+    await run(60_000);
+    expect(director.status()).toMatchObject({ runningTasks: 0, buildingPlacements: 0 });
+    expect(requested()).toEqual([['instruction', 0], ['plan_done', 60_000]]);
+  });
+
+  it('recovers saved work from the restored world and drops it on replacement', async () => {
+    await startWork(1, true);
+    const snapshot = director.snapshot();
+    const restored = World.restore(world.snapshot());
+    director.dispose();
+    director = new Director({ world: restored, model, clock: time, scheduler: time });
+    director.on((event) => events.push(event));
+    expect(director.restore(snapshot)).toBe(true);
+    expect(director.status()).toMatchObject({ runningTasks: 1, buildingPlacements: 1 });
+    await run(1000);
+    expect(model.requests).toHaveLength(1);
+    expect(restored.cancelTask(villagerIds()[0] ?? '', 'user').ok).toBe(true);
+    expect(restored.completeConstructionNow()).toBe(1);
+    await run(1000);
+    expect(requested()).toEqual([['instruction', 0], ['plan_done', 1000]]);
+    director.dispose();
+
+    director = new Director({ world: World.generate({ seed: 99, villagerCount: 4 }), model, clock: time, scheduler: time });
+    expect(director.restore(snapshot)).toBe(true);
+    expect(director.status()).toMatchObject({ runningTasks: 0, buildingPlacements: 0 });
+    await run(1000);
+    expect(model.requests).toHaveLength(3);
   });
 });

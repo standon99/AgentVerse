@@ -57,6 +57,8 @@ export interface DirectorView {
   readonly brain: DirectorBrain;
   /** When it next looks at the world on its own; null while off, paused or hidden. */
   readonly nextCheckAt: number | null;
+  readonly runningTasks: number;
+  readonly buildingPlacements: number;
   /** Set while an hourly call limit or a daily token budget holds it back. */
   readonly limit: string | null;
   /**

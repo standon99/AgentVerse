@@ -4,7 +4,7 @@ import type { DirectorBrain, DirectorView } from '@agentverse/protocol';
 export const CADENCE_NEVER = 'never';
 
 /** Shown under the disabled Play button while the orchestrator is off. */
-export const ORCHESTRATOR_OFF_TEXT = 'The orchestrator is off. Choose how often it acts to turn it on.';
+export const ORCHESTRATOR_OFF_TEXT = 'The orchestrator is off. Choose a pace for checking the village to turn it on.';
 
 /** How often the director may look at the world, as offered in the panel. Never is off. */
 export const CADENCE_CHOICES: readonly { readonly ms: number | null; readonly label: string }[] = [
@@ -55,11 +55,21 @@ export function describeDirectorState(view: DirectorView, now: number): string {
     case 'limited':
       return view.limit ? `${view.limit}. Villagers follow their own routines.` : 'Holding back for now.';
     case 'waiting': {
+      const work = [
+        describeWork(view.runningTasks, 'villager'),
+        describeWork(view.buildingPlacements, 'building'),
+      ].filter(Boolean).join(' and ');
+      if (work) return `Waiting for ${work} to finish the plan.`;
+
       if (view.nextCheckAt === null) return `Watching, with ${view.model}.`;
       const seconds = Math.max(0, Math.round((view.nextCheckAt - now) / 1000));
       return seconds <= 1 ? `Looking at the village now (${view.model}).` : `Next look in ${formatDuration(seconds)} (${view.model}).`;
     }
   }
+}
+
+function describeWork(count: number, noun: string): string {
+  return count > 0 ? `${count} ${noun}${count === 1 ? '' : 's'}` : '';
 }
 
 export function formatDuration(seconds: number): string {

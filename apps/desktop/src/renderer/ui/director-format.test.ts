@@ -17,6 +17,8 @@ function view(partial: Partial<DirectorView>): DirectorView {
     model: 'scripted',
     brain: { kind: 'scripted' },
     nextCheckAt: null,
+    runningTasks: 0,
+    buildingPlacements: 0,
     limit: null,
     cadenceMs: 60_000,
     theme: '',
@@ -50,4 +52,13 @@ describe('cadence choices', () => {
   it('describes the off state with the muted line the panel shows', () => {
     expect(describeDirectorState(view({ state: 'off', cadenceMs: null, playing: true }), 0)).toBe(ORCHESTRATOR_OFF_TEXT);
   });
+});
+
+it.each([
+  [2, 1, 'Waiting for 2 villagers and 1 building to finish the plan.'],
+  [1, 0, 'Waiting for 1 villager to finish the plan.'],
+  [0, 2, 'Waiting for 2 buildings to finish the plan.'],
+  [0, 0, 'Next look in 1 min (scripted).'],
+])('describes waiting with %s tasks and %s placements', (runningTasks, buildingPlacements, expected) => {
+  expect(describeDirectorState(view({ state: 'waiting', runningTasks, buildingPlacements, nextCheckAt: 60_000 }), 0)).toBe(expected);
 });

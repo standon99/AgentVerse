@@ -15,9 +15,9 @@ export interface Instruction {
 }
 
 /** What set off a planning attempt. */
-export type PlanTrigger = 'play' | 'instruction' | 'cadence' | 'follow_up' | 'visible' | 'queued';
+export type PlanTrigger = 'play' | 'instruction' | 'cadence' | 'plan_done' | 'plan_stalled' | 'retry' | 'visible' | 'queued';
 
-export type SkipReason = 'paused' | 'hidden' | 'no_free_villagers' | 'nothing_changed';
+export type SkipReason = 'paused' | 'hidden' | 'no_free_villagers' | 'nothing_changed' | 'plan_in_progress';
 
 export type LimitKind = 'calls_per_hour' | 'daily_tokens';
 
@@ -30,6 +30,8 @@ export interface DirectorStatus {
   readonly model: string;
   /** When the director next looks at the world on its own; null while off, paused or hidden. */
   readonly nextCheckAt: number | null;
+  readonly runningTasks: number;
+  readonly buildingPlacements: number;
   readonly limit: LimitKind | null;
 }
 
