@@ -9,10 +9,13 @@ export const ICO_SIZES = [
   [256, 32, 8],
 ];
 
-/** ICNS chunks as [canvas size, master size, integer scale, chunk type, use Apple shape]. */
+/**
+ * ICNS chunks as [canvas size, master size, integer scale, chunk type, use Apple shape].
+ * `ic04` and `ic05` are written as ARGB data, the others as PNG (see icns-argb.mjs).
+ */
 export const ICNS_SIZES = [
-  [16, 16, 1, 'icp4', false],
-  [32, 24, 1, 'icp5', true],
+  [16, 16, 1, 'ic04', false],
+  [32, 24, 1, 'ic05', true],
   [128, 32, 3, 'ic07', true],
   [256, 32, 6, 'ic08', true],
   [512, 32, 13, 'ic09', true],

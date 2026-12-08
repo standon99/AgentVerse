@@ -1,4 +1,8 @@
 import { PNG } from 'pngjs';
+import { decodeArgb, isArgb } from './icns-argb.mjs';
+
+/** The side in pixels of the two ICNS chunk types that hold ARGB data instead of a PNG. */
+export const ARGB_CHUNK_SIZES = { ic04: 16, ic05: 32 };
 
 /** Writes a Windows ICO containing PNG entries in the given order. */
 export function writeIco(entries) {
@@ -44,20 +48,29 @@ export function readIco(bytes) {
   });
 }
 
-/** Writes a macOS ICNS containing the given typed PNG chunks. */
+/** Writes a macOS ICNS from typed chunks; each chunk's `data` is a PNG, or ARGB data for `ic04` and `ic05`. */
 export function writeIcns(chunks) {
   const header = Buffer.alloc(8);
   header.write('icns');
-  header.writeUInt32BE(8 + chunks.reduce((total, { png }) => total + 8 + png.length, 0), 4);
-  return Buffer.concat([header, ...chunks.flatMap(({ type, png }) => {
+  header.writeUInt32BE(8 + chunks.reduce((total, { data }) => total + 8 + data.length, 0), 4);
+  return Buffer.concat([header, ...chunks.flatMap(({ type, data }) => {
     const chunk = Buffer.alloc(8);
     chunk.write(type);
-    chunk.writeUInt32BE(8 + png.length, 4);
-    return [chunk, png];
+    chunk.writeUInt32BE(8 + data.length, 4);
+    return [chunk, data];
   })]);
 }
 
-/** Reads ICNS chunk types, lengths, sizes and original PNG bytes. */
+/** The side of the square image an ICNS chunk holds; fails if an ARGB chunk does not decode to its type's size. */
+function chunkImageSize(type, data) {
+  if (!isArgb(data)) return squarePngSize(data);
+  const size = ARGB_CHUNK_SIZES[type];
+  if (!size) throw new Error(`ICNS chunk ${type} holds ARGB data but is not an ARGB chunk type`);
+  decodeArgb(data, size);
+  return size;
+}
+
+/** Reads ICNS chunk types, lengths, image sizes and original chunk contents. */
 export function readIcns(bytes) {
   if (bytes.length <= 8 || bytes.toString('latin1', 0, 4) !== 'icns' || bytes.readUInt32BE(4) !== bytes.length) {
     throw new Error('invalid ICNS header or total length');
@@ -69,8 +82,8 @@ export function readIcns(bytes) {
     const type = bytes.toString('latin1', offset, offset + 4);
     const length = bytes.readUInt32BE(offset + 4);
     if (length <= 8 || offset + length > bytes.length) throw new Error('invalid ICNS chunk length');
-    const png = bytes.subarray(offset + 8, offset + length);
-    chunks.push({ type, length, size: squarePngSize(png), png });
+    const data = bytes.subarray(offset + 8, offset + length);
+    chunks.push({ type, length, size: chunkImageSize(type, data), data });
     offset += length;
   }
   return chunks;

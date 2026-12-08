@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { ICO_SIZES, ICNS_SIZES, PNG_SIZES } from './icon-sizes.mjs';
-import { writeIco, writeIcns } from './icon-containers.mjs';
+import { ARGB_CHUNK_SIZES, writeIco, writeIcns } from './icon-containers.mjs';
+import { encodeArgb } from './icns-argb.mjs';
 import { Img } from './img.mjs';
 import { appleIconCoverage } from './apple-icon-shape.mjs';
 
@@ -83,6 +84,11 @@ export function buildAppIcon(outDir, files, directory = masterDirectory) {
     }
     return rendered.get(key);
   };
+  // The two smallest macOS sizes must be ARGB data: macOS draws a PNG in those chunks as noise.
+  const icnsData = (canvas, size, scale, type, shaped) => {
+    const png = render(canvas, size, scale, shaped);
+    return type in ARGB_CHUNK_SIZES ? encodeArgb(Img.fromPng(png)) : png;
+  };
   const save = (name, png, sizes) => {
     const relative = `app-icon/${name}`;
     fs.writeFileSync(path.join(outDir, relative), png);
@@ -93,6 +99,6 @@ export function buildAppIcon(outDir, files, directory = masterDirectory) {
 
   fs.mkdirSync(path.join(outDir, 'app-icon'), { recursive: true });
   save('icon.ico', writeIco(ICO_SIZES.map(([canvas, size, scale]) => ({ size: canvas, png: render(canvas, size, scale) }))), ICO_SIZES);
-  save('icon.icns', writeIcns(ICNS_SIZES.map(([canvas, size, scale, type, shaped]) => ({ type, png: render(canvas, size, scale, shaped) }))), ICNS_SIZES);
+  save('icon.icns', writeIcns(ICNS_SIZES.map(([canvas, size, scale, type, shaped]) => ({ type, data: icnsData(canvas, size, scale, type, shaped) }))), ICNS_SIZES);
   for (const [canvas, size, scale, name] of PNG_SIZES) save(name, render(canvas, size, scale), [[canvas, size, scale]]);
 }

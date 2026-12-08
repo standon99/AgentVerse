@@ -31,7 +31,9 @@ The tile masters use alpha 0 or 255, and the macOS masters are fully opaque.
 macOS 26 and later put icons with other silhouettes on a system plate, so the
 build scales the full-bleed macOS masters in whole pixels, extends their edge
 colours where needed, and clips them to Apple's continuous rounded-square shape.
-The 16 pixel macOS icon keeps the tile.
+The 16 pixel macOS icon keeps the tile. The two smallest macOS sizes (`ic04`, `ic05`) are
+written in the old ARGB form (`lib/icns-argb.mjs`), as Apple's `iconutil` writes them:
+macOS 27 draws a PNG in those slots as noise. The other chunks hold PNGs.
 
 | File | Canvas sizes, masters and scales |
 |---|---|
@@ -41,8 +43,8 @@ The 16 pixel macOS icon keeps the tile.
 
 | ICNS chunk | Canvas size | Master | Scale | Shape |
 |---|---:|---|---:|---|
-| `icp4` | 16 | `icon-16.png` | 1 | Tile |
-| `icp5`, `ic11` | 32 | `icon-mac-24.png` | 1 | Apple |
+| `ic04` (ARGB) | 16 | `icon-16.png` | 1 | Tile |
+| `ic05` (ARGB), `ic11` | 32 | `icon-mac-24.png` | 1 | Apple |
 | `ic12` | 64 | `icon-mac-24.png` | 2 | Apple |
 | `ic07` | 128 | `icon-mac-32.png` | 3 | Apple |
 | `ic08`, `ic13` | 256 | `icon-mac-32.png` | 6 | Apple |

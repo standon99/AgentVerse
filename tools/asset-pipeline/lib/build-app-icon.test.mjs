@@ -6,6 +6,7 @@ import test from 'node:test';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { buildAppIcon, centreIcon, shapeIcon } from './build-app-icon.mjs';
 import { iconErrors } from './check-files.mjs';
+import { decodeArgb } from './icns-argb.mjs';
 import { readIcns, readIco, writeIco } from './icon-containers.mjs';
 import { ICO_SIZES, ICNS_SIZES, PNG_SIZES } from './icon-sizes.mjs';
 import { Img } from './img.mjs';
@@ -27,7 +28,7 @@ function fixtures(context) {
 test('the output size tables use the specified masters, integer scales and retina types', () => {
   assert.deepEqual(ICO_SIZES, [[16, 16, 1], [24, 24, 1], [32, 32, 1], [48, 24, 2], [64, 32, 2], [128, 32, 4], [256, 32, 8]]);
   assert.deepEqual(ICNS_SIZES, [
-    [16, 16, 1, 'icp4', false], [32, 24, 1, 'icp5', true], [128, 32, 3, 'ic07', true],
+    [16, 16, 1, 'ic04', false], [32, 24, 1, 'ic05', true], [128, 32, 3, 'ic07', true],
     [256, 32, 6, 'ic08', true], [512, 32, 13, 'ic09', true], [1024, 32, 26, 'ic10', true],
     [32, 24, 1, 'ic11', true], [64, 24, 2, 'ic12', true], [256, 32, 6, 'ic13', true],
     [512, 32, 13, 'ic14', true],
@@ -63,10 +64,16 @@ test('builds four credited icons with unchanged favicon bytes and matching retin
   assert.equal(Img.fromPng(bytes['app-icon/icon.png']).w, 512);
   assert.deepEqual(readIco(bytes['app-icon/icon.ico']).slice(0, 3).map(({ png }) => png), [16, 24, 32].map((size) => fs.readFileSync(master(size))));
   const chunks = readIcns(bytes['app-icon/icon.icns']);
-  for (const [type, equivalent] of [['ic11', 'icp5'], ['ic13', 'ic08'], ['ic14', 'ic09']]) {
-    assert.deepEqual(chunks.find((chunk) => chunk.type === type).png, chunks.find((chunk) => chunk.type === equivalent).png);
+  const chunk = (type) => chunks.find((candidate) => candidate.type === type);
+  for (const [type, equivalent] of [['ic13', 'ic08'], ['ic14', 'ic09']]) {
+    assert.deepEqual(chunk(type).data, chunk(equivalent).data);
   }
-  assert.deepEqual(chunks[0].png, fs.readFileSync(master(16)));
+  // The two smallest sizes are ARGB data holding the same pixels as the tile master and the retina 32.
+  assert.deepEqual(decodeArgb(chunk('ic04').data, 16).data, Img.load(master(16)).data);
+  assert.deepEqual(decodeArgb(chunk('ic05').data, 32).data, Img.fromPng(chunk('ic11').data).data);
+  for (const { type, data } of chunks) {
+    assert.equal(data.toString('latin1', 0, 4) === 'ARGB', type === 'ic04' || type === 'ic05', type);
+  }
   assert.deepEqual(files['app-icon/icon.icns'].credits[0].sources,
     ['icon-16.png', 'icon-mac-24.png', 'icon-mac-32.png'].map((name) => `tools/asset-pipeline/masters/app-icon/${name}`));
   for (const file of ['app-icon/icon.ico', 'app-icon/icon.icns']) {
