@@ -87,6 +87,26 @@ function executableOf(appPath) {
   return appPath;
 }
 
+function verifyPackagedIcon(exe) {
+  const name = 'Packaged app carries the AgentVerse icon';
+  try {
+    if (process.platform === 'darwin') {
+      const contents = resolve(dirname(exe), '..');
+      const icon = join(contents, 'Resources', 'icon.icns');
+      const plist = join(contents, 'Info.plist');
+      const declared = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleIconFile', 'raw', '-o', '-', plist], { encoding: 'utf8' }).trim();
+      record(name, existsSync(icon) && declared === 'icon.icns', `CFBundleIconFile=${declared}, ${existsSync(icon) ? 'found' : 'missing'} ${icon}`);
+    } else if (process.platform === 'win32') {
+      const archive = join(dirname(exe), 'resources', 'app.asar');
+      const icon = join('out', 'renderer', 'app-icon', 'icon.ico');
+      const { statFile } = createRequire(import.meta.url)('@electron/asar');
+      record(name, statFile(archive, icon).size > 0, icon);
+    }
+  } catch (error) {
+    record(name, false, error instanceof Error ? error.message : String(error));
+  }
+}
+
 // ---------- a minimal DevTools protocol client ----------
 class Cdp {
   constructor(ws) {
@@ -220,6 +240,7 @@ async function main() {
       console.error(`No app at ${exe}. Run \`npm run package\` first, or pass --app.`);
       process.exit(1);
     }
+    verifyPackagedIcon(exe);
   }
   const dataDir = mkdtempSync(join(tmpdir(), 'agentverse-verify-'));
   console.log(`App:        ${exe}${extraArgs.length > 0 ? ` ${extraArgs.join(' ')}` : ''}`);

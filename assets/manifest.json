@@ -29530,6 +29530,102 @@
   ]
  },
  "files": {
+  "app-icon/icon.ico": {
+   "kind": "app-icon",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Drawn pixel by pixel for AgentVerse and dedicated to the public domain (CC0).",
+     "sources": [
+      "tools/asset-pipeline/masters/app-icon/icon-16.png",
+      "tools/asset-pipeline/masters/app-icon/icon-24.png",
+      "tools/asset-pipeline/masters/app-icon/icon-32.png"
+     ]
+    }
+   ]
+  },
+  "app-icon/icon.icns": {
+   "kind": "app-icon",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Drawn pixel by pixel for AgentVerse and dedicated to the public domain (CC0).",
+     "sources": [
+      "tools/asset-pipeline/masters/app-icon/icon-16.png",
+      "tools/asset-pipeline/masters/app-icon/icon-24.png",
+      "tools/asset-pipeline/masters/app-icon/icon-32.png"
+     ]
+    }
+   ]
+  },
+  "app-icon/icon.png": {
+   "kind": "app-icon",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Drawn pixel by pixel for AgentVerse and dedicated to the public domain (CC0).",
+     "sources": [
+      "tools/asset-pipeline/masters/app-icon/icon-32.png"
+     ]
+    }
+   ]
+  },
+  "app-icon/icon-32.png": {
+   "kind": "app-icon",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Drawn pixel by pixel for AgentVerse and dedicated to the public domain (CC0).",
+     "sources": [
+      "tools/asset-pipeline/masters/app-icon/icon-32.png"
+     ]
+    }
+   ]
+  },
   "characters/parts/body.human/layer_1.male.png": {
    "kind": "character-part",
    "part": "body.human",

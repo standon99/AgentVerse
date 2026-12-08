@@ -41,7 +41,9 @@ export default {
   // Never upload anything anywhere.
   publish: null,
 
+  // Platform icons are pre-built so the pixel art stays sharp.
   win: {
+    icon: '../../assets/app-icon/icon.ico',
     // release/win-unpacked is always produced; the zip is a portable copy of it.
     target: ['zip'],
     // No certificate: the executable is left unsigned (its name and version are still set).
@@ -49,6 +51,7 @@ export default {
   },
 
   mac: {
+    icon: '../../assets/app-icon/icon.icns',
     // release/mac-<arch>/AgentVerse.app plus a zip of it, for the architecture of the Node
     // that runs the build (arm64 on Apple silicon, unless Node runs under Rosetta).
     target: ['zip'],
@@ -63,6 +66,7 @@ export default {
   },
 
   linux: {
+    icon: '../../assets/app-icon/icon.png',
     // release/linux-unpacked is enough for local use. Storing an API key needs a running keyring
     // (GNOME Keyring or KWallet); without one the app refuses to store it.
     target: ['dir'],

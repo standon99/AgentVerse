@@ -15,6 +15,7 @@ import { buildProps } from './lib/build-props.mjs';
 import { buildButterflies } from './lib/build-critters.mjs';
 import { buildAnimals } from './lib/build-animals.mjs';
 import { buildAudio } from './lib/build-audio.mjs';
+import { buildAppIcon } from './lib/build-app-icon.mjs';
 import { drawBookSheet, BOOK_PLACES } from './lib/book.mjs';
 import { composeFrame } from './runtime/compose.mjs';
 import { Img } from './lib/img.mjs';
@@ -72,6 +73,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 const files = {};
 
+buildAppIcon(OUT, files);
 const chars = buildCharacters(GEN, OUT, files);
 const palette = measurePalette(path.resolve(REV));
 const world = buildWorld(REV, OUT, files, palette);

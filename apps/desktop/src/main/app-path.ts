@@ -4,6 +4,11 @@ import { extname, isAbsolute, join, normalize, relative } from 'node:path';
 export const APP_SCHEME = 'app';
 export const APP_HOST = 'village';
 
+/** Finds the window icon in Vite's public folder or beside the built renderer. */
+export function windowIconPath(mainDir: string, devServerUrl: string | undefined): string {
+  return join(mainDir, devServerUrl ? '../../../../assets' : '../renderer', 'app-icon', 'icon.png');
+}
+
 /**
  * Content types the app scheme sets itself, by extension: the recorded sounds, which the page
  * fetches and decodes. Other files keep the type Chromium gives a local file.

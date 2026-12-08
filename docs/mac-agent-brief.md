@@ -25,7 +25,7 @@ This is a local build for the owner's own use. It is ad-hoc signed, not signed w
 
 ## Out of scope
 
-Notarisation, distribution to other people, installers, auto-update, an app icon (the default Electron icon is used on purpose), and the planned wallpaper mode.
+Notarisation, distribution to other people, installers, auto-update, and the planned wallpaper mode.
 
 ## 1. Prerequisites
 
@@ -81,7 +81,7 @@ The suite has only ever run on Windows. A failure here that mentions paths, case
 AGENTVERSE_DATA_DIR=$(mktemp -d) npm run dev
 ```
 
-Success: a window titled "AgentVerse" opens showing grass, forest, a stream and eight villagers walking about. The terminal shows `[village] World created (seed ..., 64x40 tiles, 8 villagers).` In development the Dock shows "Electron"; that is normal. Quit with Cmd+Q (closing the window does not quit on macOS; clicking the Dock icon reopens it). On quit the terminal shows `Village stopped; world and director saved.`
+Success: a window titled "AgentVerse" opens showing grass, forest, a stream and eight villagers walking about. The terminal shows `[village] World created (seed ..., 64x40 tiles, 8 villagers).` In development the Dock shows the AgentVerse icon. Quit with Cmd+Q (closing the window does not quit on macOS; clicking the Dock icon reopens it). On quit the terminal shows `Village stopped; world and director saved.`
 
 Likely failures:
 - Lines starting `[view error]` in the terminal: errors from the page. Fix them in `apps/desktop/src/renderer/`.
@@ -131,6 +131,7 @@ npm run package:verify -- --app "/Applications/AgentVerse.app"  # an app somewhe
 
 It checks:
 
+0. The packaged app carries the AgentVerse icon. On macOS, `Contents/Resources/icon.icns` exists and `Info.plist` names it. On Windows, `out/renderer/app-icon/icon.ico` is in the app archive.
 1. The page loads from `app://village/index.html` (the packaged files, not a dev server).
 2. The art manifest and every villager image load; no request fails; no console errors.
 3. `window.village.getWorld()` returns a world with 8 villagers.
@@ -138,7 +139,7 @@ It checks:
 5. With `--claude`: the main process found the unpacked Claude Code binary (`app.asar.unpacked` in the path); with the dummy key `sk-ant-invalid-smoke-test` stored and one villager switched to Claude, a prompt fails with an authentication error from Anthropic; the key is removed again. This proves Claude Code starts from inside the packaged app and does not fall back to any other login on this Mac. **If that Claude turn succeeds, isolation is broken: stop everything and tell the owner.**
 6. Quitting saves `world.json` and the app logs `Village stopped; world and director saved.` On macOS closing the window does not quit the app, so the script then sends SIGTERM, which Electron should turn into a normal quit. If only this check fails, quit the app by hand with Cmd+Q on a test data folder and look for the log line before concluding that saving is broken.
 
-On Windows the packaged app passes all 13 checks with `--claude`. Expect the same here; anything else is a Mac difference to fix.
+The packaged verifier reports 12 checks on Windows and macOS, or 15 with `--claude`.
 
 A failed `--claude` run with `encryptionAvailable=false` means Electron's `safeStorage` could not use the Keychain; see item 1 below.
 

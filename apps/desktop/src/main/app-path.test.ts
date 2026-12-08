@@ -1,8 +1,21 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contentTypeFor, resolveAppPath } from './app-path.js';
+import { contentTypeFor, resolveAppPath, windowIconPath } from './app-path.js';
 
 const root = join('C:', 'app', 'renderer');
+
+describe('window icon', () => {
+  it('reads the dev server public folder directly from disk', () => {
+    const mainDir = join('repo', 'apps', 'desktop', 'out', 'main');
+    expect(windowIconPath(mainDir, 'http://localhost:5173')).toBe(join('repo', 'assets', 'app-icon', 'icon.png'));
+  });
+
+  it('reads the renderer copy in built and packaged apps', () => {
+    for (const appDir of [join('repo', 'apps', 'desktop'), join('resources', 'app.asar')]) {
+      expect(windowIconPath(join(appDir, 'out', 'main'), undefined)).toBe(join(appDir, 'out', 'renderer', 'app-icon', 'icon.png'));
+    }
+  });
+});
 
 describe('app scheme', () => {
   it('serves the recorded sounds with audio content types', () => {

@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { windowIconPath } from './app-path.js';
 import { registerAppScheme } from './app-protocol.js';
 import { composeVillageApp, type VillageApp } from './composition.js';
 import { resolveDataFolder } from './data-folder.js';
@@ -39,10 +40,14 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
+      const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
+      if (!app.isPackaged) {
+        app.dock?.setIcon(windowIconPath(import.meta.dirname, devServerUrl));
+      }
       village = await composeVillageApp({
         userDataDir: app.getPath('userData'),
         mainDir: import.meta.dirname,
-        devServerUrl: process.env['ELECTRON_RENDERER_URL'],
+        devServerUrl,
         platform: process.platform,
         packaged: app.isPackaged,
       });

@@ -1,7 +1,7 @@
 # assets/
 
 Generated art for AgentVerse: layered villager parts, terrain, world
-features, buildings, props and effects, four recorded sounds, plus
+features, buildings, props and effects, app icons, four recorded sounds, plus
 `manifest.json` describing all of it. Written for the engineer building the
 renderer.
 
@@ -14,6 +14,30 @@ project with AI assistance, released as CC0 and credited to
 community art. Sounds are third-party recordings under CC0 or CC-BY. See `CREDITS.md` (by author) and `manifest.files` (per file;
 each file also has `origin`: `source`, `derived` or `project`). Ship
 `CREDITS.md` with the app.
+
+## App icons
+
+`app-icon/` holds the project-made Windows ICO, macOS ICNS, Linux and window PNG,
+and browser favicon. To change the icon, replace `icon-16.png`, `icon-24.png` and
+`icon-32.png` in `tools/asset-pipeline/masters/app-icon/` and rebuild the assets.
+Keep the original dimensions and use only alpha 0 or 255. The build copies pixels
+at integer scales and centres the macOS art on transparent canvases.
+
+| File | Canvas sizes, masters and scales |
+|---|---|
+| `icon.ico` | 16 (16 × 1), 24 (24 × 1), 32 (32 × 1), 48 (24 × 2), 64 (32 × 2), 128 (32 × 4), 256 (32 × 8) |
+| `icon.png` | 512 (32 × 16) |
+| `icon-32.png` | 32 (unchanged master) |
+
+| ICNS chunk | Canvas size | Master × scale | Margin per side |
+|---|---:|---:|---:|
+| `icp4` | 16 | 16 × 1 | 0 |
+| `icp5`, `ic11` | 32 | 24 × 1 | 4 |
+| `icp6`, `ic12` | 64 | 24 × 2 | 8 |
+| `ic07` | 128 | 32 × 3 | 16 |
+| `ic08`, `ic13` | 256 | 32 × 6 | 32 |
+| `ic09`, `ic14` | 512 | 32 × 13 | 48 |
+| `ic10` | 1024 | 32 × 26 | 96 |
 
 Reference logic you can port (plain JS, no dependencies, with tests):
 

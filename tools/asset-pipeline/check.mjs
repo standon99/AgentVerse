@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALLOWED_LICENCES } from './runtime/licences.mjs';
-import { audioErrors, audioFilesOf, creditErrors, isAudioFile } from './lib/check-files.mjs';
+import { audioErrors, audioFilesOf, creditErrors, ICON_CONTAINERS, iconErrors, isAudioFile } from './lib/check-files.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--assets');
@@ -38,10 +38,12 @@ for (const f of dataFiles) if (!onDisk.includes(f)) err(`customArt.dataFiles: mi
 for (const f of onDisk) {
   if (['manifest.json', 'README.md', 'CREDITS.md'].includes(f) || dataFiles.has(f)) continue;
   const sound = isAudioFile(f);
-  if (!f.endsWith('.png') && !sound) { err(`unexpected file ${f}`); continue; }
+  const icon = ICON_CONTAINERS.includes(f);
+  if (!f.endsWith('.png') && !sound && !icon) { err(`unexpected file ${f}`); continue; }
   const e = m.files?.[f];
   if (!e) { err(`${f}: no entry in manifest.files`); continue; }
   if (sound) audioErrors(f, e, fs.statSync(path.join(ROOT, f)).size).forEach(err);
+  else if (icon) iconErrors(f, e, fs.readFileSync(path.join(ROOT, f))).forEach(err);
   else if (!pngSize(path.join(ROOT, f))) err(`${f}: not a PNG`);
   creditErrors(f, e.credits, allowed).forEach(err);
 }
@@ -156,4 +158,4 @@ if (errors.length) {
   for (const e of errors.slice(0, 200)) console.error(`  ${e}`);
   process.exit(1);
 }
-console.log(`assets check passed: ${onDisk.filter((f) => f.endsWith('.png')).length} images, ${onDisk.filter(isAudioFile).length} sounds, ${Object.keys(m.parts).length} parts, ${Object.keys(m.presets).length} presets`);
+console.log(`assets check passed: ${onDisk.filter((f) => f.endsWith('.png')).length} images, ${onDisk.filter(isAudioFile).length} sounds, ${onDisk.filter((f) => ICON_CONTAINERS.includes(f)).length} icon containers, ${Object.keys(m.parts).length} parts, ${Object.keys(m.presets).length} presets`);

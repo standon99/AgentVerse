@@ -1,6 +1,30 @@
 // What check.mjs requires of one file's credits, and of a sound file. Each returns a list of
 // problems, empty when the file passes.
+import { isDeepStrictEqual } from 'node:util';
 import { normaliseLicence, isProjectCredit, PROJECT_AUTHOR } from '../runtime/licences.mjs';
+import { readIco, readIcns } from './icon-containers.mjs';
+import { ICO_SIZES, ICNS_SIZES } from './icon-sizes.mjs';
+
+/** The manifest paths with a platform icon container instead of a standalone PNG. */
+export const ICON_CONTAINERS = ['app-icon/icon.ico', 'app-icon/icon.icns'];
+
+/** Checks project attribution and the ordered sizes of the PNGs in an icon container. */
+export function iconErrors(file, entry, bytes) {
+  const errors = [];
+  if (entry.kind !== 'app-icon' || entry.origin !== 'project' || entry.credits?.length !== 1 || !isProjectCredit(entry.credits[0])) {
+    errors.push(`${file}: expected an app icon with project origin and project credit`);
+  }
+  if (!bytes.length) return [...errors, `${file}: empty icon file`];
+  try {
+    const windows = file.endsWith('.ico');
+    const actual = windows ? readIco(bytes).map(({ size }) => size) : readIcns(bytes).map(({ size, type }) => [size, type]);
+    const expected = windows ? ICO_SIZES.map(([size]) => size) : ICNS_SIZES.map(([size, , , type]) => [size, type]);
+    if (!isDeepStrictEqual(actual, expected)) errors.push(`${file}: expected entries ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  } catch (error) {
+    errors.push(`${file}: ${error.message}`);
+  }
+  return errors;
+}
 
 export const AUDIO_EXTENSIONS = ['.ogg', '.mp3', '.wav'];
 export const isAudioFile = (file) => AUDIO_EXTENSIONS.some((ext) => file.endsWith(ext));
