@@ -1,5 +1,5 @@
 /**
- * Pure decisions for blow sounds: when an axe or pick lands, how loud a blow is
+ * Pure decisions for blow sounds: when an axe, pick or hammer lands, how loud a blow is
  * from where it sits on screen, and which of a limited number of voices it takes.
  */
 
@@ -13,14 +13,18 @@ export const ZOOM_REFERENCE = 2;
 
 /**
  * Slash-sheet column where the weapon meets the target. The axe and pick
- * animation inserts this column between the wind-up and the follow-through;
- * the hammer swing leaves it out, so a hammer never counts as a blow.
+ * animation inserts this column between the wind-up and the follow-through.
  */
 export const STRIKE_COLUMN = 3;
+/**
+ * The hammer swing leaves that column out. Its head is furthest down on column 1, the first
+ * frame after the sweep down from the raised columns 5 and 4, so that is where it meets the work.
+ */
+export const HAMMER_STRIKE_COLUMN = 1;
 
-/** Index of the landing frame, or -1 when the clip has no strike column (fire once per loop instead). */
-export function strikeFrameOf(frames: readonly { readonly col: number }[]): number {
-  return frames.findIndex((frame) => frame.col === STRIKE_COLUMN);
+/** Index of the landing frame, or -1 when the clip has no such column (fire once per loop instead). */
+export function strikeFrameOf(frames: readonly { readonly col: number }[], column: number = STRIKE_COLUMN): number {
+  return frames.findIndex((frame) => frame.col === column);
 }
 
 export interface BlowMemory {

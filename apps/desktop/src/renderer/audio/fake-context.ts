@@ -149,6 +149,8 @@ export const FAKE_DURATIONS: Readonly<Record<string, number>> = {
   'audio/pick.1.wav': 0.71,
   'audio/pick.2.wav': 0.709,
   'audio/pick.3.wav': 0.708,
+  'audio/hammer.1.ogg': 0.313,
+  'audio/hammer.2.ogg': 0.232,
 };
 
 export const FAKE_BASE = 'app://village/index.html';

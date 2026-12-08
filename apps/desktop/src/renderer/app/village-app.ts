@@ -32,7 +32,7 @@ import type { ConversationBubble } from '../ui/conversation-bubble.js';
 import { latestResult } from '../ui/conversation-model.js';
 import type { DirectorPanel } from '../ui/director-panel.js';
 import { PERFORMANCE_LEVELS, type PerformanceLevel } from '../game/performance.js';
-import { strikeFrameOf } from '../audio/events.js';
+import { HAMMER_STRIKE_COLUMN, strikeFrameOf } from '../audio/events.js';
 import type { VillageSound } from '../audio/engine.js';
 import type { EditorButton } from '../ui/editor-button.js';
 import type { EditorPanel } from '../ui/editor-panel.js';
@@ -670,7 +670,7 @@ export class VillageApp implements HitTester {
     this.followGhosts(slot, view, slot.feet, 0, false);
   }
 
-  /** Chop and mine blows for the pose just chosen. Nothing is allocated on a quiet frame. */
+  /** Chop, mine and hammer blows for the pose just chosen. Nothing is allocated on a quiet frame. */
   private hearSwing(slot: VillagerSlot): void {
     const sound = this.deps.sound;
     if (!sound) return;
@@ -679,10 +679,10 @@ export class VillageApp implements HitTester {
     const tool = this.pose.tool;
     sound.hearWork(
       slot.id,
-      tool === 'tool.axe' ? 'chop' : tool === 'tool.pickaxe' ? 'mine' : 'none',
+      tool === 'tool.axe' ? 'chop' : tool === 'tool.pickaxe' ? 'mine' : tool === 'tool.hammer' ? 'build' : 'none',
       this.pose.frame,
       frames?.length ?? 0,
-      frames ? strikeFrameOf(frames) : -1,
+      frames ? (tool === 'tool.hammer' ? strikeFrameOf(frames, HAMMER_STRIKE_COLUMN) : strikeFrameOf(frames)) : -1,
       slot.feet.x * zoom + this.camera.originX,
       (slot.feet.y - VILLAGER_BODY.height * 0.5) * zoom + this.camera.originY,
       zoom,

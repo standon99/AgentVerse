@@ -8,13 +8,13 @@ import {
   type BlowMemory,
   type VoiceSeat,
 } from './events.js';
-import { choosePick, pickRate, playPick } from './pick.js';
-import { PICK_FILES } from './samples.js';
+import { HAMMER_BLOW, PICK_BLOW, blowRate, chooseBlow, playRecordedBlow, type RecordedBlow } from './recorded-blow.js';
+import { HAMMER_FILES, PICK_FILES } from './samples.js';
 import { playChop } from './synth.js';
 
-export type WorkKind = 'chop' | 'mine' | 'none';
+export type WorkKind = 'chop' | 'mine' | 'build' | 'none';
 
-/** Where blows play, and the recorded pick blows loaded so far. */
+/** Where blows play, and the recorded pick and hammer blows loaded so far. */
 export interface BlowOutput {
   readonly ctx: AudioContextLike;
   readonly dest: AudioNodeLike;
@@ -27,10 +27,25 @@ interface Seat extends VoiceSeat {
   release: () => void;
 }
 
+/** One kind of recorded blow: its files, how it plays, the buffers loaded so far and the one played last. */
+interface Recording {
+  readonly files: readonly string[];
+  readonly blow: RecordedBlow;
+  readonly loaded: (AudioBufferLike | undefined)[];
+  last: number;
+}
+
+const recording = (files: readonly string[], blow: RecordedBlow): Recording => ({
+  files,
+  blow,
+  loaded: files.map(() => undefined),
+  last: -1,
+});
+
 /**
- * Axe and pick blows: one memory per villager, a few voice seats, short nodes detached when
- * they end. The axe is synthesised; the pick is one of the recorded blows, never the same one
- * twice in a row, and silent until they have loaded.
+ * Axe, pick and hammer blows: one memory per villager, a few voice seats, short nodes detached
+ * when they end. The axe is synthesised; the pick and hammer are each one of their recorded
+ * blows, never the same one twice in a row, and silent until they have loaded.
  */
 export class BlowVoices {
   private readonly memories = new Map<string, BlowMemory>();
@@ -41,8 +56,8 @@ export class BlowVoices {
     stop: () => undefined,
     release: () => undefined,
   }));
-  private readonly picks: (AudioBufferLike | undefined)[] = PICK_FILES.map(() => undefined);
-  private lastPick = -1;
+  private readonly picks = recording(PICK_FILES, PICK_BLOW);
+  private readonly hammers = recording(HAMMER_FILES, HAMMER_BLOW);
 
   constructor(private readonly random: () => number) {}
 
@@ -98,7 +113,12 @@ export class BlowVoices {
     const index = claimVoice(this.seats, mix.gain, cap, now);
     const seat = this.seats[index];
     if (!seat) return;
-    const played = kind === 'mine' ? this.pick(output, now, mix.gain, mix.pan) : this.chop(output, now, mix.gain, mix.pan);
+    const played =
+      kind === 'mine'
+        ? this.recorded(this.picks, output, now, mix.gain, mix.pan)
+        : kind === 'build'
+          ? this.recorded(this.hammers, output, now, mix.gain, mix.pan)
+          : this.chop(output, now, mix.gain, mix.pan);
     if (!played) return;
     if (seat.live) seat.stop();
     seat.gain = mix.gain;
@@ -113,12 +133,12 @@ export class BlowVoices {
     return playChop(output.ctx, output.dest, now, gain, pan, pitch, output.noise);
   }
 
-  private pick(output: BlowOutput, now: number, gain: number, pan: number): Playing | undefined {
-    for (let i = 0; i < PICK_FILES.length; i++) this.picks[i] = output.samples.get(PICK_FILES[i] ?? '');
-    const choice = choosePick(this.picks, this.lastPick, this.random);
-    const blow = this.picks[choice];
-    if (!blow) return undefined;
-    this.lastPick = choice;
-    return playPick(output.ctx, output.dest, now, gain, pan, pickRate(this.random), blow);
+  private recorded(kind: Recording, output: BlowOutput, now: number, gain: number, pan: number): Playing | undefined {
+    for (let i = 0; i < kind.files.length; i++) kind.loaded[i] = output.samples.get(kind.files[i] ?? '');
+    const choice = chooseBlow(kind.loaded, kind.last, this.random);
+    const sound = kind.loaded[choice];
+    if (!sound) return undefined;
+    kind.last = choice;
+    return playRecordedBlow(output.ctx, output.dest, now, kind.blow, gain, pan, blowRate(kind.blow, this.random), sound);
   }
 }

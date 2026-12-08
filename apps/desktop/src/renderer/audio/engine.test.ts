@@ -8,6 +8,7 @@ import { BODY_HZ, CHOP_FROM_HZ, CHOP_TO_HZ, HISS_BAND_HZ, HISS_BAND_Q, HISS_LOW_
 const BIRDS = 30.69;
 const CRICKETS = 11.45;
 const PICKS = [0.71, 0.709, 0.708];
+const HAMMERS = [0.313, 0.232];
 const NOISE = 2;
 
 function audio(level: 'eco' | 'full' = 'full', durations = FAKE_DURATIONS) {
@@ -51,13 +52,13 @@ describe('village audio engine', () => {
     expect(ctx.sources.filter((source) => source.buffer?.duration === NOISE)).toHaveLength(1);
   });
 
-  it('fetches the five recordings once, only after the context exists', () => {
+  it('fetches the seven recordings once, only after the context exists', () => {
     const { audio: engine, urls } = audio();
     engine.tick(100, 'clear', 'day');
     expect(urls).toHaveLength(0);
     engine.unlock();
     engine.unlock();
-    expect(urls).toEqual(['birds.ogg', 'crickets.mp3', 'pick.1.wav', 'pick.2.wav', 'pick.3.wav'].map((f) => `app://village/audio/${f}`));
+    expect(urls).toEqual(['birds.ogg', 'crickets.mp3', 'pick.1.wav', 'pick.2.wav', 'pick.3.wav', 'hammer.1.ogg', 'hammer.2.ogg'].map((f) => `app://village/audio/${f}`));
   });
 
   it('loops birds at dawn and day under a clear or cloudy sky, at 0.5 times the ambient level', async () => {
@@ -171,6 +172,64 @@ describe('village audio engine', () => {
     expect(new Set(chosen).size).toBe(3);
   });
 
+  it('plays a recorded hammer blow, never the same twice running, at rate 0.92 to 1.06 and its share of the blow gain', async () => {
+    const { audio: engine, ctx } = await ready();
+    const chosen: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      ctx.currentTime = i;
+      engine.hearWork(`v${i}`, 'build', 4, 9, 4, 100, 80, 2, 200, 160);
+      const source = ctx.sources.at(-1);
+      chosen.push(HAMMERS.indexOf(source?.buffer?.duration ?? 0));
+      expect(source?.loop).toBe(false);
+      expect(source?.playbackRate.value).toBeGreaterThanOrEqual(0.92);
+      expect(source?.playbackRate.value).toBeLessThanOrEqual(1.06);
+      expect(ctx.gains.at(-1)?.gain.value).toBeCloseTo(0.22);
+    }
+    expect(chosen.every((hammer, i) => hammer >= 0 && hammer !== chosen[i - 1])).toBe(true);
+    expect(new Set(chosen).size).toBe(2);
+  });
+
+  it('gives villagers hammering in step different pitches, and hammers only on their landing frame', async () => {
+    const { audio: engine, ctx } = await ready();
+    for (const id of ['a', 'b', 'c', 'd']) engine.hearWork(id, 'build', 4, 9, 4, 100, 80, 2, 200, 160);
+    const rates = ctx.sources.filter((s) => HAMMERS.includes(s.buffer?.duration ?? 0)).map((s) => s.playbackRate.value);
+    expect(rates).toHaveLength(4);
+    expect(new Set(rates).size).toBe(4);
+    const before = ctx.sources.length;
+    engine.hearWork('e', 'build', 2, 9, 4, 100, 80, 2, 200, 160);
+    engine.hearWork('e', 'none', 4, 9, 4, 100, 80, 2, 200, 160);
+    engine.hearWork('a', 'build', 4, 9, 4, 100, 80, 2, 200, 160);
+    expect(ctx.sources).toHaveLength(before);
+  });
+
+  it('is silent for the hammer before it loads, when off screen, and when its file failed', async () => {
+    const early = audio();
+    early.audio.unlock();
+    early.audio.hearWork('mia', 'build', 4, 9, 4, 100, 80, 2, 200, 160);
+    expect(early.audio.activeEventVoices).toBe(0);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const withoutHammers = Object.fromEntries(Object.entries(FAKE_DURATIONS).filter(([file]) => !file.includes('hammer')));
+    const failed = await ready('full', withoutHammers);
+    failed.audio.hearWork('mia', 'build', 4, 9, 4, 100, 80, 2, 200, 160);
+    expect(failed.audio.activeEventVoices).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(2);
+
+    const { audio: engine } = await ready();
+    engine.hearWork('off', 'build', 4, 9, 4, -10, 40, 2, 200, 160);
+    expect(engine.activeEventVoices).toBe(0);
+  });
+
+  it('counts hammer blows in the same voice cap as the axe and pick, and eco keeps three', async () => {
+    const full = await ready('full');
+    for (let i = 0; i < 4; i++) full.audio.hearWork(`h${i}`, 'build', 4, 9, 4, 100, 80, 2, 200, 160);
+    for (let i = 0; i < 4; i++) full.audio.hearWork(`c${i}`, 'chop', 4, 10, 4, 100, 80, 2, 200, 160);
+    expect(full.audio.activeEventVoices).toBe(6);
+    const eco = await ready('eco');
+    for (let i = 0; i < 5; i++) eco.audio.hearWork(`e${i}`, 'build', 4, 9, 4, 40, 40, 2, 200, 160);
+    expect(eco.audio.activeEventVoices).toBe(3);
+  });
+
   it('never keeps more event voices than the cap, and eco keeps three', async () => {
     const full = await ready('full');
     for (let i = 0; i < 10; i++) full.audio.hearWork(`v${i}`, 'chop', 4, 10, 4, 100, 80, 2, 200, 160);
@@ -208,6 +267,7 @@ describe('village audio engine', () => {
     engine.tick(1000, 'clear', 'dawn');
     engine.hearWork('mia', 'mine', 4, 10, 4, 100, 80, 2, 200, 160);
     engine.hearWork('tom', 'chop', 4, 10, 4, 100, 80, 2, 200, 160);
+    engine.hearWork('amy', 'build', 4, 9, 4, 100, 80, 2, 200, 160);
     expect(ctx.sources).toHaveLength(count);
     expect(engine.activeEventVoices).toBe(0);
     expect(birds?.connected).toBe(false);

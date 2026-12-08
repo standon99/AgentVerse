@@ -26,5 +26,23 @@
     "url": "https://opengameart.org/content/mining-pick",
     "measured": "PCM 16 bit stereo 44.1 kHz, 4.19 s, blows start at about 0.44, 1.52, 2.54 and 3.52 s, peak 0.43",
     "note": "cut into single blows and mixed to mono"
+  },
+  "hammer1": {
+    "file": "hammer-wood-1-rubberduck.ogg",
+    "title": "100 CC0 metal and wood SFX",
+    "what": "one hammer hit on wood",
+    "author": "rubberduck",
+    "licence": "CC0",
+    "url": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "measured": "Vorbis stereo 48 kHz, 0.31 s, one blow (wood_hammer_01.ogg in the pack)"
+  },
+  "hammer2": {
+    "file": "hammer-wood-2-rubberduck.ogg",
+    "title": "100 CC0 metal and wood SFX",
+    "what": "one hammer hit on wood",
+    "author": "rubberduck",
+    "licence": "CC0",
+    "url": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "measured": "Vorbis stereo 48 kHz, 0.23 s, one blow (wood_hammer_02.ogg in the pack)"
   }
 }

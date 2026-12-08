@@ -23,12 +23,15 @@ function built() {
   }
 }
 
-test('ships birds and crickets unchanged and three mono pick blows', () => {
+test('ships birds, crickets and two hammer blows unchanged and three mono pick blows', () => {
   const { audio, files, bytes } = built();
   assert.deepEqual(audioFilesOf(audio.birds), ['audio/birds.ogg']);
   assert.deepEqual(audioFilesOf(audio.crickets), ['audio/crickets.mp3']);
   assert.deepEqual(audioFilesOf(audio.pick), ['audio/pick.1.wav', 'audio/pick.2.wav', 'audio/pick.3.wav']);
-  assert.deepEqual(Object.keys(files).sort(), ['audio/birds.ogg', 'audio/crickets.mp3', 'audio/pick.1.wav', 'audio/pick.2.wav', 'audio/pick.3.wav']);
+  assert.deepEqual(audioFilesOf(audio.hammer), ['audio/hammer.1.ogg', 'audio/hammer.2.ogg']);
+  assert.deepEqual(Object.keys(files).sort(), ['audio/birds.ogg', 'audio/crickets.mp3', 'audio/hammer.1.ogg', 'audio/hammer.2.ogg', 'audio/pick.1.wav', 'audio/pick.2.wav', 'audio/pick.3.wav']);
+  assert.ok(bytes['audio/hammer.1.ogg'].equals(fs.readFileSync(path.join(AUDIO_SOURCES, 'hammer-wood-1-rubberduck.ogg'))));
+  assert.ok(bytes['audio/hammer.2.ogg'].equals(fs.readFileSync(path.join(AUDIO_SOURCES, 'hammer-wood-2-rubberduck.ogg'))));
   assert.ok(bytes['audio/birds.ogg'].equals(fs.readFileSync(path.join(AUDIO_SOURCES, 'birds-isaiah658.ogg'))));
   assert.ok(bytes['audio/crickets.mp3'].equals(fs.readFileSync(path.join(AUDIO_SOURCES, 'crickets-wolfgang.mp3'))));
   for (const n of [1, 2, 3]) {
@@ -55,8 +58,18 @@ test('credits each sound like third-party art, with the CC-BY attribution for th
   assert.match(pick.notes, /cut into single blows and mixed to mono/);
   assert.deepEqual(files['audio/crickets.mp3'].credits[0].authors, ['Wolfgang_']);
   assert.deepEqual(files['audio/birds.ogg'].credits[0].usedUnder, ['CC0']);
+  for (const n of [1, 2]) {
+    assert.equal(files[`audio/hammer.${n}.ogg`].origin, 'source');
+    const hammer = files[`audio/hammer.${n}.ogg`].credits[0];
+    assert.equal(hammer.title, '100 CC0 metal and wood SFX');
+    assert.deepEqual(hammer.authors, ['rubberduck']);
+    assert.deepEqual(hammer.usedUnder, ['CC0']);
+    assert.deepEqual(hammer.urls, ['https://opengameart.org/content/100-cc0-metal-and-wood-sfx']);
+    assert.equal(hammer.notes, 'used unchanged');
+  }
   const lines = soundCredits(files).join('\n');
   assert.match(lines, /`audio\/pick\.1\.wav`, `audio\/pick\.2\.wav`, `audio\/pick\.3\.wav`: "Mining Pick" by spookymodem, https:\/\/opengameart\.org\/content\/mining-pick, licensed under CC-BY 3\.0 \(https:\/\/creativecommons\.org\/licenses\/by\/3\.0\/\)\. Changes: cut into single blows/);
+  assert.match(lines, /`audio\/hammer\.1\.ogg`, `audio\/hammer\.2\.ogg`: "100 CC0 metal and wood SFX" by rubberduck, https:\/\/opengameart\.org\/content\/100-cc0-metal-and-wood-sfx, licensed under CC0/);
   assert.match(lines, /"Ambient Bird Sounds" by isaiah658/);
   assert.match(lines, /"Crickets Ambient Noise - loopable" by Wolfgang_/);
 });

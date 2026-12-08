@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_BASE, FakeContext, fakeFetch, settle } from './fake-context.js';
-import { BIRDS_FILE, CRICKETS_FILE, PICK_FILES, SAMPLE_FILES, SampleBank } from './samples.js';
+import { BIRDS_FILE, CRICKETS_FILE, HAMMER_FILES, PICK_FILES, SAMPLE_FILES, SampleBank } from './samples.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -50,5 +50,6 @@ describe('sample bank', () => {
     expect(manifest.audio.birds?.file).toBe(BIRDS_FILE);
     expect(manifest.audio.crickets?.file).toBe(CRICKETS_FILE);
     expect(manifest.audio.pick?.files).toEqual([...PICK_FILES]);
+    expect(manifest.audio.hammer?.files).toEqual([...HAMMER_FILES]);
   });
 });

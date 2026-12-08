@@ -4,7 +4,8 @@ import type { AudioBufferLike } from './context.js';
 export const BIRDS_FILE = 'audio/birds.ogg';
 export const CRICKETS_FILE = 'audio/crickets.mp3';
 export const PICK_FILES = ['audio/pick.1.wav', 'audio/pick.2.wav', 'audio/pick.3.wav'] as const;
-export const SAMPLE_FILES: readonly string[] = [BIRDS_FILE, CRICKETS_FILE, ...PICK_FILES];
+export const HAMMER_FILES = ['audio/hammer.1.ogg', 'audio/hammer.2.ogg'] as const;
+export const SAMPLE_FILES: readonly string[] = [BIRDS_FILE, CRICKETS_FILE, ...PICK_FILES, ...HAMMER_FILES];
 
 /** The slice of a `fetch` response the bank reads. */
 export interface FetchedFile {
