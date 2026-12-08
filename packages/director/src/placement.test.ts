@@ -114,7 +114,8 @@ describe('prompt size for a busy 30-villager town', () => {
     expect(prompt.context).toContain('Weather: rain');
     expect(prompt.context).toContain("The user's own placeables");
     expect(prompt.context).toContain('(+2 more custom kinds');
-    expect(system + context).toBeLessThan(4800);
+    // About 900 of these are the map grid at the end of the digest.
+    expect(system + context).toBeLessThan(5800);
   });
 });
 

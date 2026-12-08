@@ -23,6 +23,7 @@ Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flow
 - `audio/birds.ogg`: "Ambient Bird Sounds" by isaiah658, https://opengameart.org/content/ambient-bird-sounds, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
 - `audio/crickets.mp3`: "Crickets Ambient Noise - loopable" by Wolfgang_, https://opengameart.org/content/crickets-ambient-noise-loopable, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
 - `audio/pick.1.wav`, `audio/pick.2.wav`, `audio/pick.3.wav`: "Mining Pick" by spookymodem, https://opengameart.org/content/mining-pick, licensed under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changes: cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate.
+- `audio/hammer.1.ogg`, `audio/hammer.2.ogg`: "100 CC0 metal and wood SFX" by rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
 
 ## By author
 
@@ -219,6 +220,12 @@ Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flow
 - Licence(s) used: CC-BY 4.0, OGA-BY 3.0
 - Sources: https://gitlab.com/vagabondgame/lpc-characters https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles https://opengameart.org/content/lpc-7-womens-shirts https://opengameart.org/content/lpc-be-seated https://opengameart.org/content/lpc-hand-tools https://opengameart.org/content/lpc-jump-expanded https://opengameart.org/content/lpc-ladies https://opengameart.org/content/lpc-male-jumping-animation-by-durrani https://opengameart.org/content/lpc-medieval-fantasy-character-sprites https://opengameart.org/content/lpc-revised-character-basics https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - Work used in: body.human, legs.skirt, tool.axe, tool.hammer, tool.pickaxe, world/city
+
+### rubberduck
+
+- Licence(s) used: CC0
+- Sources: https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+- Work used in: audio/hammer.1.ogg, audio/hammer.2.ogg
 
 ### spookymodem
 

@@ -154,10 +154,14 @@ describe('end to end against a real world', () => {
     director.instruct('put some chickens by the farm');
     director.instruct('add a fountain');
     director.play();
-    for (let t = 0; t < 40_000; t += 100) {
+    for (let t = 0; t < 20 * 60_000 && director.instructions().length > 0; t += 100) {
       w.step(100);
       time.advance(100);
       await director.settle();
+      if (t === 39_900) {
+        expect(director.status().buildingPlacements).toBe(1);
+        expect(w.animals().filter((a) => a.species === 'chicken')).toHaveLength(1);
+      }
     }
     expect(w.animals().filter((a) => a.species === 'chicken')).toHaveLength(3);
     expect(w.sites().some((s) => s.site?.placeable === 'fountain') || w.features().some((f) => f.kind === 'fountain')).toBe(true);

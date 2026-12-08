@@ -100,7 +100,7 @@ export class DirectorService {
         director.setTheme(command.text);
         break;
       case 'set-cadence':
-        // Follow-ups after progress stay quick, but never slower than the cadence itself.
+        // Keep the minimum gap between plan recalls within the chosen pace.
         director.updateSettings({ cadenceMs: command.cadenceMs });
         break;
       case 'set-brain': {

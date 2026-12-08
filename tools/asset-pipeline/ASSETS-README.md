@@ -1,7 +1,7 @@
 # assets/
 
 Generated art for AgentVerse: layered villager parts, terrain, world
-features, buildings, props and effects, three recorded sounds, plus
+features, buildings, props and effects, four recorded sounds, plus
 `manifest.json` describing all of it. Written for the engineer building the
 renderer.
 
@@ -50,7 +50,7 @@ Run the tests with `node --test tools/asset-pipeline/runtime/ tools/asset-pipeli
 | `growth` | sapling / young / mature sprite per tree family |
 | `customArt` | master palette, drawing conventions and worked examples for user-made pieces |
 | `themes` | maps the simulation's kinds to art ids (one theme now: `medieval`) |
-| `audio` | the recorded sounds: `birds` and `crickets` (`file`, looped) and `pick` (`files`, one blow each); see "Sounds" below |
+| `audio` | the recorded sounds: `birds` and `crickets` (`file`, looped) and `pick` and `hammer` (`files`, one blow each); see "Sounds" below |
 | `buildNotes` | what the build had to drop or work around (read this) |
 | `files` | every image and sound: kind, part, and `credits[]` |
 
@@ -517,7 +517,7 @@ language model writing a palette-index grid):
 
 ## Sounds (`audio`)
 
-Three recordings from OpenGameArt, listed in
+Four recordings from OpenGameArt, listed in
 `tools/asset-pipeline/audio/sources.json` and credited in `CREDITS.md` under
 "Sounds". Each has `files` entries of kind `audio`.
 
@@ -526,6 +526,7 @@ Three recordings from OpenGameArt, listed in
 | `birds` | `audio/birds.ogg` (`file`) | "Ambient Bird Sounds" by isaiah658, CC0, copied unchanged; loop it |
 | `crickets` | `audio/crickets.mp3` (`file`) | "Crickets Ambient Noise - loopable" by Wolfgang_, CC0, copied unchanged; loop it |
 | `pick` | `audio/pick.1.wav` to `audio/pick.3.wav` (`files`) | "Mining Pick" by spookymodem, CC-BY 3.0: the first three blows, cut by `lib/wav.mjs` and mixed to mono (16 bit PCM at 44.1 kHz, 10 ms before each blow to 0.7 s after, 5 ms fade in, 60 ms fade out) |
+| `hammer` | `audio/hammer.1.ogg`, `audio/hammer.2.ogg` (`files`) | "100 CC0 metal and wood SFX" by rubberduck, CC0: two single hammer hits on wood, copied unchanged (Ogg Vorbis, stereo, 48 kHz, 0.3 s and 0.2 s) |
 
 Load them with `fetch` and `AudioContext.decodeAudioData` (the app's
 Content-Security-Policy has no `media-src`, so not with an `<audio>` element).

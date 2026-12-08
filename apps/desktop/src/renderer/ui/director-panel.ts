@@ -32,8 +32,8 @@ const OUTCOME_MARK: Record<'accepted' | 'rejected' | 'repeat', string> = { accep
 
 /**
  * The town hall: the register of who lives in the village, then the orchestrator's controls.
- * Give it instructions, see what stands and what it last planned, set the theme, how often it
- * acts and which brain it uses, play or pause it, and watch what it costs. Everything goes through commands; the director itself lives in the core.
+ * Give it instructions, see what stands and what it last planned, set the theme, the pace of regular looks
+ * and which brain it uses, play or pause it, and watch what it costs. Everything goes through commands; the director itself lives in the core.
  */
 export class DirectorPanel {
   private readonly panel: SidePanel;
@@ -70,7 +70,7 @@ export class DirectorPanel {
     this.panel.setTitle('Town hall');
 
     this.playButton = button('Play', () => this.send(this.director.current?.playing ? { type: 'pause' } : { type: 'play' }), 'button primary');
-    this.cadence = el('select', { attrs: { 'aria-label': 'How often it acts' } }, ...CADENCE_CHOICES.map((c) => el('option', { text: c.label, attrs: { value: cadenceOptionValue(c.ms) } })));
+    this.cadence = el('select', { attrs: { 'aria-label': 'How often to look for work when no plan is in progress' } }, ...CADENCE_CHOICES.map((c) => el('option', { text: c.label, attrs: { value: cadenceOptionValue(c.ms) } })));
     this.cadence.addEventListener('change', () => {
       const cadenceMs = cadenceFromOption(this.cadence.value);
       if (cadenceMs !== undefined) this.send({ type: 'set-cadence', cadenceMs });

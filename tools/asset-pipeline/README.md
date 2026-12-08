@@ -29,9 +29,9 @@ Sources: the Universal LPC Spritesheet Character Generator repository
 (https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator)
 and ElizaWy's LPC Revised (https://github.com/ElizaWy/LPC). The build only
 reads their PNG, JSON, CSV and Credits.txt files; it runs none of their code.
-The three recorded sounds are kept here in `audio/`, with their authors,
+The four recorded sounds are kept here in `audio/`, with their authors,
 licences and source pages in `audio/sources.json`; `lib/build-audio.mjs`
-copies two and cuts the pick recording into single blows.
+copies birds, crickets and the two hammer blows and cuts the pick recording into single blows.
 
 ## What the build refuses
 

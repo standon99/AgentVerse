@@ -28935,6 +28935,13 @@
     "audio/pick.3.wav"
    ],
    "note": "one blow each, mono; one is chosen at random (never the same twice in a row) as a pick lands"
+  },
+  "hammer": {
+   "files": [
+    "audio/hammer.1.ogg",
+    "audio/hammer.2.ogg"
+   ],
+   "note": "one blow each, stereo, shipped as recorded; one is chosen at random (never the same twice in a row) as a hammer lands"
   }
  },
  "customArt": {
@@ -47598,6 +47605,56 @@
       "https://opengameart.org/content/mining-pick"
      ],
      "notes": "cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate"
+    }
+   ]
+  },
+  "audio/hammer.1.ogg": {
+   "kind": "audio",
+   "origin": "source",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/hammer-wood-1-rubberduck.ogg"
+     ],
+     "title": "100 CC0 metal and wood SFX",
+     "authors": [
+      "rubberduck"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
+     ],
+     "notes": "used unchanged"
+    }
+   ]
+  },
+  "audio/hammer.2.ogg": {
+   "kind": "audio",
+   "origin": "source",
+   "credits": [
+    {
+     "sources": [
+      "tools/asset-pipeline/audio/hammer-wood-2-rubberduck.ogg"
+     ],
+     "title": "100 CC0 metal and wood SFX",
+     "authors": [
+      "rubberduck"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
+     ],
+     "notes": "used unchanged"
     }
    ]
   },

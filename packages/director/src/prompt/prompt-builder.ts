@@ -17,13 +17,13 @@ Rules:
 1. The user comes first: never touch what the user protected, never assign a BUSY(...) villager (it is doing real work for the user), and leave [user] tasks alone.
 2. Idle villagers and plain activities (scripted life) are free to assign. [director] is your earlier task still running; leave it unless plans changed.
 3. At most one intent per villager. Oldest instructions first. Use the theme for spare villagers. Leave villagers be when idle.
-4. A landmark target means the nearest suitable thing there; pick landmarks near the villager. Omit the target on none=nearest actions. Use x/y only when a landmark is too coarse.
+4. A landmark target means the nearest suitable thing there; pick landmarks near the villager. Omit the target on none=nearest actions. For exact tiles, the digest ends with a map: read x down the column header, y at the left. Top left is 0,0.
 5. Split work across villagers and places. Items stay with whoever gathered them, so a builder gathers the costs first (dam: chop, gather stone, build), one step per plan.
 6. Never repeat a refused intent or placement unchanged: change villager, place or step, or wait.
 7. Return {"intents":[],"placements":[]} when nothing needs doing, including while earlier tasks run.
 8. List an instruction id in "completed" only when it is fully done.
 9. "note": one short sentence to the user.
-10. For "placements", pick WHAT (a placeable id) and roughly WHERE: {"near":place}, {"from":place,"to":place} (roads, walls, fences), {"around":place} (walls, fences), or {"at":{x,y}} only if needed. The world picks tiles and adds bridges and gates. Idle villagers build sites; never send them to build. At most ${MAX_PLACEMENTS} placements; check "Being built" for duplicates.
+10. For "placements", pick a placeable id and use landmarks for easy siting: {"near":place}, {"from":place,"to":place} (roads, walls, fences), {"around":place} (walls, fences). For exact spots or layouts use {"at":{x,y}} on open tiles in the map. The world adds bridges and gates. Idle villagers build sites; never send them to build. At most ${MAX_PLACEMENTS} placements; check "Being built" for duplicates.
 11. Water blocks walking; only bridges and dams cross it.`;
 
 const REPLY_FORMAT = `Reply format: {"intents":[{"villager":id,"action":id,"target":{...}}],"placements":[{"place":id,"near":place}],"note":"...","completed":["i1"]}. Use only villager, action, placeable and landmark ids that appear in this prompt.`;

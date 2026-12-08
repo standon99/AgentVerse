@@ -69,8 +69,8 @@ describe('a multi-step goal against a real world', () => {
     await live(world, time, director, 20 * 60_000, () => director.instructions().length === 0);
 
     expect(events.filter((e) => e.type === 'instructionCompleted').map((e) => e.instruction.text)).toEqual(['dam the stream by forest_2']);
-    const dams = world.features().filter((f) => f.site?.partOf === 'dam' && f.placedBy === 'director');
-    expect(dams.length, `sites ${dams.length}, was ${damsBefore}`).toBeGreaterThan(0);
+    const dams = world.features().filter((f) => (f.kind === 'dam' || f.site?.partOf === 'dam') && f.placedBy === 'director');
+    expect(dams.length, `dam pieces ${dams.length}, was ${damsBefore}`).toBeGreaterThan(0);
 
     // The goal took several plans, in order: gather wood, gather stone, then build.
     const started = events.flatMap((e) => (e.type === 'planApplied' ? e.outcomes.filter((o) => o.status === 'accepted').map((o) => o.intent.action) : []));

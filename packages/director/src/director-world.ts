@@ -1,4 +1,4 @@
-import type { ActionDescription, IntentResult, Landmark, PlaceableDescription, PlacementResult, SimEvent, VillagerView } from '@agentverse/sim';
+import type { ActionDescription, FeatureView, IntentResult, Landmark, PlaceableDescription, PlacementResult, SimEvent, VillagerView } from '@agentverse/sim';
 
 /**
  * Exactly what the director needs from the world. The sim's `World` satisfies it as it is
@@ -21,6 +21,7 @@ export interface DirectorWorld {
    */
   submitDirectorPlan(plan: unknown): { readonly results: readonly IntentResult[]; readonly placements: readonly PlacementResult[]; readonly errors: readonly string[] };
   villagers(): readonly VillagerView[];
+  sites(): readonly FeatureView[];
   landmarks(): readonly Landmark[];
   /** Subscribes to simulation events; returns an unsubscribe function. */
   on(listener: (event: SimEvent) => void): () => void;

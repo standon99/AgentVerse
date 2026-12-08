@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EVENT_VOICES,
   EVENT_VOICES_ECO,
+  HAMMER_STRIKE_COLUMN,
   blowLanded,
   claimVoice,
   eventPlacement,
@@ -9,13 +10,32 @@ import {
   type VoiceSeat,
 } from './events.js';
 
-describe('axe and pick landing', () => {
+describe('axe, pick and hammer landing', () => {
   const axe = [5, 5, 4, 4, 3, 1, 0, 0, 0, 0].map((col) => ({ col }));
   const hammer = [5, 5, 4, 4, 1, 0, 0, 0, 0].map((col) => ({ col }));
 
-  it('finds the strike column the axe clip inserts and the hammer leaves out', () => {
+  it('finds the strike column the axe clip inserts, and the hammer lands on its column 1', () => {
     expect(strikeFrameOf(axe)).toBe(4);
     expect(strikeFrameOf(hammer)).toBe(-1);
+    expect(strikeFrameOf(hammer, HAMMER_STRIKE_COLUMN)).toBe(4);
+  });
+
+  it('fires the hammer once per swing, on the frame where its head is furthest down', () => {
+    const memory = { frame: -1 };
+    const heard: number[] = [];
+    const swing = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    for (const frame of [...swing, ...swing, ...swing]) {
+      if (blowLanded(memory, frame, hammer.length, strikeFrameOf(hammer, HAMMER_STRIKE_COLUMN))) heard.push(frame);
+    }
+    expect(heard).toEqual([4, 4, 4]);
+  });
+
+  it('makes no blow once the villager stops swinging', () => {
+    const memory = { frame: -1 };
+    expect(blowLanded(memory, 3, 9, 4)).toBe(false);
+    expect(blowLanded(memory, -1, 9, 4)).toBe(false);
+    expect(memory.frame).toBe(-1);
+    expect(blowLanded(memory, 5, 9, 4)).toBe(false);
   });
 
   it('fires once when the shown frame becomes the strike, not on the frames it is held', () => {

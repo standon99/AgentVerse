@@ -1,14 +1,20 @@
 import type { DirectorBrain, DirectorPlanView, DirectorView } from '@agentverse/protocol';
-import { describeIntent, type DirectorEvent, type LimitKind, type UsageSnapshot } from '@agentverse/director';
+import { describeIntent, type DirectorEvent, type DirectorStatus, type LimitKind, type UsageSnapshot } from '@agentverse/director';
 
 /** The slice of the director the view is built from. `Director` satisfies it. */
 export interface DirectorReadout {
-  status(): { readonly state: DirectorView['state']; readonly playing: boolean; readonly model: string; readonly nextCheckAt: number | null; readonly limit: LimitKind | null };
+  status(): DirectorStatus;
   settings(): { readonly cadenceMs: number | null };
   getTheme(): string;
   instructions(): readonly { readonly id: string; readonly text: string; readonly createdAt: number; readonly progress: Readonly<Record<string, number>> }[];
   usage(): UsageSnapshot;
 }
+
+const RECALL_TEXT: Partial<Record<Extract<DirectorEvent, { type: 'planRequested' }>['trigger'], string>> = {
+  plan_done: 'The villagers finished the plan. Looking at what to do next.',
+  plan_stalled: 'Construction has stalled. Looking at what the villagers need.',
+  retry: 'Trying the instruction again.',
+};
 
 type Message = NonNullable<DirectorView['lastMessage']>;
 
@@ -28,6 +34,11 @@ export class DirectorViewModel {
 
   apply(event: DirectorEvent): void {
     switch (event.type) {
+      case 'planRequested': {
+        const message = RECALL_TEXT[event.trigger];
+        if (message) this.lastMessage = { at: event.at, text: message, tone: 'info' };
+        return;
+      }
       case 'planApplied':
         this.lastPlan = {
           at: event.at,
@@ -73,6 +84,8 @@ export class DirectorViewModel {
       model: status.model,
       brain,
       nextCheckAt: status.nextCheckAt,
+      runningTasks: status.runningTasks,
+      buildingPlacements: status.buildingPlacements,
       limit: status.limit ? LIMIT_TEXT[status.limit] : null,
       cadenceMs: director.settings().cadenceMs,
       theme: director.getTheme(),

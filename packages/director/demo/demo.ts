@@ -185,6 +185,9 @@ function report(e: DirectorEvent, stamp: (at: number) => string, onSizes: (s: { 
       onSizes(e.promptChars);
       out(`${t} Plan requested (${e.trigger}) from ${e.model}.`);
       return;
+    case 'skipped':
+      if (e.reason === 'plan_in_progress') out(`${t} ${e.message}`);
+      return;
     case 'planApplied':
       out(`${t} Director: ${e.note || '(no note)'}`);
       for (const o of e.outcomes) {

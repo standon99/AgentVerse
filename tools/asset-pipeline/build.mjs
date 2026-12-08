@@ -23,6 +23,7 @@ import { PROJECT_CREDIT, PROJECT_AUTHOR } from './runtime/licences.mjs';
 import { PRESETS, ARCHETYPE_GAPS } from './lib/presets.mjs';
 import { THEMES } from './lib/themes.mjs';
 import { writeCredits } from './lib/credits.mjs';
+import { publishFolder } from './lib/publish.mjs';
 import { BASE_SHEET, GAME_ANIMATIONS, DIRECTIONS } from './runtime/animations.mjs';
 import { AUTOTILE_TABLE, describeTable, DUAL_TABLE, C_NW, C_NE, C_SW, C_SE } from './runtime/autotile.mjs';
 import { ALLOWED_LICENCES } from './runtime/licences.mjs';
@@ -63,7 +64,7 @@ if (!GEN || !REV) {
 }
 for (const [n, d] of [['generator', GEN], ['revised', REV]]) if (!fs.existsSync(d)) { console.error(`${n} source not found: ${d}`); process.exit(1); }
 
-// Build into a sibling folder and swap it in only when everything succeeded, so a failed
+// Build into a sibling folder and publish it only when everything succeeded, so a failed
 // build never leaves assets/ half-written. Nothing in assets/ is hand-written: README.md is copied from here.
 const FINAL = OUT;
 OUT = `${FINAL}.building`;
@@ -155,11 +156,11 @@ fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null,
 writeCredits(manifest, path.join(OUT, 'CREDITS.md'));
 fs.copyFileSync(path.join(here, 'ASSETS-README.md'), path.join(OUT, 'README.md'));
 
-fs.rmSync(FINAL, { recursive: true, force: true });
-fs.renameSync(OUT, FINAL);
+// assets/ itself is never deleted: a dev server may be watching it (see lib/publish.mjs).
+const published = publishFolder(OUT, FINAL);
 OUT = FINAL;
 const size = dirSize(OUT);
-console.log(`assets written to ${OUT}`);
+console.log(`assets written to ${OUT} (${published.written} files written, ${published.unchanged} unchanged, ${published.removed} removed)`);
 console.log(`parts: ${Object.keys(chars.parts).length}, presets: ${Object.keys(PRESETS).length}, images: ${Object.values(files).filter((f) => f.kind !== 'audio').length}, sounds: ${Object.values(files).filter((f) => f.kind === 'audio').length}, size: ${(size / 1048576).toFixed(2)} MB`);
 for (const d of chars.report.dropped) console.log(`note: ${d}`);
 for (const d of chars.report.excluded) console.log(`excluded: ${d}`);
