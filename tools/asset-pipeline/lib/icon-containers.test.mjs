@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { encodeArgb } from './icns-argb.mjs';
 import { readIcns, readIco, writeIcns, writeIco } from './icon-containers.mjs';
 import { Img } from './img.mjs';
 
@@ -15,16 +16,24 @@ test('ICO preserves PNG bytes and entry order and encodes 256 as zero', () => {
 });
 
 test('ICNS preserves types and PNG bytes and includes headers in its lengths', () => {
-  const chunks = [{ type: 'icp4', png: testPng(16) }, { type: 'ic11', png: testPng(32) }];
+  const chunks = [{ type: 'ic07', data: testPng(16) }, { type: 'ic11', data: testPng(32) }];
   const bytes = writeIcns(chunks);
   assert.equal(bytes.toString('ascii', 0, 4), 'icns');
-  assert.equal(bytes.readUInt32BE(4), 8 + 16 + chunks[0].png.length + chunks[1].png.length);
+  assert.equal(bytes.readUInt32BE(4), 8 + 16 + chunks[0].data.length + chunks[1].data.length);
   assert.deepEqual(readIcns(bytes), chunks.map((chunk, index) => ({
     ...chunk,
     size: [16, 32][index],
-    length: 8 + chunk.png.length,
+    length: 8 + chunk.data.length,
   })));
   assert.throws(() => readIcns(bytes.subarray(0, -1)), /total length/);
   bytes.writeUInt32BE(7, 12);
   assert.throws(() => readIcns(bytes), /chunk length/);
+});
+
+test('ICNS reads an ARGB chunk by its type and refuses ARGB data in a PNG chunk type', () => {
+  const image = new Img(16, 16).fill(10, 20, 30, 255);
+  const data = encodeArgb(image);
+  assert.deepEqual(readIcns(writeIcns([{ type: 'ic04', data }])).map(({ type, size }) => [type, size]), [['ic04', 16]]);
+  assert.throws(() => readIcns(writeIcns([{ type: 'ic05', data }])), /truncated/);
+  assert.throws(() => readIcns(writeIcns([{ type: 'ic07', data }])), /not an ARGB chunk type/);
 });

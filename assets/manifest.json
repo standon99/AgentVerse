@@ -29574,8 +29574,8 @@
      "notes": "Drawn pixel by pixel for AgentVerse and dedicated to the public domain (CC0).",
      "sources": [
       "tools/asset-pipeline/masters/app-icon/icon-16.png",
-      "tools/asset-pipeline/masters/app-icon/icon-24.png",
-      "tools/asset-pipeline/masters/app-icon/icon-32.png"
+      "tools/asset-pipeline/masters/app-icon/icon-mac-24.png",
+      "tools/asset-pipeline/masters/app-icon/icon-mac-32.png"
      ]
     }
    ]
