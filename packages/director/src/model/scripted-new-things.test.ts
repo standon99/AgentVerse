@@ -30,7 +30,7 @@ async function plan(text: string, progress: Record<string, number> = {}, s: Plan
 
 describe('the director\'s catalogue carries the new things', () => {
   const placeables = world.describePlaceables();
-  const NEW = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'fountain', 'statue', 'bench', 'signpost', 'hay_bale', 'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow', 'cart', 'wagon', 'rowboat', 'quarry', 'mine', 'chicken', 'sheep', 'cow', 'dog', 'cat', 'duck', 'rabbit', 'fox'];
+  const NEW = ['shop', 'tavern', 'townhouse', 'workshop', 'watchtower', 'stone_keep', 'fountain', 'statue', 'bench', 'campfire', 'signpost', 'hay_bale', 'barrel', 'crate', 'sacks', 'woodpile', 'flower_planter', 'scarecrow', 'cart', 'wagon', 'rowboat', 'quarry', 'mine', 'chicken', 'sheep', 'cow', 'dog', 'cat', 'duck', 'rabbit', 'fox'];
 
   it('lists every one, with the animals category, in the text and the schema sent to the model', () => {
     const ids = placeables.placeables.map((p) => p.id);
@@ -63,6 +63,7 @@ describe('the scripted planner reads the new words', () => {
     ['build a stone keep', 'stone_keep'],
     ['add a statue', 'statue'],
     ['put a bench here', 'bench'],
+    ['build a campfire', 'campfire'],
     ['add a signpost', 'signpost'],
     ['put a hay bale out', 'hay_bale'],
     ['put out a barrel', 'barrel'],

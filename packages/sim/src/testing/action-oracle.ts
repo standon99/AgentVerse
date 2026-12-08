@@ -114,10 +114,13 @@ export function problem(world: World, e: Started): string | null {
     }
     case 'rest':
     case 'eat':
-    case 'campfire':
     case 'celebrate':
     case 'sleep':
       return openGround(world, pos.x, pos.y) ? null : bad('not on open ground');
+    case 'campfire':
+      if (tile === null || world.map.featureAt(tile.x, tile.y)?.kind !== 'campfire') return bad('no campfire');
+      if (world.weather.kind === 'rain' || world.weather.kind === 'storm') return bad('fire lit in wet weather');
+      return orthogonal(pos, tile) && faces(tile) ? null : bad('not squarely beside the fire, facing it');
     case 'shelter': {
       if (feature === undefined) return bad('no shelter');
       const door = { x: feature.x + Math.floor(feature.w / 2), y: feature.y + feature.h };
@@ -131,7 +134,7 @@ export function problem(world: World, e: Started): string | null {
       return orthogonal(pos, feature) && openGround(world, pos.x, pos.y) && faces(feature, true) ? null : bad('not beside the tree on open ground, back to it');
     case 'sit_bench':
       if (feature === undefined || !tagsAt(world, feature.x, feature.y).includes('seat')) return bad('no bench');
-      return orthogonal(pos, feature) && faces(feature, true) ? null : bad('not beside the bench, back to it');
+      return orthogonal(pos, feature) && e.facing === 's' ? null : bad('not beside the bench, facing its front');
     case 'watch_water':
       if (tile === null || world.map.waterAt(tile.x, tile.y) === 0) return bad('no water targeted');
       return orthogonal(pos, tile) && (isBridge(world, pos.x, pos.y) || bank(world, pos.x, pos.y)) && faces(tile) ? null : bad('not on a bridge or bank beside the water, facing it');

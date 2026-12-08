@@ -14,7 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Img, load } from './img.mjs';
 import { gableRoof } from './roofs.mjs';
-import { chimneySmoke, flutter, forgeFire } from './building-animations.mjs';
+import { campfireArt } from './fire-art.mjs';
+import { chimneySmoke, flutter, forgeFire, saveStrip } from './building-animations.mjs';
 import { makeRevisedCredit } from './build-world.mjs';
 import { PROJECT_CREDIT } from '../runtime/licences.mjs';
 import { cropTrim, trim, hcat, vcat, texFill, outlineOutside, outlineInside, downsampleMode, recolourByLuminance, hexRgb, lum, colourCounts } from './pixel.mjs';
@@ -572,21 +573,33 @@ export function buildCity(revRoot, outDir, files, palette, ext = {}) {
       { kind: 'statue', anchor: [16, img.h - 1], sortY: img.h - 2, footprint: [[0, 0]] });
   }
 
-  // ---------- bench, 1x1: slatted seat and back from the rough table's planks ----------
-  {
+  // Benches share the same seat height, including the short bench in older saves.
+  for (const tiles of [1, 2]) {
     const table = rough.crop(8, 20, 80, 26); // the table top: planks with grain
-    const img = new Img(32, 26);
-    const slat = (y, h, f) => { const t = f === 1 ? table : darken(table, f); for (let yy = 0; yy < h; yy++) img.draw(t, 4, 4 + yy * 3, 30, 1, 1, y + yy); };
+    const width = 32 * tiles;
+    const img = new Img(width, 26);
+    const slat = (y, h, f) => { const t = f === 1 ? table : darken(table, f); for (let yy = 0; yy < h; yy++) img.draw(t, 4, 4 + yy * 3, width - 2, 1, 1, y + yy); };
     // back rest: two slats on two posts
-    for (const px of [3, 27]) for (let y = 2; y < 21; y++) { img.set(px, y, ...woodRamp[2], 255); img.set(px + 1, y, ...woodRamp[1], 255); }
+    for (const px of [3, width - 5]) for (let y = 2; y < 21; y++) { img.set(px, y, ...woodRamp[2], 255); img.set(px + 1, y, ...woodRamp[1], 255); }
     slat(3, 3, 1); slat(8, 3, 1);
     // seat (lit top, then its front edge in shade), legs
-    slat(14, 5, 1.12);
-    slat(19, 2, 0.7);
-    for (const px of [3, 27]) for (let y = 21; y < 25; y++) { img.set(px, y, ...woodRamp[1], 255); img.set(px + 1, y, ...woodRamp[0], 255); }
+    slat(12, 6, 1.12);
+    slat(18, 3, 0.7);
+    for (const px of [3, width - 5]) for (let y = 21; y < 25; y++) { img.set(px, y, ...woodRamp[1], 255); img.set(px + 1, y, ...woodRamp[0], 255); }
     outlineOutside(img, OUTLINE);
-    prop('bench', img, [derived(ROUGH, 'Tables, Rough Wood', 'table-top planks cut into seat and back slats'), project('bench frame, posts and legs')], 'derived',
-      { kind: 'bench', anchor: [16, 25], sortY: 20, footprint: [[0, 0]], seat: { note: 'a villager sitting here plays sit pose 2 (column 2) facing south, anchored on the bench tile with feet at its front edge, drawn after the bench' } });
+    prop(tiles === 1 ? 'bench_short' : 'bench', img, [derived(ROUGH, 'Tables, Rough Wood', 'table-top planks cut into seat and back slats'), project('bench frame, posts and legs')], 'derived',
+      { kind: 'bench', anchor: [16, 25], sortY: 20, footprintSize: [tiles, 1], footprint: rectFoot(tiles, 1), seat: { note: 'Seat pose 2 faces south, with one position at the center of each tile.' } });
+  }
+
+  {
+    const { cold, flames, smoke } = campfireArt();
+    prop('campfire', cold, [project('stone ring and charred logs')], 'project', {
+      kind: 'campfire', anchor: [16, 17], sortY: 16, footprint: [[0, 0]],
+      animations: [
+        saveStrip(outDir, files, 'campfire_flame', flames, 105, [4, -17]),
+        saveStrip(outDir, files, 'campfire_smoke', smoke, 210, [10, -27]),
+      ],
+    });
   }
 
   // ---------- signpost, 1x1: a post with two arrow boards ----------

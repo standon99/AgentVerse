@@ -5,9 +5,9 @@ import { rainCount, RAIN_CAP, RAIN_STATIC_CAP } from './rain-field.js';
 describe('performance levels', () => {
   it('defines the render rates and ambience for each level', () => {
     expect(PERFORMANCE_LEVELS).toEqual({
-      full: { activeFps: 60, ambientFps: 20, treeSway: true, shimmerCalm: 1, animatedProps: true, weatherParticles: 1, butterflies: 24, smoothTreeFade: true },
-      balanced: { activeFps: 30, ambientFps: 12, treeSway: true, shimmerCalm: 0.6, animatedProps: true, weatherParticles: 0.5, butterflies: 24, smoothTreeFade: true },
-      eco: { activeFps: 20, ambientFps: 6, treeSway: false, shimmerCalm: 0, animatedProps: false, weatherParticles: 0.25, butterflies: 8, smoothTreeFade: false },
+      full: { activeFps: 60, ambientFps: 20, treeSway: true, shimmerCalm: 1, animatedProps: true, fireFrameScale: 1, fireFlicker: true, weatherParticles: 1, butterflies: 24, smoothTreeFade: true },
+      balanced: { activeFps: 30, ambientFps: 12, treeSway: true, shimmerCalm: 0.6, animatedProps: true, fireFrameScale: 2, fireFlicker: false, weatherParticles: 0.5, butterflies: 24, smoothTreeFade: true },
+      eco: { activeFps: 20, ambientFps: 6, treeSway: false, shimmerCalm: 0, animatedProps: false, fireFrameScale: 1, fireFlicker: false, weatherParticles: 0.25, butterflies: 8, smoothTreeFade: false },
     });
   });
 

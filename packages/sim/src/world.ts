@@ -1336,6 +1336,7 @@ export class World {
   /** Removes a feature with the user's authority: a site is cancelled (materials returned), anything else cleared. */
   private removeByUser(f: Feature): void {
     this.endTasksOn(f.id, 'the user removed it');
+    if (this.grid.featureById(f.id) === undefined) return;
     if (f.site !== undefined) this.construction.cancel(f, 'user', 'removed by the user');
     else this.editor.changeFeature(f, null, 'user');
   }
@@ -1366,7 +1367,7 @@ export class World {
       ok: true,
       apply: () => {
         this.endTasksOn(f.id, `the ${kind.label} was moved`);
-        this.editor.moveFeature(f, to.x, to.y, 'user');
+        if (this.grid.featureById(f.id) !== undefined) this.editor.moveFeature(f, to.x, to.y, 'user');
         this.displaceStranded();
       },
     };

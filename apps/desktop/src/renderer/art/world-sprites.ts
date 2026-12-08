@@ -52,7 +52,7 @@ export class WorldSprites {
       const image = featureImages[i] as HTMLImageElement;
       sources.push({ name, image, width: image.naturalWidth, height: image.naturalHeight });
     });
-    const animationEntries = Object.entries(manifest.buildings ?? {}).flatMap(([id, definition]) =>
+    const animationEntries = featureEntries.flatMap(([id, definition]) =>
       (definition.animations ?? []).map((animation) => ({ name: buildingStripName(id, animation.id), animation })),
     );
     const animationSources = await Promise.all(animationEntries.map(async ({ name, animation }) => {

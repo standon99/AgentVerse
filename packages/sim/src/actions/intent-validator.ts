@@ -1,10 +1,13 @@
 import { gatherMaterial, pickupPlan } from '../villagers/cart.js';
-import type { Point } from '../core/geometry.js';
+import { samePoint, type Point } from '../core/geometry.js';
 import type { IntentSource, RejectionCode } from '../events.js';
 import type { Villager } from '../villagers/villager.js';
+import { walkStepMs } from '../villagers/walk-timing.js';
 import type { ActionCatalog } from './action-catalog.js';
 import type { ActionDefinition, ConditionSpec, Intent } from './action-types.js';
 import type { ActionContext, SimServices } from './sim-services.js';
+import { actionCosts, MIN_FIRE_VISIT_MS, temporaryFireOwner } from './campfires.js';
+import { firstFreeSeat } from './seating.js';
 import { TargetResolver, type TargetCandidate } from './target-resolver.js';
 
 /** An intent that passed every check, with the concrete target and path chosen. */
@@ -58,6 +61,9 @@ export class IntentValidator {
     const lock = this.lockReason(villager, intent.source);
     if (lock !== null) return lock;
 
+    if (action.id === 'campfire' && !this.sim.weather.effects.firesAllowed) {
+      return reject('precondition', `the ${this.sim.weather.kind} would put the fire out`);
+    }
     const resolution = this.resolver.resolve(villager, action, intent.target ?? { type: 'none' });
     if (!resolution.ok) return resolution;
 
@@ -83,7 +89,7 @@ export class IntentValidator {
       if (why !== null && ctx.pendingCart === true && spec.check === 'canCarryHarvest') continue;
       if (why !== null) return { code: 'precondition', reason: why };
     }
-    for (const [item, amount] of Object.entries(ctx.action.costs)) {
+    for (const [item, amount] of Object.entries(actionCosts(ctx))) {
       const have = ctx.villager.count(item);
       if (have < amount) return { code: 'missing_resources', reason: `${ctx.villager.name} needs ${amount} ${item} but has ${have}` };
     }
@@ -121,7 +127,7 @@ export class IntentValidator {
       if (v === except || v.task === null) continue;
       const a = this.catalog.get(v.task.actionId);
       if (a?.exclusive === 'target' && v.task.target.featureId !== null) out.features.add(v.task.target.featureId);
-      if (a?.exclusive === 'stand' && v.task.stand !== undefined) out.stands.add(`${v.task.stand.x},${v.task.stand.y}`);
+      if ((a?.exclusive === 'stand' || a?.exclusive === 'seat') && v.task.stand !== undefined) out.stands.add(`${v.task.stand.x},${v.task.stand.y}`);
     }
     return out;
   }
@@ -140,7 +146,7 @@ export class IntentValidator {
       if (holder !== undefined) return reject('target_reserved', `${holder.name} is already working on the ${candidate.label}`);
     }
     const focus = candidate.target.focus;
-    if (action.modifiesTarget && focus !== null && !endless) {
+    if ((action.modifiesTarget || candidate.target.temporaryFire) && focus !== null && !endless) {
       const why = this.sim.protection.reasonIfProtected(focus.x, focus.y, source);
       if (why !== null) return reject('protected', `${villager.name} may not ${action.title.toLowerCase()} there: ${why}`);
     }
@@ -154,22 +160,43 @@ export class IntentValidator {
     if (partner !== null && partner.task !== null && partner.task.actionId === action.partnerAction) {
       return reject('villager_occupied', `${partner.name} is already in a conversation`);
     }
-    // One at a time: the bench itself, or the tile it is done from (a side of the well).
+    if (candidate.target.temporaryFire && focus !== null && [...this.sim.villagers.values()].some((other) =>
+      other !== villager && (samePoint(other.position, focus) || (other.task?.target.temporaryFire && other.task.target.focus !== null && samePoint(other.task.target.focus, focus))))) {
+      return reject('target_reserved', 'that campfire spot is taken');
+    }
+    if (action.exclusive === 'seat') {
+      const feature = candidate.target.featureId === null ? undefined : this.sim.grid.featureById(candidate.target.featureId);
+      if (feature === undefined) return reject('target_missing', 'the seat is gone');
+      const taken = new Set([...this.sim.villagers.values()].flatMap((other) =>
+        other !== villager && other.task?.actionId === action.id && other.task.target.featureId === feature.id ? [other.task.target.seat ?? 0] : []));
+      const seat = firstFreeSeat(feature.w, taken);
+      if (seat === undefined) return reject('target_reserved', `every seat on the ${candidate.label} is taken`);
+      candidate = { ...candidate, target: { ...candidate.target, seat } };
+    }
     const claims = action.exclusive === undefined ? null : this.claims(villager);
     if (claims !== null && action.exclusive === 'target' && candidate.target.featureId !== null && claims.features.has(candidate.target.featureId)) {
       return reject('target_reserved', `someone is already using the ${candidate.label}`);
     }
-    if (claims !== null && action.exclusive === 'stand') {
-      const free = candidate.goals.filter((g) => !claims.stands.has(`${g.x},${g.y}`));
+    if (claims !== null && (action.exclusive === 'stand' || action.exclusive === 'seat')) {
+      const free = this.freeStands(villager, action, candidate.goals, claims.stands);
       if (candidate.goals.length > 0 && free.length === 0) return reject('target_reserved', `every place to stand at the ${candidate.label} is taken`);
       candidate = { ...candidate, goals: free };
     }
     const detour = this.storeDetour(villager, action, candidate);
     if (detour !== null && 'reason' in detour) return reject('unreachable', detour.reason);
     if (detour !== null) return { ok: true, approved: { villager, action, candidate, path: detour.path, partner, via: { featureId: detour.featureId }, stand: null } };
-    const path = candidate.goals.length === 0 ? [] : this.sim.pathfinder.findPath(villager.position, candidate.goals);
+    const path = candidate.goals.length === 0 ? [] : this.approach(villager, action, candidate.target, candidate.goals);
     if (path === null) return reject('unreachable', `${villager.name} cannot find a way to the ${candidate.label}`);
-    const stand = action.exclusive === 'stand' ? (path[path.length - 1] ?? villager.position) : null;
+    if (action.id === 'campfire') {
+      const owner = temporaryFireOwner(this.sim, candidate.target.featureId);
+      if (owner === villager) return reject('target_reserved', 'the villager is already tending this temporary fire');
+      const expires = owner?.task?.performEndsAtMs;
+      if (expires != null) {
+        const travel = path.reduce((total, step, index) => total + walkStepMs(this.sim, villager, path[index - 1] ?? villager.position, step), 0);
+        if (expires - this.sim.clock.timeMs < travel + MIN_FIRE_VISIT_MS) return reject('target_unsuitable', 'the temporary fire will go out too soon');
+      }
+    }
+    const stand = action.exclusive === 'stand' || action.exclusive === 'seat' ? (path[path.length - 1] ?? villager.position) : null;
     return { ok: true, approved: { villager, action, candidate, path, partner, via: null, stand } };
   }
 
@@ -188,6 +215,31 @@ export class IntentValidator {
     const missing = site === undefined ? {} : this.sim.construction.missing(site);
     const carriesSome = Object.keys(missing).some((i) => villager.count(i) > 0);
     return carriesSome || Object.keys(missing).length === 0 ? null : { reason: `${villager.name} cannot find a way to the storehouse that holds what the ${candidate.label} needs` };
+  }
+
+  freeStands(villager: Villager, action: ActionDefinition, goals: Point[], claims = this.claims(villager).stands): Point[] {
+    if (action.exclusive !== 'seat' && action.exclusive !== 'stand') return goals;
+    if (action.exclusive === 'seat' || action.id === 'campfire') {
+      claims = new Set(claims);
+      for (const other of this.sim.villagers.values()) {
+        if (other !== villager && !other.held) claims.add(`${other.x},${other.y}`);
+      }
+    }
+    return goals.filter((goal) => !claims.has(`${goal.x},${goal.y}`));
+  }
+
+  approach(villager: Villager, action: ActionDefinition, target: TargetCandidate['target'], goals: Point[]): Point[] | null {
+    const feature = action.exclusive === 'seat' && target.featureId !== null ? this.sim.grid.featureById(target.featureId) : undefined;
+    if (feature !== undefined) {
+      const front = goals.filter((goal) => goal.y === feature.y + feature.h);
+      const matchingSeat = front.filter((goal) => goal.x === feature.x + (target.seat ?? 0));
+      for (const preferred of [matchingSeat, front]) {
+        if (preferred.length === 0) continue;
+        const path = this.sim.pathfinder.findPath(villager.position, preferred);
+        if (path !== null) return path;
+      }
+    }
+    return this.sim.pathfinder.findPath(villager.position, goals);
   }
 
   private evaluate(spec: ConditionSpec, ctx: ActionContext): string | null {

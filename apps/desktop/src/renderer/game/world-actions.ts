@@ -34,6 +34,7 @@ export const LEISURE_ACTIONS: readonly (readonly [label: string, actionId: strin
   ['Read under a tree', 'read'],
   ['Sit on a bench', 'sit_bench'],
   ['Watch the water', 'watch_water'],
+  ['Light a campfire', 'campfire'],
 ];
 
 /** The most entries any right-click menu holds. */
@@ -71,6 +72,7 @@ const FEATURE_ACTIONS: readonly (readonly [tag: string, label: (kind: FeatureKin
   ['quarryable', () => 'Gather stone here', 'gather_stone'],
   ['shade', () => 'Read here', 'read'],
   ['seat', () => 'Sit here', 'sit_bench'],
+  ['fire', () => 'Sit by the fire', 'campfire'],
   ['water_point', () => 'Draw water', 'draw_water'],
   ['forageable', () => 'Pick these berries', 'forage'],
   ['stump', () => 'Clear this stump', 'clear_stump'],

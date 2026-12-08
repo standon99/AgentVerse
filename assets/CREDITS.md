@@ -16,7 +16,7 @@ Modifications: character sheets were re-packed (animations cut and rearranged in
 world sprites were cropped from their sheets; the east-west bridge was split into back and front layers. Colours are unchanged in the files;
 the game recolours at run time with the palettes in the manifest.
 
-Project props: `barrel`, `crate`, `swag`, `sacks`, `woodpile`, `flower_planter`, `scarecrow`. See their per-file credits in the manifest.
+Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flower_planter`, `scarecrow`. See their per-file credits in the manifest.
 
 ## Sounds
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { firstFreeSeat } from './seating.js';
 import { watch, type Started } from '../testing/action-oracle.js';
 import { runUntil, sketchWorld, type SketchOptions } from '../testing/sketch-world.js';
 import { World } from '../world.js';
@@ -150,28 +151,58 @@ describe('read', () => {
 });
 
 describe('sit_bench', () => {
-  it('beside the bench, back to it, 20 to 40 s; energy +15 and social +5', () => {
+  it('chooses the leftmost unoccupied seat on any seat-tagged footprint', () => {
+    expect(firstFreeSeat(2, new Set())).toBe(0);
+    expect(firstFreeSeat(2, new Set([0]))).toBe(1);
+    expect(firstFreeSeat(2, new Set([1]))).toBe(0);
+    expect(firstFreeSeat(2, new Set([0, 1]))).toBeUndefined();
+    expect(firstFreeSeat(1, new Set([0]))).toBeUndefined();
+  });
+
+  it('assigns seats and approaches for another kind with the seat tag', () => {
+    const world = sketchWorld(YARD);
+    expect(world.registerCustomKind({ id: 'custom:pew', title: 'Pew', description: 'A wooden pew.', category: 'decoration',
+      footprint: { w: 2, h: 2 }, blocksMovement: true, build: { instant: true }, tags: ['seat'] })).toEqual({ ok: true });
+    put(world, 'custom:pew', 8, 6);
+    expect(perform(world, 'mia', 'sit_bench')).toMatchObject({ seat: 0, facing: 's' });
+    expect(world.villager('mia')).toMatchObject({ x: 8, y: 8 });
+  });
+
+  it('walks to the front even from the back, then sits facing south', () => {
     const world = sketchWorld(YARD);
     put(world, 'bench', 8, 6);
     const e = perform(world, 'mia', 'sit_bench');
     expect(e.durationMs).toBeGreaterThanOrEqual(20_000);
     expect(e.durationMs).toBeLessThanOrEqual(40_000);
     expect(e.animation).toBe('sit');
-    expect(e.target).toEqual({ x: 8, y: 6 });
+    expect(e).toMatchObject({ target: { x: 8, y: 6 }, seat: 0, facing: 's' });
+    expect(world.villager('mia')).toMatchObject({ x: 8, y: 7 });
   });
 
-  it('two villagers never use one bench at once, but can one after the other', () => {
+  it('assigns the left and right seats in order, refusing a third until a seat is free', () => {
     const world = sketchWorld({ ...YARD, villagers: { mia: [4, 6], otto: [12, 8], ada: [9, 3] } });
     put(world, 'bench', 8, 6);
     expect(start(world, 'mia', 'sit_bench')).toMatchObject({ accepted: true });
-    expect(start(world, 'otto', 'sit_bench')).toMatchObject({ accepted: false, code: 'target_reserved' });
-    expect(start(world, 'otto', 'sit_bench', { type: 'tile', x: 8, y: 6 })).toMatchObject({ accepted: false, code: 'target_reserved' });
-    put(world, 'bench', 15, 6);
-    expect(start(world, 'otto', 'sit_bench')).toMatchObject({ accepted: true });
+    expect(start(world, 'otto', 'sit_bench', { type: 'tile', x: 9, y: 6 })).toMatchObject({ accepted: true });
+    expect(start(world, 'ada', 'sit_bench', { type: 'tile', x: 8, y: 6 })).toMatchObject({ accepted: false, code: 'target_reserved' });
+    const task = (id: string) => world.snapshot().villagers.find((villager) => villager.id === id)?.task;
+    expect(task('mia')).toMatchObject({ stand: { x: 8, y: 7 }, target: { seat: 0 } });
+    expect(task('otto')).toMatchObject({ stand: { x: 9, y: 7 }, target: { seat: 1 } });
     finish(world, 'mia');
-    finish(world, 'otto');
     expect(start(world, 'ada', 'sit_bench', { type: 'tile', x: 8, y: 6 })).toMatchObject({ accepted: true });
   });
+});
+
+it('uses another side when the bench front is blocked', () => {
+  const world = sketchWorld({ ...YARD, villagers: { mia: [8, 5] } });
+  put(world, 'bench', 8, 6);
+  put(world, 'rock', 8, 7);
+  put(world, 'rock', 9, 7);
+  expect(perform(world, 'mia', 'sit_bench')).toMatchObject({ seat: 0, facing: 's' });
+  expect(world.villager('mia')).toMatchObject({ x: 8, y: 5 });
+  expect(start(world, 'mia', 'go_to', { type: 'tile', x: 8, y: 6 })).toMatchObject({ accepted: true });
+  finish(world, 'mia');
+  expect(world.villager('mia')).toMatchObject({ x: 8, y: 5 });
 });
 
 describe('watch_water', () => {

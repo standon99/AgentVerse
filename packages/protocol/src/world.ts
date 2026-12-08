@@ -106,6 +106,7 @@ export interface ActionPlay {
   readonly durationMs: number;
   readonly facing: Facing;
   readonly target: TilePoint | null;
+  readonly seat?: number;
 }
 
 export interface TaskInfo {

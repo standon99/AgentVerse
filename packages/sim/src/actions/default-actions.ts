@@ -225,8 +225,9 @@ export const DEFAULT_ACTIONS: readonly ActionDefinition[] = [
   {
     id: 'campfire',
     title: 'Light a campfire',
-    description: 'Burn some wood in a small fire on the spot and warm up. Cosy at dusk and night; uses up spare wood. Not in rain or storms.',
-    target: { accepts: ['none'], whenNone: 'self', stand: 'here', standRule: 'open_ground' },
+    description: 'Use a nearby campfire free, or light one for 2 wood. Cosy at dusk and night.',
+    target: { accepts: ['none', 'feature', 'tile'], whenNone: 'nearest', featureTag: 'fire', searchRadius: 12, stand: 'orthogonal' },
+    exclusive: 'stand',
     durationMs: 20 * S,
     preconditions: [{ check: 'firesAllowed' }],
     costs: { wood: 2 },
@@ -338,8 +339,8 @@ export const DEFAULT_ACTIONS: readonly ActionDefinition[] = [
   {
     id: 'sit_bench',
     title: 'Sit on a bench',
-    description: 'Sit on a bench, facing away from it, and rest. Restores some energy.',
-    target: { accepts: ['feature', 'tile', 'landmark', 'none'], featureTag: 'seat', whenNone: 'nearest', searchRadius: 12, stand: 'orthogonal', facing: 'away' },
+    description: 'Sit on a bench and rest. Restores some energy.',
+    target: { accepts: ['feature', 'tile', 'landmark', 'none'], featureTag: 'seat', whenNone: 'nearest', searchRadius: 12, stand: 'orthogonal' },
     durationMs: 20 * S,
     durationMaxMs: 40 * S,
     preconditions: [],
@@ -350,7 +351,7 @@ export const DEFAULT_ACTIONS: readonly ActionDefinition[] = [
     doneText: 'sat on the {target}',
     modifiesTarget: false,
     notable: false,
-    exclusive: 'target',
+    exclusive: 'seat',
     tags: ['leisure'],
   },
   {

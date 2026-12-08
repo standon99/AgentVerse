@@ -137,9 +137,9 @@ describe('actions happen at a place that fits them, facing their target', () => 
     expect(Math.abs((mia?.x ?? 0) - (otto?.x ?? 0)) + Math.abs((mia?.y ?? 0) - (otto?.y ?? 0))).toBe(1);
   });
 
-  it('resting, eating, celebrating and lighting a fire: never on a road, a bridge or tilled soil; a villager standing on one steps off first', () => {
+  it('resting, eating and celebrating: never on a road, a bridge or tilled soil; a villager standing on one steps off first', () => {
     const rows = FIELD.rows.map((r, y) => (y === 5 ? '###########.........' : y === 6 ? '....""""............' : r));
-    for (const action of ['rest', 'celebrate', 'campfire']) {
+    for (const action of ['rest', 'celebrate']) {
       const world = withInventory(sketchWorld({ ...FIELD, rows }), { mia: { wood: 4, berries: 2 } });
       world.holdVillager('mia');
       world.placeVillager('mia', 5, 5);
@@ -203,7 +203,7 @@ describe('the invariant: over long scripted-life runs every action starts at a f
     const stream = world.landmarks().find((l) => l.kind === 'stream' || l.kind === 'pond' || l.kind === 'lake')?.id ?? anchor;
     // Give them things to do: build, farm, sit, read, drink, shop, admire, tend, quarry.
     // What stands from the start, so there is somewhere to sit, drink, shop and admire.
-    for (const [placeable, near] of [['well', anchor], ['bench', anchor], ['bench', anchor], ['market_stall', anchor], ['statue', anchor], ['fountain', anchor], ['quarry', anchor], ['bridge', stream]] as const) {
+    for (const [placeable, near] of [['well', anchor], ['campfire', anchor], ['bench', anchor], ['bench', anchor], ['market_stall', anchor], ['statue', anchor], ['fountain', anchor], ['quarry', anchor], ['bridge', stream]] as const) {
       world.place({ placeable, near, source: 'director' });
     }
     world.completeConstructionNow();
@@ -225,7 +225,7 @@ describe('the invariant: over long scripted-life runs every action starts at a f
   });
 
   it('across all those runs, the whole range of actions was checked', () => {
-    for (const needed of ['chop_tree', 'gather_stone', 'construct', 'chat', 'rest', 'fish', 'sow', 'harvest', 'read', 'sit_bench', 'watch_water', 'tend_animals', 'shelter']) expect(everSeen.has(needed), needed).toBe(true);
+    for (const needed of ['chop_tree', 'gather_stone', 'construct', 'chat', 'rest', 'fish', 'sow', 'harvest', 'read', 'sit_bench', 'watch_water', 'tend_animals', 'shelter', 'campfire']) expect(everSeen.has(needed), needed).toBe(true);
   });
 });
 

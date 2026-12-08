@@ -1,9 +1,10 @@
 import { woodPreference } from '../autonomy/wood-targets.js';
-import { directionTowards, formatPoint, octile, type Direction, type Point } from '../core/geometry.js';
+import { directionTowards, formatPoint, octile, ORTHOGONAL, type Direction, type Point } from '../core/geometry.js';
 import type { RejectionCode } from '../events.js';
 import type { TaskTarget, Villager } from '../villagers/villager.js';
 import { hasTag } from '../world/kinds.js';
 import type { Feature } from '../world/tile-grid.js';
+import { campfireTileFree, nearbyCampfires } from './campfires.js';
 import type { ActionDefinition, IntentTarget, StandMode } from './action-types.js';
 import type { RuleRegistries } from './rules.js';
 import type { SimServices } from './sim-services.js';
@@ -81,12 +82,14 @@ export class TargetResolver {
   /** Whether the villager may perform the action from `at` against the target. */
   placeFits(action: ActionDefinition, at: Point, target: TaskTarget): boolean {
     const spec = action.target;
+    if (action.id === 'campfire' && target.kind === 'none') return true;
     if (spec.stand === 'here') return spec.standRule === undefined || this.placeRuleOk(spec.standRule, at, target);
     return this.standTiles(action, target, at).some((p) => p.x === at.x && p.y === at.y);
   }
 
   /** The way to face while performing from `from`: towards the target (its nearest tile), or away from it. Null: keep facing as it is. */
   facingFor(action: ActionDefinition, from: Point, target: TaskTarget): Direction | null {
+    if (action.exclusive === 'seat') return 's';
     const rect = this.subject(target);
     if (rect === null) return null;
     if (from.x >= rect.x && from.x < rect.x + rect.w && from.y >= rect.y && from.y < rect.y + rect.h) return null;
@@ -97,6 +100,7 @@ export class TargetResolver {
 
   /** Why the target no longer suits the action (felled, dried up...), or null if it still does. */
   stillValid(action: ActionDefinition, target: TaskTarget): string | null {
+    if (target.temporaryFire && target.featureId === null && target.focus !== null && !campfireTileFree(this.sim, target.focus)) return 'the campfire tile is no longer free';
     if (target.featureId !== null) {
       const f = this.sim.grid.featureById(target.featureId);
       if (f === undefined) return 'the target is gone';
@@ -117,6 +121,7 @@ export class TargetResolver {
   }
 
   private resolveNone(villager: Villager, action: ActionDefinition): Resolution {
+    if (action.id === 'campfire') return this.resolveCampfire(villager, action);
     const spec = action.target;
     if (spec.whenNone === 'self' || spec.stand === 'here') {
       const t: TaskTarget = { kind: 'none', focus: null, featureId: null, landmarkId: null, villagerId: null };
@@ -155,6 +160,25 @@ export class TargetResolver {
     if (found.length === 0 && action.target.fallbackTag !== undefined) found = this.scan(villager, action, radius, action.target.fallbackTag);
     if (found.length === 0) return fail('target_unsuitable', `there is no ${this.wanted(action)} within ${radius} tiles of ${villager.name}`);
     return ok(this.orderCandidates(action, found));
+  }
+
+  private resolveCampfire(villager: Villager, action: ActionDefinition): Resolution {
+    const fires = nearbyCampfires(this.sim, villager);
+    if (fires.length > 0) {
+      const candidates = fires.flatMap((fire) => {
+        const result = this.featureCandidate(action, fire, 'feature');
+        return result.ok ? [result.candidate] : [];
+      });
+      return candidates.length > 0 ? ok(candidates) : fail('target_unsuitable', 'there is nowhere to sit beside a nearby campfire');
+    }
+    const forward = ORTHOGONAL.find(({ dir }) => dir === villager.facing) ?? ORTHOGONAL.find(({ dir }) => dir === villager.facing[0]);
+    const sides = forward === undefined ? ORTHOGONAL : [forward, ...ORTHOGONAL.filter((side) => side !== forward)];
+    const candidates = sides.flatMap(({ dx, dy }): TargetCandidate[] => {
+      const focus = { x: villager.x + dx, y: villager.y + dy };
+      if (!campfireTileFree(this.sim, focus)) return [];
+      return [{ target: { kind: 'tile', focus, featureId: null, landmarkId: null, villagerId: null, temporaryFire: true }, goals: [villager.position], label: 'campfire spot' }];
+    });
+    return candidates.length > 0 ? ok(candidates) : fail('target_unsuitable', 'there is no free tile beside the villager for a campfire');
   }
 
   private resolveTile(action: ActionDefinition, x: number, y: number): Resolution {

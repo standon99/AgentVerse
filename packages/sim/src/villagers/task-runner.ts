@@ -3,14 +3,16 @@ import type { EventBus } from '../core/event-bus.js';
 import { directionTowards, formatPoint, samePoint, type Point } from '../core/geometry.js';
 import type { IdSource } from '../core/id-source.js';
 import type { ActionCatalog } from '../actions/action-catalog.js';
+import { actionCosts, lightTemporaryFire, MIN_FIRE_VISIT_MS, removeTemporaryFire, temporaryFireOwner } from '../actions/campfires.js';
 import type { ActionDefinition } from '../actions/action-types.js';
 import type { ApprovedIntent, IntentValidator } from '../actions/intent-validator.js';
 import type { ActionContext, SimServices } from '../actions/sim-services.js';
 import type { IntentSource, PlannedStep, SimEvent } from '../events.js';
 import type { Movement, Task, Villager } from './villager.js';
 
-/** Simulated ms to walk one tile of cost 1 in a straight line. */
-export const STEP_MS = 450;
+import { walkStepMs } from './walk-timing.js';
+
+export { STEP_MS } from './walk-timing.js';
 /** A task that has had to re-plan this often gives up rather than dither forever. */
 const MAX_REPLANS = 12;
 
@@ -95,7 +97,12 @@ export class TaskRunner {
       return;
     }
     if (task.phase === 'walking' && villager.movement === null) this.arrive(villager, task, now);
-    else if (task.phase === 'performing' && task.performEndsAtMs !== null && now >= task.performEndsAtMs) this.complete(villager, task, now);
+    else if (task.phase === 'performing') {
+      if (task.actionId === 'campfire' && task.target.featureId !== null &&
+        (task.stand === undefined || !samePoint(task.stand, villager.position) || !this.deps.sim.grid.featureById(task.target.featureId))) {
+        this.end(villager, 'failed', 'the villager is no longer beside the campfire');
+      } else if (task.performEndsAtMs !== null && now >= task.performEndsAtMs) this.complete(villager, task, now);
+    }
   }
 
   /** Ends the villager's task without its effects. Its partner's linked task ends too. */
@@ -103,6 +110,7 @@ export class TaskRunner {
     const task = villager.task;
     if (task === null) return;
     villager.task = null;
+    this.closeCampfire(task);
     parkCart(this.deps.sim, villager);
     if (task.target.animalId !== undefined && task.target.animalId !== null) this.deps.sim.animals.untend(task.target.animalId);
     this.stopWalking(villager, this.deps.sim.clock.timeMs);
@@ -121,15 +129,7 @@ export class TaskRunner {
   }
 
   private walk(villager: Villager, path: Point[], now: number): void {
-    const walk = this.deps.sim.walk;
-    const stepDurations: number[] = [];
-    let prev = villager.position;
-    for (const p of path) {
-      const cost = walk.costAt(p.x, p.y);
-      const diagonal = p.x !== prev.x && p.y !== prev.y;
-      stepDurations.push(Math.round(STEP_MS * (Number.isFinite(cost) ? cost : 1) * (diagonal ? Math.SQRT2 : 1) * this.deps.sim.weather.effects.walkFactor / (villager.cart === undefined ? 1 : 0.8)));
-      prev = p;
-    }
+    const stepDurations = path.map((to, index) => walkStepMs(this.deps.sim, villager, path[index - 1] ?? villager.position, to));
     const movement: Movement = { path, index: 0, stepStartMs: now, stepDurations, planVersion: this.deps.sim.grid.version };
     villager.movement = movement;
     const steps: PlannedStep[] = [];
@@ -153,6 +153,14 @@ export class TaskRunner {
       const arriveAt = m.stepStartMs + duration;
       if (now < arriveAt) return;
       const p = m.path[m.index] as Point;
+      if (this.deps.sim.grid.version !== m.planVersion) {
+        const feature = this.deps.sim.grid.featureAt(p.x, p.y);
+        if (feature?.kind === 'campfire' || (feature && this.deps.sim.kinds.features.get(feature.kind)?.tags.includes('seat'))) {
+          this.stopWalking(villager, now);
+          this.replan(villager, now);
+          return;
+        }
+      }
       villager.facing = directionTowards(villager.position, p);
       if (villager.cart !== undefined) {
         villager.cart.x = villager.x;
@@ -206,14 +214,17 @@ export class TaskRunner {
         return;
       }
     }
-    task.goals = this.deps.validator.resolver.goalsFor(action, task.target, villager.position);
+    const reservedApproach = action.id === 'campfire' || action.exclusive === 'seat';
+    const goals = this.deps.validator.resolver.goalsFor(action, task.target, villager.position);
+    task.goals = reservedApproach ? this.deps.validator.freeStands(villager, action, goals) : goals;
     const resolver = this.deps.validator.resolver;
     if (task.goals.length === 0 && (action.target.stand !== 'here' || !resolver.placeFits(action, villager.position, task.target))) {
       return this.end(villager, 'failed', `there is nowhere left to stand by the target`);
     }
     if (task.goals.length === 0) return;
-    const path = this.deps.sim.pathfinder.findPath(villager.position, task.goals);
+    const path = this.deps.validator.approach(villager, action, task.target, task.goals);
     if (path === null) return this.end(villager, 'failed', `${villager.name} can no longer reach the target`);
+    if (reservedApproach) task.stand = path[path.length - 1] ?? villager.position;
     if (path.length > 0) this.walk(villager, path, at);
   }
 
@@ -254,7 +265,8 @@ export class TaskRunner {
     // moved off its path (flooding): it acts only from a tile that fits the action, so walk on if
     // it is not standing on one.
     const resolver = this.deps.validator.resolver;
-    if (!resolver.placeFits(action, villager.position, task.target)) {
+    if (!resolver.placeFits(action, villager.position, task.target) ||
+      ((action.id === 'campfire' || action.exclusive === 'seat') && task.stand !== undefined && !samePoint(villager.position, task.stand))) {
       task.goals = resolver.goalsFor(action, task.target, villager.position);
       if (task.goals.length === 0) return this.end(villager, 'failed', 'there is nowhere left to stand by the target');
       return this.replan(villager, now);
@@ -266,13 +278,27 @@ export class TaskRunner {
     const ctx = this.context(villager, action, task);
     const unmet = this.deps.validator.checkRequirements(ctx);
     if (unmet !== null) return this.end(villager, 'failed', unmet.reason);
+    if (task.target.temporaryFire && task.target.featureId === null) {
+      const fire = lightTemporaryFire(ctx);
+      if (typeof fire === 'string') return this.end(villager, 'failed', fire);
+      for (const [item, amount] of Object.entries(actionCosts(ctx))) villager.adjust(item, -amount, Infinity);
+      task.target = { ...task.target, featureId: fire.id };
+    }
     // How long: the target's own work time (a quarry load), or a seeded draw for a pastime of 30 to 60 s.
     const worked = task.target.featureId === null ? undefined : this.deps.sim.grid.featureById(task.target.featureId);
     let duration = (worked === undefined ? undefined : this.deps.sim.kinds.features.get(worked.kind)?.harvest?.workMs) ?? action.durationMs;
+    if (action.id === 'campfire' && !task.target.temporaryFire) {
+      const expires = temporaryFireOwner(this.deps.sim, task.target.featureId)?.task?.performEndsAtMs;
+      if (expires != null) {
+        duration = Math.min(duration, expires - now);
+        if (duration < MIN_FIRE_VISIT_MS) return this.end(villager, 'failed', 'the temporary fire will go out too soon');
+      }
+    }
     if (action.durationMaxMs !== undefined) duration = this.deps.sim.rng.int(action.durationMs / 1000, action.durationMaxMs / 1000 + 1) * 1000;
     task.phase = 'performing';
+    task.performStartedAtMs = now;
     task.performEndsAtMs = now + duration;
-    if (action.exclusive === 'stand') task.stand = villager.position;
+    if (action.exclusive === 'stand' || action.exclusive === 'seat') task.stand = villager.position;
     if (task.target.animalId !== undefined && task.target.animalId !== null) this.deps.sim.animals.tend(task.target.animalId, task.performEndsAtMs);
     const focus = this.focusOf(task);
     const face = resolver.facingFor(action, villager.position, task.target);
@@ -293,6 +319,7 @@ export class TaskRunner {
       durationMs: duration,
       facing: villager.facing,
       target: focus,
+      ...(task.target.seat !== undefined ? { seat: task.target.seat } : {}),
     });
   }
 
@@ -306,20 +333,22 @@ export class TaskRunner {
     const invalid = this.deps.validator.resolver.stillValid(action, task.target);
     if (invalid !== null) return this.end(villager, 'failed', invalid);
     const ctx = this.context(villager, action, task);
-    for (const [item, amount] of Object.entries(action.costs)) {
+    const costs = Object.entries(actionCosts(ctx));
+    for (const [item, amount] of costs) {
       if (villager.count(item) < amount) return this.end(villager, 'failed', `${villager.name} no longer has ${amount} ${item}`);
     }
     const label = this.describeTarget(task);
-    for (const [item, amount] of Object.entries(action.costs)) villager.adjust(item, -amount, Infinity);
+    for (const [item, amount] of costs) villager.adjust(item, -amount, Infinity);
     const notes: string[] = [];
     for (const effect of action.effects) {
       const note = this.deps.catalog.rules.effects.require(effect.op).apply(ctx, effect.params ?? {});
       if (note !== null) notes.push(note);
     }
-    const costNote = Object.entries(action.costs).map(([item, amount]) => `-${amount} ${item}`);
+    const costNote = costs.map(([item, amount]) => `-${amount} ${item}`);
     const all = [...notes, ...costNote];
     const summary = `${villager.name} ${action.doneText.replace('{target}', label)}${all.length > 0 ? ` (${all.join(', ')})` : ''}`;
     villager.task = null;
+    this.closeCampfire(task, now);
     this.deps.bus.emit({ type: 'actionFinished', timeMs: now, villagerId: villager.id, actionId: action.id, source: task.source, summary });
     if (action.notable) this.deps.note(summary);
     if (task.linkedVillagerId !== null) {
@@ -331,6 +360,17 @@ export class TaskRunner {
       }
     }
     this.deps.afterFinished?.(villager, action, task);
+  }
+
+  private closeCampfire(ownerTask: Task, finishedAt?: number): void {
+    if (!ownerTask.target.temporaryFire || ownerTask.target.featureId === null) return;
+    for (const guest of this.deps.sim.villagers.values()) {
+      const task = guest.task;
+      if (task?.actionId !== 'campfire' || task.target.featureId !== ownerTask.target.featureId) continue;
+      if (finishedAt !== undefined && task.phase === 'performing') this.complete(guest, task, finishedAt);
+      else this.end(guest, 'failed', 'the temporary campfire went out');
+    }
+    removeTemporaryFire(this.deps.sim, ownerTask.target, ownerTask.source);
   }
 
   private context(villager: Villager, action: ActionDefinition, task: Task): ActionContext {

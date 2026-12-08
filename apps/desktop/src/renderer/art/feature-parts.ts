@@ -59,6 +59,7 @@ export function featureParts(manifest: AssetManifest, theme: ArtTheme, feature: 
   const w = feature.w ?? 1;
   const h = feature.h ?? 1;
 
+  if (feature.kind === 'bench' && w === 1 && manifest.props?.bench_short) return part('bench_short', x, y);
   switch (feature.kind) {
     case 'wall':
     case 'fence': {
@@ -107,6 +108,18 @@ export function featureParts(manifest: AssetManifest, theme: ArtTheme, feature: 
   if (art.type !== 'sprite') return [];
   const [originX, originY] = footprintOrigin(art.definition, feature);
   return part(art.id, originX, originY);
+}
+
+export function seatFallbackParts(manifest: AssetManifest, feature: WorldFeature): SpritePart[] {
+  const parts: SpritePart[] = [];
+  const width = feature.w ?? 1;
+  for (let column = 0; column < width; column += 2) {
+    const id = width - column === 1 ? 'bench_short' : 'bench';
+    const definition = manifest.props?.[id];
+    if (definition) parts.push({ id, definition, tileX: feature.x + column,
+      tileY: feature.y + (feature.h ?? 1) - 1, layer: 'sorted', groundLevel: false });
+  }
+  return parts;
 }
 
 /**

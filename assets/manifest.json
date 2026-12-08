@@ -1227,7 +1227,7 @@
     "animation": "sit",
     "tool": null,
     "pose": 2,
-    "note": "pose 2 is the seated-on-a-seat pose; stand the villager on the bench tile facing south and draw it after the bench (props.bench.seat)"
+    "note": "pose 2 faces south on the seat board (props.bench.seat)"
    },
    "watch_water": {
     "animation": "idle",
@@ -26652,8 +26652,8 @@
     ]
    ]
   },
-  "bench": {
-   "file": "world/city/bench.png",
+  "bench_short": {
+   "file": "world/city/bench_short.png",
    "size": [
     32,
     26
@@ -26665,6 +26665,10 @@
     25
    ],
    "sortY": 20,
+   "footprintSize": [
+    1,
+    1
+   ],
    "footprint": [
     [
      0,
@@ -26672,8 +26676,89 @@
     ]
    ],
    "seat": {
-    "note": "a villager sitting here plays sit pose 2 (column 2) facing south, anchored on the bench tile with feet at its front edge, drawn after the bench"
+    "note": "Seat pose 2 faces south, with one position at the center of each tile."
    }
+  },
+  "bench": {
+   "file": "world/city/bench.png",
+   "size": [
+    64,
+    26
+   ],
+   "origin": "derived",
+   "kind": "bench",
+   "anchor": [
+    16,
+    25
+   ],
+   "sortY": 20,
+   "footprintSize": [
+    2,
+    1
+   ],
+   "footprint": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "seat": {
+    "note": "Seat pose 2 faces south, with one position at the center of each tile."
+   }
+  },
+  "campfire": {
+   "file": "world/city/campfire.png",
+   "size": [
+    32,
+    18
+   ],
+   "origin": "project",
+   "kind": "campfire",
+   "anchor": [
+    16,
+    17
+   ],
+   "sortY": 16,
+   "footprint": [
+    [
+     0,
+     0
+    ]
+   ],
+   "animations": [
+    {
+     "id": "campfire_flame",
+     "file": "world/building-animations/campfire_flame.png",
+     "frames": 8,
+     "frameSize": [
+      24,
+      28
+     ],
+     "frameMs": 105,
+     "offset": [
+      4,
+      -17
+     ]
+    },
+    {
+     "id": "campfire_smoke",
+     "file": "world/building-animations/campfire_smoke.png",
+     "frames": 4,
+     "frameSize": [
+      12,
+      18
+     ],
+     "frameMs": 210,
+     "offset": [
+      10,
+      -27
+     ]
+    }
+   ]
   },
   "signpost": {
    "file": "world/city/signpost.png",
@@ -28606,6 +28691,9 @@
     ],
     "bench": [
      "bench"
+    ],
+    "campfire": [
+     "campfire"
     ],
     "signpost": [
      "signpost"
@@ -45857,6 +45945,47 @@
     }
    ]
   },
+  "world/city/bench_short.png": {
+   "kind": "prop",
+   "origin": "derived",
+   "credits": [
+    {
+     "source": "lpc-revised/Objects/Furniture/Table, Rough Wood.png",
+     "authors": [
+      "Lanea Zimmerman (Sharm)",
+      "Eliza Wyatt (DeathsDarling)"
+     ],
+     "licensesOffered": [
+      "OGA-BY 3.0"
+     ],
+     "usedUnder": [
+      "OGA-BY 3.0"
+     ],
+     "urls": [
+      "https://opengameart.org/content/lpc-dungeon-elements",
+      "https://github.com/ElizaWy/LPC"
+     ],
+     "notes": "Original by Lanea Zimmerman. Adjustments and recolors by Eliza Wyatt. / credit entry \"Tables, Rough Wood\" in Objects/Furniture/Credits.txt / modified for AgentVerse: table-top planks cut into seat and back slats"
+    },
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (bench frame, posts and legs)"
+     ]
+    }
+   ]
+  },
   "world/city/bench.png": {
    "kind": "prop",
    "origin": "derived",
@@ -45894,6 +46023,75 @@
      "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
      "sources": [
       "drawn in code: tools/asset-pipeline/lib/build-city.mjs (bench frame, posts and legs)"
+     ]
+    }
+   ]
+  },
+  "world/building-animations/campfire_flame.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (campfire_flame)"
+     ]
+    }
+   ]
+  },
+  "world/building-animations/campfire_smoke.png": {
+   "kind": "building-animation",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/building-animations.mjs (campfire_smoke)"
+     ]
+    }
+   ]
+  },
+  "world/city/campfire.png": {
+   "kind": "prop",
+   "origin": "project",
+   "credits": [
+    {
+     "authors": [
+      "AgentVerse project (made with AI assistance)"
+     ],
+     "licensesOffered": [
+      "CC0"
+     ],
+     "usedUnder": [
+      "CC0"
+     ],
+     "urls": [],
+     "projectMade": true,
+     "notes": "Made for AgentVerse with AI assistance, drawn in code by tools/asset-pipeline; dedicated to the public domain (CC0). Not community art.",
+     "sources": [
+      "drawn in code: tools/asset-pipeline/lib/build-city.mjs (stone ring and charred logs)"
      ]
     }
    ]

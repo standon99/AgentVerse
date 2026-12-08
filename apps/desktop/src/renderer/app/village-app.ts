@@ -1,3 +1,4 @@
+import { benchSeat, seatOffset, slideSeat, type SeatSlide } from '../game/bench-seat.js';
 import { cargoLayout } from '../game/cargo-layout.js';
 import type { AppBridge, TilePoint, VillagerActivity, VillagerChangeReply, VillagerId, VillagerView, WorldIntentRequest } from '@agentverse/protocol';
 import type { AnimalArt } from '../art/animal-art.js';
@@ -60,7 +61,7 @@ const SHADOW_DEPTH = 4;
 /** How far inside the uncovered area the focused villager is kept, in screen pixels. */
 const FOCUS_MARGIN = 48;
 /** A villager on a bench sits this much lower than one standing on the same tile, in world pixels. */
-const BENCH_SEAT_DROP = 4;
+
 /** The camera starts at this zoom: 32-pixel tiles at twice their size read well on most screens. */
 const START_ZOOM = 2;
 
@@ -103,6 +104,7 @@ interface Inspection {
 
 /** Per-villager view objects. */
 interface VillagerSlot {
+  seatSlide?: SeatSlide | undefined;
   readonly id: VillagerId;
   readonly bubble: SpeechBubble;
   readonly seed: number;
@@ -618,18 +620,31 @@ export class VillageApp implements HitTester {
     }
 
     const action = track.action;
-    const agent = this.agentPose(slot.id, activity);
+    const seatFeature = action?.actionId === 'sit_bench' && action.target && !sample.moving
+      ? world.featureAt(action.target.x, action.target.y) : undefined;
+    const seat = seatFeature && world.kind(seatFeature.kind)?.tags.includes('seat')
+      ? benchSeat(seatFeature, feet, action?.seat ?? 0, scene.seatDepth(seatFeature.id)) : undefined;
+    slot.seatSlide = slideSeat(slot.seatSlide, seat, localNow);
+    if (slot.seatSlide) {
+      const offset = seatOffset(slot.seatSlide, localNow);
+      slot.feet.x += offset.x;
+      slot.feet.y += offset.y;
+      if (!seat && offset.x === 0 && offset.y === 0) slot.seatSlide = undefined;
+    }
+    const sliding = slot.seatSlide !== undefined;
+    const agent = sliding || action?.actionId === 'campfire' ? 'none' : this.agentPose(slot.id, activity);
     if (action && action.animation === 'fish' && action.target && !sample.moving) {
       this.fishing.push(action.target);
     }
     // Doing something on the spot, it faces the way the simulation said when the action began.
-    if (action && !sample.moving && agent === 'none') facing = action.facing;
+    if (sliding) facing = 's';
+    else if (action && !sample.moving && agent === 'none') facing = action.facing;
     choosePose(
       {
         nowMs: simNow,
-        moving: sample.moving,
+        moving: !sliding && sample.moving,
         facing,
-        action,
+        action: sliding && !seat ? { actionId: 'sit_bench', animation: 'sit', startMs: simNow } : action,
         agent,
         hopStartMs: slot.attention?.hopStartMs ?? null,
         seed: slot.seed,
@@ -638,9 +653,7 @@ export class VillageApp implements HitTester {
       this.pose,
       this.deps.actions,
     );
-    slot.poses.apply(this.pose, this.deps.animations, simNow);
-    // Sitting on a bench, the feet rest at the bench's front edge, a little lower than standing (the manifest's `seat`).
-    if (this.pose.animation === 'sit' && action?.actionId === 'sit_bench' && !sample.moving && agent === 'none') slot.feet.y += BENCH_SEAT_DROP;
+    slot.poses.apply(this.pose, this.deps.animations, simNow, sliding);
     this.hearSwing(slot);
     const sheet = slot.sheet;
     const frame = sheet?.frame(this.pose.animation, this.pose.tool, this.pose.direction, this.pose.frame, this.pose.prop ?? null) ?? sheet?.frame('idle', null, this.pose.direction, 0);
@@ -650,7 +663,7 @@ export class VillageApp implements HitTester {
     const layout = track.cargo && (track.cargo.bag || cart)
       ? cargoLayout(slot.feet, facing, sample.moving, this.pose.frame, trail && feetPixel(trail.x, trail.y)) : undefined;
     scene.drawVillager(slot.id, {
-      feet: slot.feet, frame, sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow),
+      feet: slot.feet, frame, ...(slot.seatSlide ? { sortKey: slot.seatSlide.depth } : {}), sleeping: dormant, old: dormant && isOldVillager(view.profile.lastActiveAt, wallNow),
       ...(layout && track.cargo?.bag ? { bag: { ...layout.bag, level: track.cargo.bag } } : {}),
       ...(layout && cart ? { cart: { ...layout.cart, frame: cart.frame } } : {}),
     }, localNow);

@@ -40,7 +40,7 @@ const ACTIONS = {
   carry: { animation: 'walk', tool: null, note: 'add back.basket.round to the look while carrying (walk frames only)' },
   rest: { animation: 'sit', tool: null },
   read: { animation: 'sit', tool: null, pose: 1, prop: 'book', note: 'sit pose 1 (cross-legged; pose 2 on a bench) with characters.props.book drawn over the villager; under a tree, face south, east or west so the open book shows' },
-  sit_bench: { animation: 'sit', tool: null, pose: 2, note: 'pose 2 is the seated-on-a-seat pose; stand the villager on the bench tile facing south and draw it after the bench (props.bench.seat)' },
+  sit_bench: { animation: 'sit', tool: null, pose: 2, note: 'pose 2 faces south on the seat board (props.bench.seat)' },
   watch_water: { animation: 'idle', tool: null, note: 'stand on the bank facing the water' },
   draw_water: { animation: 'watering', tool: null, note: 'at the well, facing it: reaching down and forward reads as lowering and hauling the bucket' },
   browse_market: { animation: 'emote', tool: null, note: 'facing the stall or shop window; the emote poses read as pointing and weighing goods' },

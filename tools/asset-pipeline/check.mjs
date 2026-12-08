@@ -92,21 +92,28 @@ for (const [k, group] of [['features', m.features], ['buildings', m.buildings], 
   }
 // animals: one sheet per colour variant (rows = directions, columns = every animation's frames) and a shadow strip
 const sizeOf = (f) => (onDisk.includes(f) ? pngSize(path.join(ROOT, f)) : null);
-for (const [id, building] of Object.entries(m.buildings)) {
-  for (const animation of building.animations || []) {
-    const { file, frames, frameMs, frameSize, offset } = animation;
-    const where = `buildings.${id}.animations.${animation.id}`;
-    need(file, where);
-    const [w, h] = frameSize || [];
-    const size = sizeOf(file);
-    if (![frames, w, h].every((n) => Number.isInteger(n) && n > 0)) err(`${where}: invalid frame count or size`);
-    else if (onDisk.includes(file) && (!size || size[0] !== frames * w || size[1] !== h))
-      err(`${where}: ${file} is ${size}, expected ${frames} frames of ${w}x${h}`);
-    if (!Number.isFinite(frameMs) || frameMs <= 0) err(`${where}: frameMs must be positive`);
-    const [x, y] = offset || [];
-    const [bw, bh] = sizeOf(building.file) || [];
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x > bw || y > bh || x + w < 0 || y + h < 0)
-      err(`${where}: offset must place the frame on or touching the building image`);
+for (const [group, entries] of [['features', m.features], ['buildings', m.buildings], ['props', m.props]]) {
+  for (const [id, sprite] of Object.entries(entries)) {
+    if (!sprite.animations?.length) continue;
+    const [baseWidth, baseHeight] = sizeOf(sprite.file) || [];
+    const layers = [[0, 0, baseWidth, baseHeight]];
+    for (const animation of sprite.animations) {
+      const { file, frames, frameMs, frameSize, offset } = animation;
+      const where = `${group}.${id}.animations.${animation.id}`;
+      need(file, where);
+      const [w, h] = frameSize || [];
+      const size = sizeOf(file);
+      if (![frames, w, h].every((n) => Number.isInteger(n) && n > 0)) err(`${where}: invalid frame count or size`);
+      else if (onDisk.includes(file) && (!size || size[0] !== frames * w || size[1] !== h))
+        err(`${where}: ${file} is ${size}, expected ${frames} frames of ${w}x${h}`);
+      if (!Number.isFinite(frameMs) || frameMs <= 0) err(`${where}: frameMs must be positive`);
+      const [x, y] = offset || [];
+      // A wisp can touch a flame above the base sprite.
+      if (!Number.isInteger(x) || !Number.isInteger(y) ||
+        !layers.some(([left, top, width, height]) => x <= left + width && y <= top + height && x + w >= left && y + h >= top))
+        err(`${where}: offset must place the frame on or touching the sprite or an earlier layer`);
+      else if (group !== 'buildings') layers.push([x, y, w, h]);
+    }
   }
 }
 for (const [id, a] of Object.entries(m.animals || {})) {

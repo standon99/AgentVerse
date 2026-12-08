@@ -48,6 +48,7 @@ const NOUNS: readonly (readonly [RegExp, string])[] = [
   [/\bfountains?\b/, 'fountain'],
   [/\bstatues?\b/, 'statue'],
   [/\bbench(es)?\b/, 'bench'],
+  [/\b(campfires?|bonfires?)\b/, 'campfire'],
   [/\b(sign ?posts?|signs?)\b/, 'signpost'],
   [/\bbarrels?\b/, 'barrel'],
   [/\bcrates?\b/, 'crate'],

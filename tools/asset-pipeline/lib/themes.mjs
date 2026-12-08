@@ -58,6 +58,7 @@ export const THEMES = {
       fountain: ['fountain'],
       statue: ['statue'],
       bench: ['bench'],
+      campfire: ['campfire'],
       signpost: ['signpost'],
       hay_bale: ['hay_bale'],
       barrel: ['barrel'],

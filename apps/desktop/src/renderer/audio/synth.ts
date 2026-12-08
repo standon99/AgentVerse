@@ -3,7 +3,7 @@ import type { AudioBufferLike, AudioContextLike, AudioNodeLike, BufferSourceLike
 import { wire } from './context.js';
 
 /** Master level. Ambience sits under speech; the limiter after it catches the rest. */
-export const MASTER_GAIN = 0.4;
+export const MASTER_GAIN = 0.26;
 export const MUTE_RAMP_SEC = 0.1;
 export const UNMUTE_RAMP_SEC = 1;
 

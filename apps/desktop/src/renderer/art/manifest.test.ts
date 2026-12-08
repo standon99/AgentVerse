@@ -54,9 +54,10 @@ it('loads terrain detail, building animations and water shimmer from the real ma
   const manifest = readManifest(JSON.parse(readFileSync(new URL('../../../../../assets/manifest.json', import.meta.url), 'utf8')));
   const loader = new AssetLoader('https://example.test/');
   vi.spyOn(loader, 'manifest').mockResolvedValue(manifest);
-  const buildings = Object.entries(manifest.buildings ?? {});
-  const animations = buildings.flatMap(([, definition]) => definition.animations ?? []);
-  expect(animations.length).toBeGreaterThan(0);
+  const animatedSprites = [...Object.entries(manifest.buildings ?? {}), ...Object.entries(manifest.props ?? {})];
+  const animations = animatedSprites.flatMap(([, definition]) => definition.animations ?? []);
+  expect(manifest.buildings?.workshop?.animations?.find(({ id }) => id === 'forge_fire')).toMatchObject({ frames: 8, frameSize: [49, 18], frameMs: 120 });
+  expect(manifest.props?.campfire?.animations?.map(({ id }) => id)).toEqual(['campfire_flame', 'campfire_smoke']);
   const requests = vi.spyOn(loader, 'image').mockImplementation(async (path) => {
     const animation = animations.find(({ file }) => file === path)
       ?? Object.values(manifest.effects).find(({ file }) => file === path);
@@ -86,7 +87,7 @@ it('loads terrain detail, building animations and water shimmer from the real ma
     expect(requests).toHaveBeenCalledWith(file);
     expect(decals.has(file)).toBe(true);
   }
-  for (const [id, definition] of buildings) {
+  for (const [id, definition] of animatedSprites) {
     for (const animation of definition.animations ?? []) {
       expect(requests).toHaveBeenCalledWith(animation.file);
       const frames = sprites.buildingStrip(id, animation.id);
