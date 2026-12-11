@@ -194,7 +194,9 @@ function startApp(exe, extraArgs, dataDir) {
   // and a quit while it is pending hangs. Chromium's mock keychain keeps this run, and the dummy key,
   // out of the real Keychain; real Keychain behaviour is checked by hand (brief, section 7).
   const platformArgs = process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
-  const child = spawn(exe, [...extraArgs, ...platformArgs, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], {
+  // Muted: the check only needs the sound files to load, and it must never make noise on the
+  // owner's machine, whatever the hour.
+  const child = spawn(exe, [...extraArgs, ...platformArgs, '--mute-audio', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     // Own process group on macOS and Linux, so the whole tree can be stopped if it hangs.

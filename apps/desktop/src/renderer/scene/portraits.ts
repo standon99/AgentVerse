@@ -44,7 +44,7 @@ export function portraitPainter(looks: LookComposer, options: PortraitOptions = 
         context.imageSmoothingEnabled = false;
         const offset = (frame.size - 64) / 2;
         context.drawImage(
-          frame.canvas,
+          frame.image,
           frame.x + offset + crop.x,
           frame.y + offset + crop.y,
           crop.width,

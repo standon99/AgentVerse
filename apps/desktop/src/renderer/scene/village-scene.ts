@@ -172,6 +172,19 @@ const MAX_TEXTURE_PX = 8192;
 /** Zoom this close to a whole number counts as whole: the world is then drawn straight to the screen. */
 const WHOLE_EPSILON = 1e-6;
 
+/**
+ * The resolution to draw the canvas at. At a whole zoom on a screen with whole device pixels per
+ * CSS pixel (a Retina screen is 2), with the camera on whole CSS pixels, every art pixel covers
+ * whole CSS pixels, so drawing one canvas pixel per CSS pixel and letting the page scale it up
+ * (`image-rendering: pixelated`) gives exactly the same picture with a back buffer a quarter of
+ * the size, which is most of the graphics memory a Retina screen adds. Anywhere else (a zoom in
+ * between, a screen at 125 % or 150 %) it is drawn at the screen's own resolution, as before.
+ */
+export function drawingResolution(zoom: number, originX: number, originY: number, devicePixelRatio: number): number {
+  const exact = Math.abs(zoom - Math.round(zoom)) < WHOLE_EPSILON && Number.isInteger(originX) && Number.isInteger(originY);
+  return exact && Number.isInteger(devicePixelRatio) ? 1 : devicePixelRatio;
+}
+
 /** Effect frames advance this often. */
 const EFFECT_FRAME_MS = 180;
 
@@ -229,7 +242,7 @@ export class VillageScene {
   private readonly atlas: TextureSource;
   private readonly atlasTextures = new Map<AtlasFrame, Texture>();
   private readonly frameTextures = new WeakMap<FrameRef, Texture>();
-  private readonly canvasSources = new WeakMap<HTMLCanvasElement, TextureSource>();
+  private readonly imageSources = new WeakMap<ImageBitmap, TextureSource>();
   private readonly placed = new Map<string, PlacedFeature>();
   private readonly springs = new Map<string, Sprite>();
   private readonly ripples: Sprite[] = [];
@@ -645,6 +658,8 @@ export class VillageScene {
     this.lamps.container.position.set(this.camX, this.camY);
     this.fires.container.scale.set(zoom);
     this.fires.container.position.set(this.camX, this.camY);
+    const resolution = drawingResolution(zoom, this.camX, this.camY, globalThis.devicePixelRatio || 1);
+    if (this.app.renderer.resolution !== resolution) this.app.renderer.resolution = resolution;
     const whole = Math.max(1, Math.ceil(zoom - WHOLE_EPSILON));
     if (Math.abs(zoom - whole) < WHOLE_EPSILON) {
       this.drawnViaTexture = false;
@@ -1030,11 +1045,11 @@ export class VillageScene {
   private frameTexture(frame: FrameRef): Texture {
     let texture = this.frameTextures.get(frame);
     if (!texture) {
-      let source = this.canvasSources.get(frame.canvas);
+      let source = this.imageSources.get(frame.image);
       if (!source) {
-        source = TextureSource.from(frame.canvas);
+        source = TextureSource.from(frame.image);
         source.scaleMode = 'nearest';
-        this.canvasSources.set(frame.canvas, source);
+        this.imageSources.set(frame.image, source);
       }
       texture = new Texture({ source, frame: new Rectangle(frame.x, frame.y, frame.size, frame.size) });
       this.frameTextures.set(frame, texture);

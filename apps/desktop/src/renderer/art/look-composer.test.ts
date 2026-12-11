@@ -19,6 +19,7 @@ interface Pixels {
 class PartImage {
   static reads: string[] = [];
   static broken = '';
+  static open = new Set<PartImage>();
   src = '';
   readonly width = 576;
   readonly height = 1792;
@@ -29,6 +30,7 @@ class PartImage {
   async decode(): Promise<void> {
     PartImage.reads.push(this.src);
     if (this.src === PartImage.broken) throw new Error('Cannot decode');
+    PartImage.open.add(this);
     const lane = [...this.src].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 11;
     const skin = manifest.characters.materials['body']?.ramps['light']?.[0] ?? '#ffffff';
     const rgb = Number.parseInt(skin.replace('#', ''), 16);
@@ -39,6 +41,32 @@ class PartImage {
       }
     }
   }
+
+  close(): void {
+    PartImage.open.delete(this);
+  }
+}
+
+/** Stands in for `fetch`: the body is just the URL, which `decodePart` turns into a part picture. */
+async function fetchPart(url: string) {
+  return { ok: true, blob: async () => url };
+}
+
+/** A composed picture: a copy of a canvas's pixels, as `createImageBitmap(canvas)` makes. */
+interface Snapshot extends Pixels {
+  close(): void;
+}
+
+/** Stands in for `createImageBitmap`: decodes a fetched part, or copies a composed canvas. */
+async function decodePart(source: string | TestCanvas): Promise<PartImage | Snapshot> {
+  if (source instanceof TestCanvas) {
+    return { width: source.width, height: source.height, data: source.data.slice(), close: () => undefined };
+  }
+  const url = source;
+  const image = new PartImage();
+  image.src = url;
+  await image.decode();
+  return image;
 }
 
 // The fixture uses opaque or transparent pixels, so the canvas double only needs those two cases.
@@ -79,11 +107,23 @@ class TestCanvas {
   }
 }
 
+function crop(image: Snapshot, x: number, y: number, size: number): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(size * size * 4);
+  for (let row = 0; row < size; row++) {
+    const start = ((y + row) * image.width + x) * 4;
+    pixels.set(image.data.subarray(start, start + size * 4), row * size * 4);
+  }
+  return pixels;
+}
+
 function setup() {
   PartImage.reads = [];
   PartImage.broken = '';
+  PartImage.open.clear();
   const canvases: TestCanvas[] = [];
   vi.stubGlobal('Image', PartImage);
+  vi.stubGlobal('fetch', fetchPart);
+  vi.stubGlobal('createImageBitmap', decodePart);
   vi.stubGlobal('document', {
     createElement: () => {
       const canvas = new TestCanvas();
@@ -105,7 +145,11 @@ it('matches reference strip pixels for three presets and shares source decodes o
   expect(new Set(PartImage.reads).size).toBe(PartImage.reads.length);
   expect(loader['parts'].size).toBe(0);
   expect(loader['images'].size).toBe(0);
-  expect(canvases.filter((canvas) => canvas.width !== 0 || canvas.height !== 0)).toHaveLength(picks.length);
+  // Every decoded part is closed once the last composition using it is done.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(PartImage.open.size).toBe(0);
+  // The composed pictures are bitmaps; every canvas, the composing ones too, is freed.
+  expect(canvases.every((canvas) => canvas.width === 0 && canvas.height === 0)).toBe(true);
 
   const { composeFrame } = await import(/* @vite-ignore */ pathToFileURL(resolve(repo, 'tools/asset-pipeline/runtime/compose.mjs')).href) as {
     composeFrame: (manifest: unknown, look: Look, animation: string, direction: string, frame: number, load: (file: string) => Pixels) => Pixels;
@@ -127,8 +171,8 @@ it('matches reference strip pixels for three presets and shares source decodes o
           }
           return image;
         });
-        const actual = frame.canvas.getContext('2d')!.getImageData(frame.x, frame.y, frame.size, frame.size);
-        expect(Buffer.from(actual.data).equals(Buffer.from(expected.data))).toBe(true);
+        const actual = crop(frame.image as unknown as Snapshot, frame.x, frame.y, frame.size);
+        expect(Buffer.from(actual).equals(Buffer.from(expected.data))).toBe(true);
       }
     }
   }
@@ -147,6 +191,8 @@ it('releases leased images and all canvases if composition fails after drawing s
   canvases.length = 0;
   await expect(composer.composeStrips(look, ['walk'])).rejects.toThrow('Could not load');
   expect(loader['parts'].size).toBe(0);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(PartImage.open.size).toBe(0);
   expect(canvases.length).toBeGreaterThan(1);
   expect(canvases.every((canvas) => canvas.width === 0 && canvas.height === 0)).toBe(true);
 });

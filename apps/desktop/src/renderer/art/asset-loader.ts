@@ -8,7 +8,7 @@ import { readManifest, type AssetManifest } from './manifest.js';
  */
 export class AssetLoader {
   private readonly images = new Map<string, Promise<HTMLImageElement>>();
-  private readonly parts = new Map<string, { image: Promise<HTMLImageElement>; users: number }>();
+  private readonly parts = new Map<string, { image: Promise<ImageBitmap>; users: number }>();
   private manifestPromise: Promise<AssetManifest> | undefined;
 
   /** @param base the URL the asset paths are relative to, normally `document.baseURI`. */
@@ -36,17 +36,42 @@ export class AssetLoader {
     return pending;
   }
 
-  /** Shares decoded character parts only while a composition is using them. */
-  borrowPart(path: string): { image: Promise<HTMLImageElement>; release: () => void } {
-    const part = this.parts.get(path) ?? { image: this.loadImage(path), users: 0 };
+  /**
+   * Shares decoded character parts only while a composition is using them, and frees each one's
+   * pixels as soon as the last user is done. Part sheets are large (576 x 1792, about 4 MiB
+   * decoded) and there are hundreds, so they are decoded into ImageBitmaps rather than image
+   * elements: Chromium keeps a decoded copy of every image element it draws in its own image
+   * cache (and, for a canvas on the GPU, in the GPU process too) long after the element is gone,
+   * while an ImageBitmap holds its pixels itself and `close()` frees them at once.
+   */
+  borrowPart(path: string): { image: Promise<ImageBitmap>; release: () => void } {
+    const part = this.parts.get(path) ?? { image: this.bitmap(path), users: 0 };
     this.parts.set(path, part);
     part.users++;
     return {
       image: part.image,
       release: () => {
-        if (--part.users === 0) this.parts.delete(path);
+        if (--part.users > 0) return;
+        this.parts.delete(path);
+        void part.image.then((bitmap) => bitmap.close(), () => undefined);
       },
     };
+  }
+
+  /**
+   * A freshly decoded copy of an image, not shared and not kept: the caller closes it when done.
+   * For pictures that are only copied somewhere else (into an atlas), so their decoded pixels go
+   * as soon as they are copied rather than staying in Chromium's image cache.
+   */
+  async bitmap(path: string): Promise<ImageBitmap> {
+    const url = this.url(path);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      return await createImageBitmap(await response.blob());
+    } catch {
+      throw new Error(`Could not load the image ${path}`);
+    }
   }
 
   private async loadImage(path: string): Promise<HTMLImageElement> {
