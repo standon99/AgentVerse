@@ -42,9 +42,9 @@ export class PartColours {
 }
 
 /** Replaces each colour of the map in every opaque pixel, matching each channel within one step. */
-function recolourImage(image: HTMLImageElement, canvas: HTMLCanvasElement, map: readonly (readonly [Rgb, Rgb])[]): void {
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
+function recolourImage(image: ImageBitmap, canvas: HTMLCanvasElement, map: readonly (readonly [Rgb, Rgb])[]): void {
+  canvas.width = image.width;
+  canvas.height = image.height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('2D canvas is not available');
   context.drawImage(image, 0, 0);

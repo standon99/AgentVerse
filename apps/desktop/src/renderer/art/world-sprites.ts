@@ -44,20 +44,39 @@ export class WorldSprites {
    * @param extras small pictures drawn in code (status markers), packed in by name.
    */
   static async build(manifest: AssetManifest, loader: AssetLoader, extras: ReadonlyMap<string, HTMLCanvasElement>): Promise<WorldSprites> {
+    // Each picture is decoded only to be copied into the atlas, then closed (see AssetLoader.bitmap),
+    // also one that arrives after packing has failed.
+    const decoded: ImageBitmap[] = [];
+    let done = false;
+    const load = async (file: string): Promise<ImageBitmap> => {
+      const image = await loader.bitmap(file);
+      if (done) image.close();
+      else decoded.push(image);
+      return image;
+    };
+    try {
+      return await WorldSprites.pack(manifest, extras, load);
+    } finally {
+      done = true;
+      for (const image of decoded) image.close();
+    }
+  }
+
+  private static async pack(manifest: AssetManifest, extras: ReadonlyMap<string, HTMLCanvasElement>, load: (file: string) => Promise<ImageBitmap>): Promise<WorldSprites> {
     const sources: { name: string; image: CanvasImageSource; width: number; height: number }[] = [];
     // Features, buildings and props share one atlas; their ids do not collide.
     const featureEntries = [...Object.entries(manifest.features), ...Object.entries(manifest.buildings ?? {}), ...Object.entries(manifest.props ?? {})].filter(([, def]) => def.file !== undefined);
-    const featureImages = await Promise.all(featureEntries.map(([, def]) => loader.image(def.file as string)));
+    const featureImages = await Promise.all(featureEntries.map(([, def]) => load(def.file as string)));
     featureEntries.forEach(([name], i) => {
-      const image = featureImages[i] as HTMLImageElement;
-      sources.push({ name, image, width: image.naturalWidth, height: image.naturalHeight });
+      const image = featureImages[i] as ImageBitmap;
+      sources.push({ name, image, width: image.width, height: image.height });
     });
     const animationEntries = featureEntries.flatMap(([id, definition]) =>
       (definition.animations ?? []).map((animation) => ({ name: buildingStripName(id, animation.id), animation })),
     );
     const animationSources = await Promise.all(animationEntries.map(async ({ name, animation }) => {
-      const image = await loader.image(animation.file);
-      return { name, image, width: image.naturalWidth, height: image.naturalHeight };
+      const image = await load(animation.file);
+      return { name, image, width: image.width, height: image.height };
     }));
     sources.push(...animationSources);
     // Animals: one sheet per colour variant and one shadow sheet per kind.
@@ -65,16 +84,16 @@ export class WorldSprites {
       ...Object.entries(animal.variants).map(([variant, v]) => ({ name: animalSheetName(species, variant), file: v.file })),
       { name: animalSheetName(species, SHADOW), file: animal.shadow.file },
     ]);
-    const animalImages = await Promise.all(animalEntries.map((entry) => loader.image(entry.file)));
+    const animalImages = await Promise.all(animalEntries.map((entry) => load(entry.file)));
     animalEntries.forEach((entry, i) => {
-      const image = animalImages[i] as HTMLImageElement;
-      sources.push({ name: entry.name, image, width: image.naturalWidth, height: image.naturalHeight });
+      const image = animalImages[i] as ImageBitmap;
+      sources.push({ name: entry.name, image, width: image.width, height: image.height });
     });
     const effectEntries = Object.entries(manifest.effects);
-    const effectImages = await Promise.all(effectEntries.map(([, def]) => loader.image(def.file)));
+    const effectImages = await Promise.all(effectEntries.map(([, def]) => load(def.file)));
     effectEntries.forEach(([name], i) => {
-      const image = effectImages[i] as HTMLImageElement;
-      sources.push({ name: `effect:${name}`, image, width: image.naturalWidth, height: image.naturalHeight });
+      const image = effectImages[i] as ImageBitmap;
+      sources.push({ name: `effect:${name}`, image, width: image.width, height: image.height });
     });
     for (const [name, canvas] of extras) {
       sources.push({ name, image: canvas, width: canvas.width, height: canvas.height });

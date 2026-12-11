@@ -58,14 +58,18 @@ it('loads terrain detail, building animations and water shimmer from the real ma
   const animations = animatedSprites.flatMap(([, definition]) => definition.animations ?? []);
   expect(manifest.buildings?.workshop?.animations?.find(({ id }) => id === 'forge_fire')).toMatchObject({ frames: 8, frameSize: [49, 18], frameMs: 120 });
   expect(manifest.props?.campfire?.animations?.map(({ id }) => id)).toEqual(['campfire_flame', 'campfire_smoke']);
-  const requests = vi.spyOn(loader, 'image').mockImplementation(async (path) => {
+  const size = (path: string) => {
     const animation = animations.find(({ file }) => file === path)
       ?? Object.values(manifest.effects).find(({ file }) => file === path);
-    return {
-      naturalWidth: animation ? animation.frames * animation.frameSize[0] : 128,
-      naturalHeight: animation ? animation.frameSize[1] : 64,
-    } as HTMLImageElement;
+    return { width: animation ? animation.frames * animation.frameSize[0] : 128, height: animation ? animation.frameSize[1] : 64 };
+  };
+  // Terrain pictures stay as images; world sprites are decoded, packed and closed.
+  const requests = vi.spyOn(loader, 'image').mockImplementation(async (path) => {
+    const { width, height } = size(path);
+    return { naturalWidth: width, naturalHeight: height } as HTMLImageElement;
   });
+  const closed: string[] = [];
+  const bitmaps = vi.spyOn(loader, 'bitmap').mockImplementation(async (path) => ({ ...size(path), close: () => closed.push(path) }) as unknown as ImageBitmap);
   vi.stubGlobal('document', {
     createElement: () => ({ getContext: () => ({
       drawImage: () => {},
@@ -75,7 +79,7 @@ it('loads terrain detail, building animations and water shimmer from the real ma
   const { sprites, decals } = await VillageArt.load(loader, new Map());
   for (const [id, width, height, frameMs, count] of [['water_glint', 12, 6, 200, 6], ['water_wave', 20, 5, 240, 6], ['subagent_ghost', 16, 16, 220, 4]] as const) {
     expect(manifest.effects[id]).toEqual({ file: `world/effects/${id}.png`, frameSize: [width, height], frames: count, frameMs });
-    expect(requests).toHaveBeenCalledWith(`world/effects/${id}.png`);
+    expect(bitmaps).toHaveBeenCalledWith(`world/effects/${id}.png`);
     const frames = sprites.effect(id);
     expect(frames).toHaveLength(count);
     expect(frames[0]).toMatchObject({ w: width, h: height });
@@ -89,7 +93,7 @@ it('loads terrain detail, building animations and water shimmer from the real ma
   }
   for (const [id, definition] of animatedSprites) {
     for (const animation of definition.animations ?? []) {
-      expect(requests).toHaveBeenCalledWith(animation.file);
+      expect(bitmaps).toHaveBeenCalledWith(animation.file);
       const frames = sprites.buildingStrip(id, animation.id);
       expect(frames).toHaveLength(animation.frames);
       const first = frames[0]!;
@@ -97,4 +101,6 @@ it('loads terrain detail, building animations and water shimmer from the real ma
       expect(frames.at(-1)?.x).toBe(first.x + (animation.frames - 1) * first.w);
     }
   }
+  // Every decoded sprite picture is closed once it is in the atlas.
+  expect(closed.sort()).toEqual(bitmaps.mock.calls.map(([path]) => path).sort());
 });

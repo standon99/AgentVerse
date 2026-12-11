@@ -1,7 +1,7 @@
 {
   "name": "@agentverse/desktop",
   "productName": "AgentVerse",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "description": "Electron app: composition root, windows and the village view.",

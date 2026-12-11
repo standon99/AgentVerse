@@ -3,9 +3,15 @@ import { PartColours } from './part-colours.js';
 import { colorMapFor, drawCalls, stripLayout, withTool } from './look-layout.js';
 import { SHEET_DIRECTIONS, type AssetManifest, type Look, type SheetDirection } from './manifest.js';
 
-/** One composed villager picture inside an atlas canvas. Created once per cell, so it can key caches. */
+/** One composed villager picture inside an atlas picture. Created once per cell, so it can key caches. */
 export interface FrameRef {
-  readonly canvas: HTMLCanvasElement;
+  /**
+   * The whole composed atlas this frame is a cell of. An ImageBitmap rather than the canvas it was
+   * drawn on: uploading a canvas to WebGL makes Chromium keep a second copy of its pixels for as
+   * long as the canvas lives, while the bitmap is the one copy, and it stays so the texture can be
+   * uploaded again (PixiJS re-uploads from it after a lost graphics context or its own clean-up).
+   */
+  readonly image: ImageBitmap;
   readonly x: number;
   readonly y: number;
   readonly size: number;
@@ -28,7 +34,7 @@ interface Strip {
 
 /**
  * All the pictures of one look, composed from its layered parts with their colour ramps applied.
- * The everyday animations share one canvas per look; each tool animation gets its own canvas the
+ * The everyday animations share one picture per look; each tool animation gets its own picture the
  * first time a villager with this look uses that tool.
  */
 export class LookSheet {
@@ -149,7 +155,7 @@ export class LookComposer {
     return sheet;
   }
 
-  /** Composes animations into one canvas: each a band of four direction rows by its distinct pictures. */
+  /** Composes animations into one picture: each a band of four direction rows by its distinct pictures. */
   async composeStrips(look: Look, animations: readonly string[], prop: string | null = null): Promise<Map<string, Strip>> {
     const C = this.manifest.characters;
     // A prop (the book) is an overlay drawn after every layer of the frame, at the frame's top-left.
@@ -166,19 +172,22 @@ export class LookComposer {
     canvas.height = height;
     const parts = new PartColours(this.loader);
     try {
-      const context = canvas.getContext('2d');
+      // Composed in memory rather than on the GPU: a canvas on the GPU makes Chromium copy every
+      // whole part sheet drawn into it over to the GPU process and cache it there, which cost far
+      // more than the sheet itself.
+      const context = canvas.getContext('2d', { willReadFrequently: true });
       if (!context) throw new Error('2D canvas is not available');
       context.imageSmoothingEnabled = false;
 
-      const result = new Map<string, Strip>();
+      const placed: { name: string; cells: Omit<FrameRef, 'image'>[][]; frameToCell: readonly number[] }[] = [];
       let top = 0;
       for (const { name, anim, layout } of plans) {
         const size = anim.frameSize;
         const offset = (size - C.sheet.frameSize) / 2;
-        const frames: FrameRef[][] = [];
+        const frames: Omit<FrameRef, 'image'>[][] = [];
         for (let row = 0; row < SHEET_DIRECTIONS.length; row++) {
           const direction = SHEET_DIRECTIONS[row] as SheetDirection;
-          const cells: FrameRef[] = [];
+          const cells: Omit<FrameRef, 'image'>[] = [];
           for (let cell = 0; cell < layout.cells.length; cell++) {
             const x = cell * size;
             const y = top + row * size;
@@ -193,21 +202,24 @@ export class LookComposer {
               const rowIndex = Math.max(0, overlay.rows.indexOf(direction));
               context.drawImage(overlayImage, col * overlay.frameSize, rowIndex * overlay.frameSize, overlay.frameSize, overlay.frameSize, x + offset, y + offset, overlay.frameSize, overlay.frameSize);
             }
-            cells.push({ canvas, x, y, size, footX: offset + C.sheet.frameSize / 2, footY: offset + FOOT_Y_IN_64 });
+            cells.push({ x, y, size, footX: offset + C.sheet.frameSize / 2, footY: offset + FOOT_Y_IN_64 });
           }
           frames.push(cells);
         }
-        result.set(name, { frames, frameToCell: layout.frameToCell });
+        placed.push({ name, cells: frames, frameToCell: layout.frameToCell });
         top += SHEET_DIRECTIONS.length * size;
         // Let the page draw and handle input between animations.
         await nextTask();
       }
-      return result;
-    } catch (error) {
+      const image = await createImageBitmap(canvas);
+      return new Map(placed.map(({ name, cells, frameToCell }) => [name, {
+        frames: cells.map((row) => row.map((cell) => ({ ...cell, image }))),
+        frameToCell,
+      }]));
+    } finally {
+      // The bitmap holds the pixels now; the canvas's own copy is freed at once.
       canvas.width = 0;
       canvas.height = 0;
-      throw error;
-    } finally {
       parts.release();
     }
   }
