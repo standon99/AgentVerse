@@ -82,7 +82,7 @@ export class SampleClaudeCodeSessions implements ClaudeCodeSessions {
   }
 
   async list(): Promise<FoundSessions> {
-    return { ok: true, total: this.samples.length, sessions: this.samples.map((sample) => sample.session) };
+    return { ok: true, total: this.samples.length, folder: '/home/you/.claude', sessions: this.samples.map((sample) => sample.session) };
   }
 
   async read(sessionId: string) {

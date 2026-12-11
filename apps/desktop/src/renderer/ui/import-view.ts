@@ -1,6 +1,6 @@
 import type { ClaudeCodeListing, ClaudeCodeSessionItem, ExportConversationItem, ExportListing, ImportBridge, ImportReply, ImportRequest, ImportWorkspace } from '@agentverse/protocol';
 import { button, el } from './dom.js';
-import { conversationConfirmation, conversationRows, sessionConfirmation, sessionRows, type ImportRow, type ImportRows } from './import-model.js';
+import { conversationConfirmation, conversationRows, sessionConfirmation, sessionRows, sessionsIntro, type ImportRow, type ImportRows } from './import-model.js';
 
 export interface ImportViewDeps {
   readonly importer: ImportBridge;
@@ -35,6 +35,7 @@ export class ImportView {
   private readonly toolbar: HTMLDivElement;
   private readonly list: HTMLUListElement;
   private readonly note: HTMLParagraphElement;
+  private readonly intro: HTMLParagraphElement;
 
   constructor(private readonly deps: ImportViewDeps) {
     const back = button('‹ Back', () => deps.onBack(), 'button');
@@ -51,12 +52,15 @@ export class ImportView {
     this.toolbar = el('div', { className: 'import-toolbar' });
     this.list = el('ul', { className: 'register-list import-list', attrs: { 'aria-label': 'Chats to import' } });
     this.note = el('p', { className: 'muted small import-note' });
+    this.intro = el('p', { className: 'muted small import-intro' });
+    this.intro.hidden = true;
     this.element = el(
       'div',
       { className: 'import-view' },
       el('div', { className: 'import-header' }, back, el('h3', { text: 'Import chats' })),
       el('div', { className: 'import-tabs', attrs: { role: 'tablist' } }, this.tabs['claude-code'], this.tabs['claude-ai']),
       this.toolbar,
+      this.intro,
       this.search,
       this.list,
       this.note,
@@ -138,10 +142,15 @@ export class ImportView {
     const now = this.deps.now();
     let rows: ImportRows | undefined;
     let message: { text: string; alert: boolean } | undefined;
+    let intro: string | undefined;
     if (this.tab === 'claude-code') {
       if (this.sessions.kind !== 'loaded') message = { text: 'Looking for sessions…', alert: false };
       else if (!this.sessions.listing.ok) message = { text: this.sessions.listing.reason, alert: true };
-      else rows = sessionRows(this.sessions.listing.sessions, this.search.value, now, this.sessions.listing.total);
+      else {
+        const { sessions, total, folder } = this.sessions.listing;
+        rows = sessionRows(sessions, this.search.value, now, total, folder);
+        intro = sessionsIntro(sessions.length, total, folder);
+      }
     } else if (this.exported.kind === 'none') {
       message = { text: 'No export chosen yet.', alert: false };
     } else if (this.exported.kind === 'loading') {
@@ -153,6 +162,8 @@ export class ImportView {
       const skipped = this.exported.listing.emptySkipped;
       if (skipped > 0 && rows.note === undefined) rows = { ...rows, note: skipped === 1 ? '1 empty conversation is not shown.' : `${skipped} empty conversations are not shown.` };
     }
+    this.intro.textContent = intro ?? '';
+    this.intro.hidden = intro === undefined;
     this.search.hidden = rows === undefined;
     this.list.hidden = rows === undefined;
     if (rows === undefined) {

@@ -481,7 +481,7 @@ export class World {
     const stock = Object.fromEntries(Object.entries(s.stock).filter(([id]) => storeIds.has(id) || id === RESERVED_STOCK));
     const rng = new SeededRandom(0);
     rng.state = s.rngState;
-    return new World({
+    const restored = new World({
       seed: s.seed,
       theme: s.theme,
       grid,
@@ -508,6 +508,9 @@ export class World {
       mode: isGameMode(s.mode) ? s.mode : 'creative',
       ext: { ...ext, kinds },
     });
+    // Nothing is left under construction in a creative world, whatever the save held.
+    if (restored.modeValue === 'creative') restored.completeConstructionNow();
+    return restored;
   }
 
   /** Copies a world for deterministic setup, retaining its code-supplied extensions. */
@@ -656,12 +659,16 @@ export class World {
     // In creative the user's placements stand at once and cost nothing; the director's always make sites.
     const immediate = request.source === 'user' && this.modeValue === 'creative';
     const { placementId, siteIds } = this.construction.commit(plan, request.source, immediate);
+    // The director's sites are finished at once too, once the placement is announced (below).
+    const directorBuiltAtOnce = request.source === 'director' && this.modeValue === 'creative' && siteIds.length > 0;
 
-    const cost = immediate ? {} : plan.cost;
-    const planSummary = immediate ? plan.summary.replace(/; needs .*$/, '; appears at once') : plan.summary;
+    const cost = immediate || directorBuiltAtOnce ? {} : plan.cost;
+    const planSummary = immediate || directorBuiltAtOnce ? plan.summary.replace(/; needs .*$/, '; appears at once') : plan.summary;
     const summary = `${request.source === 'user' ? 'You' : 'The director'} placed ${planSummary}`;
     this.bus.emit({ type: 'placementAccepted', timeMs, placementId, placeable: plan.placeable, source: request.source, siteIds, tiles: plan.tiles, cost, summary });
     this.note(`${request.source === 'user' ? 'User' : 'Director'} placed ${this.placeables.get(plan.placeable)?.title.toLowerCase() ?? plan.placeable} at ${formatPoint(plan.tiles[0] ?? { x: 0, y: 0 })}`);
+    // The same completion path as a villager's last hammer blow, so its events fire the same way.
+    if (directorBuiltAtOnce) this.completeConstructionNow(placementId);
     this.displaceStranded();
     return { accepted: true, placementId, placeable: plan.placeable, siteIds, summary: planSummary, advice: plan.advice, tiles: plan.tiles, cost };
   }
@@ -683,6 +690,8 @@ export class World {
     }
     this.bus.emit({ type: 'gameModeChanged', timeMs: this.clock.timeMs, mode });
     this.note(`Switched to ${mode === 'survival' ? 'Survival' : 'Creative'}`);
+    // Whatever was still being built is finished the moment Creative begins.
+    if (mode === 'creative') this.completeConstructionNow();
   }
 
   /** Wood and stone the village has: in storehouses plus in villagers' arms, not what sites already hold. */
@@ -758,7 +767,7 @@ export class World {
     return count === 0 ? { ok: false, reason: 'There is nothing being built.' } : { ok: true, count };
   }
 
-  /** Completes open construction for world setup and fixtures, optionally limited to one placement. */
+  /** Completes open construction at once, by the path a villager's last delivery or hammer blow takes; optionally limited to one placement. Returns how many sites were finished. */
   completeConstructionNow(placementId?: string): number {
     const sites = this.construction.openSites().filter((f) => placementId === undefined || f.site?.placementId === placementId);
     for (const f of sites) {

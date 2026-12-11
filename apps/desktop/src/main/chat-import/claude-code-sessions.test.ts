@@ -185,7 +185,7 @@ describe('the path rules', () => {
 
   it('reads nothing at all when the config folder or its projects folder is missing', async () => {
     const files = new RecordingFiles().dir(resolve('/fake-home'));
-    expect(await source(files).sessions.list()).toEqual({ ok: true, sessions: [], total: 0 });
+    expect(await source(files).sessions.list()).toEqual({ ok: true, sessions: [], total: 0, folder: CONFIG });
     expect(files.calls.filter((call) => call.method !== 'realpath')).toEqual([]);
   });
 

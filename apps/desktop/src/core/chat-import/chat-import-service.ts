@@ -19,7 +19,7 @@ export type FoundSession = Omit<ClaudeCodeSessionItem, 'alreadyHere'> & {
   readonly cwd: string | undefined;
 };
 
-export type FoundSessions = { readonly ok: true; readonly sessions: readonly FoundSession[]; readonly total: number } | { readonly ok: false; readonly reason: string };
+export type FoundSessions = { readonly ok: true; readonly sessions: readonly FoundSession[]; readonly total: number; readonly folder: string } | { readonly ok: false; readonly reason: string };
 
 /** Claude Code's saved sessions on this computer. In Electron this reads the user's Claude Code folder under strict rules. */
 export interface ClaudeCodeSessions {
@@ -77,6 +77,7 @@ export class ChatImportService implements ImportBridge {
     return {
       ok: true,
       total: found.total,
+      folder: found.folder,
       sessions: found.sessions.map(({ cwd: _cwd, ...session }) => ({ ...session, alreadyHere: isKnown(known, { source: 'claude-code', id: session.sessionId }) })),
     };
   }

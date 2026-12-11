@@ -88,6 +88,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { wood: 8, stone: 4 } } });
+    world.setMode('survival');
     expect(world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' })).toMatchObject({ accepted: true });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
@@ -114,6 +115,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { inventory: { mia: { wood: 4 } }, stock: { [id]: { wood: 20, stone: 20 } } });
+    world.setMode('survival');
     world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' });
     world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });
     runUntil(world, () => world.villager('mia')?.task === null);
@@ -126,6 +128,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld({ ...YARD, rows: YARD.rows.map((r) => r.replace(/[To]/g, '.')) });
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { wood: 10, stone: 30 } } });
+    world.setMode('survival');
     expect(world.place({ placeable: 'stone_keep', at: { x: 2, y: 3 }, source: 'director' })).toMatchObject({ accepted: true });
     for (let i = 0; i < 40 && world.sites().length > 0; i++) {
       world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' });
@@ -141,6 +144,7 @@ describe('supplying a construction site from a storehouse', () => {
     const world = withState(base, { stock: { [id]: { wood: 10, stone: 6 } } });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
+    world.setMode('survival');
     world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' });
     runUntil(world, () => world.sites().length === 0, 10 * 60_000);
     expect(world.features().some((f) => f.kind === 'hut')).toBe(true);
@@ -155,6 +159,7 @@ describe('supplying a construction site from a storehouse', () => {
     const world = withState(base, { stock: { [id]: { wood: 3 } } });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
+    world.setMode('survival');
     world.place({ placeable: 'hut', at: { x: 2, y: 5 }, source: 'director' });
     runUntil(world, () => world.sites().length === 0, 30 * 60_000);
     expect(world.features().some((f) => f.kind === 'hut')).toBe(true);
@@ -166,6 +171,7 @@ describe('supplying a construction site from a storehouse', () => {
 
   it('with no storehouse nothing changes: a site still needs carried materials', () => {
     const world = sketchWorld(YARD);
+    world.setMode('survival');
     world.place({ placeable: 'well', at: { x: 9, y: 1 }, source: 'director' });
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition', reason: expect.stringContaining('4 stone') });
   });
@@ -174,6 +180,7 @@ describe('supplying a construction site from a storehouse', () => {
     const base = sketchWorld(YARD);
     const id = storehouseAt(base, 11, 1);
     const world = withState(base, { stock: { [id]: { seeds: 9 } } });
+    world.setMode('survival');
     world.place({ placeable: 'well', at: { x: 9, y: 4 }, source: 'director' });
     expect(world.submitIntent({ villagerId: 'mia', actionId: 'construct', source: 'user' })).toMatchObject({ accepted: false, code: 'precondition' });
   });
@@ -196,6 +203,7 @@ describe('what a storehouse holds', () => {
   it('an empty storehouse is a short line too, and a site is not a storehouse yet', () => {
     const world = sketchWorld(YARD);
     expect(world.digest()).not.toContain('Storehouse');
+    world.setMode('survival');
     world.place({ placeable: 'storehouse', at: { x: 9, y: 1 }, source: 'director' });
     expect(world.digest()).not.toContain('Storehouse f');
     world.completeConstructionNow();

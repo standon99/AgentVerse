@@ -41,7 +41,7 @@ class FakeSessions implements ClaudeCodeSessions {
   readonly resumed: string[] = [];
   readonly sessions = [found(SESSION), found(GONE, 'The folder /home/you/old no longer exists, so the session cannot continue there.')];
   async list() {
-    return { ok: true as const, sessions: this.sessions, total: this.sessions.length };
+    return { ok: true as const, sessions: this.sessions, total: this.sessions.length, folder: '/home/you/.claude' };
   }
   async read(sessionId: string) {
     const session = this.sessions.find((s) => s.sessionId === sessionId);
@@ -82,9 +82,9 @@ function setup(store = new InMemoryVillageStore()) {
     dispose: async () => {},
   };
   const credentials = {
-    status: async (): Promise<CredentialStatus> => ({ hasApiKey: false, encryptionAvailable: true }),
-    save: async (): Promise<CredentialStatus> => ({ hasApiKey: true, encryptionAvailable: true }),
-    clear: async (): Promise<CredentialStatus> => ({ hasApiKey: false, encryptionAvailable: true }),
+    status: async (): Promise<CredentialStatus> => ({ anthropic: false, openai: false, encryptionAvailable: true }),
+    save: async (): Promise<CredentialStatus> => ({ anthropic: true, openai: false, encryptionAvailable: true }),
+    clear: async (): Promise<CredentialStatus> => ({ anthropic: false, openai: false, encryptionAvailable: true }),
   };
   let n = 0;
   const controller = new VillageController({

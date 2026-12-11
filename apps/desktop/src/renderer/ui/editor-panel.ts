@@ -1,9 +1,10 @@
 import type { PlaceableInfo, PlacementMode } from '@agentverse/protocol';
-import { CREATIVE_ONLY_NOTE, cannotCover, formatAdvice, groupEntries, groupOf, formatCost, formatFootprint, isCreativeOnly, shortfallText, type GroupId } from '../editor/editor-format.js';
+import { CREATIVE_ONLY_NOTE, cannotCover, groupEntries, groupOf, formatCost, formatFootprint, isCreativeOnly, shortfallText, type GroupId } from '../editor/editor-format.js';
 import type { EditorController, EditorSnapshot, EditorTool } from '../editor/editor-controller.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import { button, el } from './dom.js';
+import { renderStatus } from './editor-status.js';
 import type { PaletteArt } from './palette-art.js';
 import { SidePanel } from './side-panel.js';
 
@@ -132,12 +133,7 @@ export class EditorPanel {
     const s = this.editor.snapshot();
     this.renderTools(s);
     this.renderShape(s);
-    this.statusText.textContent = s.status;
-    const advice = formatAdvice(s.advice);
-    this.adviceText.textContent = advice;
-    this.advice.title = s.advice?.join(' ') ?? '';
-    this.advice.hidden = advice === '';
-    this.status.classList.toggle('refusal', s.tone === 'refusal');
+    renderStatus({ status: this.status, statusText: this.statusText, advice: this.advice, adviceText: this.adviceText }, s);
     if (this.paletteFor !== s.catalogue) {
       this.paletteFor = s.catalogue;
       this.renderPalette(s.catalogue);
@@ -145,8 +141,10 @@ export class EditorPanel {
     this.renderModeMarks(s);
     this.undoButton.disabled = s.undoDepth === 0;
     this.undoButton.title = s.undoNext ? `Undo ${s.undoNext}` : 'Nothing to undo';
-    // Only in creative, and only while something is being built.
-    this.finishButton.hidden = s.gameMode !== 'creative' || s.openSites === 0;
+    // Only in creative, and only while something is being built. It keeps its place when absent, so the others do not shift.
+    const absent = s.gameMode !== 'creative' || s.openSites === 0;
+    this.finishButton.classList.toggle('is-absent', absent);
+    this.finishButton.disabled = absent;
     this.finishButton.textContent = `Complete all building (${s.openSites})`;
   }
 

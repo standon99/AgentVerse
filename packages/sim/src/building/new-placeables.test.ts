@@ -123,7 +123,7 @@ describe('every new placeable is placed and built', () => {
   });
 
   it('a rowboat is placed on the water and built', () => {
-    const world = sketchWorld(STREAM);
+    const world = sketchWorld({ ...STREAM, mode: 'survival' });
     expect(world.place({ placeable: 'rowboat', near: 'mia', source: 'director' })).toMatchObject({ accepted: true, cost: { wood: 4 } });
     expect(world.sites()[0]?.site).toMatchObject({ placeable: 'rowboat', workTotalMs: 25_000 });
     world.completeConstructionNow();

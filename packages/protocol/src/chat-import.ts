@@ -38,6 +38,8 @@ export type ClaudeCodeListing =
       readonly sessions: readonly ClaudeCodeSessionItem[];
       /** How many sessions were found in all, before the cap. */
       readonly total: number;
+      /** The Claude Code folder on this computer that was looked through, for the words above the list. */
+      readonly folder: string;
     }
   | { readonly ok: false; readonly reason: string };
 

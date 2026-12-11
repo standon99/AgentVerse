@@ -424,6 +424,7 @@ it('chooses the shorter bank-to-bank axis on a pond and raises its inflow side',
 
 it('uses the pond planner when a director directs a villager to build a dam', () => {
   const world = pond();
+  world.setMode('survival');
   const at = { x: 3, y: 5 };
   const preview = world.previewPlacement({ placeable: 'dam', at, source: 'director' });
   if (!preview.ok) throw new Error(preview.reason);

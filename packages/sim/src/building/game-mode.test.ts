@@ -19,24 +19,23 @@ describe('game modes', () => {
     expect(World.restore(old).mode).toBe('creative');
   });
 
-  it('leaves open work intact when switching and places Creative user builds for free', () => {
+  it('finishes open work when switching to Creative and places Creative user builds for free', () => {
     const world = sketchWorld({ ...yard, mode: 'survival' });
     const hut = { placeable: 'hut', at: { x: 4, y: 3 }, source: 'user' } as const;
     expect(world.place(hut)).toMatchObject({ accepted: true, cost: { wood: 6, stone: 2 } });
     expect(world.map.featureAt(4, 3)?.kind).toBe('construction_site');
-    const sites = world.sites();
     expect(world.finishUserConstruction()).toMatchObject({ ok: false, reason: expect.stringContaining('switch to Creative') });
     world.setMode('creative');
-    expect(world.sites()).toEqual(sites);
+    expect(world.sites()).toEqual([]);
+    expect(world.map.featureAt(4, 3)?.kind).toBe('hut');
     expect(world.place({ ...hut, at: { x: 9, y: 3 } })).toMatchObject({ accepted: true, cost: {}, siteIds: [] });
     expect(world.map.featureAt(9, 3)?.kind).toBe('hut');
     expect(world.resources()).toEqual({ wood: 0, stone: 0 });
-    expect(world.finishUserConstruction()).toEqual({ ok: true, count: 1 });
-    expect(world.map.featureAt(4, 3)?.kind).toBe('hut');
+    expect(world.finishUserConstruction()).toEqual({ ok: false, reason: 'There is nothing being built.' });
     for (const [mode, x] of [['creative', 2], ['survival', 8]] as const) {
       world.setMode(mode);
       expect(world.place({ placeable: 'well', at: { x, y: 6 }, source: 'director' })).toMatchObject({ accepted: true });
-      expect(world.map.featureAt(x, 6)?.kind).toBe('construction_site');
+      expect(world.map.featureAt(x, 6)?.kind).toBe(mode === 'creative' ? 'well' : 'construction_site');
     }
     expect(world.applyUserEdit({ type: 'removeFeature', x: 4, y: 3 })).toEqual({ ok: true });
   });

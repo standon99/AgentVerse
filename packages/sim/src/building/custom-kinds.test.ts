@@ -47,7 +47,7 @@ describe('custom placeable kinds', () => {
   });
 
   it('is placed like any stock kind: built by villagers, or instant; listed for the orchestrator', () => {
-    const world = sketchWorld(FIELD);
+    const world = sketchWorld({ ...FIELD, mode: 'survival' });
     const events: SimEvent[] = [];
     world.on((e) => events.push(e));
     world.registerCustomKind(TOWER);

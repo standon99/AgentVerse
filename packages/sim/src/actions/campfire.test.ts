@@ -16,7 +16,9 @@ function withWood(world: World): World {
 
 function placeFire(world: World, x: number, y: number): void {
   expect(world.place({ at: { x, y }, placeable: 'campfire', source: 'director' })).toMatchObject({ accepted: true });
-  expect(world.completeConstructionNow()).toBe(1);
+  // In Creative the director's fire stands at once; finishing is then a no-op.
+  world.completeConstructionNow();
+  expect(fires(world)).toContainEqual(expect.objectContaining({ x, y }));
 }
 
 describe('campfires', () => {
