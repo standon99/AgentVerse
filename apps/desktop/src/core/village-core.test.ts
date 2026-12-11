@@ -32,9 +32,9 @@ const stillTime: Scheduler = { schedule: () => () => {} };
 
 function core(population = 8) {
   const credentials = {
-    status: async (): Promise<CredentialStatus> => ({ hasApiKey: false, encryptionAvailable: true }),
-    save: async (): Promise<CredentialStatus> => ({ hasApiKey: true, encryptionAvailable: true }),
-    clear: async (): Promise<CredentialStatus> => ({ hasApiKey: false, encryptionAvailable: true }),
+    status: async (): Promise<CredentialStatus> => ({ anthropic: false, openai: false, encryptionAvailable: true }),
+    save: async (): Promise<CredentialStatus> => ({ anthropic: true, openai: false, encryptionAvailable: true }),
+    clear: async (): Promise<CredentialStatus> => ({ anthropic: false, openai: false, encryptionAvailable: true }),
   };
   let n = 0;
   const store = new InMemoryVillageStore();

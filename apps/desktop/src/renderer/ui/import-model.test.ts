@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaudeCodeSessionItem, ExportConversationItem } from '@agentverse/protocol';
-import { conversationConfirmation, conversationRows, matches, MAX_IMPORT_ROWS, messageCountLabel, relativeTime, sessionConfirmation, sessionRows } from './import-model.js';
+import { conversationConfirmation, conversationRows, matches, MAX_IMPORT_ROWS, messageCountLabel, relativeTime, sessionConfirmation, sessionRows, sessionsIntro } from './import-model.js';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 
@@ -36,6 +36,19 @@ describe('the import list', () => {
     expect(sessionRows(sessions, 'frost garden', NOW).rows.map((r) => r.id)).toEqual(['a']);
     expect(sessionRows(sessions, 'frost recipe', NOW)).toEqual({ rows: [], note: 'No session matches the search.' });
     expect(sessionRows([], '', NOW).note).toBe('No Claude Code sessions were found on this computer.');
+  });
+
+  it('says where it looked when no session was found, and keeps the plain words without a folder', () => {
+    expect(sessionRows([], '', NOW, 0, '/home/you/.claude').note).toBe('No Claude Code sessions were found on this computer. Looked in /home/you/.claude.');
+    expect(sessionRows([], 'frost', NOW, 0, '/home/you/.claude').note).toBe('No session matches the search.');
+  });
+
+  it('says above the list how many sessions this computer has and where, and what is not in that folder', () => {
+    const elsewhere = 'Sessions from other computers (even ones you followed with Remote Control) and chats from claude.ai are not saved in this folder; for claude.ai chats, use the "claude.ai export" tab.';
+    expect(sessionsIntro(12, 12, '/home/you/.claude')).toBe(`Found 12 Claude Code sessions on this computer, in /home/you/.claude. ${elsewhere}`);
+    expect(sessionsIntro(1, 1, '/home/you/.claude')).toContain('Found 1 Claude Code session on this computer,');
+    expect(sessionsIntro(200, 205, '/home/you/.claude')).toBe(`Found 205 Claude Code sessions on this computer, in /home/you/.claude; showing 200 of 205, the most recent. ${elsewhere}`);
+    expect(sessionsIntro(0, 0, '/home/you/.claude')).toBe(`Found no Claude Code sessions on this computer, in /home/you/.claude. ${elsewhere}`);
   });
 
   it('says when the listing was capped, and caps what it shows', () => {

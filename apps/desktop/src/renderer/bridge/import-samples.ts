@@ -1,4 +1,4 @@
-import type { ClaudeCodeSessions, ExportFiles, FoundSession, FoundSessions, PickedExport } from '../../core/chat-import/chat-import-service.js';
+import type { ClaudeCodeSessions, ExportRead, ExportFiles, FoundSession, FoundSessions, PickedExport } from '../../core/chat-import/chat-import-service.js';
 import type { ExportConversation } from '../../core/chat-import/claude-export.js';
 import type { ImportedMessage } from '../../core/chat-import/imported-conversation.js';
 
@@ -82,7 +82,7 @@ export class SampleClaudeCodeSessions implements ClaudeCodeSessions {
   }
 
   async list(): Promise<FoundSessions> {
-    return { ok: true, total: this.samples.length, sessions: this.samples.map((sample) => sample.session) };
+    return { ok: true, total: this.samples.length, folder: '/home/you/.claude', sessions: this.samples.map((sample) => sample.session) };
   }
 
   async read(sessionId: string) {
@@ -98,6 +98,10 @@ export class SampleExportFiles implements ExportFiles {
   constructor(private readonly now: number) {}
 
   async pick(): Promise<PickedExport> {
+    return { fileName: 'conversations.json', ...this.readExport(), reread: async () => this.readExport() };
+  }
+
+  private readExport(): Extract<ExportRead, { ok: true }> {
     const conversations: ExportConversation[] = [
       {
         id: 'sample-conversation-sourdough',
@@ -120,6 +124,6 @@ export class SampleExportFiles implements ExportFiles {
         ]),
       },
     ];
-    return { ok: true, fileName: 'conversations.json', conversations };
+    return { ok: true, conversations };
   }
 }

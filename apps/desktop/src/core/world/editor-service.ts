@@ -68,7 +68,11 @@ export class EditorService {
   constructor(private readonly worlds: WorldService) {
     worlds.onSimEvent((event) => {
       if (this.recording && (event.type === 'featureChanged' || event.type === 'animalAdded')) this.recording.push(event);
-      if (event.type === 'customKindChanged') {
+      if (event.type === 'mapChanged') {
+        this.undoStack.length = 0;
+        this.strokeEntry = undefined;
+      }
+      if (event.type === 'customKindChanged' || event.type === 'mapChanged') {
         const catalogue = this.catalogue();
         this.catalogueListeners.forEach((listener) => listener(catalogue));
       }

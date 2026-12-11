@@ -1,6 +1,6 @@
 import type { ClaudeCodeListing, ClaudeCodeSessionItem, ExportConversationItem, ExportListing, ImportBridge, ImportReply, ImportRequest, ImportWorkspace } from '@agentverse/protocol';
 import { button, el } from './dom.js';
-import { conversationConfirmation, conversationRows, sessionConfirmation, sessionRows, type ImportRow, type ImportRows } from './import-model.js';
+import { conversationConfirmation, conversationRows, sessionConfirmation, sessionRows, sessionsIntro, type ImportRow, type ImportRows } from './import-model.js';
 
 export interface ImportViewDeps {
   readonly importer: ImportBridge;
@@ -23,6 +23,7 @@ type ExportState = { readonly kind: 'none' } | { readonly kind: 'loading' } | { 
  */
 export class ImportView {
   readonly element: HTMLElement;
+  private generation = 0;
   private tab: Tab = 'claude-code';
   private sessions: SessionsState = { kind: 'idle' };
   private exported: ExportState = { kind: 'none' };
@@ -35,6 +36,7 @@ export class ImportView {
   private readonly toolbar: HTMLDivElement;
   private readonly list: HTMLUListElement;
   private readonly note: HTMLParagraphElement;
+  private readonly intro: HTMLParagraphElement;
 
   constructor(private readonly deps: ImportViewDeps) {
     const back = button('‹ Back', () => deps.onBack(), 'button');
@@ -51,12 +53,15 @@ export class ImportView {
     this.toolbar = el('div', { className: 'import-toolbar' });
     this.list = el('ul', { className: 'register-list import-list', attrs: { 'aria-label': 'Chats to import' } });
     this.note = el('p', { className: 'muted small import-note' });
+    this.intro = el('p', { className: 'muted small import-intro' });
+    this.intro.hidden = true;
     this.element = el(
       'div',
       { className: 'import-view' },
       el('div', { className: 'import-header' }, back, el('h3', { text: 'Import chats' })),
       el('div', { className: 'import-tabs', attrs: { role: 'tablist' } }, this.tabs['claude-code'], this.tabs['claude-ai']),
       this.toolbar,
+      this.intro,
       this.search,
       this.list,
       this.note,
@@ -69,6 +74,13 @@ export class ImportView {
     this.search.value = '';
     this.sessions = { kind: 'idle' };
     this.select('claude-code');
+  }
+
+  /** Drops the export selection when the register puts this view away. */
+  close(): void {
+    this.generation++;
+    this.exported = { kind: 'none' };
+    void this.deps.importer.clearClaudeExport().catch(() => {});
   }
 
   private tabButton(tab: Tab, label: string): HTMLButtonElement {
@@ -102,7 +114,7 @@ export class ImportView {
   }
 
   private async pickExport(): Promise<void> {
-    const before = this.exported;
+    const generation = this.generation;
     this.exported = { kind: 'loading' };
     this.render();
     let listing: ExportListing;
@@ -111,7 +123,8 @@ export class ImportView {
     } catch {
       listing = { ok: false, reason: 'The export could not be read.' };
     }
-    this.exported = isCancelled(listing) ? before : { kind: 'loaded', listing };
+    if (generation !== this.generation) return;
+    this.exported = isCancelled(listing) ? { kind: 'none' } : { kind: 'loaded', listing };
     this.chosen = undefined;
     this.render();
   }
@@ -138,10 +151,15 @@ export class ImportView {
     const now = this.deps.now();
     let rows: ImportRows | undefined;
     let message: { text: string; alert: boolean } | undefined;
+    let intro: string | undefined;
     if (this.tab === 'claude-code') {
       if (this.sessions.kind !== 'loaded') message = { text: 'Looking for sessions…', alert: false };
       else if (!this.sessions.listing.ok) message = { text: this.sessions.listing.reason, alert: true };
-      else rows = sessionRows(this.sessions.listing.sessions, this.search.value, now, this.sessions.listing.total);
+      else {
+        const { sessions, total, folder } = this.sessions.listing;
+        rows = sessionRows(sessions, this.search.value, now, total, folder);
+        intro = sessionsIntro(sessions.length, total, folder);
+      }
     } else if (this.exported.kind === 'none') {
       message = { text: 'No export chosen yet.', alert: false };
     } else if (this.exported.kind === 'loading') {
@@ -153,6 +171,8 @@ export class ImportView {
       const skipped = this.exported.listing.emptySkipped;
       if (skipped > 0 && rows.note === undefined) rows = { ...rows, note: skipped === 1 ? '1 empty conversation is not shown.' : `${skipped} empty conversations are not shown.` };
     }
+    this.intro.textContent = intro ?? '';
+    this.intro.hidden = intro === undefined;
     this.search.hidden = rows === undefined;
     this.list.hidden = rows === undefined;
     if (rows === undefined) {
@@ -237,6 +257,7 @@ export class ImportView {
 
   private async run(request: ImportRequest): Promise<void> {
     if (this.busy) return;
+    const generation = this.generation;
     this.busy = true;
     this.renderList();
     let reply: ImportReply;
@@ -247,6 +268,7 @@ export class ImportView {
     }
     this.busy = false;
     this.deps.notify(reply.ok ? reply.summary : reply.reason, reply.ok ? 'info' : 'refusal');
+    if (generation !== this.generation) return;
     if (!reply.ok) {
       this.renderList();
       return;
@@ -258,7 +280,8 @@ export class ImportView {
       this.exported = { kind: 'loaded', listing: { ...listing, conversations: listing.conversations.map((c) => (c.conversationId === request.conversationId ? { ...c, alreadyHere: true } : c)) } };
     }
     this.chosen = undefined;
-    this.deps.onBack();
+    if (request.source === 'claude-code') this.deps.onBack();
+    else this.renderList();
   }
 
   private findSession(id: string): ClaudeCodeSessionItem | undefined {

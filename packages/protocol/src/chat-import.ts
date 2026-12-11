@@ -38,6 +38,8 @@ export type ClaudeCodeListing =
       readonly sessions: readonly ClaudeCodeSessionItem[];
       /** How many sessions were found in all, before the cap. */
       readonly total: number;
+      /** The Claude Code folder on this computer that was looked through, for the words above the list. */
+      readonly folder: string;
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -80,6 +82,8 @@ export interface ImportBridge {
   /** Claude Code sessions saved on this computer, newest first. */
   listClaudeCodeSessions(): Promise<ClaudeCodeListing>;
   /** Asks the user for a claude.ai export's `conversations.json` with the system's file dialog, then lists it. */
+  /** Drops the selection when leaving the import view. */
+  clearClaudeExport(): Promise<void>;
   pickClaudeExport(): Promise<ExportListing>;
   /** Makes a villager from one listed item. Ids not in the latest listing are refused. */
   importChat(request: ImportRequest): Promise<ImportReply>;

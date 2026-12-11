@@ -59,16 +59,16 @@ class FakeRuntime implements AgentRuntimeApi {
 }
 
 class FakeCredentials implements CredentialManager {
-  private status_: CredentialStatus = { hasApiKey: false, encryptionAvailable: true };
+  private status_: CredentialStatus = { anthropic: false, openai: false, encryptionAvailable: true };
   async status(): Promise<CredentialStatus> {
     return this.status_;
   }
   async save(): Promise<CredentialStatus> {
-    this.status_ = { ...this.status_, hasApiKey: true };
+    this.status_ = { ...this.status_, anthropic: true, openai: false };
     return this.status_;
   }
   async clear(): Promise<CredentialStatus> {
-    this.status_ = { ...this.status_, hasApiKey: false };
+    this.status_ = { ...this.status_, anthropic: false, openai: false };
     return this.status_;
   }
 }
@@ -224,17 +224,17 @@ describe('VillageController', () => {
   it('updates credential status in snapshots', async () => {
     const { controller } = setup();
     await controller.start(new FakePopulation());
-    const status = await controller.setApiKey('sk-test');
-    expect(status.hasApiKey).toBe(true);
-    expect((await controller.getSnapshot()).credentials.hasApiKey).toBe(true);
+    const status = await controller.setApiKey('anthropic', 'sk-test');
+    expect(status.anthropic).toBe(true);
+    expect((await controller.getSnapshot()).credentials.anthropic).toBe(true);
   });
 
   /** A key store whose first answer waits, as the macOS Keychain does behind its permission prompt. */
   function slowCredentials() {
     let answer: (status: CredentialStatus) => void = () => {};
     const waiting = new Promise<CredentialStatus>((resolve) => { answer = resolve; });
-    const stored: CredentialStatus = { hasApiKey: true, encryptionAvailable: true };
-    const credentials: CredentialManager = { status: () => waiting, save: async () => stored, clear: async () => ({ ...stored, hasApiKey: false }) };
+    const stored: CredentialStatus = { anthropic: true, openai: false, encryptionAvailable: true };
+    const credentials: CredentialManager = { status: () => waiting, save: async () => stored, clear: async () => ({ ...stored, anthropic: false, openai: false }) };
     return { credentials, answer };
   }
 
@@ -242,14 +242,14 @@ describe('VillageController', () => {
     const { credentials, answer } = slowCredentials();
     const { controller } = setup(new InMemoryVillageStore(), credentials);
     await controller.start(new FakePopulation());
-    expect((await controller.getSnapshot()).credentials).toEqual({ hasApiKey: false, encryptionAvailable: false });
+    expect((await controller.getSnapshot()).credentials).toEqual({ anthropic: false, openai: false, encryptionAvailable: false });
     const seen: boolean[] = [];
-    controller.onSnapshot((snapshot) => seen.push(snapshot.credentials.hasApiKey));
-    answer({ hasApiKey: true, encryptionAvailable: true });
+    controller.onSnapshot((snapshot) => seen.push(snapshot.credentials.anthropic ?? false));
+    answer({ anthropic: true, openai: false, encryptionAvailable: true });
     await Promise.resolve();
     await Promise.resolve();
     expect(seen).toEqual([true]);
-    expect((await controller.getSnapshot()).credentials).toEqual({ hasApiKey: true, encryptionAvailable: true });
+    expect((await controller.getSnapshot()).credentials).toEqual({ anthropic: true, openai: false, encryptionAvailable: true });
   });
 
   it('names a conversation after its first prompt, keeps the name, and saves it', async () => {
@@ -350,11 +350,11 @@ describe('VillageController', () => {
     const { credentials, answer } = slowCredentials();
     const { controller } = setup(new InMemoryVillageStore(), credentials);
     await controller.start(new FakePopulation());
-    await controller.clearApiKey();
-    answer({ hasApiKey: true, encryptionAvailable: true });
+    await controller.clearApiKey('anthropic');
+    answer({ anthropic: true, openai: false, encryptionAvailable: true });
     await Promise.resolve();
     await Promise.resolve();
-    expect((await controller.getSnapshot()).credentials.hasApiKey).toBe(false);
+    expect((await controller.getSnapshot()).credentials.anthropic).toBe(false);
   });
 });
 

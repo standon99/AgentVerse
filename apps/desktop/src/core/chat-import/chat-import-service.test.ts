@@ -41,7 +41,7 @@ class FakeSessions implements ClaudeCodeSessions {
   readonly resumed: string[] = [];
   readonly sessions = [found(SESSION), found(GONE, 'The folder /home/you/old no longer exists, so the session cannot continue there.')];
   async list() {
-    return { ok: true as const, sessions: this.sessions, total: this.sessions.length };
+    return { ok: true as const, sessions: this.sessions, total: this.sessions.length, folder: '/home/you/.claude' };
   }
   async read(sessionId: string) {
     const session = this.sessions.find((s) => s.sessionId === sessionId);
@@ -53,10 +53,22 @@ class FakeSessions implements ClaudeCodeSessions {
 }
 
 class FakeExports implements ExportFiles {
+  cancelled = false;
+  beforePick: Promise<void> | undefined;
+  reads = 0;
+
   async pick(): Promise<PickedExport> {
+    await this.beforePick;
+    if (this.cancelled) return { ok: false, cancelled: true };
     return {
       ok: true,
       fileName: 'conversations.json',
+      reread: async () => {
+        this.reads++;
+        const picked = await this.pick();
+        if (!picked.ok) throw new Error('Expected an export');
+        return { ok: true, conversations: picked.conversations };
+      },
       conversations: [
         { id: 'old', title: 'Older chat', lastActiveAt: '2026-01-01T00:00:00.000Z', messages: conversation(2) },
         { id: 'new', title: 'Sourdough', lastActiveAt: '2026-03-01T00:00:00.000Z', messages: conversation(4) },
@@ -82,9 +94,9 @@ function setup(store = new InMemoryVillageStore()) {
     dispose: async () => {},
   };
   const credentials = {
-    status: async (): Promise<CredentialStatus> => ({ hasApiKey: false, encryptionAvailable: true }),
-    save: async (): Promise<CredentialStatus> => ({ hasApiKey: true, encryptionAvailable: true }),
-    clear: async (): Promise<CredentialStatus> => ({ hasApiKey: false, encryptionAvailable: true }),
+    status: async (): Promise<CredentialStatus> => ({ anthropic: false, openai: false, encryptionAvailable: true }),
+    save: async (): Promise<CredentialStatus> => ({ anthropic: true, openai: false, encryptionAvailable: true }),
+    clear: async (): Promise<CredentialStatus> => ({ anthropic: false, openai: false, encryptionAvailable: true }),
   };
   let n = 0;
   const controller = new VillageController({
@@ -99,9 +111,10 @@ function setup(store = new InMemoryVillageStore()) {
   const world = new WorldService({ store: new InMemoryDocumentStore(), scheduler: stillTime, now: () => 0, newSeed: () => 7, reportError: () => {}, log: () => {}, options: { population: 2 } });
   const director = new DirectorService({ store: new InMemoryDocumentStore(), brains: new PreviewBrainFactory(), now: () => 0, scheduler: stillTime, reportError: () => {} });
   const sessions = new FakeSessions();
-  const village = new VillageCore({ controller, world, director, imports: { claudeCode: sessions, exports: new FakeExports() } });
+  const exports = new FakeExports();
+  const village = new VillageCore({ controller, world, director, imports: { claudeCode: sessions, exports } });
   const villager = async (id: string) => (await village.getSnapshot()).villagers.find((v) => v.profile.id === id);
-  return { village, world, store, sessions, prompts, villager, controller };
+  return { village, world, store, sessions, prompts, villager, controller, exports };
 }
 
 describe('importing a Claude Code session to continue in its own folder', () => {
@@ -182,6 +195,43 @@ describe('importing a claude.ai conversation', () => {
     const again = await village.pickClaudeExport();
     expect(again.ok && again.conversations.map((c) => [c.conversationId, c.alreadyHere])).toEqual([['new', true], ['old', false]]);
     expect(await village.importChat({ source: 'claude-ai', conversationId: 'new' })).toEqual({ ok: false, reason: 'This conversation already lives in the village.' });
+  });
+
+  it('rereads each conversation without another pick and releases the selection on close', async () => {
+    const { village, exports } = setup();
+    await village.start();
+    await village.pickClaudeExport();
+    expect(exports.reads).toBe(0);
+    expect(await village.importChat({ source: 'claude-ai', conversationId: 'new' })).toMatchObject({ ok: true });
+    expect(await village.importChat({ source: 'claude-ai', conversationId: 'old' })).toMatchObject({ ok: true });
+    expect(exports.reads).toBe(2);
+    await village.clearClaudeExport();
+    expect(await village.importChat({ source: 'claude-ai', conversationId: 'old' })).toMatchObject({ ok: false, reason: expect.stringContaining('Choose the export file again') });
+  });
+
+  it('discards the previous selection when choosing another export is cancelled', async () => {
+    const { village, exports } = setup();
+    await village.start();
+    await village.pickClaudeExport();
+    exports.cancelled = true;
+    expect(await village.pickClaudeExport()).toEqual({ ok: false, cancelled: true });
+    expect(await village.importChat({ source: 'claude-ai', conversationId: 'old' })).toMatchObject({ ok: false });
+    expect(exports.reads).toBe(0);
+  });
+
+  it('keeps the export cleared if a file dialog returns after the view closes', async () => {
+    const { village, exports } = setup();
+    await village.start();
+    let commitPick: (() => void) | undefined;
+    exports.beforePick = new Promise<void>((resolve) => {
+      commitPick = resolve;
+    });
+    const picking = village.pickClaudeExport();
+    await village.clearClaudeExport();
+    commitPick?.();
+    expect(await picking).toEqual({ ok: false, cancelled: true });
+    expect(await village.importChat({ source: 'claude-ai', conversationId: 'old' })).toMatchObject({ ok: false });
+    expect(exports.reads).toBe(0);
   });
 
   it('refuses an id that is not in the chosen export', async () => {

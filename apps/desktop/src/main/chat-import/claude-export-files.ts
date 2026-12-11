@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { isInside } from './claude-code-sessions.js';
-import type { ExportFiles, PickedExport } from '../../core/chat-import/chat-import-service.js';
+import type { ExportFiles, ExportRead, PickedExport } from '../../core/chat-import/chat-import-service.js';
 import { parseClaudeExport } from '../../core/chat-import/claude-export.js';
 
 /** A larger file is refused rather than read into memory. */
@@ -28,6 +28,12 @@ export class ClaudeExportFiles implements ExportFiles {
     if (extname(path).toLowerCase() === '.zip') {
       return { ok: false, reason: 'That is the export as a zip file. Extract it first, then choose the conversations.json file inside.' };
     }
+    const reread = () => this.readExport(path, fileName);
+    const parsed = await reread();
+    return parsed.ok ? { ...parsed, fileName, reread } : parsed;
+  }
+
+  private async readExport(path: string, fileName: string): Promise<ExportRead> {
     try {
       const resolve = this.deps.realpath ?? realpath;
       const real = await resolve(path);
@@ -39,8 +45,7 @@ export class ClaudeExportFiles implements ExportFiles {
       if (size > MAX_EXPORT_BYTES) {
         return { ok: false, reason: `${fileName} is larger than 200 MB, which is more than the village reads. Choose a smaller export.` };
       }
-      const parsed = parseClaudeExport(await (this.deps.read ?? readText)(real));
-      return parsed.ok ? { ok: true, fileName, conversations: parsed.conversations } : parsed;
+      return parseClaudeExport(await (this.deps.read ?? readText)(real));
     } catch {
       return { ok: false, reason: `${fileName} could not be read.` };
     }

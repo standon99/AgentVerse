@@ -1,7 +1,10 @@
+import type { KeyProvider } from '@agentverse/protocol';
 import type { DirectorCommand, LibraryCommand, PlacementMode, TimeOfDayChoice, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
+
+import type { MapCommand, MapsReply } from '@agentverse/protocol';
 
 interface OnVillager {
   readonly villagerId: VillagerId;
@@ -49,6 +52,8 @@ export interface VillageCommands {
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
   'villager.cancelTask': OnVillager;
   'world.setTimeOfDay': { readonly choice: TimeOfDayChoice };
+  /** Sends a confirmed map settings command and reports the reply. */
+  'maps.command': { readonly command: MapCommand; readonly reply: (result: MapsReply) => void };
   /** Ask the world for something with the user's authority; the result shows as a notice. */
   'world.submit': { readonly request: WorldIntentRequest };
   /** The menu of things to do on a tree, rock, water or open ground under a screen point. */
@@ -64,8 +69,9 @@ export interface VillageCommands {
   'library.toggle': NoArgs;
   /** Add, remove or clear facts from the library panel; a refused add shows in the panel. */
   'library.command': { readonly command: LibraryCommand };
-  'credentials.save': { readonly key: string };
-  'credentials.clear': NoArgs;
+  'credentials.save': { readonly provider: KeyProvider; readonly key: string };
+  'credentials.clear': { readonly provider: KeyProvider };
+  'townHall.settings': NoArgs;
   /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
   'camera.zoom': { readonly at: ScreenPoint; readonly factor: number };
   /** Step to the next or previous whole zoom level around the middle of the view (the + and - keys). */

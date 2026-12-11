@@ -25,7 +25,7 @@ describe('tree room', () => {
   });
 
   it('counts building footprint tiles, bridges and sites but ignores natural features', () => {
-    const world = sketchWorld({ rows: ['h..B...oT..', '...........', '...........', '...........'] });
+    const world = sketchWorld({ rows: ['h..B...oT..', '...........', '...........', '...........'], mode: 'survival' });
     expect(world.place({ placeable: 'hut', at: { x: 5, y: 0 }, source: 'director' })).toMatchObject({ accepted: true });
     const view = treeRoomView(world.map, world.kinds);
     expect(whatTreeWouldCover(view, 2, 2)).toEqual({ x: 1, y: 1, label: 'the hut' });

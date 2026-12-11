@@ -1,5 +1,5 @@
 export { createAgentRuntime, AgentRuntime, defaultProtectedDirs, type AgentRuntimeDeps } from './runtime.js';
-export { LocalAgentProvider } from './local/local-provider.js';
+export { LocalAgentProvider, OpenAiAgentProvider } from './local/local-provider.js';
 export type { AgentProvider, AgentSession, OpenSessionParams, Delay } from './provider.js';
 export { PermissionBroker, type PermissionBrokerOptions, type AuthorizeOptions } from './permission-broker.js';
 export {

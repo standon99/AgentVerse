@@ -4,7 +4,7 @@ import { buildCity } from './city-scenario.js';
 
 describe('the city preview scenario', () => {
   const logs: string[] = [];
-  const world = buildCity(World.generate({ seed: 3, villagerCount: 8 }), (line) => logs.push(line));
+  const world = buildCity(World.generate({ seed: 3, width: 64, height: 40, villagerCount: 8 }), (line) => logs.push(line)).growMap();
   const kinds = new Set(world.features().map((f) => f.kind));
 
   it('has every new building and prop for seed 3, or says in one line which it skipped', () => {
@@ -23,7 +23,7 @@ describe('the city preview scenario', () => {
   });
 
   it('is the same for the same seed, and leaves nothing half built but the town\'s hut', () => {
-    const again = buildCity(World.generate({ seed: 3, villagerCount: 8 }), () => undefined);
+    const again = buildCity(World.generate({ seed: 3, width: 64, height: 40, villagerCount: 8 }), () => undefined).growMap();
     expect(JSON.stringify(again.snapshot().features)).toBe(JSON.stringify(world.snapshot().features));
     expect(world.sites()).toHaveLength(1);
   });

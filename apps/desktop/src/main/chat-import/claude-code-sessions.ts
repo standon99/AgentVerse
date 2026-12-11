@@ -145,7 +145,7 @@ export class ClaudeCodeSessionSource implements ClaudeCodeSessions {
       const contents = await this.summary(file).catch(() => undefined);
       return contents === undefined ? undefined : this.describe(file, contents);
     });
-    return { ok: true, total: files.length, sessions: sessions.filter((session): session is FoundSession => session !== undefined) };
+    return { ok: true, total: files.length, folder: this.deps.folder.configDir, sessions: sessions.filter((session): session is FoundSession => session !== undefined) };
   }
 
   async read(sessionId: string): Promise<{ ok: true; session: FoundSession; messages: readonly ImportedMessage[] } | { ok: false; reason: string }> {

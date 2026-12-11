@@ -19,7 +19,7 @@ export type FoundSession = Omit<ClaudeCodeSessionItem, 'alreadyHere'> & {
   readonly cwd: string | undefined;
 };
 
-export type FoundSessions = { readonly ok: true; readonly sessions: readonly FoundSession[]; readonly total: number } | { readonly ok: false; readonly reason: string };
+export type FoundSessions = { readonly ok: true; readonly sessions: readonly FoundSession[]; readonly total: number; readonly folder: string } | { readonly ok: false; readonly reason: string };
 
 /** Claude Code's saved sessions on this computer. In Electron this reads the user's Claude Code folder under strict rules. */
 export interface ClaudeCodeSessions {
@@ -31,9 +31,14 @@ export interface ClaudeCodeSessions {
 }
 
 export type PickedExport =
-  | { readonly ok: true; readonly fileName: string; readonly conversations: readonly ExportConversation[] }
+  | { readonly ok: true; readonly fileName: string; readonly conversations: readonly ExportConversation[]; readonly reread: () => Promise<ExportRead> }
   | { readonly ok: false; readonly reason: string }
   | { readonly ok: false; readonly cancelled: true };
+
+/** The result of reading the selected export again for a single import. */
+export type ExportRead =
+  | { readonly ok: true; readonly conversations: readonly ExportConversation[] }
+  | { readonly ok: false; readonly reason: string };
 
 /** A claude.ai export the user chooses. In Electron this opens the system's file dialog. */
 export interface ExportFiles {
@@ -62,7 +67,18 @@ export const SOURCE_NAMES: Record<ImportOrigin['source'], string> = { 'claude-co
  */
 export class ChatImportService implements ImportBridge {
   /** The conversations of the export chosen last, by id. */
-  private exported = new Map<string, ExportConversation>();
+  private selected: { ids: ReadonlySet<string>; reread: () => Promise<ExportRead> } | undefined;
+  private selectionVersion = 0;
+
+  /** Releases the selection when the import view closes. */
+  async clearClaudeExport(): Promise<void> {
+    this.discardSelection();
+  }
+
+  private discardSelection(): void {
+    this.selectionVersion++;
+    this.selected = undefined;
+  }
   /** Items being imported right now, so a double click cannot import one twice. */
   private readonly importing = new Set<string>();
 
@@ -77,6 +93,7 @@ export class ChatImportService implements ImportBridge {
     return {
       ok: true,
       total: found.total,
+      folder: found.folder,
       sessions: found.sessions.map(({ cwd: _cwd, ...session }) => ({ ...session, alreadyHere: isKnown(known, { source: 'claude-code', id: session.sessionId }) })),
     };
   }
@@ -84,11 +101,15 @@ export class ChatImportService implements ImportBridge {
   async pickClaudeExport(): Promise<ExportListing> {
     const source = this.deps.exports;
     if (source === undefined) return { ok: false, reason: 'claude.ai exports cannot be imported here.' };
+    this.discardSelection();
+    const version = this.selectionVersion;
     const picked = await source.pick();
+    if (version !== this.selectionVersion) return { ok: false, cancelled: true };
     if (!picked.ok) return picked;
-    this.exported = new Map(picked.conversations.map((conversation) => [conversation.id, conversation]));
     const known = await this.deps.controller.knownImports();
+    if (version !== this.selectionVersion) return { ok: false, cancelled: true };
     const withMessages = picked.conversations.filter((conversation) => conversation.messages.length > 0);
+    this.selected = { ids: new Set(withMessages.map(({ id }) => id)), reread: picked.reread };
     return {
       ok: true,
       fileName: picked.fileName,
@@ -155,10 +176,18 @@ export class ChatImportService implements ImportBridge {
   }
 
   private async importConversation(conversationId: string): Promise<ImportReply> {
-    const conversation = this.exported.get(conversationId);
-    if (conversation === undefined || conversation.messages.length === 0) return { ok: false, reason: 'That conversation is not in the chosen export. Choose the export file again.' };
+    const selection = this.selected;
+    if (selection === undefined || !selection.ids.has(conversationId)) {
+      return { ok: false, reason: 'That conversation is not in the chosen export. Choose the export file again.' };
+    }
     const origin: ImportOrigin = { source: 'claude-ai', id: conversationId };
     if (isKnown(await this.deps.controller.knownImports(), origin)) return { ok: false, reason: 'This conversation already lives in the village.' };
+    if (this.selected !== selection) return { ok: false, reason: 'The export selection was closed.' };
+    const read = await selection.reread();
+    if (this.selected !== selection) return { ok: false, reason: 'The export selection was closed.' };
+    if (!read.ok) return read;
+    const conversation = read.conversations.find(({ id }) => id === conversationId);
+    if (conversation === undefined || conversation.messages.length === 0) return { ok: false, reason: 'That conversation is not in the chosen export. Choose the export file again.' };
     const added = await this.deps.addVillager();
     if (!added.ok) return added;
     const view = await this.deps.controller.moveInImported(added.villagerId, {

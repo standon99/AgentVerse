@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { CredentialStatus } from '@agentverse/protocol';
+import type { CredentialStatus, KeyProvider } from '@agentverse/protocol';
 import type { CredentialManager } from '../core/ports.js';
 
 /**
@@ -19,49 +19,73 @@ export interface Encryptor {
   decrypt(cipher: Uint8Array): Promise<{ readonly plainText: string; readonly shouldReEncrypt: boolean }>;
 }
 
-/** Credential manager plus the one read path, which only the agent runtime wiring receives. */
+/** Credential manager plus the one read path, which only the main process receives. */
 export interface SecretStore extends CredentialManager {
-  getApiKey(): Promise<string | undefined>;
+  getApiKey(provider: KeyProvider): Promise<string | undefined>;
 }
 
 /**
- * Keeps the API key encrypted in a single file. Refuses to store anything when encryption is
+ * Keeps each API key encrypted in its own file. Refuses to store anything when encryption is
  * unavailable, rather than falling back to plain text. Never logs the key.
  */
 export class EncryptedFileSecretStore implements SecretStore {
   constructor(
     private readonly encryptor: Encryptor,
-    private readonly filePath: string,
+    private readonly files: Readonly<Record<KeyProvider, string>>,
   ) {}
 
   async status(): Promise<CredentialStatus> {
     const encryptionAvailable = await this.encryptor.isAvailable();
-    return { encryptionAvailable, hasApiKey: encryptionAvailable && (await this.readCipher()) !== undefined };
+    return this.flags(encryptionAvailable, encryptionAvailable);
   }
 
-  async save(key: string): Promise<CredentialStatus> {
+  private async flags(encryptionAvailable: boolean, checkFiles: boolean): Promise<CredentialStatus> {
+    const [anthropicFile, openaiFile] = await Promise.all([this.readCipher('anthropic'), this.readCipher('openai')]);
+    const anthropic = checkFiles && anthropicFile !== undefined;
+    const openai = checkFiles && openaiFile !== undefined;
+    return { encryptionAvailable, anthropic, openai };
+  }
+
+  private pending: Promise<unknown> = Promise.resolve();
+
+  private serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.pending.then(operation);
+    this.pending = result.catch(() => {});
+    return result;
+  }
+
+  save(provider: KeyProvider, key: string): Promise<CredentialStatus> {
+    return this.serialize(() => this.saveKey(provider, key));
+  }
+
+  private async saveKey(provider: KeyProvider, key: string): Promise<CredentialStatus> {
     if (key.length === 0 || !(await this.encryptor.isAvailable())) {
       return this.status();
     }
-    let cipher: Uint8Array;
     try {
-      cipher = await this.encryptor.encrypt(key);
+      const cipher = await this.encryptor.encrypt(key);
+      await this.writeCipher(provider, cipher);
     } catch {
       // The system refused (on macOS, the user denied access to the Keychain). Nothing is stored and
       // whatever was there before stays; the error is not logged because it could carry the secret.
-      return { encryptionAvailable: false, hasApiKey: (await this.readCipher()) !== undefined };
+      return this.flags(false, true);
     }
-    await this.writeCipher(cipher);
     return this.status();
   }
 
-  async clear(): Promise<CredentialStatus> {
-    await rm(this.filePath, { force: true });
-    return this.status();
+  clear(provider: KeyProvider): Promise<CredentialStatus> {
+    return this.serialize(async () => {
+      if (await this.encryptor.isAvailable()) await rm(this.files[provider], { force: true });
+      return this.status();
+    });
   }
 
-  async getApiKey(): Promise<string | undefined> {
-    const cipher = await this.readCipher();
+  getApiKey(provider: KeyProvider): Promise<string | undefined> {
+    return this.serialize(() => this.readKey(provider));
+  }
+
+  private async readKey(provider: KeyProvider): Promise<string | undefined> {
+    const cipher = await this.readCipher(provider);
     if (!cipher || !(await this.encryptor.isAvailable())) {
       return undefined;
     }
@@ -69,7 +93,7 @@ export class EncryptedFileSecretStore implements SecretStore {
       const { plainText, shouldReEncrypt } = await this.encryptor.decrypt(cipher);
       if (shouldReEncrypt) {
         // The OS rotated its key; store under the new one so future reads keep working.
-        await this.writeCipher(await this.encryptor.encrypt(plainText));
+        await this.writeCipher(provider, await this.encryptor.encrypt(plainText));
       }
       return plainText;
     } catch {
@@ -79,20 +103,21 @@ export class EncryptedFileSecretStore implements SecretStore {
     }
   }
 
-  private async readCipher(): Promise<Uint8Array | undefined> {
+  private async readCipher(provider: KeyProvider): Promise<Uint8Array | undefined> {
     try {
-      const data = await readFile(this.filePath);
+      const data = await readFile(this.files[provider]);
       return data.length > 0 ? data : undefined;
     } catch {
       return undefined;
     }
   }
 
-  private async writeCipher(cipher: Uint8Array): Promise<void> {
-    await mkdir(dirname(this.filePath), { recursive: true });
-    const temporary = `${this.filePath}.tmp`;
+  private async writeCipher(provider: KeyProvider, cipher: Uint8Array): Promise<void> {
+    const filePath = this.files[provider];
+    await mkdir(dirname(filePath), { recursive: true });
+    const temporary = `${filePath}.tmp`;
     // Owner-only permissions where the OS supports them; ignored on Windows.
     await writeFile(temporary, cipher, { mode: 0o600 });
-    await rename(temporary, this.filePath);
+    await rename(temporary, filePath);
   }
 }

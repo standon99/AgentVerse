@@ -249,7 +249,7 @@ describe('dams on generated streams', () => {
   const crossing = [28, 29, 30].map((y) => ({ x: 10, y }));
 
   function buildCrossing(): World {
-    const world = World.generate({ seed: 3, mode: 'creative', villagerCount: 1, autonomy: { enabled: false } });
+    const world = World.generate({ seed: 3, width: 64, height: 40, mode: 'creative', villagerCount: 1, autonomy: { enabled: false } });
     const result = world.place({ placeable: 'dam', at: crossing[1]!, source: 'user' });
     expect(result).toMatchObject({ accepted: true, tiles: crossing });
     return world;
@@ -282,7 +282,7 @@ describe('dams on generated streams', () => {
   });
 
   it.each([1, 2, 3, 7, 42])('seed %i has a stone dam and a great dam that drains over its spillway', (seed) => {
-    const world = World.generate({ seed, villagerCount: 4, mode: 'creative' });
+    const world = World.generate({ seed, width: 64, height: 40, villagerCount: 4, mode: 'creative' });
     const spring = world.features().find((feature) => feature.kind === 'spring')!;
     const before = world.water!;
     const course: number[] = [];
@@ -424,6 +424,7 @@ it('chooses the shorter bank-to-bank axis on a pond and raises its inflow side',
 
 it('uses the pond planner when a director directs a villager to build a dam', () => {
   const world = pond();
+  world.setMode('survival');
   const at = { x: 3, y: 5 };
   const preview = world.previewPlacement({ placeable: 'dam', at, source: 'director' });
   if (!preview.ok) throw new Error(preview.reason);

@@ -21,6 +21,7 @@ export interface PlannedStep {
  * them. Every event carries the simulation time it happened at.
  */
 export type SimEvent =
+  | { readonly type: 'mapChanged'; readonly timeMs: number; readonly world: import('./world.js').World }
   | {
       readonly type: 'intentAccepted';
       readonly timeMs: number;

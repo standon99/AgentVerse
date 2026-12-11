@@ -57,6 +57,23 @@ describe('OpenAiCompatibleDirectorModel request', () => {
     expect(sent?.body['reasoning_effort']).toBe('none');
   });
 
+  it('uses hosted JSON mode with bearer auth and reports unknown-price usage', async () => {
+    const f = fakeFetch([completion(goodPlan)]);
+    const brain = new OpenAiCompatibleDirectorModel({
+      baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', openAi: true,
+      getApiKey: () => 'fake-key', fetch: f.fetch,
+    });
+    expect(await brain.plan(request)).toMatchObject({ ok: true, usage: { inputTokens: 2100, outputTokens: 90 } });
+    expect(brain.priceKey).toBe('openai:gpt-5-mini');
+    expect(f.sent[0]).toMatchObject({
+      url: 'https://api.openai.com/v1/chat/completions',
+      headers: { authorization: 'Bearer fake-key' },
+      body: { model: 'gpt-5-mini', stream: false, store: false, response_format: { type: 'json_object' } },
+    });
+    expect(f.sent[0]?.body).not.toHaveProperty('max_tokens');
+    expect(f.sent[0]?.body).not.toHaveProperty('temperature');
+  });
+
   it('turns thinking off the way each server expects', async () => {
     const body = (off: ThinkingOff): Record<string, unknown> => model(fakeFetch([]).fetch, off).buildBody(request, request.context);
     expect(body('chat_template_kwargs')['chat_template_kwargs']).toEqual({ enable_thinking: false });

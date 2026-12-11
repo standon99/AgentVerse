@@ -8,6 +8,7 @@ import { readManifest, type AssetManifest } from './manifest.js';
  */
 export class AssetLoader {
   private readonly images = new Map<string, Promise<HTMLImageElement>>();
+  private readonly parts = new Map<string, { image: Promise<HTMLImageElement>; users: number }>();
   private manifestPromise: Promise<AssetManifest> | undefined;
 
   /** @param base the URL the asset paths are relative to, normally `document.baseURI`. */
@@ -33,6 +34,19 @@ export class AssetLoader {
       this.images.set(path, pending);
     }
     return pending;
+  }
+
+  /** Shares decoded character parts only while a composition is using them. */
+  borrowPart(path: string): { image: Promise<HTMLImageElement>; release: () => void } {
+    const part = this.parts.get(path) ?? { image: this.loadImage(path), users: 0 };
+    this.parts.set(path, part);
+    part.users++;
+    return {
+      image: part.image,
+      release: () => {
+        if (--part.users === 0) this.parts.delete(path);
+      },
+    };
   }
 
   private async loadImage(path: string): Promise<HTMLImageElement> {

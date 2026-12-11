@@ -88,6 +88,7 @@ describe('swag bags', () => {
 
   it('keeps the materials a construction site still needs', () => {
     const base = village({ store: true });
+    base.setMode('survival');
     expect(base.place({ source: 'director', placeable: 'hut', at: { x: 10, y: 5 } })).toMatchObject({ accepted: true });
     const snapshot = base.snapshot();
     const world = World.restore({ ...snapshot, villagers: snapshot.villagers.map((v) => v.id === 'ada'

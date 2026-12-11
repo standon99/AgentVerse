@@ -1,3 +1,4 @@
+import { claudeModelIds } from '@agentverse/protocol';
 import Anthropic, {
   APIConnectionError,
   APIConnectionTimeoutError,
@@ -19,7 +20,7 @@ import type { ArtFailureKind, TextModel, TextReply, TextRequest } from './text-m
  * Picture quality matters more than cost when a user asks for a castle, so drawing defaults to the
  * strongest generally available model. The id is a setting; exact id, never date-suffixed.
  */
-export const DEFAULT_ART_MODEL = 'claude-opus-5-5';
+export const DEFAULT_ART_MODEL = claudeModelIds.opus;
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 

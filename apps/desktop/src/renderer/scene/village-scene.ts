@@ -648,7 +648,7 @@ export class VillageScene {
     const whole = Math.max(1, Math.ceil(zoom - WHOLE_EPSILON));
     if (Math.abs(zoom - whole) < WHOLE_EPSILON) {
       this.drawnViaTexture = false;
-      this.textureSprite.visible = false;
+      this.releaseTexture();
       this.world.scale.set(whole);
       this.world.position.set(this.camX, this.camY);
       return;
@@ -704,6 +704,13 @@ export class VillageScene {
     old?.destroy(true);
   }
 
+  private releaseTexture(): void {
+    this.textureSprite.visible = false;
+    this.textureSprite.texture = Texture.EMPTY;
+    this.texture?.destroy(true);
+    this.texture = undefined;
+  }
+
   /** Whether the ground under a screen point is water, for rain that rings on ponds. */
   private waterAtScreen(x: number, y: number): boolean {
     const tx = Math.floor((x - this.camX) / this.camZoom / TILE_PX);
@@ -716,7 +723,7 @@ export class VillageScene {
     this.editor.destroy();
     this.terrain.destroy();
     this.world.destroy({ children: true, texture: true, textureSource: true });
-    this.texture?.destroy(true);
+    this.releaseTexture();
     this.app.destroy(true, { children: true, texture: true, textureSource: true });
   }
 

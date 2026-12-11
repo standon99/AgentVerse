@@ -13,7 +13,9 @@ const idle: Scheduler = { schedule: () => () => undefined };
  * and ground can be changed by hand) unless they ask for survival, where placements are sites.
  */
 async function setup(mode: GameMode = 'creative'): Promise<{ service: WorldService; editor: EditorService; world: World; updates: WorldUpdate[] }> {
-  const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000, newSeed: () => 3, reportError: () => undefined, log: () => undefined });
+  const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000, newSeed: () => 3, reportError: () => undefined, log: () => undefined,
+    prepare: () => World.generate({ seed: 3, width: 64, height: 40 }),
+  });
   await service.start();
   service.world.setMode(mode);
   const editor = new EditorService(service);
@@ -119,7 +121,7 @@ describe('placing', () => {
     expect(ok).toMatchObject({ ok: true, cost: {}, workSeconds: 0, summary: expect.stringMatching(/appears at once[.]$/) as unknown as string });
   });
 
-  it('in survival makes a construction site for villagers to build; creative can finish it on request', async () => {
+  it('in survival makes a construction site for villagers to build; switching to creative finishes it at once', async () => {
     const { editor, world } = await setup('survival');
     const at = freeSpot(world, 2, 2);
     const reply = editor.place({ placeable: 'hut', at });
@@ -131,7 +133,7 @@ describe('placing', () => {
     expect(editor.finishNow(placementId)).toMatchObject({ ok: false, reason: expect.stringMatching(/switch to Creative/) as unknown as string });
     expect(world.sites()).toHaveLength(1);
     world.setMode('creative');
-    expect(editor.finishNow(placementId)).toMatchObject({ ok: true });
+    expect(world.sites()).toHaveLength(0);
     expect(world.map.featureAt(at.x, at.y)?.kind).toBe('hut');
     expect(editor.finishNow()).toEqual({ ok: false, reason: 'There is nothing being built.' });
   });

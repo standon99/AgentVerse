@@ -1,3 +1,4 @@
+import { claudeModelIds } from '@agentverse/protocol';
 import { addUsage, NO_USAGE, totalTokens, type TokenUsage } from '../plan.js';
 
 /** US dollars per million tokens. */
@@ -25,7 +26,7 @@ export const DEFAULT_PRICES: PriceTable = {
   checked: '2026-12-05',
   source: 'Anthropic model reference bundled with the claude-api skill (Claude Haiku 5.5: $0.10 in / $0.50 out per MTok)',
   prices: {
-    'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+    [claudeModelIds.haiku]: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
     local: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     scripted: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   },

@@ -41,11 +41,13 @@ describe('painting ground (the setGround edit)', () => {
     }
   });
 
-  it('refuses ground under a construction site', () => {
+  it('refuses ground under a site that Creative finished at the switch, as it does under a building', () => {
     const world = yard();
+    world.setMode('survival');
     const placed = world.place({ placeable: 'hut', at: { x: 6, y: 0 }, source: 'director' });
     expect(placed.accepted, placed.accepted ? '' : placed.reason).toBe(true);
-    expect(world.applyUserEdit({ type: 'setGround', x: 6, y: 0, ground: 'sand' })).toEqual({ ok: false, reason: 'the ground under a construction site cannot be repainted' });
+    world.setMode('creative');
+    expect(world.applyUserEdit({ type: 'setGround', x: 6, y: 0, ground: 'sand' })).toEqual({ ok: false, reason: 'the ground under a hut cannot be repainted' });
   });
 
   it('refuses ground under a road, even to paint it as road', () => {

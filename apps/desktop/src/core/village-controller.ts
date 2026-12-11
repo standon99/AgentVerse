@@ -1,3 +1,4 @@
+import type { KeyProvider } from '@agentverse/protocol';
 import {
   DEFAULT_CLAUDE_MODEL,
   type AgentEvent,
@@ -87,7 +88,7 @@ export interface ImportedVillager {
  */
 export class VillageController implements VillageBridge {
   private readonly views = new Map<VillagerId, VillagerView>();
-  private credentialStatus: CredentialStatus = { hasApiKey: false, encryptionAvailable: false };
+  private credentialStatus: CredentialStatus = { anthropic: false, openai: false, encryptionAvailable: false };
   /** Counts saves and clears, so a late answer to the launch-time status check cannot overwrite them. */
   private credentialChanges = 0;
   private readonly snapshotListeners = new Set<(snapshot: AppSnapshot) => void>();
@@ -246,16 +247,16 @@ export class VillageController implements VillageBridge {
     this.apply(villagerId, { source: 'user', action: { type: 'profile-patched', patch: sanitizePatch(patch) } });
   }
 
-  async setApiKey(key: string): Promise<CredentialStatus> {
+  async setApiKey(provider: KeyProvider, key: string): Promise<CredentialStatus> {
     this.credentialChanges++;
-    this.credentialStatus = await this.deps.credentials.save(key.trim());
+    this.credentialStatus = await this.deps.credentials.save(provider, key.trim());
     this.emitSnapshot();
     return this.credentialStatus;
   }
 
-  async clearApiKey(): Promise<CredentialStatus> {
+  async clearApiKey(provider: KeyProvider): Promise<CredentialStatus> {
     this.credentialChanges++;
-    this.credentialStatus = await this.deps.credentials.clear();
+    this.credentialStatus = await this.deps.credentials.clear(provider);
     this.emitSnapshot();
     return this.credentialStatus;
   }

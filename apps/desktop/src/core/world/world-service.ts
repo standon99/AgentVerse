@@ -57,6 +57,8 @@ export interface WorldServiceDeps {
   readonly prepare?: (world: World) => World;
   readonly log: (message: string) => void;
   readonly options?: Partial<WorldServiceOptions>;
+  /** Tells the owner where a failed save was preserved. */
+  readonly recoveryNotice?: (message: string) => void;
 }
 
 /** Someone who lives in the world, as the rest of the core needs to know them. */
@@ -79,6 +81,8 @@ const CANDIDATES_TRIED = 4;
  */
 export class WorldService {
   private worldValue: World | undefined;
+  private unsubscribeWorld: (() => void) | undefined;
+  private currentMapIdValue: string | undefined;
   private centre: Point = { x: 0, y: 0 };
   private readonly options: WorldServiceOptions;
   private readonly listeners = new Set<(update: WorldUpdate) => void>();
@@ -118,13 +122,13 @@ export class WorldService {
     this.lastResources = worldResourceCounts(world);
     this.lastStatuses = world.siteStatuses();
     this.centre = world.snapshot().start;
-    world.on((event) => this.handleSimEvent(event));
+    this.unsubscribeWorld = world.on((event) => this.handleSimEvent(event));
     this.running = true;
     this.lastTickAt = this.deps.now();
     this.lastSavedAt = this.lastTickAt;
     if (!restored) {
       // A new world is written at once, so a crash in the first minute does not lose it.
-      this.save();
+      void this.save();
     }
     this.armTick(0);
   }
@@ -135,7 +139,7 @@ export class WorldService {
     this.cancelTick?.();
     this.cancelTick = undefined;
     if (this.worldValue) {
-      this.save();
+      void this.save();
     }
     await this.saveQueue;
   }
@@ -341,7 +345,7 @@ export class WorldService {
     const result = this.world.applyUserEdit({ type: 'setTimeOfDay', choice });
     if (!result.ok) return { ok: false, reason: capitalise(result.reason) };
     this.flushSoon();
-    this.save();
+    void this.save();
     return { ok: true, summary: choice === 'automatic' ? 'The day passes by itself again.' : `Time is held at ${choice}.` };
   }
 
@@ -350,7 +354,7 @@ export class WorldService {
     if (this.world.mode !== mode) {
       this.world.setMode(mode);
       this.flushSoon();
-      this.save();
+      void this.save();
     }
     return { ok: true, summary: mode === 'survival' ? 'Survival: villagers build with the wood and stone they gather.' : 'Creative: everything is placed at once and free.' };
   }
@@ -436,23 +440,43 @@ export class WorldService {
     }
   }
 
+  /** The library entry most recently loaded, if it still exists. */
+  get currentMapId(): string | undefined {
+    return this.currentMapIdValue;
+  }
+
+  /** Generates an unbuilt environment with the current theme. */
+  randomMap(seed?: string): ReturnType<World['snapshotMap']> {
+    const numeric = seed !== undefined && /^(0|[1-9][0-9]*)$/.test(seed) ? Number(seed) : undefined;
+    return World.generate({
+      seed: numeric !== undefined && Number.isSafeInteger(numeric) && numeric <= 0xffffffff
+        ? numeric : seed ?? this.deps.newSeed(),
+      theme: this.world.theme, mode: this.world.mode, villagerCount: 0,
+    }).snapshotMap();
+  }
+
+  /** Installs a prepared map and queues the live save. */
+  async replaceMap(replacement: World, id?: string): Promise<void> {
+    this.currentMapIdValue = id;
+    this.world.announceMapChange(replacement);
+    if (!await this.save()) throw new Error('The map changed, but the live town could not be saved to disk.');
+  }
+
   private async restore(): Promise<World | undefined> {
-    let saved: unknown;
     try {
-      saved = await this.deps.store.load();
-    } catch (error) {
-      this.deps.reportError('Could not read the saved world; starting a new one', error);
-      return undefined;
-    }
-    if (saved === undefined) {
-      return undefined;
-    }
-    try {
-      const world = World.restore(saved);
+      const saved = await this.deps.store.load();
+      if (saved === undefined) return undefined;
+      const restored = World.restore(saved);
+      const world = restored.growMap();
+      if (world !== restored || restored.restoreReport().length > 0) this.deps.store.keepOriginal?.();
+      const id = (saved as { currentMapId?: unknown }).currentMapId;
+      this.currentMapIdValue = typeof id === 'string' ? id : undefined;
       this.deps.log(`World restored (seed ${String(world.seed)}, ${world.villagers().length} villagers).`);
       return world;
     } catch (error) {
-      this.deps.reportError('The saved world could not be restored; starting a new one', error);
+      this.deps.reportError('The saved world could not be opened', error);
+      const aside = await this.deps.store.setAside?.();
+      if (aside) this.deps.recoveryNotice?.(`The old town could not be opened and was kept at ${aside}.`);
       return undefined;
     }
   }
@@ -466,6 +490,20 @@ export class WorldService {
   }
 
   private handleSimEvent(event: SimEvent): void {
+    if (event.type === 'mapChanged') {
+      this.unsubscribeWorld?.();
+      this.worldValue = event.world;
+      this.unsubscribeWorld = event.world.on((next) => this.handleSimEvent(next));
+      this.centre = event.world.snapshot().start;
+      this.pending = [];
+      this.pickedFrom.clear();
+      this.animalPickedFrom.clear();
+      this.lastCargo.clear();
+      this.lastResources = worldResourceCounts(event.world);
+      this.lastStatuses = event.world.siteStatuses();
+      const update: WorldUpdate = { timeMs: event.timeMs, replacement: this.view(), changes: [] };
+      for (const listener of this.listeners) listener(update);
+    }
     if (event.type === 'villagerRemoved') this.lastCargo.delete(event.villagerId);
     this.pending.push(...translateEvent(event, (id) => this.villagerById(id), (id) => this.world.map.featureById(id), (id) => this.animalById(id)));
     for (const listener of this.simListeners) {
@@ -496,7 +534,7 @@ export class WorldService {
     this.flush(now);
     if (now - this.lastSavedAt >= this.options.saveEveryMs) {
       this.lastSavedAt = now;
-      this.save();
+      void this.save();
     }
     this.armTick(this.visible ? this.options.visibleTickMs : this.options.hiddenTickMs);
   }
@@ -524,23 +562,29 @@ export class WorldService {
     }
   }
 
-  private save(): void {
+  private async save(): Promise<boolean> {
     let snapshot: unknown;
     try {
-      snapshot = this.world.snapshot();
+      snapshot = { ...this.world.snapshot(), currentMapId: this.currentMapIdValue };
     } catch (error) {
       this.deps.reportError('Could not take a snapshot of the world', error);
-      return;
+      return false;
     }
-    this.saveQueue = this.saveQueue
+    const written = this.saveQueue
       .then(() => this.deps.store.save(snapshot))
       .then(() => {
         if (!this.savedOnce) {
           this.savedOnce = true;
           this.deps.log('World snapshot saved.');
         }
+        return true;
       })
-      .catch((error: unknown) => this.deps.reportError('Could not save the world', error));
+      .catch((error: unknown) => {
+        this.deps.reportError('Could not save the world', error);
+        return false;
+      });
+    this.saveQueue = written.then(() => undefined);
+    return written;
   }
 
   private animalById(id: string): WorldAnimal | undefined {

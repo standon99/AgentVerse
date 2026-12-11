@@ -1,10 +1,11 @@
+import { claudeModelIds } from './models.js';
 import type { ImportOrigin } from './chat-import.js';
 import type { SharedContextNote } from './shared-context.js';
 
 export type VillagerId = string;
 
 /** Which agent implementation backs a villager. */
-export type ProviderId = 'simulated' | 'claude' | 'local';
+export type ProviderId = 'simulated' | 'claude' | 'local' | 'openai';
 
 /**
  * How much a villager may do without asking.
@@ -14,7 +15,8 @@ export type ProviderId = 'simulated' | 'claude' | 'local';
  */
 export type TrustLevel = 'ask-always' | 'ask-risky' | 'free-rein';
 
-export const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
+/** Default Claude model for a villager. */
+export const DEFAULT_CLAUDE_MODEL = claudeModelIds.opus;
 
 /**
  * How a villager looks. Names one of the asset manifest's preset looks ("knight", "farmer"); the

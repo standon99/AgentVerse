@@ -1,5 +1,7 @@
+import type { KeyProvider, ModelList, ModelListRequest } from './models.js';
 import type { ImportBridge } from './chat-import.js';
 import type { LibraryBridge } from './library.js';
+import type { MapsBridge } from './maps.js';
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
@@ -7,8 +9,10 @@ import type { ShareContextReply } from './shared-context.js';
 import type { VillagerId, VillagerProfile } from './villager.js';
 import type { AnimalDropReply, DropReply, GameMode, PickUpReply, TilePoint, TimeOfDayChoice, WeatherChoice, WorldIntentReply, WorldIntentRequest, WorldUpdate, WorldView } from './world.js';
 
+/** Secure storage availability and which provider keys are stored. */
 export interface CredentialStatus {
-  readonly hasApiKey: boolean;
+  readonly anthropic: boolean;
+  readonly openai: boolean;
   /** False when the operating system offers no secure storage; the key is then refused, not stored in plain text. */
   readonly encryptionAvailable: boolean;
 }
@@ -57,9 +61,17 @@ export interface SubagentView {
 /** How many activity lines a subagent keeps. */
 export const SUBAGENT_ACTIVITY_LINES = 5;
 
+/** The original single-key status shape accepted by snapshot readers. */
+interface LegacyCredentialStatus {
+  readonly hasApiKey: boolean;
+  readonly anthropic?: never;
+  readonly openai?: never;
+  readonly encryptionAvailable: boolean;
+}
+
 export interface AppSnapshot {
   readonly villagers: readonly VillagerView[];
-  readonly credentials: CredentialStatus;
+  readonly credentials: CredentialStatus | LegacyCredentialStatus;
 }
 
 export type VillagerPatch = Partial<Pick<VillagerProfile, 'name' | 'providerId' | 'model' | 'local' | 'trust' | 'look' | 'sharesLibrary'>> & {
@@ -91,8 +103,8 @@ export interface VillageBridge {
   /** Throws away the shared context a villager is holding. */
   discardContext(villagerId: VillagerId): Promise<void>;
   /** The key goes straight to secure storage in the main process and is never returned. */
-  setApiKey(key: string): Promise<CredentialStatus>;
-  clearApiKey(): Promise<CredentialStatus>;
+  setApiKey(provider: KeyProvider, key: string): Promise<CredentialStatus>;
+  clearApiKey(provider: KeyProvider): Promise<CredentialStatus>;
   /** Raw agent events, for streaming text into bubbles. Returns an unsubscribe function. */
   onAgentEvent(listener: AgentEventListener): () => void;
   /** Pushed whenever app state changes. Returns an unsubscribe function. */
@@ -160,6 +172,8 @@ export interface PerformanceBridge {
 export interface HostUsageSample {
   readonly cpuPercent: number | null;
   readonly memoryMb: number | null;
+  /** Claude Code programs for which the host has no memory reading. */
+  readonly unmeasuredClaude?: number;
   readonly gpuPercent: number | null;
   readonly gpuKnown: boolean;
 }
@@ -191,7 +205,10 @@ export interface RegisterBridge {
 }
 
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge, LibraryBridge {}
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge, LibraryBridge, MapsBridge {
+  /** Lists models through the host process. */
+  listModels(request: ModelListRequest): Promise<ModelList>;
+}
 
 /** IPC channel names shared by the main process and the preload script. */
 export const IPC = {
@@ -211,6 +228,7 @@ export const IPC = {
   discardContext: 'village:discard-context',
   setApiKey: 'village:set-api-key',
   clearApiKey: 'village:clear-api-key',
+  listModels: 'village:list-models',
   getWorld: 'village:get-world',
   submitIntent: 'village:submit-intent',
   cancelTask: 'village:cancel-task',
@@ -242,11 +260,14 @@ export const IPC = {
   addVillager: 'village:add-villager',
   removeVillager: 'village:remove-villager',
   listClaudeCodeSessions: 'village:list-claude-code-sessions',
+  clearClaudeExport: 'village:clear-claude-export',
   pickClaudeExport: 'village:pick-claude-export',
   importChat: 'village:import-chat',
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',
+  getMaps: 'village:get-maps',
+  mapCommand: 'village:map-command',
   directorUpdate: 'village:director-update',
   placeablesChanged: 'village:placeables-changed',
   // The village library.

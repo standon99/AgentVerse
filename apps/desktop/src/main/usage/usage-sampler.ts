@@ -5,6 +5,7 @@ export const USAGE_POLL_MS = 3000;
 export interface UsageRead {
   readonly cpuPercent: number | null;
   readonly memoryMb: number | null;
+  readonly unmeasuredClaude?: number | undefined;
 }
 
 export interface UsageSamplerDeps {
@@ -12,7 +13,7 @@ export interface UsageSamplerDeps {
   readonly every: (ms: number, fn: () => void) => () => void;
   readonly intervalMs?: number;
   /** One reading of CPU and memory. The first call after `start` is discarded to prime the counter. */
-  read(): UsageRead;
+  read(): UsageRead | Promise<UsageRead>;
   readonly gpu: {
     start(onReading: (percent: number | null) => void): void;
     stop(): void;
@@ -38,20 +39,30 @@ export function createUsageSampler(deps: UsageSamplerDeps): UsageSampler {
   let gpuKnown = false;
   let gpuPercent: number | null = null;
 
-  const emit = (): void => {
-    if (!listener) return;
-    let reading: UsageRead;
-    try {
-      reading = deps.read();
-    } catch {
-      reading = { cpuPercent: null, memoryMb: null };
-    }
-    listener({
+  let generation = 0;
+  const unavailable = { cpuPercent: null, memoryMb: null };
+
+  const deliver = (reading: UsageRead, version: number): void => {
+    if (version !== generation) return;
+    listener?.({
       cpuPercent: reading.cpuPercent,
       memoryMb: reading.memoryMb,
+      ...(reading.unmeasuredClaude ? { unmeasuredClaude: reading.unmeasuredClaude } : {}),
       gpuPercent: gpuKnown ? gpuPercent : null,
       gpuKnown,
     });
+  };
+
+  const emit = (): void => {
+    if (!listener) return;
+    const version = ++generation;
+    try {
+      const reading = deps.read();
+      if (reading instanceof Promise) void reading.then((value) => deliver(value, version), () => deliver(unavailable, version));
+      else deliver(reading, version);
+    } catch {
+      deliver(unavailable, version);
+    }
   };
 
   return {
@@ -62,7 +73,8 @@ export function createUsageSampler(deps: UsageSamplerDeps): UsageSampler {
       gpuKnown = false;
       gpuPercent = null;
       try {
-        deps.read();
+        const prime = deps.read();
+        if (prime instanceof Promise) void prime.catch(() => {});
       } catch {
         // The next tick reports nulls. Priming must not throw into the caller.
       }
@@ -75,6 +87,7 @@ export function createUsageSampler(deps: UsageSamplerDeps): UsageSampler {
     },
     stop() {
       running = false;
+      generation++;
       listener = undefined;
       cancel?.();
       cancel = undefined;

@@ -3,8 +3,12 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ipcMain } from 'electron';
-import { createAgentRuntime, LocalAgentProvider } from '@agentverse/agents';
+import { app, ipcMain } from 'electron';
+import { readFile, writeFile } from 'node:fs/promises';
+import { DiskMapLibrary } from './disk-map-library.js';
+import { WorldDocumentStore, writeJsonAtomically } from './world-document-store.js';
+import { MapLibrary, type MapFiles } from '../core/world/map-library.js';
+import { createAgentRuntime, LocalAgentProvider, OpenAiAgentProvider } from '@agentverse/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
 import { DirectorService } from '../core/director/director-service.js';
 import { LibraryService } from '../core/library/library-service.js';
@@ -20,6 +24,7 @@ import { nodeAppFileWriter, nodeReadOnlyFiles } from './chat-import/read-only-fi
 import { findUnpackedClaudeExecutable } from './claude-executable.js';
 import { DiskWorkspaceProvisioner } from './disk-workspace-provisioner.js';
 import { ElectronSafeStorageEncryptor } from './electron-encryptor.js';
+import { ModelCatalogue } from './model-catalogue.js';
 import { IpcRouter } from './ipc-router.js';
 import { performanceMachine } from './performance-machine.js';
 import { createElectronUsageSampler } from './usage/electron-usage.js';
@@ -56,11 +61,16 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
 
   const secrets = new EncryptedFileSecretStore(
     new ElectronSafeStorageEncryptor(options.platform),
-    join(options.userDataDir, 'credentials', 'anthropic-api-key.bin'),
+    {
+      anthropic: join(options.userDataDir, 'credentials', 'anthropic-api-key.bin'),
+      openai: join(options.userDataDir, 'credentials', 'openai-api-key.bin'),
+    },
   );
-  // The only read path for the key. It goes to the agent runtime and the director's cloud brain,
-  // which both read it per request, and nowhere else.
-  const getApiKey = (): Promise<string | undefined> => secrets.getApiKey();
+  // The only read path for the keys. Agent turns, the director and model listing read them
+  // in the main process, per request.
+  const getApiKey = (): Promise<string | undefined> => secrets.getApiKey('anthropic');
+  const getOpenAiKey = (): Promise<string | undefined> => secrets.getApiKey('openai');
+  const models = new ModelCatalogue((provider) => secrets.getApiKey(provider));
 
   // Unpackaged, the SDK finds Claude Code itself; packaged, it has to be told (see below).
   const claudeExecutablePath = options.packaged ? packagedClaudeExecutable(options.platform, reportError) : undefined;
@@ -83,12 +93,28 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
   }, [new LocalAgentProvider({
     fetch: globalThis.fetch,
     storeFor: (id) => document(join('villagers', safeSegment(id), 'local-conversation.json')),
+  }), new OpenAiAgentProvider({
+    fetch: globalThis.fetch,
+    getApiKey: getOpenAiKey,
+    storeFor: (id) => document(join('villagers', safeSegment(id), 'openai-conversation.json')),
   })]);
 
   const controller = new VillageController({
     store: new JsonFileVillageStore(options.userDataDir),
     runtime,
-    credentials: secrets,
+    credentials: {
+      status: () => secrets.status(),
+      save: async (provider, key) => {
+        const status = await secrets.save(provider, key);
+        models.invalidate(provider);
+        return status;
+      },
+      clear: async (provider) => {
+        const status = await secrets.clear(provider);
+        models.invalidate(provider);
+        return status;
+      },
+    },
     workspaces: new DiskWorkspaceProvisioner(options.userDataDir),
     clock: systemClock,
     newId: () => randomUUID(),
@@ -96,8 +122,10 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     library,
   });
 
+  let recoveryNotice: string | undefined;
   const world = new WorldService({
-    store: document('world.json'),
+    store: new WorldDocumentStore(join(options.userDataDir, 'world.json'), app.getVersion()),
+    recoveryNotice: (message) => { recoveryNotice = message; },
     scheduler: timerScheduler,
     now: () => Date.now(),
     newSeed: () => randomInt(1, 2 ** 31 - 1),
@@ -107,7 +135,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
 
   const director = new DirectorService({
     store: document('director.json'),
-    brains: new StandardBrainFactory(getApiKey),
+    brains: new StandardBrainFactory(getApiKey, getOpenAiKey),
     now: () => Date.now(),
     scheduler: timerScheduler,
     reportError,
@@ -132,22 +160,43 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     refuseInside: [userClaudeConfig],
   });
 
-  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library });
+  const mapFilters = [{ name: 'AgentVerse map', extensions: ['json'] }];
+  const extension = '.agentverse-map.json';
+  const mapFiles: MapFiles = {
+    async open() {
+      const file = await window.chooseFile('Import an AgentVerse map', mapFilters);
+      return file === undefined ? undefined : readFile(file, 'utf8');
+    },
+    async save(name, text) {
+      const safeName = name.replace(/[^\p{L}\p{N} _-]/gu, '_').slice(0, 80);
+      const file = await window.chooseSaveFile('Export an AgentVerse map', 'Map - ' + safeName + extension, mapFilters);
+      if (!file) return false;
+      if (file.toLowerCase().endsWith(extension)) await writeJsonAtomically(file, JSON.parse(text));
+      else await writeFile(file.replace(/\.json$/i, '') + extension, text, { encoding: 'utf8', flag: 'wx' });
+      return true;
+    },
+  };
+  const maps = new MapLibrary(world, new DiskMapLibrary(join(options.userDataDir, 'maps'), reportError), mapFiles);
+  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library, maps });
 
-  const usage = createElectronUsageSampler(options.platform);
+  const usage = createElectronUsageSampler(options.platform, () => runtime.claudeProcessIds());
   const window = new VillageWindow({
     preloadPath: join(options.mainDir, '../preload/index.cjs'),
     rendererDir: join(options.mainDir, '../renderer'),
     iconPath: windowIconPath(options.mainDir, options.devServerUrl),
     devServerUrl: options.devServerUrl,
     onVisibilityChange: (visible) => core.setHostVisible(visible),
-    onClosed: () => usage.stop(),
+    onClosed: () => {
+      usage.stop();
+      void core.clearClaudeExport();
+    },
   });
 
-  const router = new IpcRouter(ipcMain, core, window, performanceMachine, usage);
+  const router = new IpcRouter(ipcMain, core, window, performanceMachine, usage, (request) => models.list(request));
   router.register();
   await core.start();
   window.open();
+  if (recoveryNotice) void window.showNotice(recoveryNotice).catch((error: unknown) => reportError('Could not show the world recovery notice', error));
 
   return {
     window,

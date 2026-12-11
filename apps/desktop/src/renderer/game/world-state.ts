@@ -271,6 +271,7 @@ export class WorldState {
 
   /** Applies one batch of changes from the core. */
   apply(update: WorldUpdate): void {
+    if (update.replacement) this.load(update.replacement);
     this.clock.sync(update.timeMs, this.localNow());
     const now = this.simNow();
     const tiles: TilePoint[] = [];

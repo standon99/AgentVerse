@@ -19,6 +19,9 @@ import { ActionDescriber, type ActionDescription } from './llm/action-describer.
 import { DigestBuilder } from './llm/digest.js';
 import { parseDirectorPlan } from './llm/director-plan.js';
 import { readSnapshot, SNAPSHOT_FORMAT, SNAPSHOT_VERSION, type WorldSnapshot } from './persistence/snapshot.js';
+import { mapData, validateTerrain, type MapData } from './persistence/map-data.js';
+import { prepareMap, wipedMap } from './persistence/map-change.js';
+import { DEFAULT_MAP_HEIGHT, DEFAULT_MAP_WIDTH, growMap } from './generation/grow-map.js';
 import { Pathfinder, WorldWalkability } from './villagers/pathfinder.js';
 import { TaskRunner } from './villagers/task-runner.js';
 import { NEED_DRIFT_PER_SECOND, NEED_IDS, Villager, type Task, type VillagerState, type VillagerView } from './villagers/villager.js';
@@ -183,6 +186,7 @@ interface WorldInit {
   readonly notes: readonly string[];
   readonly lastPhase?: DayPhase;
   readonly mapVersion?: number;
+  readonly expandedFrom?: WorldSnapshot['expandedFrom'];
   readonly weather?: WeatherState;
   readonly customKinds?: readonly CustomKindDefinition[];
   readonly placeableUsage?: Readonly<Record<string, PlaceableUsage>>;
@@ -213,6 +217,7 @@ export class World {
   private readonly planner: PlacementPlanner;
   private readonly restoreWarnings: readonly string[];
   private readonly grid: TileGrid;
+  private readonly expandedFrom: WorldSnapshot['expandedFrom'];
   private readonly extensions: WorldExtensions;
   private readonly bus = new EventBus<SimEvent>();
   private readonly rng: SeededRandom;
@@ -242,6 +247,7 @@ export class World {
     applyThemeToKinds(init.theme, this.kinds);
     this.catalog = new ActionCatalog(this.kinds, init.ext.actions, init.ext.rules);
     this.grid = init.grid;
+    this.expandedFrom = init.expandedFrom;
     this.ids = init.ids;
     this.extensions = init.ext;
     this.clock = init.clock;
@@ -250,7 +256,7 @@ export class World {
     this.treeTarget = init.treeTarget;
     this.rockTarget = init.rockTarget;
     this.notes = [...init.notes];
-    this.editor = new WorldEditor({ grid: this.grid, kinds: this.kinds, water: new WaterSystem(), bus: this.bus, clock: this.clock, rng: this.rng, ids: this.ids });
+    this.editor = new WorldEditor({ grid: this.grid, kinds: this.kinds, water: new WaterSystem(), bus: this.bus, clock: this.clock, rng: this.rng, ids: this.ids, expandedFrom: this.expandedFrom });
     // Old one-tile dams have no crest stored. Give each one before the first water pass.
     repairLegacyDams(this.grid, () => this.editor.previewWater(new Map()));
     // Water is derived from terrain, never stored; compute it before anything looks.
@@ -348,14 +354,49 @@ export class World {
     this.lastPhase = init.lastPhase ?? this.clock.phase;
   }
 
+  /** Copies the place without its villagers. */
+  snapshotMap(): MapData {
+    return mapData(this.snapshot());
+  }
+
+  /** Prepares a world with this map and the current villagers, ready to replace this world. */
+  prepareMap(raw: unknown, wiping = false): World {
+    return prepareMap(this, raw, wiping);
+  }
+
+  /** Takes a map, ending the old tasks and announcing the replacement to subscribers. */
+  takeMap(raw: unknown): World {
+    const replacement = this.prepareMap(raw);
+    this.announceMapChange(replacement);
+    return replacement;
+  }
+
+  /** Prepares a copy with built objects and made ground removed. */
+  prepareWipe(): World {
+    return this.prepareMap(wipedMap(this), true);
+  }
+
+  /** Ends tasks on the departing map before a prepared replacement is published. */
+  announceMapChange(replacement: World): void {
+    for (const villager of this.villagerMap.values()) this.cancelTask(villager.id, 'user');
+    this.bus.emit({ type: 'mapChanged', timeMs: this.timeMs, world: replacement });
+  }
+
+  /** Extends a restored town when it is smaller than the current default. */
+  growMap(): World {
+    if (this.map.width >= DEFAULT_MAP_WIDTH && this.map.height >= DEFAULT_MAP_HEIGHT) return this;
+    const expanded = growMap(this.snapshot(), this.map, this.kinds);
+    return this.fork(expanded);
+  }
+
   /** Generates a new world from a seed and a theme. */
   static generate(options: WorldOptions): World {
     const theme = options.theme ?? WILD_MEADOW;
     const kinds = options.kinds ?? createDefaultKinds();
     const count = options.villagerCount ?? 8;
     const generated = new WorldGenerator().generate({
-      width: options.width ?? 64,
-      height: options.height ?? 40,
+      width: options.width ?? DEFAULT_MAP_WIDTH,
+      height: options.height ?? DEFAULT_MAP_HEIGHT,
       seed: options.seed,
       theme,
       kinds,
@@ -423,6 +464,7 @@ export class World {
   /** Continues a world from `snapshot()`. Extensions must match those the world was made with. */
   static restore(raw: unknown, ext: WorldExtensions = {}): World {
     const s = readSnapshot(raw);
+    validateTerrain(s);
     const kinds = ext.kinds ?? createDefaultKinds();
     const warnings: string[] = [];
     const customIds = new Set<string>();
@@ -479,13 +521,19 @@ export class World {
     // Village setup can reserve stock while the old storehouses are gone.
     const storeIds = new Set(grid.allFeatures().filter((f) => f.site === undefined && kinds.features.get(f.kind)?.tags.includes('store') === true).map((f) => f.id));
     const stock = Object.fromEntries(Object.entries(s.stock).filter(([id]) => storeIds.has(id) || id === RESERVED_STOCK));
+    const ids = { ...s.ids };
+    const featureNumber = highestNumber([...s.features.map(({ id }) => id),
+      ...s.villagers.flatMap(({ cart }) => cart ? [cart.id] : [])], 'f');
+    const animalNumber = highestNumber(animals.map(({ id }) => id), 'a');
+    if (featureNumber > (ids['f'] ?? 0)) ids['f'] = featureNumber;
+    if (animalNumber > (ids['a'] ?? 0)) ids['a'] = animalNumber;
     const rng = new SeededRandom(0);
     rng.state = s.rngState;
-    return new World({
+    const restored = new World({
       seed: s.seed,
       theme: s.theme,
       grid,
-      ids: new IdSource(s.ids),
+      ids: new IdSource(ids),
       clock: new SimClock({ dayLengthMs: s.clock.dayLengthMs, startHour: s.clock.startHour }, s.clock.timeMs, s.clock),
       rng,
       zones: s.zones,
@@ -500,6 +548,7 @@ export class World {
       notes: s.notes,
       lastPhase: s.lastPhase,
       mapVersion: s.mapVersion,
+      expandedFrom: s.expandedFrom,
       weather: s.weather,
       customKinds,
       placeableUsage: s.placeableUsage,
@@ -508,11 +557,15 @@ export class World {
       mode: isGameMode(s.mode) ? s.mode : 'creative',
       ext: { ...ext, kinds },
     });
+    // Nothing is left under construction in a creative world, whatever the save held.
+    if (restored.modeValue === 'creative') restored.completeConstructionNow();
+    return restored;
   }
 
   /** Copies a world for deterministic setup, retaining its code-supplied extensions. */
   fork(snapshot: WorldSnapshot = this.snapshot()): World {
-    const kinds = { ...this.kinds, features: new Registry('feature', this.kinds.features.all()) };
+    const customs = new Set(this.customKinds().map(({ id }) => id));
+    const kinds = { ...this.kinds, features: new Registry('feature', this.kinds.features.all().filter(({ id }) => !customs.has(id))) };
     return World.restore(snapshot, { ...this.extensions, kinds });
   }
 
@@ -656,12 +709,16 @@ export class World {
     // In creative the user's placements stand at once and cost nothing; the director's always make sites.
     const immediate = request.source === 'user' && this.modeValue === 'creative';
     const { placementId, siteIds } = this.construction.commit(plan, request.source, immediate);
+    // The director's sites are finished at once too, once the placement is announced (below).
+    const directorBuiltAtOnce = request.source === 'director' && this.modeValue === 'creative' && siteIds.length > 0;
 
-    const cost = immediate ? {} : plan.cost;
-    const planSummary = immediate ? plan.summary.replace(/; needs .*$/, '; appears at once') : plan.summary;
+    const cost = immediate || directorBuiltAtOnce ? {} : plan.cost;
+    const planSummary = immediate || directorBuiltAtOnce ? plan.summary.replace(/; needs .*$/, '; appears at once') : plan.summary;
     const summary = `${request.source === 'user' ? 'You' : 'The director'} placed ${planSummary}`;
     this.bus.emit({ type: 'placementAccepted', timeMs, placementId, placeable: plan.placeable, source: request.source, siteIds, tiles: plan.tiles, cost, summary });
     this.note(`${request.source === 'user' ? 'User' : 'Director'} placed ${this.placeables.get(plan.placeable)?.title.toLowerCase() ?? plan.placeable} at ${formatPoint(plan.tiles[0] ?? { x: 0, y: 0 })}`);
+    // The same completion path as a villager's last hammer blow, so its events fire the same way.
+    if (directorBuiltAtOnce) this.completeConstructionNow(placementId);
     this.displaceStranded();
     return { accepted: true, placementId, placeable: plan.placeable, siteIds, summary: planSummary, advice: plan.advice, tiles: plan.tiles, cost };
   }
@@ -683,6 +740,8 @@ export class World {
     }
     this.bus.emit({ type: 'gameModeChanged', timeMs: this.clock.timeMs, mode });
     this.note(`Switched to ${mode === 'survival' ? 'Survival' : 'Creative'}`);
+    // Whatever was still being built is finished the moment Creative begins.
+    if (mode === 'creative') this.completeConstructionNow();
   }
 
   /** Wood and stone the village has: in storehouses plus in villagers' arms, not what sites already hold. */
@@ -758,7 +817,7 @@ export class World {
     return count === 0 ? { ok: false, reason: 'There is nothing being built.' } : { ok: true, count };
   }
 
-  /** Completes open construction for world setup and fixtures, optionally limited to one placement. */
+  /** Completes open construction at once, by the path a villager's last delivery or hammer blow takes; optionally limited to one placement. Returns how many sites were finished. */
   completeConstructionNow(placementId?: string): number {
     const sites = this.construction.openSites().filter((f) => placementId === undefined || f.site?.placementId === placementId);
     for (const f of sites) {
@@ -1506,6 +1565,7 @@ export class World {
       ground: { palette, tiles },
       elevation: [...this.grid.elevationArray()],
       mapVersion: this.grid.version,
+      ...(this.expandedFrom === undefined ? {} : { expandedFrom: this.expandedFrom }),
       userTiles,
       features: this.grid.allFeatures().map(copyFeature),
       zones: this.protection.zones().map((z) => ({ ...z, rect: { ...z.rect } })),

@@ -5,6 +5,8 @@ import type { SeededRandom } from '../core/random.js';
 import type { SimEvent } from '../events.js';
 import { joinLoneDams } from '../building/dam-planner.js';
 import { GridWaterTerrain } from '../water/grid-water-terrain.js';
+import { expandedWater } from '../water/expanded-water.js';
+import type { WorldSnapshot } from '../persistence/snapshot.js';
 import { diffWater, type WaterChange, type WaterField, type WaterSystem } from '../water/water-system.js';
 import { drawVariant, takesVariant } from './feature-variant.js';
 import { footprintOf, type FeatureKind, type KindRegistries } from './kinds.js';
@@ -15,6 +17,7 @@ export interface WorldEditorDeps {
   readonly grid: TileGrid;
   readonly kinds: KindRegistries;
   readonly water: WaterSystem;
+  readonly expandedFrom?: WorldSnapshot['expandedFrom'];
   readonly bus: EventBus<SimEvent>;
   readonly clock: SimClock;
   readonly rng: SeededRandom;
@@ -182,7 +185,7 @@ export class WorldEditor {
 
   /** Recomputes all water from the terrain and reports the tiles whose depth changed, plus tiles that became a lake. */
   recomputeWater(): WaterChange[] {
-    const field = this.deps.water.compute(new GridWaterTerrain(this.deps.grid, this.deps.kinds.features));
+    const field = this.previewWater(new Map());
     const before = this.deps.grid.waterArray().slice();
     const wasStanding = this.lastStanding;
     this.lastField = field;
@@ -209,7 +212,15 @@ export class WorldEditor {
    * `raised` elevations where a dam is only being planned. Changes nothing.
    */
   previewWater(overrides: ReadonlyMap<number, string | null>, raised: ReadonlyMap<number, number> = new Map()): WaterField {
-    return this.deps.water.compute(new GridWaterTerrain(this.deps.grid, this.deps.kinds.features, overrides, raised));
+    const { grid, kinds, water, expandedFrom } = this.deps;
+    const terrain = new GridWaterTerrain(grid, kinds.features, overrides, raised);
+    if (expandedFrom === undefined) return water.compute(terrain);
+    const isNewLand = (index: number): boolean => index % grid.width >= expandedFrom.width
+      || Math.floor(index / grid.width) >= expandedFrom.height;
+    const edited = [...raised.keys(), ...overrides.keys()].some(isNewLand)
+      || grid.allFeatures().some((feature) => isNewLand(grid.index(feature.x, feature.y))
+        && (feature.dam?.holding || kinds.features.get(feature.kind)?.emitsWater));
+    return edited ? water.compute(terrain) : expandedWater(water, terrain, expandedFrom);
   }
 
   planDamExtension(feature: Feature, plan: DamSite, by: Placer): void {

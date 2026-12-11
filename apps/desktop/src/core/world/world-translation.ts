@@ -318,6 +318,7 @@ export function translateEvent(
     case 'siteCancelled':
     case 'customKindChanged':
     // What a storehouse holds is not drawn; the resource totals are compared after each tick instead.
+    case 'mapChanged':
     case 'stockChanged':
       return [];
   }

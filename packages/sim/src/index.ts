@@ -46,6 +46,9 @@ export { parseDirectorPlan } from './llm/director-plan.js';
 
 export { readSnapshot, SNAPSHOT_FORMAT, SNAPSHOT_VERSION, type WorldSnapshot } from './persistence/snapshot.js';
 
+/** Portable map data and its version. */
+export { readMapData, MAP_FORMAT, MAP_VERSION, type MapData } from './persistence/map-data.js';
+
 export { AsciiMap, DEFAULT_GLYPHS, type GlyphTable, type AsciiOptions } from './render/ascii-map.js';
 
 export { Pathfinder, WorldWalkability, DEEP_WATER, SHALLOW_WATER_COST, type Walkability } from './villagers/pathfinder.js';

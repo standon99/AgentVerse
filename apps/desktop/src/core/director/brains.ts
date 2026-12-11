@@ -1,4 +1,4 @@
-import type { DirectorBrain } from '@agentverse/protocol';
+import { DEFAULT_OPENAI_MODEL, OPENAI_BASE_URL, type DirectorBrain } from '@agentverse/protocol';
 import {
   AnthropicDirectorModel,
   DEFAULT_CLOUD_MODEL,
@@ -36,6 +36,8 @@ export function readBrain(value: unknown): DirectorBrain | undefined {
       const model = cleanModel(record['model']) ?? DEFAULT_CLOUD_MODEL;
       return { kind: 'cloud', model };
     }
+    case 'openai':
+      return { kind: 'openai', model: cleanModel(record['model']) ?? DEFAULT_OPENAI_MODEL };
     case 'local': {
       const model = cleanModel(record['model']);
       const baseUrl = cleanUrl(record['baseUrl']);
@@ -89,7 +91,10 @@ function safePort(baseUrl: string): string {
 /** The real brains: Claude with the stored key, or a local server. Used by the desktop app. */
 export class StandardBrainFactory implements DirectorBrainFactory {
   /** @param getApiKey the same read path the agent runtime uses; called per request, never cached. */
-  constructor(private readonly getApiKey: () => Promise<string | undefined>) {}
+  constructor(
+    private readonly getApiKey: () => Promise<string | undefined>,
+    private readonly getOpenAiKey: () => Promise<string | undefined> = async () => undefined,
+  ) {}
 
   create(brain: DirectorBrain): DirectorModel {
     switch (brain.kind) {
@@ -97,6 +102,8 @@ export class StandardBrainFactory implements DirectorBrainFactory {
         return new ScriptedDirectorModel();
       case 'cloud':
         return new AnthropicDirectorModel({ getApiKey: this.getApiKey, model: brain.model });
+      case 'openai':
+        return new OpenAiCompatibleDirectorModel({ baseUrl: OPENAI_BASE_URL, model: brain.model, openAi: true, getApiKey: this.getOpenAiKey });
       case 'local':
         return new OpenAiCompatibleDirectorModel({ baseUrl: brain.baseUrl, model: brain.model, thinkingOff: thinkingOffFor(brain.baseUrl) });
     }
@@ -112,8 +119,8 @@ export class PreviewBrainFactory implements DirectorBrainFactory {
     if (brain.kind === 'scripted') {
       return new ScriptedDirectorModel();
     }
-    const label = brain.kind === 'cloud' ? brain.model : `local ${brain.model}`;
-    return new UnavailableModel(label, `The browser preview cannot use ${brain.kind === 'cloud' ? 'Claude' : 'a local server'}. Run the desktop app, or switch to the scripted planner.`);
+    const label = brain.kind === 'local' ? `local ${brain.model}` : brain.model;
+    return new UnavailableModel(label, `The browser preview cannot use ${brain.kind === 'cloud' ? 'Claude' : brain.kind === 'openai' ? 'OpenAI' : 'a local server'}. Run the desktop app, or switch to the scripted planner.`);
   }
 }
 

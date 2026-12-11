@@ -4,14 +4,14 @@ import type { VillageState } from '../game/village-state.js';
 import { button, el } from './dom.js';
 
 /**
- * A strip across the top of the village for things the user must not miss: a Claude villager
+ * A strip across the top of the village for things the user must not miss: a Claude or GPT villager
  * with no API key. In the browser preview it also says that the agent is simulated.
  */
 export class NoticeBanner {
   private readonly element: HTMLDivElement;
   private readonly message: HTMLSpanElement;
   private readonly action: HTMLButtonElement;
-  private targetVillager: string | undefined;
+
 
   constructor(
     layer: HTMLElement,
@@ -23,9 +23,7 @@ export class NoticeBanner {
     this.action = button(
       'Open settings',
       () => {
-        if (this.targetVillager) {
-          commands.execute('villager.openSettings', { villagerId: this.targetVillager });
-        }
+        commands.execute('townHall.settings', {});
       },
       'button small',
     );
@@ -41,11 +39,13 @@ export class NoticeBanner {
 
   private update(): void {
     const { villagers, credentials } = this.state.current;
-    const needsKey = credentials.hasApiKey ? undefined : villagers.find((v) => v.profile.providerId === 'claude');
-    this.targetVillager = needsKey?.profile.id;
+    const needsKey = villagers.find(({ profile }) =>
+      profile.providerId === 'claude' && !(credentials.anthropic)
+      || profile.providerId === 'openai' && !credentials.openai);
+    const provider = needsKey?.profile.providerId === 'openai' ? 'GPT' : 'Claude';
     this.element.hidden = !needsKey;
     if (needsKey) {
-      this.message.textContent = `${needsKey.profile.name} uses Claude, but no API key is stored, so it cannot work yet.`;
+      this.message.textContent = `${needsKey.profile.name} uses ${provider}, but no API key is stored, so it cannot work yet.`;
     }
   }
 }

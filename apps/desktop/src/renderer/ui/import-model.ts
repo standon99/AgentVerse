@@ -25,7 +25,7 @@ export interface ImportRows {
 }
 
 /** The sessions that match the search, newest first, as rows. */
-export function sessionRows(sessions: readonly ClaudeCodeSessionItem[], query: string, now: number, total = sessions.length): ImportRows {
+export function sessionRows(sessions: readonly ClaudeCodeSessionItem[], query: string, now: number, total = sessions.length, folder?: string): ImportRows {
   const matching = sessions.filter((session) => matches(query, session.projectName, session.projectPath, session.title));
   const rows = matching.slice(0, MAX_IMPORT_ROWS).map((session) => ({
     id: session.sessionId,
@@ -35,9 +35,21 @@ export function sessionRows(sessions: readonly ClaudeCodeSessionItem[], query: s
     details: `${relativeTime(session.lastActiveAt, now)} · ${messageCountLabel(session.messageCount, session.partial)}`,
     alreadyHere: session.alreadyHere,
   }));
-  const empty = query.trim() === '' ? 'No Claude Code sessions were found on this computer.' : 'No session matches the search.';
+  const none = folder === undefined ? 'No Claude Code sessions were found on this computer.' : `No Claude Code sessions were found on this computer. Looked in ${folder}.`;
+  const empty = query.trim() === '' ? none : 'No session matches the search.';
   const capped = total > sessions.length && query.trim() === '' ? `Showing the ${sessions.length} most recent of ${total} sessions.` : undefined;
   return { rows, note: rows.length === 0 ? empty : capped ?? shownNote(rows.length, matching.length) };
+}
+
+/**
+ * The words above the list of Claude Code sessions: how many were found on this computer and
+ * where, and that other computers' sessions and claude.ai chats are not in this folder.
+ */
+export function sessionsIntro(shown: number, total: number, folder: string): string {
+  const found = total === 0
+    ? `Found no Claude Code sessions on this computer, in ${folder}.`
+    : `Found ${total === 1 ? '1 Claude Code session' : `${total} Claude Code sessions`} on this computer, in ${folder}${total > shown ? `; showing ${shown} of ${total}, the most recent` : ''}.`;
+  return `${found} Sessions from other computers (even ones you followed with Remote Control) and chats from claude.ai are not saved in this folder; for claude.ai chats, use the "claude.ai export" tab.`;
 }
 
 /** The export's conversations that match the search, newest first, as rows. */

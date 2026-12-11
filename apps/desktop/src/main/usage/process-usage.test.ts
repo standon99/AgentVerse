@@ -12,6 +12,13 @@ describe('summariseProcesses', () => {
     expect(usage.pids).toEqual([4, 8]);
   });
 
+  it('counts measured Claude children once and identifies the ones without memory readings', () => {
+    const metrics = [metric(4, 0, 200 * 1024), metric(8, 0, 150 * 1024), metric(8, 0, 150 * 1024)];
+    expect(summariseProcesses(metrics, [8, 9], { pid: 4, kilobytes: 100 * 1024 })).toEqual({
+      memoryMb: 250, pids: [4, 8], unmeasuredClaude: 1,
+    });
+  });
+
   it('ignores non-finite and negative working sets', () => {
     expect(summariseProcesses([metric(1, 0, -1), metric(2, 0, Number.NaN), metric(3, 0, 1024)]).memoryMb).toBe(1);
   });

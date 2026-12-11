@@ -1,3 +1,4 @@
+import { apiKeySection } from './ui/api-key-section.js';
 import type { AppBridge, PerformanceMachine } from '@agentverse/protocol';
 import { VillageApp } from './app/village-app.js';
 import { AssetLoader } from './art/asset-loader.js';
@@ -25,6 +26,7 @@ import { DirectorPanel } from './ui/director-panel.js';
 import { EditorButton } from './ui/editor-button.js';
 import { EditorPanel } from './ui/editor-panel.js';
 import { InlineConfirm } from './ui/inline-confirm.js';
+import { createMapsSection } from './ui/maps-section.js';
 import { PaletteArt } from './ui/palette-art.js';
 import { PerformanceButton } from './ui/performance-button.js';
 import { NoticeBanner } from './ui/notice-banner.js';
@@ -175,6 +177,9 @@ async function main(): Promise<void> {
     notify: (text, tone) => toasts.show(text, tone),
   });
 
+  const listModels = bridge.listModels.bind(bridge);
+  const townHallSections = [apiKeySection(state, commands), createMapsSection(bridge, confirm)];
+  const directorPanel = new DirectorPanel(panels, director, state, commands, register, townHallSections, listModels);
   const app = new VillageApp({
     bridge,
     state,
@@ -194,8 +199,8 @@ async function main(): Promise<void> {
     menu,
     wakePopup: new WakePopup(panels, portraitPainter(art.looks)),
     chat: new ChatPanel(panels, state, commands, library),
-    settings: new SettingsPanel(panels, state, commands),
-    directorPanel: new DirectorPanel(panels, director, state, commands, register),
+    settings: new SettingsPanel(panels, state, commands, listModels),
+    directorPanel,
     library,
     libraryPanel: new LibraryPanel(panels, library, commands, confirm),
     editor,

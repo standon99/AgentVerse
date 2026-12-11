@@ -103,6 +103,22 @@ export class VillageWindow implements RendererSink {
     return result.canceled ? undefined : result.filePaths[0];
   }
 
+  /** Asks the owner where to save a portable file. */
+  async chooseSaveFile(title: string, defaultPath: string, filters: FileFilter[]): Promise<string | undefined> {
+    const window = this.window;
+    const options = { title, defaultPath, filters };
+    const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+    return result.canceled ? undefined : result.filePath;
+  }
+
+  /** Shows a one-time message about a recovered save. */
+  async showNotice(message: string): Promise<void> {
+    const window = this.window;
+    const options = { type: 'info' as const, message };
+    if (window && !window.isDestroyed()) await dialog.showMessageBox(window, options);
+    else await dialog.showMessageBox(options);
+  }
+
   send(channel: string, payload: PushPayload): void {
     const window = this.window;
     if (window && !window.isDestroyed()) {

@@ -1,3 +1,4 @@
+import { OPENAI_BASE_URL, type AgentErrorCode, type TurnResult } from '@agentverse/protocol';
 import { asRecord, MALFORMED_STREAM, parseChatStream, serverMessage } from './chat-stream.js';
 
 export interface ChatMessage {
@@ -6,6 +7,13 @@ export interface ChatMessage {
 }
 
 export class LocalAuthError extends Error {}
+
+/** An OpenAI failure safe to show in chat. */
+export class OpenAiChatError extends Error {
+  constructor(message: string, readonly code: AgentErrorCode = 'provider') {
+    super(message);
+  }
+}
 
 export function chatCompletionsUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
@@ -24,6 +32,56 @@ function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/** Sends a text conversation to OpenAI and reports token counts when supplied. */
+export async function chatOpenAi(
+  fetchRequest: typeof fetch,
+  getKey: () => Promise<string | undefined>,
+  model: string,
+  messages: readonly ChatMessage[],
+  controller: AbortController,
+): Promise<{ readonly reply: string; readonly usage: Pick<TurnResult, 'inputTokens' | 'outputTokens'> }> {
+  const { signal } = controller;
+  const key = await abortable(getKey(), signal).catch(() => undefined);
+  signal.throwIfAborted();
+  if (!key) throw new OpenAiChatError('No OpenAI API key is stored. Add one in Town hall Settings.', 'no-credentials');
+  const timeout = setTimeout(() => controller.abort(new OpenAiChatError('OpenAI did not answer in time.')), 60_000);
+  try {
+    const response = await abortable(fetchRequest(chatCompletionsUrl(OPENAI_BASE_URL), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model, messages, stream: false, store: false }),
+      redirect: 'error',
+      signal,
+    }), signal);
+    if (response.status === 401 || response.status === 403) throw new OpenAiChatError('OpenAI rejected the API key.', 'auth');
+    if (response.status === 429) throw new OpenAiChatError('OpenAI is rate limiting requests or the account is out of quota.');
+    if (response.status === 404) throw new OpenAiChatError('OpenAI could not find that model.');
+    if (!response.ok) throw new OpenAiChatError('OpenAI rejected the chat request.');
+    const payload = asRecord(await abortable(response.json(), signal));
+    const choices = payload['choices'];
+    const first = asRecord(Array.isArray(choices) ? choices[0] : undefined);
+    const content = asRecord(first['message'])['content'];
+    if (typeof content !== 'string') throw new OpenAiChatError('OpenAI sent no chat message.');
+    const tokens = asRecord(payload['usage']);
+    const input = tokens['prompt_tokens'];
+    const output = tokens['completion_tokens'];
+    return {
+      reply: content.replaceAll(key, '[redacted]'),
+      usage: {
+        ...(typeof input === 'number' && Number.isFinite(input) ? { inputTokens: input } : {}),
+        ...(typeof output === 'number' && Number.isFinite(output) ? { outputTokens: output } : {}),
+      },
+    };
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof OpenAiChatError) throw error;
+    throw new OpenAiChatError('Could not reach OpenAI or read its reply. Check your connection.');
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** Streams a text conversation from a local OpenAI-compatible server. */
 export async function chat(
   fetchRequest: typeof fetch,
   baseUrl: string,

@@ -29,7 +29,7 @@ describe('usageText', () => {
     lines = withFrameSample(lines, 59);
     expect(usageText(lines)).toEqual([
       'CPU 5% avg, 5% now',
-      'Memory 80 MB avg, 80 MB now',
+      'App process memory estimate 80 MB avg, 80 MB now',
       'GPU Measuring…',
       'Frames 59 fps avg, 59 fps now',
     ]);
@@ -37,4 +37,12 @@ describe('usageText', () => {
     expect(usageText(lines)[0]).toBe('CPU not available on this system');
     expect(usageText(lines)[2]).toBe('GPU not available on this system');
   });
+});
+
+
+it('names the Claude Code programs missing from the memory estimate', () => {
+  const sample = { cpuPercent: 0, memoryMb: 100, gpuPercent: null, gpuKnown: true, unmeasuredClaude: 2 };
+  const missing = withHostSample(emptyUsageLines(), sample);
+  expect(usageText(missing)[1]).toBe('App process memory estimate 100 MB avg, 100 MB now (2 Claude Code programs unmeasured)');
+  expect(usageText(withHostSample(missing, { ...sample, unmeasuredClaude: 0 }))[1]).not.toContain('unmeasured');
 });

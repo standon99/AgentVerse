@@ -225,7 +225,19 @@ export class VillageApp implements HitTester {
     // What the editor asked the core about may no longer hold when the world changes. A site only
     // making progress changes nothing it asked about, so that does not count.
     deps.world.subscribe({
-      reset: () => deps.editor.invalidate(),
+      reset: () => {
+        this.centred = false;
+        this.carry = undefined;
+        this.animalCarry = undefined;
+        this.settle = undefined;
+        this.sharing = undefined;
+        this.lastGrab = undefined;
+        deps.editor.cancelDraw();
+        deps.editor.cancelGrab();
+        deps.scene.setCursor('');
+        this.closeTransientUi();
+        deps.editor.invalidate();
+      },
       tiles: () => deps.editor.invalidate(),
       feature: (_x, _y, before, after) => {
         if (!before || !after || before.id !== after.id || before.kind !== after.kind || before.x !== after.x || before.y !== after.y) deps.editor.invalidate();
@@ -1245,8 +1257,15 @@ export class VillageApp implements HitTester {
           sharePairs(direction, carriedId, targetId),
         ),
     });
-    commands.register('credentials.save', { run: async ({ key }) => void (await bridge.setApiKey(key)) });
-    commands.register('credentials.clear', { run: async () => void (await bridge.clearApiKey()) });
+    commands.register('credentials.save', { run: async ({ provider, key }) => void (await bridge.setApiKey(provider, key)) });
+    commands.register('credentials.clear', { run: async ({ provider }) => void (await bridge.clearApiKey(provider)) });
+    commands.register('townHall.settings', {
+      run: () => {
+        this.closeTransientUi();
+        this.closeSidePanels();
+        this.deps.directorPanel.open('settings');
+      },
+    });
 
     // Village life only for a villager with nothing on its mind: agent work takes priority.
     const free = ({ villagerId }: { villagerId: VillagerId }): boolean => activityOf(villagerId) === 'idle';
@@ -1285,6 +1304,9 @@ export class VillageApp implements HitTester {
       },
     });
 
+    commands.register('maps.command', {
+      run: async ({ command, reply }) => reply(await this.deps.bridge.mapCommand(command)),
+    });
     commands.register('world.setTimeOfDay', {
       run: async ({ choice }) => {
         const reply = await bridge.setTimeOfDay(choice);

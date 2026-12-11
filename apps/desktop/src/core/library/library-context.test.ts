@@ -95,7 +95,7 @@ async function village() {
   const controller = new VillageController({
     store: new InMemoryVillageStore(),
     runtime,
-    credentials: { status: async () => ({ hasApiKey: false, encryptionAvailable: true }), save: async () => ({ hasApiKey: false, encryptionAvailable: true }), clear: async () => ({ hasApiKey: false, encryptionAvailable: true }) },
+    credentials: { status: async () => ({ anthropic: false, openai: false, encryptionAvailable: true }), save: async () => ({ anthropic: false, openai: false, encryptionAvailable: true }), clear: async () => ({ anthropic: false, openai: false, encryptionAvailable: true }) },
     workspaces: { provision: async (id) => `/w/${id}` },
     clock: { now: () => new Date('2026-12-07T09:00:00Z') },
     newId: () => `id${++n}`,
