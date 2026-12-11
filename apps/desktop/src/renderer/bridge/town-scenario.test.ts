@@ -4,7 +4,7 @@ import { buildTown } from './town-scenario.js';
 
 describe('the town preview scenario', () => {
   it('builds a town with everything the view draws, for seed 3', () => {
-    const world = buildTown(World.generate({ seed: 3, villagerCount: 8 }));
+    const world = buildTown(World.generate({ seed: 3, width: 64, height: 40, villagerCount: 8 })).growMap();
     const kinds = new Set(world.features().map((f) => f.kind));
     for (const kind of ['town_hall', 'hut', 'storehouse', 'well', 'market_stall', 'lamp_post', 'fence', 'wall', 'gate', 'bridge', 'crop_seedling', 'crop_growing', 'crop_ripe', 'construction_site']) {
       expect(kinds, kind).toContain(kind);

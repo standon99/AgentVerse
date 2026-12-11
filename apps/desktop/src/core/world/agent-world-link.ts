@@ -63,6 +63,11 @@ export class AgentWorldLink {
     }
   }
 
+  /** Drops work spots on a map that was replaced. */
+  mapChanged(): void {
+    this.spots.clear();
+  }
+
   /** Applies a new app snapshot; only villagers whose state changed are touched. */
   update(snapshot: AppSnapshot): void {
     // Villagers who left the village are forgotten, along with their work spots.

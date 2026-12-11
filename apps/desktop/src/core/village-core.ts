@@ -1,5 +1,7 @@
 import type { KeyProvider } from '@agentverse/protocol';
 import type {
+  MapCommand,
+  MapsReply,
   AgentEventListener,
   AnimalDropReply,
   AppBridge,
@@ -50,11 +52,14 @@ import { InMemoryDocumentStore, systemClock } from './ports.js';
 import type { VillageController } from './village-controller.js';
 import { AgentWorldLink } from './world/agent-world-link.js';
 import { EditorService } from './world/editor-service.js';
+import { MapLibrary, MemoryMapLibrary } from './world/map-library.js';
 import type { WorldService } from './world/world-service.js';
 
 export interface VillageCoreDeps {
   readonly controller: VillageController;
   readonly world: WorldService;
+  /** The desktop supplies disk storage and native file dialogs. */
+  readonly maps?: MapLibrary;
   readonly director: DirectorService;
   /** Where conversations can be imported from. Without it the import view says there is nothing to import here. */
   readonly imports?: {
@@ -82,12 +87,14 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
   private unsubscribeLink: (() => void) | undefined;
   private link: AgentWorldLink | undefined;
   private readonly editor: EditorService;
+  private readonly maps: MapLibrary;
   private readonly imports: ChatImportService;
   private readonly library: VillageLibrary;
   private readonly unsubscribeLibrary: (() => void)[] = [];
 
   constructor(private readonly deps: VillageCoreDeps) {
     this.editor = new EditorService(deps.world);
+    this.maps = deps.maps ?? new MapLibrary(deps.world, new MemoryMapLibrary());
     this.library = deps.library ?? new VillageLibrary(new LibraryService({
       store: new InMemoryDocumentStore(),
       clock: systemClock,
@@ -127,8 +134,9 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
     await library.service.load();
     library.setStanding(hasLibrary(world.world.features()));
     this.unsubscribeLibrary.push(
+      world.onSimEvent((event) => { if (event.type === 'mapChanged') this.link?.mapChanged(); }),
       world.onUpdate((update) => {
-        if (update.changes.some((change) => change.type === 'feature' || change.type === 'feature-moved')) {
+        if (update.replacement || update.changes.some((change) => change.type === 'feature' || change.type === 'feature-moved')) {
           library.setStanding(hasLibrary(world.world.features()));
         }
       }),
@@ -299,6 +307,16 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
 
   async setWeather(choice: WeatherChoice): Promise<EditReply> {
     return this.deps.world.setWeather(choice);
+  }
+
+  /** Reads the map library and the current map's details. */
+  getMaps(): Promise<MapsReply> {
+    return this.maps.request();
+  }
+
+  /** Applies a request from the map settings. */
+  mapCommand(command: MapCommand): Promise<MapsReply> {
+    return this.maps.request(command);
   }
 
   async setGameMode(mode: GameMode): Promise<EditReply> {

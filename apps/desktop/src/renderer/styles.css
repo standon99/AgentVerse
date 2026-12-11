@@ -808,6 +808,66 @@ p {
   margin-top: var(--u6);
 }
 
+/* The Maps section of the Town hall's Settings tab. */
+.maps-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+}
+
+.maps-section h4 {
+  margin: var(--u5) 0 0;
+}
+
+.maps-section p {
+  margin: 0;
+}
+
+.maps-section input[type='text'] {
+  width: calc(100% - var(--u2));
+}
+
+.maps-current,
+.maps-name {
+  font-weight: 600;
+}
+
+/* One line is always reserved, so nothing below moves when a result appears or changes. */
+.maps-result {
+  min-height: 1.3em;
+  color: var(--c-accent-lo);
+}
+
+.maps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+}
+
+.maps-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  padding: var(--u3) var(--u4);
+  box-shadow: var(--outline-1);
+}
+
+.maps-actions,
+.maps-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u3);
+  align-items: center;
+}
+
+.maps-rename input[type='text'] {
+  flex: 1 1 8em;
+  width: auto;
+}
+
 .settings-section {
   padding-bottom: var(--u6);
   box-shadow: 0 var(--u1) 0 0 var(--c-paper-lo), 0 var(--u2) 0 0 var(--c-paper-hi);

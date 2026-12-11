@@ -60,6 +60,8 @@ const bridge: AppBridge = {
   setTimeOfDay: (choice) => ipcRenderer.invoke(IPC.setTimeOfDay, choice),
   setWeather: (choice) => ipcRenderer.invoke(IPC.setWeather, choice),
   setGameMode: (mode) => ipcRenderer.invoke(IPC.setGameMode, mode),
+  getMaps: () => ipcRenderer.invoke(IPC.getMaps),
+  mapCommand: (command) => ipcRenderer.invoke(IPC.mapCommand, command),
 
   getDirector: () => ipcRenderer.invoke(IPC.getDirector),
   directorCommand: (command) => ipcRenderer.invoke(IPC.directorCommand, command),

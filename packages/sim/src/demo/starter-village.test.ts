@@ -192,7 +192,7 @@ function assertFields(world: World, placed: StarterVillageReport['placed'], skip
 }
 describe('starter village', () => {
   it.each([1, 2, 3, 7, 42])('clears and builds deterministically on seed %i', (seed) => {
-    const input = World.generate({ seed, villagerCount: 8 });
+    const input = World.generate({ seed, width: 64, height: 40, villagerCount: 8 });
     const before = input.snapshot();
     const cleared = clearVillage(input);
     assertCleared(input, cleared);
@@ -216,7 +216,7 @@ describe('starter village', () => {
   });
 
   it('uses catalogue footprints for larger homes and adds optional cargo and garden props', () => {
-    const input = clearVillage(World.generate({ seed: 3, villagerCount: 8 }));
+    const input = clearVillage(World.generate({ seed: 3, width: 64, height: 40, villagerCount: 8 }));
     const definitions = [['cottage', 3, 2], ['house', 3, 2], ['courtyard_house', 4, 3]] as const;
     const homes = definitions.map(([name, w, h]) => {
       const id = 'custom:' + name;

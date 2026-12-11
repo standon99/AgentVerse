@@ -26,6 +26,7 @@ import { DirectorPanel } from './ui/director-panel.js';
 import { EditorButton } from './ui/editor-button.js';
 import { EditorPanel } from './ui/editor-panel.js';
 import { InlineConfirm } from './ui/inline-confirm.js';
+import { createMapsSection } from './ui/maps-section.js';
 import { PaletteArt } from './ui/palette-art.js';
 import { PerformanceButton } from './ui/performance-button.js';
 import { NoticeBanner } from './ui/notice-banner.js';
@@ -177,7 +178,7 @@ async function main(): Promise<void> {
   });
 
   const listModels = bridge.listModels.bind(bridge);
-  const townHallSections = [apiKeySection(state, commands)];
+  const townHallSections = [apiKeySection(state, commands), createMapsSection(bridge, confirm)];
   const directorPanel = new DirectorPanel(panels, director, state, commands, register, townHallSections, listModels);
   const app = new VillageApp({
     bridge,

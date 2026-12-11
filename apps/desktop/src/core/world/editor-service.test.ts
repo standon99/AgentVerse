@@ -13,7 +13,9 @@ const idle: Scheduler = { schedule: () => () => undefined };
  * and ground can be changed by hand) unless they ask for survival, where placements are sites.
  */
 async function setup(mode: GameMode = 'creative'): Promise<{ service: WorldService; editor: EditorService; world: World; updates: WorldUpdate[] }> {
-  const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000, newSeed: () => 3, reportError: () => undefined, log: () => undefined });
+  const service = new WorldService({ store: new InMemoryDocumentStore(), scheduler: idle, now: () => 1_000_000, newSeed: () => 3, reportError: () => undefined, log: () => undefined,
+    prepare: () => World.generate({ seed: 3, width: 64, height: 40 }),
+  });
   await service.start();
   service.world.setMode(mode);
   const editor = new EditorService(service);

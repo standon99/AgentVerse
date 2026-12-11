@@ -34,6 +34,7 @@ import {
 } from '@agentverse/protocol';
 import type { UsageSampler } from './usage/usage-sampler.js';
 import { toLibraryCommand } from './library-ipc.js';
+import { toMapCommand } from './map-ipc.js';
 
 /** The slice of Electron's `ipcMain` the router uses. */
 export interface IpcRegistrar {
@@ -118,6 +119,16 @@ export class IpcRouter {
     this.handle(IPC.setTimeOfDay, (choice) => this.service.setTimeOfDay(toTimeOfDayChoice(choice)));
     this.handle(IPC.setWeather, (choice) => this.service.setWeather(toWeatherChoice(choice)));
     this.handle(IPC.setGameMode, (mode) => this.service.setGameMode(toGameMode(mode)));
+    this.handle(IPC.getMaps, async (...args) => args.length === 0
+      ? this.service.getMaps() : { ok: false, reason: 'The map list request is invalid.' });
+    this.handle(IPC.mapCommand, async (...args) => {
+      if (args.length !== 1) return { ok: false, reason: 'The map request is invalid.' };
+      try {
+        return this.service.mapCommand(toMapCommand(args[0]));
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : 'The map request is invalid.' };
+      }
+    });
     this.handle(IPC.getDirector, () => this.service.getDirector());
     this.handle(IPC.directorCommand, (command) => this.service.directorCommand(toDirectorCommand(command)));
 

@@ -41,6 +41,8 @@ export interface WorldSnapshot {
   readonly elevation: readonly number[];
   /** The map's change counter, which movement plans are stamped with. */
   readonly mapVersion: number;
+  /** Original drainage boundary, recorded when land was added to an older town. */
+  readonly expandedFrom?: { readonly width: number; readonly height: number };
   /** Indices of tiles the user shaped. */
   readonly userTiles: readonly number[];
   readonly features: readonly FeatureView[];

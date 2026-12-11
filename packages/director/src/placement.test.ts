@@ -80,7 +80,7 @@ describe('placements in director plans', () => {
 });
 
 describe('prompt size for a busy 30-villager town', () => {
-  it('stays under 4,800 tokens with sites, farms, bridges, weather and custom kinds', () => {
+  it('stays under 6,000 tokens with sites, farms, bridges, weather and custom kinds', () => {
     const world = World.generate({ seed: 3, villagerCount: 30 });
     const a = world.villagers()[0]?.id ?? '';
     const stream = world.landmarks().find((l) => l.kind === 'stream')?.id ?? '';
@@ -114,8 +114,8 @@ describe('prompt size for a busy 30-villager town', () => {
     expect(prompt.context).toContain('Weather: rain');
     expect(prompt.context).toContain("The user's own placeables");
     expect(prompt.context).toContain('(+2 more custom kinds');
-    // About 900 of these are the map grid at the end of the digest.
-    expect(system + context).toBeLessThan(5800);
+    // About 1,050 of these are the map grid at the end of the digest.
+    expect(system + context).toBeLessThan(6000);
   });
 });
 

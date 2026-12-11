@@ -225,7 +225,19 @@ export class VillageApp implements HitTester {
     // What the editor asked the core about may no longer hold when the world changes. A site only
     // making progress changes nothing it asked about, so that does not count.
     deps.world.subscribe({
-      reset: () => deps.editor.invalidate(),
+      reset: () => {
+        this.centred = false;
+        this.carry = undefined;
+        this.animalCarry = undefined;
+        this.settle = undefined;
+        this.sharing = undefined;
+        this.lastGrab = undefined;
+        deps.editor.cancelDraw();
+        deps.editor.cancelGrab();
+        deps.scene.setCursor('');
+        this.closeTransientUi();
+        deps.editor.invalidate();
+      },
       tiles: () => deps.editor.invalidate(),
       feature: (_x, _y, before, after) => {
         if (!before || !after || before.id !== after.id || before.kind !== after.kind || before.x !== after.x || before.y !== after.y) deps.editor.invalidate();
@@ -1292,6 +1304,9 @@ export class VillageApp implements HitTester {
       },
     });
 
+    commands.register('maps.command', {
+      run: async ({ command, reply }) => reply(await this.deps.bridge.mapCommand(command)),
+    });
     commands.register('world.setTimeOfDay', {
       run: async ({ choice }) => {
         const reply = await bridge.setTimeOfDay(choice);

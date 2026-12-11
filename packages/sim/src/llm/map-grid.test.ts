@@ -5,7 +5,7 @@ import { World } from '../world.js';
 import { MAP_HEADING, renderMapGrid } from './map-grid.js';
 
 describe('renderMapGrid', () => {
-  it.each([64, 100, 123])('aligns coordinate digits with every tile on a %i-wide map', (width) => {
+  it.each([64, 72, 100, 123])('aligns coordinate digits with every tile on a %i-wide map', (width) => {
     const grid = new TileGrid(width, 12, 'grass');
     grid.setGround(width - 2, 10, 'road');
     const [heading, ...lines] = renderMapGrid(grid).split('\n');
@@ -52,10 +52,10 @@ describe('renderMapGrid', () => {
     expect(renderMapGrid(world.map).split('\n')[4]).toBe('1 ....');
   });
 
-  it('renders the same default world twice and stays under 3,200 characters', () => {
+  it('renders the same default world twice and stays under 3,916 characters', () => {
     const world = World.generate({ seed: 3 });
     const grid = renderMapGrid(world.map);
     expect(grid).toBe(renderMapGrid(world.map));
-    expect(grid.length).toBeLessThan(3200);
+    expect(grid.length).toBeLessThan(3916);
   });
 });

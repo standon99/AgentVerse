@@ -4,6 +4,8 @@ import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
 import type { ScreenPoint } from './pointer-source.js';
 
+import type { MapCommand, MapsReply } from '@agentverse/protocol';
+
 interface OnVillager {
   readonly villagerId: VillagerId;
 }
@@ -50,6 +52,8 @@ export interface VillageCommands {
   /** Stop the villager's current task in the world (chopping, walking), not its agent. */
   'villager.cancelTask': OnVillager;
   'world.setTimeOfDay': { readonly choice: TimeOfDayChoice };
+  /** Sends a confirmed map settings command and reports the reply. */
+  'maps.command': { readonly command: MapCommand; readonly reply: (result: MapsReply) => void };
   /** Ask the world for something with the user's authority; the result shows as a notice. */
   'world.submit': { readonly request: WorldIntentRequest };
   /** The menu of things to do on a tree, rock, water or open ground under a screen point. */

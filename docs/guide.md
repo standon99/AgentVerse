@@ -26,7 +26,7 @@ The picture shows the sample town from the browser preview (`?scenario=city`, se
 
 ## What you can do today
 
-The app generates a world of forest, rocks, meadows and a stream, with eight villagers living in it. Up to 24 can live there. Each villager wears one of 16 looks. A new world has no roads or buildings: you lay out a town with the map editor, or ask the orchestrator to.
+The app generates a 72 by 45 tile world of forest, rocks, meadows and a stream, with eight villagers living in it. Up to 24 can live there. Each villager wears one of 16 looks. A new world has no roads or buildings: you lay out a town with the map editor, or ask the orchestrator to.
 
 **Talk to villagers.** Click a villager to open a conversation bubble over its head and type a prompt. Double-click for the full chat window, which slides in from the right. Each villager keeps its own conversation.
 
@@ -132,6 +132,16 @@ Most pieces need wood or stone, which villagers fetch before they build. A road 
 - trees are kept from growing over roads and buildings: they are not planted, seeded or regrown where their crown would cover one, and finishing a road or building clears natural trees in its way, but never a tree you placed. You can still plant a tree there by hand; the editor warns you.
 
 **Weather and time of day.** A day in the village has dawn, day, dusk and night, and the weather is clear, cloudy, rain, storm or fog. A small icon in the top-left corner, after the Build and performance buttons, shows the weather, or the sun, a low sun or the moon when the sky is clear; hover it to read, for example, "Rain at night". Click it to choose the weather: the menu offers Automatic, Clear, Cloudy, Rain, Storm and Fog. Choosing a weather changes the sky at once and holds it there, with "(held)" added to the tooltip, until you choose Automatic, which lets the weather change by itself again from what it shows then. A held weather survives a restart. In Creative, choose Dawn, Day, Dusk or Night under Time of day to hold the village at that phase, or choose Automatic to resume from the held moment. Escape or a click elsewhere closes the menu. The screen is tinted for cloud, dawn, dusk and night, lamp posts glow at dawn, dusk and night, rain falls with splashes, fog drifts across, and storms add lightning. The weather also changes what happens. Rain makes crops grow twice as fast and a storm one and a half times as fast. Rain, storm and fog slow walking. Campfires burn from dusk until dawn and while a villager uses one. Rain and storms put them out. In a storm, villagers who are not working for you wait it out beside a building, or under a tree if none is near. In fog, scripted wandering stays within a few tiles.
+
+### Save and move maps
+
+Open **Town hall → Settings → Maps** to name and save the current map, switch to a saved map, or generate a new environment. A map includes the ground, natural features, buildings, sites, placed objects, animals, stored supplies and game mode. Your villagers, their chats, the orchestrator's instructions and app settings stay on the computer.
+
+To move a town, save it to the library and choose **Export**. Copy the `.agentverse-map.json` file to the other computer, open Maps there and choose **Import a map from a file…**. The same file works on Windows, macOS and Linux.
+
+Loading, importing, generating and wiping first save the current map in the library under a name beginning with **Before**. Load that copy to return to the map you left. The app keeps the five latest automatic library copies. It also keeps up to five original live saves from before upgrades or map growth. If a live save cannot be opened, the app keeps the file under a dated name and tells you where it went.
+
+The live town is saved in `world.json`. The library is in `maps` beside it. The default AgentVerse data folder is `%APPDATA%\AgentVerse` on Windows, `~/Library/Application Support/AgentVerse` on macOS, and `$XDG_CONFIG_HOME/AgentVerse` on Linux (usually `~/.config/AgentVerse`). If you set `AGENTVERSE_DATA_DIR`, the app uses that folder.
 
 **Animals.** Chickens, sheep, cows, dogs, cats and ducks live in the village, up to 40 at a time. They wander near where they were put, graze, and go home at night and in storms. Ducks love the water; the others stay on land, and walls, fences and gates stop them. Put them down from the Animals group in the map editor, or ask the orchestrator for them by name. Drag one to carry it elsewhere (the tile where you let go becomes its home), or right-click it and choose Tend to send the nearest free villager to look after it. The Erase tool removes one.
 

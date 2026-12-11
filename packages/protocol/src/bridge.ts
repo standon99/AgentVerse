@@ -1,6 +1,7 @@
 import type { KeyProvider, ModelList, ModelListRequest } from './models.js';
 import type { ImportBridge } from './chat-import.js';
 import type { LibraryBridge } from './library.js';
+import type { MapsBridge } from './maps.js';
 import type { AgentEventListener, PermissionDecision, PermissionRequest, PermissionRequestId } from './agent-events.js';
 import type { DirectorCommand, DirectorView } from './director.js';
 import type { EditReply, EditorBridge } from './editor.js';
@@ -202,7 +203,7 @@ export interface RegisterBridge {
 }
 
 /** Everything the village view talks to: villagers and their agents, the world, the director and the map editor. */
-export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge, LibraryBridge {
+export interface AppBridge extends VillageBridge, WorldBridge, DirectorBridge, EditorBridge, PerformanceBridge, UsageBridge, RegisterBridge, ImportBridge, LibraryBridge, MapsBridge {
   /** Lists models through the host process. */
   listModels(request: ModelListRequest): Promise<ModelList>;
 }
@@ -262,6 +263,8 @@ export const IPC = {
   agentEvent: 'village:agent-event',
   snapshot: 'village:snapshot',
   worldUpdate: 'village:world-update',
+  getMaps: 'village:get-maps',
+  mapCommand: 'village:map-command',
   directorUpdate: 'village:director-update',
   placeablesChanged: 'village:placeables-changed',
   // The village library.

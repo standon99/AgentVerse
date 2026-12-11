@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
+import { readFile, writeFile } from 'node:fs/promises';
+import { DiskMapLibrary } from './disk-map-library.js';
+import { WorldDocumentStore, writeJsonAtomically } from './world-document-store.js';
+import { MapLibrary, type MapFiles } from '../core/world/map-library.js';
 import { createAgentRuntime, LocalAgentProvider, OpenAiAgentProvider } from '@agentverse/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
 import { DirectorService } from '../core/director/director-service.js';
@@ -118,8 +122,10 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     library,
   });
 
+  let recoveryNotice: string | undefined;
   const world = new WorldService({
-    store: document('world.json'),
+    store: new WorldDocumentStore(join(options.userDataDir, 'world.json'), app.getVersion()),
+    recoveryNotice: (message) => { recoveryNotice = message; },
     scheduler: timerScheduler,
     now: () => Date.now(),
     newSeed: () => randomInt(1, 2 ** 31 - 1),
@@ -154,7 +160,24 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
     refuseInside: [userClaudeConfig],
   });
 
-  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library });
+  const mapFilters = [{ name: 'AgentVerse map', extensions: ['json'] }];
+  const extension = '.agentverse-map.json';
+  const mapFiles: MapFiles = {
+    async open() {
+      const file = await window.chooseFile('Import an AgentVerse map', mapFilters);
+      return file === undefined ? undefined : readFile(file, 'utf8');
+    },
+    async save(name, text) {
+      const safeName = name.replace(/[^\p{L}\p{N} _-]/gu, '_').slice(0, 80);
+      const file = await window.chooseSaveFile('Export an AgentVerse map', 'Map - ' + safeName + extension, mapFilters);
+      if (!file) return false;
+      if (file.toLowerCase().endsWith(extension)) await writeJsonAtomically(file, JSON.parse(text));
+      else await writeFile(file.replace(/\.json$/i, '') + extension, text, { encoding: 'utf8', flag: 'wx' });
+      return true;
+    },
+  };
+  const maps = new MapLibrary(world, new DiskMapLibrary(join(options.userDataDir, 'maps'), reportError), mapFiles);
+  const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library, maps });
 
   const usage = createElectronUsageSampler(options.platform);
   const window = new VillageWindow({
@@ -170,6 +193,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
   router.register();
   await core.start();
   window.open();
+  if (recoveryNotice) void window.showNotice(recoveryNotice).catch((error: unknown) => reportError('Could not show the world recovery notice', error));
 
   return {
     window,

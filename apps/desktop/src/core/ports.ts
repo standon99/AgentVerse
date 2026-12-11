@@ -45,6 +45,10 @@ export const timerScheduler: Scheduler = {
 export interface DocumentStore {
   load(): Promise<unknown>;
   save(document: unknown): Promise<void>;
+  /** Preserves a save that could not be opened and returns where it was kept. */
+  setAside?(): Promise<string>;
+  /** Keeps the original file before saving a migrated world. */
+  keepOriginal?(): void;
 }
 
 export class InMemoryDocumentStore implements DocumentStore {

@@ -75,8 +75,8 @@ describe('buildPrompt', () => {
     expect(context).toContain('Standing instructions: none.');
   });
 
-  it('stays under 5,800 tokens per call for a 30-villager world, even with a busy context', () => {
-    const big = World.generate({ seed: 'digest', villagerCount: 30 });
+  it.each([[64, 40], [72, 45]])('budgets both typical and busy 30-villager prompts at %i by %i', (width, height) => {
+    const big = World.generate({ seed: 'digest', width, height, villagerCount: 30 });
     big.step(10 * 60_000);
     const villagers = big.villagers();
     const prompt = buildPrompt(
@@ -110,12 +110,13 @@ describe('buildPrompt', () => {
     const typicalContext = estimateTokens(typical.context);
     // Recorded for the report (run with --silent=false); the meter records the API's real counts.
     console.info(
-      `prompt size, 30 villagers: system ${prompt.system.length} chars ~${system} tokens; busy context ${prompt.context.length} chars ~${context} tokens (total ~${system + context}); ` +
+      `prompt size, ${width}x${height}, 30 villagers: system ${prompt.system.length} chars ~${system} tokens; busy context ${prompt.context.length} chars ~${context} tokens (total ~${system + context}); ` +
         `typical context ${typical.context.length} chars ~${typicalContext} tokens (total ~${system + typicalContext})`,
     );
-    // The map, coordinates and map rules add at most 1,000 estimated tokens to the old budgets.
-    expect(system + context).toBeLessThan(4800 + 1000);
-    expect(system + typicalContext).toBeLessThan(4500 + 1000);
+    // The map, coordinates and map rules add at most 1,200 estimated tokens to the old budgets.
+    const mapBudget = width === 64 ? 1000 : 1200;
+    expect(system + context).toBeLessThan(4800 + mapBudget);
+    expect(system + typicalContext).toBeLessThan(4500 + mapBudget);
     // Above the 512-token minimum Haiku 5.5 needs before it caches a prefix.
     expect(system).toBeGreaterThan(512);
   });

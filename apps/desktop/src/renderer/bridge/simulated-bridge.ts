@@ -1,3 +1,5 @@
+import { MapLibrary, MemoryMapLibrary } from '../../core/world/map-library.js';
+import { previewMapFiles } from './preview-map-files.js';
 import type {
   AgentEventListener,
   AnimalDropReply,
@@ -46,7 +48,7 @@ import type {
   WorldView,
 } from '@agentverse/protocol';
 import { CLAUDE_MODEL_CHOICES, OPENAI_MODEL_CHOICES } from '@agentverse/protocol';
-import type { CustomKindDefinition, World } from '@agentverse/sim';
+import { World, type CustomKindDefinition } from '@agentverse/sim';
 import { PreviewBrainFactory } from '../../core/director/brains.js';
 import { DirectorService } from '../../core/director/director-service.js';
 import { LibraryService } from '../../core/library/library-service.js';
@@ -243,8 +245,11 @@ export class SimulatedBridge implements AppBridge {
       ...(scenario === 'town' || scenario === 'city' || scenario === 'starter' || demoKinds || sky.weather || sky.time
         ? {
             prepare: (world: World) => {
-              const prepared = scenario === 'city' ? buildCity(world) : scenario === 'town' ? buildTown(world)
-                : scenario === 'starter' ? buildStarter(world) : world;
+              // The furnished previews use the original layout, with the same extra land as a saved town.
+              const furnished = scenario === 'city' || scenario === 'town' || scenario === 'starter';
+              const base = furnished ? World.generate({ seed: world.seed, width: 64, height: 40, villagerCount: world.villagers().length }) : world;
+              const prepared = (scenario === 'city' ? buildCity(base) : scenario === 'town' ? buildTown(base)
+                : scenario === 'starter' ? buildStarter(base) : base).growMap();
               if (demoKinds) for (const kind of DEMO_KINDS) prepared.registerCustomKind(kind);
               applyPreviewSky(prepared, sky);
               return prepared;
@@ -262,6 +267,7 @@ export class SimulatedBridge implements AppBridge {
     });
     const now = Date.now();
     this.core = new VillageCore({
+      maps: new MapLibrary(world, new MemoryMapLibrary(), previewMapFiles),
       controller,
       world,
       director,
@@ -409,6 +415,21 @@ export class SimulatedBridge implements AppBridge {
   async setWeather(choice: WeatherChoice): Promise<EditReply> {
     await this.ready;
     return this.core.setWeather(choice);
+  }
+
+  /** Reads the preview's map library. */
+  async getMaps(): Promise<import('@agentverse/protocol').MapsReply> {
+    await this.ready;
+    return this.core.getMaps();
+  }
+
+  /** Uses the same map operations as the desktop. */
+  async mapCommand(command: import('@agentverse/protocol').MapCommand): Promise<import('@agentverse/protocol').MapsReply> {
+    await this.ready;
+    const request = command.type === 'generate' && !command.seed?.trim()
+      ? { ...command, seed: String(globalThis.crypto.getRandomValues(new Uint32Array(1))[0]) }
+      : command;
+    return this.core.mapCommand(request);
   }
 
   async setGameMode(mode: GameMode): Promise<EditReply> {

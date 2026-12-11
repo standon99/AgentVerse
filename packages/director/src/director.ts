@@ -50,11 +50,11 @@ const STICKY_FAILURES: ReadonlySet<PlanFailureKind> = new Set(['no_key', 'auth',
  * Nothing it does throws into the host: failures become `error` events.
  */
 export class Director {
-  private readonly world: DirectorWorld;
+  private world: DirectorWorld;
   private readonly clock: Clock;
   private readonly scheduler: Scheduler;
   private readonly listeners = new Set<(event: DirectorEvent) => void>();
-  private readonly unsubscribeWorld: () => void;
+  private unsubscribeWorld: () => void;
   private meter: UsageMeter;
   private readonly prices: PriceTable;
   private model: DirectorModel;
@@ -108,24 +108,42 @@ export class Director {
     this.meter = new UsageMeter(this.prices);
     this.settingsValue = clampSettings(DEFAULT_SETTINGS, deps.settings ?? {});
     this.reconcile();
-    this.unsubscribeWorld = this.world.on((event) => handleWorldEvent(event, this.work, {
-      markDirty: () => {
+    this.unsubscribeWorld = this.listenToWorld();
+  }
+
+  private listenToWorld(): () => void {
+    return this.world.on((event) => {
+      if (event.type === 'mapChanged') {
+        const saved = this.snapshot();
+        this.unsubscribeWorld();
+        this.world = event.world;
+        this.unsubscribeWorld = this.listenToWorld();
+        this.lastOutcomes = [];
+        this.lastPlacements = [];
         this.dirty = true;
-      },
-      changed: () => this.changed(),
-      remember: (summary) => {
-        this.since.push(summary);
-      },
-      count: (key) => this.count(key),
-      forgetRefusals: (id) => this.forgetRefusals(id),
-      progressed: () => this.progressed(),
-      instantPlacement: () => {
-        this.progressAt = this.clock.now();
-        this.stalledCalls = updateStalledCalls(this.stalledCalls, 'progress');
-        if (this.work.pending) this.scheduleRecall();
-      },
-      siteEnded: (placement, site, done, completed) => this.siteEnded(placement, site, done, completed),
-    }));
+        this.retryAttempts = 0;
+        this.restore(saved);
+        return;
+      }
+      handleWorldEvent(event, this.work, {
+        markDirty: () => {
+          this.dirty = true;
+        },
+        changed: () => this.changed(),
+        remember: (summary) => {
+          this.since.push(summary);
+        },
+        count: (key) => this.count(key),
+        forgetRefusals: (id) => this.forgetRefusals(id),
+        progressed: () => this.progressed(),
+        instantPlacement: () => {
+          this.progressAt = this.clock.now();
+          this.stalledCalls = updateStalledCalls(this.stalledCalls, 'progress');
+          if (this.work.pending) this.scheduleRecall();
+        },
+        siteEnded: (placement, site, done, completed) => this.siteEnded(placement, site, done, completed),
+      });
+    });
   }
 
   // ---- Events -------------------------------------------------------------------------------

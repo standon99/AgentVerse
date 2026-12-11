@@ -39,7 +39,7 @@ describe('digest', () => {
     const mapStart = text.indexOf(`\n${MAP_HEADING}`);
     expect(mapStart / 3.5).toBeLessThan(1200);
     expect(text.slice(mapStart + 1)).toBe(renderMapGrid(world.map));
-    expect(text.length).toBeLessThan(1200 * 3.5 + 1 + 3200);
+    expect(text.length).toBeLessThan(1200 * 3.5 + 1 + 3916);
     expect(text).toContain('wild meadow');
     for (const v of world.villagers()) expect(text).toContain(`\n${v.id}@${v.x},${v.y} `);
   });
@@ -126,6 +126,6 @@ describe('digest of a town', () => {
     const mapStart = finished.indexOf(`\n${MAP_HEADING}`);
     expect(mapStart).toBeGreaterThan(0);
     expect(mapStart / 3.5).toBeLessThan(1400);
-    expect(finished.length).toBeLessThan(1400 * 3.5 + 1 + 3200);
+    expect(finished.length).toBeLessThan(1400 * 3.5 + 1 + 3916);
   });
 });

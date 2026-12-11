@@ -243,6 +243,8 @@ export type WorldChange =
   | { readonly type: 'site-status'; readonly featureId: string; readonly status: string | null };
 
 export interface WorldUpdate {
+  /** A complete view when the map is replaced. */
+  readonly replacement?: WorldView;
   /** Simulation time after the tick; also a heartbeat the view keeps its clock in step with. */
   readonly timeMs: number;
   readonly changes: readonly WorldChange[];

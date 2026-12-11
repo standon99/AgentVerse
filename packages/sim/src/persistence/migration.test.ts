@@ -92,6 +92,18 @@ describe('snapshot version 2 to 3', () => {
     expect(JSON.stringify(b.villagers())).toBe(JSON.stringify(a.villagers()));
   });
 
+  it('loads a version 3 fixture identically as Windows and macOS JSON', () => {
+    const town = World.generate({ seed: 'portable', width: 64, height: 40, mode: 'creative' });
+    expect(town.place({ placeable: 'hut', near: town.villagers()[0]!.id, source: 'user' }).accepted).toBe(true);
+    const windows = JSON.stringify(town.snapshot());
+    const mac = JSON.stringify(town.snapshot(), null, 2) + '\n';
+    expect(windows).not.toMatch(/[\\\r\n]/);
+    const restored = World.restore(JSON.parse(windows)).snapshot();
+    expect(restored.version).toBe(3);
+    expect(restored).toEqual(World.restore(JSON.parse(mac)).snapshot());
+    expect(restored.features).toEqual(town.snapshot().features);
+  });
+
   it('refuses a version it does not know', () => {
     const s = JSON.parse(JSON.stringify(World.generate({ mode: 'creative', seed: 1, villagerCount: 2 }).snapshot())) as Record<string, unknown>;
     expect(() => readSnapshot({ ...s, version: 4 })).toThrow(/versions 1 to 3/);
