@@ -1,4 +1,4 @@
-import type { DirectorBrain, DirectorCommand, DirectorView } from '@agentverse/protocol';
+import type { DirectorCommand, DirectorView } from '@agentverse/protocol';
 import type { DirectorState } from '../game/director-state.js';
 import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
@@ -16,17 +16,12 @@ import {
   ORCHESTRATOR_OFF_TEXT,
 } from './director-format.js';
 import { button, el, formatClock } from './dom.js';
+import { DirectorBrainForm } from './director-brain-form.js';
+import type { ListModels } from './model-picker.js';
+import { TownHallTabs, type TownHallTab } from './town-hall-tabs.js';
+import type { TownHallSection } from './town-hall-section.js';
 import { SidePanel } from './side-panel.js';
 import type { TownRegister } from './town-register.js';
-
-/** Common local servers and their usual addresses (as in the director package's LOCAL_PRESETS). */
-const LOCAL_SERVERS: readonly { readonly label: string; readonly baseUrl: string }[] = [
-  { label: 'Ollama', baseUrl: 'http://localhost:11434/v1' },
-  { label: 'llama.cpp server', baseUrl: 'http://localhost:8080/v1' },
-  { label: 'LM Studio', baseUrl: 'http://localhost:1234/v1' },
-];
-const DEFAULT_CLOUD_MODEL = 'claude-haiku-5-5';
-const DEFAULT_LOCAL_MODEL = 'qwen3.5:4b';
 
 const OUTCOME_MARK: Record<'accepted' | 'rejected' | 'repeat', string> = { accepted: '✓', rejected: '✗', repeat: '↺' };
 
@@ -37,6 +32,7 @@ const OUTCOME_MARK: Record<'accepted' | 'rejected' | 'repeat', string> = { accep
  */
 export class DirectorPanel {
   private readonly panel: SidePanel;
+  private readonly tabs: TownHallTabs;
   private readonly playButton: HTMLButtonElement;
   private readonly cadence: HTMLSelectElement;
   private readonly offNote: HTMLParagraphElement;
@@ -45,14 +41,7 @@ export class DirectorPanel {
   private readonly message: HTMLParagraphElement;
   private readonly plan: HTMLDivElement;
   private readonly theme: HTMLInputElement;
-  private readonly brainKind: HTMLSelectElement;
-  private readonly cloudModel: HTMLInputElement;
-  private readonly cloudFields: HTMLDivElement;
-  private readonly keyHint: HTMLParagraphElement;
-  private readonly localServer: HTMLSelectElement;
-  private readonly localUrl: HTMLInputElement;
-  private readonly localModel: HTMLInputElement;
-  private readonly localFields: HTMLDivElement;
+  private readonly brainForm: DirectorBrainForm;
   private readonly brainNow: HTMLParagraphElement;
   private readonly usage: HTMLDListElement;
   private readonly prices: HTMLParagraphElement;
@@ -61,13 +50,17 @@ export class DirectorPanel {
   constructor(
     layer: HTMLElement,
     private readonly director: DirectorState,
-    private readonly village: VillageState,
+    village: VillageState,
     private readonly commands: CommandRegistry<VillageCommands>,
     /** Everyone who lives in the village, shown above the orchestrator. */
     private readonly register: TownRegister,
+    sections: readonly TownHallSection[],
+    listModels: ListModels,
   ) {
     this.panel = new SidePanel(layer, 'director-panel');
     this.panel.setTitle('Town hall');
+    this.tabs = new TownHallTabs(sections);
+    this.panel.body.append(this.tabs.element);
 
     this.playButton = button('Play', () => this.send(this.director.current?.playing ? { type: 'pause' } : { type: 'play' }), 'button primary');
     this.cadence = el('select', { attrs: { 'aria-label': 'How often to look for work when no plan is in progress' } }, ...CADENCE_CHOICES.map((c) => el('option', { text: c.label, attrs: { value: cadenceOptionValue(c.ms) } })));
@@ -95,34 +88,12 @@ export class DirectorPanel {
       if (event.key === 'Enter') this.send({ type: 'set-theme', text: this.theme.value });
     });
 
-    this.brainKind = el(
-      'select',
-      { attrs: { 'aria-label': 'Brain' } },
-      el('option', { text: 'Scripted planner (free, offline)', attrs: { value: 'scripted' } }),
-      el('option', { text: 'Claude (uses your API key)', attrs: { value: 'cloud' } }),
-      el('option', { text: 'Local model (OpenAI-compatible server)', attrs: { value: 'local' } }),
-    );
-    this.cloudModel = el('input', { attrs: { type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Claude model' } });
-    this.keyHint = el('p', { className: 'muted small' });
-    this.cloudFields = el('div', {}, field('Model', this.cloudModel), this.keyHint);
-    this.localServer = el(
-      'select',
-      { attrs: { 'aria-label': 'Server' } },
-      ...LOCAL_SERVERS.map((s) => el('option', { text: s.label, attrs: { value: s.baseUrl } })),
-      el('option', { text: 'Other address', attrs: { value: '' } }),
-    );
-    this.localUrl = el('input', { attrs: { type: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Base URL' } });
-    this.localModel = el('input', { attrs: { type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Local model name' } });
-    this.localFields = el('div', {}, field('Server', this.localServer), field('Base URL', this.localUrl), field('Model name', this.localModel));
-    this.localServer.addEventListener('change', () => {
-      if (this.localServer.value) this.localUrl.value = this.localServer.value;
-    });
-    this.brainKind.addEventListener('change', () => this.showBrainFields());
+    this.brainForm = new DirectorBrainForm(listModels, () => village.current.credentials);
     this.brainNow = el('p', { className: 'muted small' });
     this.usage = el('dl', { className: 'director-usage' });
     this.prices = el('p', { className: 'muted small' });
 
-    this.panel.body.append(
+    this.tabs.orchestrator.append(
       register.element,
       el('section', { className: 'settings-section' }, el('div', { className: 'director-controls' }, this.playButton, this.cadence), this.offNote, this.message),
       el(
@@ -148,21 +119,20 @@ export class DirectorPanel {
         { className: 'settings-section' },
         el('h3', { text: 'Brain' }),
         this.brainNow,
-        field('Plan with', this.brainKind),
-        this.cloudFields,
-        this.localFields,
-        el('div', { className: 'settings-actions' }, button('Use this brain', () => this.applyBrain(), 'button primary')),
+        this.brainForm.element,
+        el('div', { className: 'settings-actions' }, button('Use this brain', () => this.send({ type: 'set-brain', brain: this.brainForm.read() }), 'button primary')),
       ),
       el('section', { className: 'settings-section' }, el('h3', { text: 'Usage' }), this.usage, this.prices),
     );
 
     this.panel.onClose(() => {
+      this.tabs.clearPasswords();
       this.stopTicker();
       register.close();
     });
     director.subscribe(() => this.render());
     village.subscribe(() => {
-      this.updateKeyHint();
+      this.brainForm.updateKeyHint();
       if (this.panel.isOpen) register.render();
     });
   }
@@ -175,12 +145,14 @@ export class DirectorPanel {
     return this.panel.coveredWidth(viewportWidth);
   }
 
-  open(): void {
+  open(tab?: TownHallTab): void {
+    if (tab) this.tabs.select(tab);
     this.panel.open();
     this.fillForms();
     this.register.render();
     this.render();
-    this.instruction.focus();
+    if (this.tabs.active === 'orchestrator') this.instruction.focus();
+    else this.tabs.focus();
     this.stopTicker();
     // The countdown to the next look moves on its own.
     this.ticker = setInterval(() => this.renderStatus(), 1000);
@@ -206,46 +178,12 @@ export class DirectorPanel {
     this.instruction.value = '';
   }
 
-  private applyBrain(): void {
-    const kind = this.brainKind.value;
-    let brain: DirectorBrain;
-    if (kind === 'cloud') {
-      brain = { kind: 'cloud', model: this.cloudModel.value.trim() || DEFAULT_CLOUD_MODEL };
-    } else if (kind === 'local') {
-      brain = { kind: 'local', baseUrl: this.localUrl.value.trim(), model: this.localModel.value.trim() };
-    } else {
-      brain = { kind: 'scripted' };
-    }
-    this.send({ type: 'set-brain', brain });
-  }
-
   /** Puts the saved choices in the form fields. Only on opening, so typing is never overwritten. */
   private fillForms(): void {
     const view = this.director.current;
     if (!view) return;
     this.theme.value = view.theme;
-    const brain = view.brain;
-    this.brainKind.value = brain.kind;
-    this.cloudModel.value = brain.kind === 'cloud' ? brain.model : DEFAULT_CLOUD_MODEL;
-    const url = brain.kind === 'local' ? brain.baseUrl : (LOCAL_SERVERS[0]?.baseUrl ?? '');
-    this.localUrl.value = url;
-    this.localServer.value = LOCAL_SERVERS.some((s) => s.baseUrl === url) ? url : '';
-    this.localModel.value = brain.kind === 'local' ? brain.model : DEFAULT_LOCAL_MODEL;
-    this.showBrainFields();
-  }
-
-  private showBrainFields(): void {
-    this.cloudFields.hidden = this.brainKind.value !== 'cloud';
-    this.localFields.hidden = this.brainKind.value !== 'local';
-    this.updateKeyHint();
-  }
-
-  private updateKeyHint(): void {
-    const hasKey = this.village.current.credentials.hasApiKey;
-    this.keyHint.textContent = hasKey
-      ? 'Uses the API key stored in villager settings. Calls are billed to the key’s owner; the usage below estimates the cost.'
-      : 'No API key is stored. Add one in any villager’s settings first, or plans will fail.';
-    this.keyHint.className = hasKey ? 'muted small' : 'notice';
+    this.brainForm.fill(view.brain);
   }
 
   private render(): void {
@@ -333,8 +271,4 @@ export class DirectorPanel {
     this.usage.replaceChildren(...rows.flatMap(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })]));
     this.prices.textContent = `Prices checked ${u.pricesChecked}. Scripted and local planning cost nothing.`;
   }
-}
-
-function field(label: string, control: HTMLElement): HTMLLabelElement {
-  return el('label', { className: 'field' }, el('span', { className: 'field-label', text: label }), control);
 }

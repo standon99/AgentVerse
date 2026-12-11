@@ -36,6 +36,8 @@ export interface OpenAiCompatibleOptions {
   /** e.g. `qwen3.5:4b`. */
   readonly model: string;
   readonly thinkingOff?: ThinkingOff;
+  /** Uses OpenAI’s hosted API and keeps provider errors private. */
+  readonly openAi?: boolean;
   readonly maxTokens?: number;
   /** Low temperature keeps small models on the instructions. */
   readonly temperature?: number;
@@ -54,12 +56,13 @@ export interface OpenAiCompatibleOptions {
  */
 export class OpenAiCompatibleDirectorModel implements DirectorModel {
   readonly label: string;
-  readonly priceKey = 'local';
+  readonly priceKey: string;
   private readonly options: OpenAiCompatibleOptions;
 
   constructor(options: OpenAiCompatibleOptions) {
     this.options = options;
-    this.label = `local ${options.model}`;
+    this.label = options.openAi ? options.model : `local ${options.model}`;
+    this.priceKey = options.openAi ? `openai:${options.model}` : 'local';
   }
 
   get url(): string {
@@ -73,15 +76,22 @@ export class OpenAiCompatibleDirectorModel implements DirectorModel {
   /** The exact request body; exposed for tests and for showing the user what is sent. */
   buildBody(request: PlanRequest, userText: string): Record<string, unknown> {
     const off = this.options.thinkingOff ?? 'none';
+    // OpenAI's strict schema requires every property to be required. A village task's target
+    // can be omitted, so request JSON and use the same full validation after the reply.
+    const responseFormat = this.options.openAi
+      ? { type: 'json_object' }
+      : { type: 'json_schema', json_schema: { name: 'director_plan', strict: true, schema: portableSchema(request.schema) } };
     const body: Record<string, unknown> = {
       model: this.options.model,
       messages: [
         { role: 'system', content: request.system },
         { role: 'user', content: off === 'no_think_tag' ? `${userText}\n/no_think` : userText },
       ],
-      response_format: { type: 'json_schema', json_schema: { name: 'director_plan', strict: true, schema: portableSchema(request.schema) } },
-      max_tokens: this.options.maxTokens ?? 1024,
-      temperature: this.options.temperature ?? 0.2,
+      response_format: responseFormat,
+      ...(this.options.openAi ? { store: false } : {
+        max_tokens: this.options.maxTokens ?? 1024,
+        temperature: this.options.temperature ?? 0.2,
+      }),
       stream: false,
     };
     if (off === 'reasoning_effort') body['reasoning_effort'] = 'none';
@@ -92,21 +102,30 @@ export class OpenAiCompatibleDirectorModel implements DirectorModel {
   private async send(request: PlanRequest, userText: string): Promise<SendResult> {
     const fetchFn = this.options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     const headers: Record<string, string> = { 'content-type': 'application/json' };
-    const key = (await this.options.getApiKey?.())?.trim();
+    const key = (await Promise.resolve().then(() => this.options.getApiKey?.()).catch(() => undefined))?.trim();
+    if (this.options.openAi && !key) return fail('no_key', 'No OpenAI API key is stored. Add one in Town hall Settings.');
     if (key !== undefined && key !== '') headers['authorization'] = `Bearer ${key}`;
     let response: Awaited<ReturnType<FetchLike>>;
     try {
       response = await fetchFn(this.url, {
         method: 'POST',
+        ...(this.options.openAi ? { redirect: 'error' } : {}),
         headers,
         body: JSON.stringify(this.buildBody(request, userText)),
         signal: AbortSignal.timeout(this.options.timeoutMs ?? 120_000),
       });
     } catch (error) {
       const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      if (this.options.openAi) return fail('network', timedOut ? 'OpenAI did not answer in time.' : 'Could not reach OpenAI.');
       return fail('network', timedOut ? `The local model at ${this.options.baseUrl} did not answer in time.` : `Could not reach the local model at ${this.options.baseUrl}. Is the server running?`);
     }
     if (!response.ok) {
+      if (this.options.openAi) {
+        if (response.status === 401 || response.status === 403) return fail('auth', 'OpenAI rejected the API key.');
+        if (response.status === 404) return fail('not_found', 'OpenAI could not find that model.');
+        if (response.status === 429) return fail('rate_limited', 'OpenAI is rate limiting requests or the account is out of quota.');
+        return fail('server', 'OpenAI rejected the planning request.');
+      }
       const detail = (await response.text().catch(() => '')).slice(0, 200);
       return fail(...httpFailure(response.status, this.options.model, this.options.baseUrl, detail));
     }
@@ -114,14 +133,14 @@ export class OpenAiCompatibleDirectorModel implements DirectorModel {
     try {
       payload = await response.json();
     } catch {
-      return fail('server', 'The local server sent a reply that is not JSON.');
+      return fail('server', this.options.openAi ? 'OpenAI sent an unreadable reply.' : 'The local server sent a reply that is not JSON.');
     }
     const choice = readChoice(payload);
     const usage = readUsage(payload);
-    if (choice === null) return { ok: false, kind: 'server', message: 'The local server sent no choices.', usage };
-    if (choice.refusal !== null) return { ok: false, kind: 'refusal', message: `The local model declined: ${choice.refusal}`, usage };
+    if (choice === null) return { ok: false, kind: 'server', message: this.options.openAi ? 'OpenAI sent no plan.' : 'The local server sent no choices.', usage };
+    if (choice.refusal !== null) return { ok: false, kind: 'refusal', message: this.options.openAi ? 'OpenAI declined to plan.' : `The local model declined: ${choice.refusal}`, usage };
     if (choice.finishReason === 'length') return { ok: false, kind: 'max_tokens', message: 'The local model ran out of tokens before finishing the plan. Raise maxTokens or turn thinking off.', usage };
-    return { ok: true, text: choice.content, usage };
+    return { ok: true, text: key && this.options.openAi ? choice.content.replaceAll(JSON.stringify(key).slice(1, -1), '[redacted]') : choice.content, usage };
   }
 }
 

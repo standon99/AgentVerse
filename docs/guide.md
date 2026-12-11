@@ -32,13 +32,18 @@ The app generates a world of forest, rocks, meadows and a stream, with eight vil
 
 ![Bram's conversation bubble, floating below him: no messages yet, a prompt field reading "Ask Bram...", and an "Open chat" link.](images/conversation-bubble.png)
 
-**Choose what answers.** Each villager runs on one of three agents, set per villager in its Settings:
+**Choose what answers.** Each villager runs on one of four agents, set per villager in its Settings:
 
 | Provider | What it is | Needs |
 |---|---|---|
 | Simulated | A built-in pretend agent that replies and pretends to use tools. The default for a new villager | Nothing: free and offline |
 | Claude | A real Claude agent that can read and change files in its workspace, under the [trust levels](#trust-levels) | Your Anthropic API key |
+| GPT | Text conversation through OpenAI’s API | Your OpenAI API key |
 | Local model | Conversation only, with a model on your own computer, through any OpenAI-compatible server. Presets for Ollama, the llama.cpp server and LM Studio, or another address | A model running on that server |
+
+Choose a model from the drop-down. Use Refresh to ask the provider or local server for a fresh list. Choose Other… to enter a model name yourself. A saved model stays selectable even if the list does not include it.
+
+A GPT villager can talk and remembers its last 20 exchanges. It cannot read or change files, run commands or start helpers. OpenAI bills API usage to the owner of the key.
 
 A local-model villager can talk, but it has no tools: it cannot read or change files, run commands or start helpers, and it is told to explain that instead of pretending. The app keeps its last 20 exchanges and sends them with each new prompt. It sends no API key, so a server that demands one refuses the request. If the server sends nothing for 60 seconds, the turn fails with a message.
 
@@ -56,7 +61,7 @@ Sharing calls no model. The app writes a plain-text briefing from the teller's s
 
 **Give work in the world.** Right-click a villager for its menu: Chat, Settings, Stop (stops its agent's turn), village tasks such as Chop wood, Gather stone, Go fishing, Pick berries and Plant a sapling, pastimes such as Read under a tree, Sit on a bench and Watch the water (offered only where there is a place for them), and Stop what it is doing (cancels its village task). Right-click a tree, rock, quarry, bush, stump, dam, bench, well, water or open ground to have the nearest free villager do something there: chop it, mine or quarry it, fish, build a dam, remove a dam, plant a sapling, clear a stump, pick berries, read, sit, draw water, or just go there. Dams reroute the stream. Two villagers can sit side by side on a bench, approaching it from the front when space is free. Up to four can sit around a campfire for free, or a villager can spend two wood on a temporary fire that goes away when they leave. A villager busy with agent work is not available for village tasks.
 
-**Direct the village from the town hall.** Press `T` or click the Town hall button. Below the town register (described further down), give the orchestrator a plain-language instruction such as "dam the stream and replant the forest", and it turns that into villager tasks. With an instruction standing, the orchestrator makes a plan, waits for the villagers to finish it, then looks again for the next step until the instruction is done or you remove it. The pace sets a separate regular look for when no plan is in progress, from every 15 seconds to every hour, with every minute as the default. You can also set a theme (one overarching prompt), play or pause it, and see its token usage. It starts paused. While paused, villagers follow their own scripted routines. Never means the orchestrator is off: no planning, no model calls, no cost; choose another pace to turn it back on.
+**Direct the village from the town hall.** Press `T` or click the Town hall button. The Orchestrator tab has the register and planning controls. The Settings tab holds the shared Anthropic and OpenAI keys. The Town hall remembers the selected tab while the app runs. Below the town register (described further down), give the orchestrator a plain-language instruction such as "dam the stream and replant the forest", and it turns that into villager tasks. With an instruction standing, the orchestrator makes a plan, waits for the villagers to finish it, then looks again for the next step until the instruction is done or you remove it. The pace sets a separate regular look for when no plan is in progress, from every 15 seconds to every hour, with every minute as the default. You can also set a theme (one overarching prompt), play or pause it, and see its token usage. It starts paused. While paused, villagers follow their own scripted routines. Never means the orchestrator is off: no planning, no model calls, no cost; choose another pace to turn it back on.
 
 ![The Town hall panel on the right of the window. The orchestrator is playing on a one-minute cadence with the scripted planner. The standing instruction is "dam the stream and replant the forest", and the latest plan has Lena chopping wood for the dam and Otto, Theo and Rosa planting saplings.](images/town-hall-panel.png)
 
@@ -64,12 +69,13 @@ The screenshot was taken before the town register was added, so it shows only th
 
 Each call describes the current village in text, including a character grid of the whole map with tile coordinates. The model gets no picture.
 
-The orchestrator has three interchangeable "brains":
+The orchestrator has four interchangeable "brains":
 
 | Brain | What it is | Needs |
 |---|---|---|
 | Scripted planner | A built-in keyword planner. The default | Nothing: free and offline |
 | Claude | Anthropic's API; default model `claude-haiku-5-5` | Your Anthropic API key |
+| GPT | OpenAI’s API, using a model that supports structured replies | Your OpenAI API key |
 | Local model | Any OpenAI-compatible server. Presets for Ollama, the llama.cpp server and LM Studio, or another address | A model running on that server |
 
 The orchestrator only chooses villager tasks and pieces to place from fixed lists: the action list, and the list of pieces under "Buildings and town pieces" below, with up to three placements per plan. The scripted planner finds the pieces by name in your instruction. It has no tools, no file access and no say over agent permissions. It never reassigns a villager that is busy with your work.
@@ -177,7 +183,7 @@ Every new fact is checked in one place, whoever wrote it: trimmed, one paragraph
 
 - [Git](https://git-scm.com) and [Node.js](https://nodejs.org). `package.json` asks for Node 22.12 or newer, but the project is developed and tested only on Node 26.14.0, the version in `.node-version`. Use that version if you can.
 - Windows 11 is the only system it has been run on. See [Status](#status-and-known-limitations) for macOS and Linux.
-- An Anthropic API key is optional. Everything works without one.
+- Anthropic and OpenAI API keys are optional for simulated villagers and the scripted planner.
 
 ### Install and run
 
@@ -195,23 +201,21 @@ npm run dev
 1. Click a villager and type something in the bubble. Villagers start on a **simulated agent**: it replies and pretends to use tools, and those pretend tool calls go through the same trust rules as a real agent's, so it asks for approval now and then. It costs nothing and nothing real happens.
 2. Press `T` to open the town hall, type an instruction, press Enter, then press Play.
 3. Press `B` to open the map editor, choose a piece in the palette and click the map to place it.
-4. To use real Claude agents, right-click a villager and choose **Settings**:
-   - paste your Anthropic API key under "Anthropic API key" and click **Save key**;
-   - set Provider to "Claude (needs an API key)" and click **Save**.
+4. To use Claude or GPT, open **Town hall → Settings**. Paste the matching key under **API keys** and click **Save key**. Then right-click a villager, choose **Settings**, select the provider and model, and click **Save**.
 
-   The provider is set per villager; the key is shared by all villagers and by the orchestrator's Claude brain. New villagers default to the simulated provider, the model `claude-opus-5-5` and the trust level "Ask before risky actions"; the provider, model and trust level can be changed in the same panel.
-5. To talk to a model on your own computer instead, start a server that speaks the OpenAI chat format (for example Ollama), then right-click a villager, choose **Settings**, set Provider to "Local model", pick the server or enter its base URL, type the model name your server shows and click **Save**. No key is needed. This villager can only talk; see [What you can do today](#what-you-can-do-today).
+   The provider is set per villager; each key is shared by villagers and the orchestrator when they use that provider. New villagers default to the simulated provider, the model `claude-opus-5-5` and the trust level "Ask before risky actions"; the provider, model and trust level can be changed in the same panel.
+5. To talk to a model on your own computer instead, start a server that speaks the OpenAI chat format (for example Ollama), then right-click a villager, choose **Settings**, set Provider to "Local model", pick the server or enter its base URL, choose the model your server shows and click **Save**. No key is needed. This villager can only talk; see [What you can do today](#what-you-can-do-today).
 
-About the key:
+About the keys
 
-- You bring your own key from the Anthropic Console. Usage is billed by Anthropic to the key's owner.
+- Bring your own key from the Anthropic Console or the OpenAI API platform. Each provider bills the key’s owner. Your existing Anthropic key still works.
 - A claude.ai subscription login is not used. The app sets the key explicitly for every agent process and gives each one its own configuration folder, so agents do not fall back to an existing Claude Code login on your machine.
-- The key is encrypted with your operating system's secure storage (Electron `safeStorage`) and saved in the app's data folder. It is never shown again and never sent to the village view. On Linux this needs an unlocked keyring such as GNOME Keyring or KWallet. On a Mac the app leaves the Keychain alone when it starts: it is first used when you save a key or when an agent or the orchestrator's Claude brain uses a saved one, and if you refuse access when saving, the key is not stored.
+- The key is encrypted with your operating system's secure storage (Electron `safeStorage`) and saved in the app's data folder. It is never shown again and never sent to the village view. On Linux this needs an unlocked keyring such as GNOME Keyring or KWallet. On a Mac the app leaves the Keychain alone when it starts: it is first used when you save a key or when a villager or the orchestrator uses a saved one, and if you refuse access when saving, the key is not stored.
 - No keys or other secrets belong in this repository.
 
 ### Where data is kept
 
-All app data lives in one folder: `%APPDATA%\AgentVerse` on Windows, or the equivalent per-user application data folder elsewhere. A data folder left by the app's earlier name, Agent Village, is carried over to the new name the first time the app starts. It holds the world, the orchestrator's state, villager profiles and journals, the `archived` folder of removed villagers, agent sessions (including the conversation of each local-model villager and any Claude Code session copied in for resuming), the encrypted key, and each villager's workspace folder. An imported villager that works in its session's own project folder works there, outside this folder.
+All app data lives in one folder: `%APPDATA%\AgentVerse` on Windows, or the equivalent per-user application data folder elsewhere. A data folder left by the app's earlier name, Agent Village, is carried over to the new name the first time the app starts. It holds the world, the orchestrator's state, villager profiles and journals, the `archived` folder of removed villagers, agent sessions (including the conversation of each local-model villager and any Claude Code session copied in for resuming), the encrypted keys, and each villager's workspace folder. An imported villager that works in its session's own project folder works there, outside this folder.
 
 Set `AGENTVERSE_DATA_DIR` to use another folder, for a portable install or a throwaway test profile:
 
@@ -367,7 +371,7 @@ Platforms: developed and run on Windows 11 only. It is built from cross-platform
 Known limitations:
 
 - `npm run package` builds a local, unsigned app for the system it runs on (output in `apps/desktop/release/`). It includes the AgentVerse app icon. It has been verified on Windows only, including the bundled Claude Code program starting from inside the package. There is no installer, signing, notarisation or auto-update.
-- Switching a villager between providers (simulated, Claude, local model) starts a new session; the previous provider's conversation memory is no longer used.
+- Switching a villager between providers (simulated, Claude, GPT, local model) starts a new session; the previous provider's conversation memory is no longer used.
 - A local-model villager has no tools: it cannot read or change files, run commands or start helpers. It sends no API key, so a server that needs one is refused, and it remembers only its last 20 exchanges.
 - Trust rules do not follow symbolic links, and shell commands are classified by pattern. It is not a sandbox.
 - An interrupted turn relies on Claude Code sending a final result; there is no timeout.
@@ -392,7 +396,7 @@ None of the following is built yet; where a feature is partly built, the item na
 - **More looks.** Beyond the current 16; some current looks are only partly convincing with the available art.
 - **Making custom art in the app.** Screens for a pixel editor, for importing an image and for asking an agent or the orchestrator for a piece, so that "My things" in the map editor fills up. The logic for this is in `packages/custom-art`, but no screen uses it yet.
 - **Importing chats, further.** Reading a claude.ai export's zip file directly, without extracting it first. Importing Claude Code sessions and claude.ai exports is built.
-- **More providers.** Tools for local models (reading and changing files, running commands), and hosted providers other than Claude that need a key. Conversation with a local model is built.
+- **More providers.** Tools for local models (reading and changing files, running commands), and more hosted providers. GPT and local models already support text conversation.
 - **macOS port.** A platform layer for macOS desktop presence.
 
 ![The 16 villager looks in two rows: knight, office worker, caped night hero, wizard, pirate, chef, farmer, professor, ninja, royal, blacksmith, explorer, viking, admiral, festive elf and plain villager. Four are marked with an asterisk.](images/villager-looks.png)

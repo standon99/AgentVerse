@@ -1,3 +1,4 @@
+import { claudeModelIds } from '@agentverse/protocol';
 import Anthropic, {
   APIConnectionError,
   APIConnectionTimeoutError,
@@ -18,7 +19,7 @@ import type { DirectorModel, PlanFailureKind, PlanRequest, PlanResult } from './
 import { planWithOneRetry, type SendResult } from './validated-reply.js';
 
 /** The owner wants the orchestrator cheap; the id is a setting. Exact id, never date-suffixed. */
-export const DEFAULT_CLOUD_MODEL = 'claude-haiku-5-5';
+export const DEFAULT_CLOUD_MODEL = claudeModelIds.haiku;
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -71,10 +72,10 @@ export class AnthropicDirectorModel implements DirectorModel {
       key = undefined;
     }
     if (key === undefined || key === '') {
-      return { ok: false, kind: 'no_key', message: 'No Claude API key is set. Add one in settings, or switch the director to the local or scripted model.', usage: NO_USAGE, calls: 0 };
+      return { ok: false, kind: 'no_key', message: 'No Claude API key is set. Add one in Town hall Settings, or switch the director to the local or scripted model.', usage: NO_USAGE, calls: 0 };
     }
     const client = this.clientFor(key);
-    return planWithOneRetry(request, (userText) => this.send(client, request, userText));
+    return planWithOneRetry(request, (userText) => this.send(client, request, userText, key));
   }
 
   /** The exact request body; exposed for tests and for showing the user what is sent. */
@@ -91,13 +92,13 @@ export class AnthropicDirectorModel implements DirectorModel {
     };
   }
 
-  private async send(client: MessagesClient, request: PlanRequest, userText: string): Promise<SendResult> {
+  private async send(client: MessagesClient, request: PlanRequest, userText: string, key: string): Promise<SendResult> {
     let message: Message;
     try {
       message = await client.messages.create(this.buildRequest(request, userText));
     } catch (error) {
       const { kind, message: text } = describeError(error, this.model);
-      return { ok: false, kind, message: text, usage: NO_USAGE };
+      return { ok: false, kind, message: text.replaceAll(key, '[redacted]'), usage: NO_USAGE };
     }
     const usage = readUsage(message);
     // Content is only meaningful once the stop reason says the model finished normally.
@@ -107,7 +108,7 @@ export class AnthropicDirectorModel implements DirectorModel {
         break;
       case 'refusal': {
         const why = message.stop_details?.explanation ?? message.stop_details?.category ?? 'no reason given';
-        return { ok: false, kind: 'refusal', message: `Claude declined to plan this (${why}). Try rewording the instruction or theme.`, usage };
+        return { ok: false, kind: 'refusal', message: `Claude declined to plan this (${why.replaceAll(key, '[redacted]')}). Try rewording the instruction or theme.`, usage };
       }
       case 'max_tokens':
         return { ok: false, kind: 'max_tokens', message: 'The plan was cut off at the token limit before it was complete. Raise maxTokens or lower the effort setting.', usage };
@@ -115,7 +116,7 @@ export class AnthropicDirectorModel implements DirectorModel {
         return { ok: false, kind: 'unknown', message: `Claude stopped unexpectedly (${message.stop_reason ?? 'no stop reason'}).`, usage };
     }
     const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-    return { ok: true, text, usage };
+    return { ok: true, text: text.replaceAll(JSON.stringify(key).slice(1, -1), '[redacted]'), usage };
   }
 
   private clientFor(key: string): MessagesClient {

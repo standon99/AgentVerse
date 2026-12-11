@@ -41,8 +41,9 @@ const bridge: AppBridge = {
   updateVillager: (villagerId, patch) => ipcRenderer.invoke(IPC.updateVillager, villagerId, patch),
   shareContext: (fromId, toId) => ipcRenderer.invoke(IPC.shareContext, fromId, toId),
   discardContext: (villagerId) => ipcRenderer.invoke(IPC.discardContext, villagerId),
-  setApiKey: (key) => ipcRenderer.invoke(IPC.setApiKey, key),
-  clearApiKey: () => ipcRenderer.invoke(IPC.clearApiKey),
+  setApiKey: (provider, key) => ipcRenderer.invoke(IPC.setApiKey, provider, key),
+  clearApiKey: (provider) => ipcRenderer.invoke(IPC.clearApiKey, provider),
+  listModels: (request) => ipcRenderer.invoke(IPC.listModels, request),
   onAgentEvent: (listener: AgentEventListener) => subscribe<AgentEvent>(IPC.agentEvent, listener),
   onSnapshot: (listener: (snapshot: AppSnapshot) => void) => subscribe<AppSnapshot>(IPC.snapshot, listener),
 

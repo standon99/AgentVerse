@@ -86,6 +86,7 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
     private readonly hasApiKey: () => boolean,
     /** The village library, for villagers who share library facts. */
     private readonly library?: AgentLibraryAccess,
+    private readonly hasOpenAiKey: () => boolean = () => false,
   ) {}
 
   async sendPrompt(profile: VillagerProfile, prompt: string): Promise<void> {
@@ -93,7 +94,10 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
       throw new Error(`${profile.name} is already working`);
     }
     if (profile.providerId === 'claude' && !this.hasApiKey()) {
-      throw new Error('No API key is stored. Add one in Settings, or switch the provider to Simulated.');
+      throw new Error('No API key is stored. Add one in Town hall Settings, or switch the provider to Simulated.');
+    }
+    if (profile.providerId === 'openai' && !this.hasOpenAiKey()) {
+      throw new Error('No OpenAI API key is stored. Add one in Town hall Settings.');
     }
     const turn: Turn = { cancels: new Set(), interrupted: false, pending: undefined };
     this.turns.set(profile.id, turn);
@@ -148,10 +152,11 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
       if (!profile.sessionId) {
         this.emit({ type: 'session', villagerId, sessionId: `simulated-${villagerId}-${Date.now()}` });
       }
-      if (profile.providerId === 'local') {
-        const reply = `You asked: "${truncate(prompt, 120)}". The browser preview cannot reach a local model server, so this reply is simulated.`;
+      if (profile.providerId === 'local' || profile.providerId === 'openai') {
+        const service = profile.providerId === 'openai' ? 'OpenAI' : 'a local model server';
+        const reply = `You asked: "${truncate(prompt, 120)}". The browser preview cannot reach ${service}, so this reply is simulated.`;
         // A local model can read the library but not add to it.
-        await this.finishReply(turn, villagerId, prompt, reply + simulatedLibraryReply(received, prompt, villagerId, this.library, false));
+        await this.finishReply(turn, villagerId, prompt, reply + simulatedLibraryReply(received, prompt, villagerId, this.library, false), profile.providerId === 'openai');
         return;
       }
       // Helpers start at once, so the preview's `subagents` scenario opens with its ghosts out.
@@ -202,13 +207,13 @@ export class SimulatedAgentRuntime implements AgentRuntimeApi {
     }
   }
 
-  private async finishReply(turn: Turn, villagerId: VillagerId, prompt: string, reply: string): Promise<void> {
+  private async finishReply(turn: Turn, villagerId: VillagerId, prompt: string, reply: string, priceUnknown = false): Promise<void> {
     await this.stream(turn, villagerId, reply);
     this.emit({ type: 'message', villagerId, text: reply });
     this.emit({
       type: 'turn-finished',
       villagerId,
-      result: { status: 'completed', costUsd: 0, inputTokens: prompt.length, outputTokens: reply.length },
+      result: { status: 'completed', ...(priceUnknown ? {} : { costUsd: 0 }), inputTokens: prompt.length, outputTokens: reply.length },
     });
   }
 

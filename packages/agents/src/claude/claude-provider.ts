@@ -154,6 +154,7 @@ const STDERR_LINES = 20;
  */
 class ClaudeSession implements AgentSession {
   private process: LiveProcess | undefined;
+  private currentKey: string | undefined;
   private turn: TurnState | undefined;
   private sessionId: string | undefined;
   private readonly stderrTail: string[] = [];
@@ -167,7 +168,7 @@ class ClaudeSession implements AgentSession {
   }
 
   async runTurn(prompt: string): Promise<void> {
-    const emit = this.deps.emit;
+    const emit = this.emit;
     emit({ type: 'turn-started', villagerId: this.villagerId });
 
     let apiKey: string | undefined;
@@ -180,12 +181,13 @@ class ClaudeSession implements AgentSession {
       // Never start Claude Code without a key: it would fall back to whatever login it can find.
       // A removed key must not keep living in a child process either.
       await this.stopProcess();
-      const message = 'No API key is set. Add an Anthropic API key to wake this villager.';
+      const message = 'No API key is set. Add an Anthropic API key in Town hall Settings to wake this villager.';
       emit({ type: 'error', villagerId: this.villagerId, code: 'no-credentials', message });
       emit({ type: 'turn-finished', villagerId: this.villagerId, result: { status: 'failed', errorMessage: message } });
       return;
     }
 
+    this.currentKey = apiKey;
     return new Promise<void>((resolve) => {
       const turn: TurnState = { resolve, owner: undefined, interrupted: false, errorReported: false, streamed: '', subagents: new Map() };
       this.turn = turn;
@@ -375,7 +377,7 @@ class ClaudeSession implements AgentSession {
         const event = message.event;
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           turn.streamed += event.delta.text;
-          this.deps.emit({ type: 'text-delta', villagerId: this.villagerId, text: event.delta.text });
+          this.emit({ type: 'text-delta', villagerId: this.villagerId, text: event.delta.text });
         }
         return;
       }
@@ -451,7 +453,7 @@ class ClaudeSession implements AgentSession {
       const block = asRecord(raw);
       if (block['type'] !== 'tool_use' || typeof block['name'] !== 'string') continue;
       const judgement = this.deps.permissions.judge({ toolName: block['name'], input: asRecord(block['input']) });
-      this.deps.emit({ type: 'subagent-activity', villagerId: this.villagerId, subagentId, text: judgement.activity });
+      this.emit({ type: 'subagent-activity', villagerId: this.villagerId, subagentId, text: judgement.activity });
       if (SUBAGENT_TOOLS.has(block['name'])) this.startSubagent(turn, block);
     }
   }
@@ -480,12 +482,12 @@ class ClaudeSession implements AgentSession {
     const title = description === '' ? 'A helper' : description.length > MAX_SUBAGENT_TITLE ? `${description.slice(0, MAX_SUBAGENT_TITLE - 1)}…` : description;
     const type = typeof input['subagent_type'] === 'string' && input['subagent_type'].trim() !== '' ? input['subagent_type'].trim() : undefined;
     turn.subagents.set(id, false);
-    this.deps.emit({ type: 'subagent-started', villagerId: this.villagerId, subagentId: id, title, ...(type !== undefined ? { subagentType: type } : {}) });
+    this.emit({ type: 'subagent-started', villagerId: this.villagerId, subagentId: id, title, ...(type !== undefined ? { subagentType: type } : {}) });
   }
 
   private finishSubagent(turn: TurnState, subagentId: string): void {
     if (!turn.subagents.delete(subagentId)) return;
-    this.deps.emit({ type: 'subagent-finished', villagerId: this.villagerId, subagentId });
+    this.emit({ type: 'subagent-finished', villagerId: this.villagerId, subagentId });
   }
 
   private finishFromResult(turn: TurnState, result: SDKResultMessage, live: LiveProcess): void {
@@ -517,23 +519,41 @@ class ClaudeSession implements AgentSession {
     this.turn = undefined;
     // Helpers end with their turn, however it ended; a backgrounded one is no longer followed.
     for (const id of [...turn.subagents.keys()]) this.finishSubagent(turn, id);
-    this.deps.emit({ type: 'turn-finished', villagerId: this.villagerId, result });
+    this.emit({ type: 'turn-finished', villagerId: this.villagerId, result });
     turn.resolve();
   }
+
+  private readonly emit = (event: AgentEvent): void => {
+    const key = this.currentKey;
+    if (!key) {
+      this.deps.emit(event);
+      return;
+    }
+    const encodedEvent = JSON.stringify(event);
+    if (!encodedEvent.includes(JSON.stringify(key).slice(1, -1))) {
+      this.deps.emit(event);
+      return;
+    }
+    const safe = JSON.parse(encodedEvent, (field: string, value: unknown) =>
+      typeof value === 'string' && !['type', 'status', 'code', 'kind', 'role', 'behavior'].includes(field)
+        ? value.replaceAll(key, '[redacted]')
+        : value) as AgentEvent;
+    this.deps.emit(safe);
+  };
 
   private reportError(code: AgentErrorCode, message: string): void {
     if (this.turn !== undefined) {
       if (this.turn.errorReported) return;
       this.turn.errorReported = true;
     }
-    this.deps.emit({ type: 'error', villagerId: this.villagerId, code, message });
+    this.emit({ type: 'error', villagerId: this.villagerId, code, message });
   }
 
   private noteSession(sessionId: string): void {
     if (sessionId === this.sessionId && this.announced) return;
     this.sessionId = sessionId;
     this.announced = true;
-    this.deps.emit({ type: 'session', villagerId: this.villagerId, sessionId });
+    this.emit({ type: 'session', villagerId: this.villagerId, sessionId });
   }
 }
 

@@ -7,6 +7,9 @@ import type {
   AppSnapshot,
   ClaudeCodeListing,
   CredentialStatus,
+  KeyProvider,
+  ModelList,
+  ModelListRequest,
   DirectorCommand,
   DropReply,
   LibraryCommand,
@@ -42,6 +45,7 @@ import type {
   WorldUpdate,
   WorldView,
 } from '@agentverse/protocol';
+import { CLAUDE_MODEL_CHOICES, OPENAI_MODEL_CHOICES } from '@agentverse/protocol';
 import type { CustomKindDefinition, World } from '@agentverse/sim';
 import { PreviewBrainFactory } from '../../core/director/brains.js';
 import { DirectorService } from '../../core/director/director-service.js';
@@ -120,23 +124,27 @@ const DEMO_KINDS: readonly CustomKindDefinition[] = [
  * remembers that something was "saved", so the settings screen can be exercised.
  */
 class PretendCredentials implements CredentialManager {
-  private stored = false;
+  private readonly stored = { anthropic: false, openai: false };
 
   get hasKey(): boolean {
-    return this.stored;
+    return this.stored.anthropic;
+  }
+
+  get hasOpenAiKey(): boolean {
+    return this.stored.openai;
   }
 
   async status(): Promise<CredentialStatus> {
-    return { hasApiKey: this.stored, encryptionAvailable: true };
+    return { ...this.stored, encryptionAvailable: true };
   }
 
-  async save(key: string): Promise<CredentialStatus> {
-    this.stored = key.length > 0;
+  async save(provider: KeyProvider, key: string): Promise<CredentialStatus> {
+    if (key) this.stored[provider] = true;
     return this.status();
   }
 
-  async clear(): Promise<CredentialStatus> {
-    this.stored = false;
+  async clear(provider: KeyProvider): Promise<CredentialStatus> {
+    this.stored[provider] = false;
     return this.status();
   }
 }
@@ -218,7 +226,7 @@ export class SimulatedBridge implements AppBridge {
     const library = new VillageLibrary(new LibraryService({ store: new InMemoryDocumentStore(), clock: systemClock, newId: () => `sim-fact-${this.nextId++}`, reportError }));
     const controller = new VillageController({
       store,
-      runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey, library.access),
+      runtime: new SimulatedAgentRuntime(browserTimer, () => credentials.hasKey, library.access, () => credentials.hasOpenAiKey),
       credentials,
       workspaces: { provision: async (id) => `/simulated/villagers/${id}/workspace` },
       clock: systemClock,
@@ -309,14 +317,31 @@ export class SimulatedBridge implements AppBridge {
     return this.core.discardContext(villagerId);
   }
 
-  async setApiKey(key: string): Promise<CredentialStatus> {
+  async setApiKey(provider: KeyProvider, key: string): Promise<CredentialStatus> {
     await this.ready;
-    return this.core.setApiKey(key);
+    return this.core.setApiKey(provider, key);
   }
 
-  async clearApiKey(): Promise<CredentialStatus> {
+  async clearApiKey(provider: KeyProvider): Promise<CredentialStatus> {
     await this.ready;
-    return this.core.clearApiKey();
+    return this.core.clearApiKey(provider);
+  }
+
+  async listModels({ provider, baseUrl }: ModelListRequest): Promise<ModelList> {
+    if (provider === 'local') {
+      if (baseUrl === 'http://localhost:11434/v1') {
+        return { models: [{ id: 'qwen3.5:4b', label: 'Qwen 3.5 4B' }], status: 'Sample models from Ollama.' };
+      }
+      return { models: [], status: 'No model list answered at that address.' };
+    }
+    const { credentials } = await this.getSnapshot();
+    const stored = provider === 'claude' ? credentials.anthropic : credentials.openai;
+    const models = provider === 'claude' ? CLAUDE_MODEL_CHOICES : OPENAI_MODEL_CHOICES;
+    const sample = provider === 'claude' ? { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' } : { id: 'gpt-4.1', label: 'GPT-4.1' };
+    return {
+      models: stored ? [...models, sample] : models,
+      status: stored ? 'Sample models for the browser preview.' : 'Built-in models. Add an API key to see more.',
+    };
   }
 
   onAgentEvent(listener: AgentEventListener): () => void {

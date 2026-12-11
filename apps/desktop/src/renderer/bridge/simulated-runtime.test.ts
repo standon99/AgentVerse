@@ -87,7 +87,7 @@ describe('SimulatedAgentRuntime (browser preview)', () => {
     const controller = new VillageController({
       store: new InMemoryVillageStore(),
       runtime,
-      credentials: { status: async () => ({ hasApiKey: false, encryptionAvailable: true }), save: async () => ({ hasApiKey: true, encryptionAvailable: true }), clear: async () => ({ hasApiKey: false, encryptionAvailable: true }) },
+      credentials: { status: async () => ({ anthropic: false, openai: false, encryptionAvailable: true }), save: async () => ({ anthropic: true, openai: false, encryptionAvailable: true }), clear: async () => ({ anthropic: false, openai: false, encryptionAvailable: true }) },
       workspaces: { provision: async (id) => `/w/${id}` },
       clock: { now: () => new Date('2026-12-06T10:00:00Z') },
       newId: () => `j${++n}`,

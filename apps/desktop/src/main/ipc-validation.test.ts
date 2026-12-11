@@ -43,6 +43,33 @@ describe('IpcRouter', () => {
 });
 
 describe('IPC argument checks', () => {
+  it('validates the key provider and sends only credential flags back to the renderer', async () => {
+    const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const marker = 'fake-' + 'openai-secret';
+    const calls: unknown[][] = [];
+    const service = new Proxy({
+      async setApiKey(provider: unknown, key: unknown) {
+        calls.push([provider, key]);
+        return { encryptionAvailable: true, anthropic: false, openai: true, key };
+      },
+    }, { get: (target, property) => Reflect.get(target, property) ?? (() => () => undefined) }) as unknown as AppBridge;
+    const router = new IpcRouter(
+      { handle: (channel, listener) => { handlers.set(channel, listener); }, removeHandler: () => undefined },
+      service,
+      { send: () => undefined, isTrusted: () => true },
+      service,
+      fakeUsage(),
+    );
+    router.register();
+    const save = handlers.get(IPC.setApiKey)!;
+    await expect(save({} as never, 'local', marker)).rejects.toThrow('Choose Anthropic or OpenAI.');
+    const status = await save({} as never, 'openai', marker);
+    expect(calls).toEqual([['openai', marker]]);
+    expect(status).toEqual({ encryptionAvailable: true, anthropic: false, openai: true });
+    expect(JSON.stringify(status)).not.toContain(marker);
+    router.dispose();
+  });
+
   it('accepts the machine report request only from the trusted frame and with no arguments', async () => {
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const service = new Proxy({}, { get: () => () => () => undefined }) as unknown as AppBridge;

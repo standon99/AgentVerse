@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { withoutLibraryBlock, type TurnResult, type VillagerId } from '@agentverse/protocol';
 import type { AgentProvider, AgentSession, OpenSessionParams } from '../provider.js';
-import { chat, LocalAuthError, type ChatMessage } from './chat-client.js';
+import { chat, chatOpenAi, LocalAuthError, OpenAiChatError, type ChatMessage } from './chat-client.js';
 import { asRecord } from './chat-stream.js';
 
 export interface LocalConversationStore {
@@ -12,6 +12,11 @@ export interface LocalConversationStore {
 export interface LocalProviderOptions {
   readonly fetch: typeof fetch;
   readonly storeFor: (villagerId: VillagerId) => LocalConversationStore;
+}
+
+/** Options for a GPT villager using the OpenAI API. */
+export interface OpenAiProviderOptions extends LocalProviderOptions {
+  readonly getApiKey: () => Promise<string | undefined>;
 }
 
 interface Exchange {
@@ -48,6 +53,19 @@ export class LocalAgentProvider implements AgentProvider {
   }
 }
 
+/** Runs GPT villagers with the same text-only sessions as local villagers. */
+export class OpenAiAgentProvider implements AgentProvider {
+  readonly id = 'openai' as const;
+
+  constructor(private readonly options: OpenAiProviderOptions) {}
+
+  async openSession(params: OpenSessionParams): Promise<AgentSession> {
+    const resumeId = params.resumeSessionId;
+    const sessionId = resumeId?.startsWith('openai-') ? resumeId : 'openai-' + randomUUID();
+    return new LocalSession(this.options, params, sessionId, this.options.getApiKey);
+  }
+}
+
 class LocalSession implements AgentSession {
   private history: Exchange[] | undefined;
   private active: { readonly controller: AbortController; readonly finished: Promise<void> } | undefined;
@@ -57,6 +75,7 @@ class LocalSession implements AgentSession {
     private readonly options: LocalProviderOptions,
     private readonly params: OpenSessionParams,
     private readonly sessionId: string,
+    private readonly getOpenAiKey?: OpenAiProviderOptions['getApiKey'],
   ) {}
 
   runTurn(prompt: string): Promise<void> {
@@ -88,13 +107,13 @@ class LocalSession implements AgentSession {
     let result: TurnResult;
     try {
       emit({ type: 'session', villagerId, sessionId: this.sessionId });
-      emit({ type: 'status', villagerId, kind: 'thinking', text: 'Waiting for the local model' });
+      emit({ type: 'status', villagerId, kind: 'thinking', text: this.getOpenAiKey ? 'Waiting for OpenAI' : 'Waiting for the local model' });
       const store = this.options.storeFor(villagerId);
       if (this.history === undefined) {
         try {
           this.history = readHistory(await store.load(), this.sessionId);
         } catch {
-          throw new Error('Could not load this villager’s local conversation. Check that its saved data is readable.');
+          throw new Error('Could not load this villager’s conversation. Check that its saved data is readable.');
         }
       }
       const messages: ChatMessage[] = [{
@@ -105,10 +124,13 @@ class LocalSession implements AgentSession {
         messages.push({ role: 'user', content: exchange.prompt }, { role: 'assistant', content: exchange.reply });
       }
       messages.push({ role: 'user', content: prompt });
-      const reply = await chat(
+      const { reply, usage } = this.getOpenAiKey
+        ? await chatOpenAi(this.options.fetch, this.getOpenAiKey, profile.model, messages, controller)
+        : { usage: {}, reply: await chat(
         this.options.fetch, profile.local?.baseUrl.trim() ?? '', profile.model, messages, controller,
         (text) => emit({ type: 'text-delta', villagerId, text }),
-      );
+      ) };
+      if (this.getOpenAiKey) emit({ type: 'text-delta', villagerId, text: reply });
       controller.signal.throwIfAborted();
       // The library block is given afresh each turn, so the saved history keeps only the rest.
       const history = trimHistory([...this.history, { prompt: withoutLibraryBlock(prompt), reply }]);
@@ -117,17 +139,17 @@ class LocalSession implements AgentSession {
       try {
         await store.save({ sessionId: this.sessionId, history });
       } catch {
-        throw new Error('Could not save this villager’s local conversation. Check that its saved data is writable.');
+        throw new Error('Could not save this villager’s conversation. Check that its saved data is writable.');
       }
       this.history = history;
       emit({ type: 'message', villagerId, text: reply });
-      result = { status: 'completed' };
+      result = { status: 'completed', ...usage };
     } catch (error) {
       if (controller.signal.reason === INTERRUPTED) {
         result = { status: 'interrupted' };
       } else {
         const message = error instanceof Error ? error.message : String(error);
-        emit({ type: 'error', villagerId, code: error instanceof LocalAuthError ? 'auth' : 'provider', message });
+        emit({ type: 'error', villagerId, code: error instanceof OpenAiChatError ? error.code : error instanceof LocalAuthError ? 'auth' : 'provider', message });
         result = { status: 'failed', errorMessage: message };
       }
     }

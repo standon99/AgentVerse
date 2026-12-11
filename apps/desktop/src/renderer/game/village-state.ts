@@ -1,4 +1,4 @@
-import type { AgentEvent, AppSnapshot, StatusKind, VillageBridge, VillagerId, VillagerView } from '@agentverse/protocol';
+import type { AgentEvent, AppSnapshot, CredentialStatus, StatusKind, VillageBridge, VillagerId, VillagerView } from '@agentverse/protocol';
 
 /**
  * What a villager is saying right now, built from raw agent events between snapshots. None of it
@@ -16,6 +16,8 @@ export interface LiveSpeech {
   readonly headline: string | undefined;
 }
 
+type VillageSnapshot = AppSnapshot & { readonly credentials: CredentialStatus };
+
 const SILENT: LiveSpeech = { status: undefined, statusKind: undefined, streaming: '', headline: undefined };
 
 /** Longest line shown in a working villager's bubble. */
@@ -26,7 +28,7 @@ export const BUBBLE_LINE_LENGTH = 80;
  * It is the single thing UI pieces read from and subscribe to.
  */
 export class VillageState {
-  private snapshot: AppSnapshot = { villagers: [], credentials: { hasApiKey: false, encryptionAvailable: false } };
+  private snapshot: VillageSnapshot = { villagers: [], credentials: { anthropic: false, openai: false, encryptionAvailable: false } };
   private readonly speech = new Map<VillagerId, LiveSpeech>();
   /**
    * Villagers whose streamed reply is complete but may not be in the journal yet. The `message`
@@ -51,7 +53,7 @@ export class VillageState {
     this.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
   }
 
-  get current(): AppSnapshot {
+  get current(): VillageSnapshot {
     return this.snapshot;
   }
 
@@ -81,7 +83,10 @@ export class VillageState {
   }
 
   private setSnapshot(snapshot: AppSnapshot): void {
-    this.snapshot = snapshot;
+    const { credentials } = snapshot;
+    this.snapshot = 'hasApiKey' in credentials
+      ? { ...snapshot, credentials: { anthropic: credentials.hasApiKey, openai: false, encryptionAvailable: credentials.encryptionAvailable } }
+      : { ...snapshot, credentials };
     for (const id of this.settled) {
       const previous = this.speechOf(id);
       this.speech.set(id, { ...previous, streaming: '' });

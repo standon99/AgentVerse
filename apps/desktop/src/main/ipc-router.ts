@@ -4,6 +4,10 @@ import {
   PUSH_CHANNELS,
   SESSION_ID_PATTERN,
   type AgentEvent,
+  type CredentialStatus,
+  type KeyProvider,
+  type ModelList,
+  type ModelListRequest,
   type AppBridge,
   type AppSnapshot,
   type DirectorCommand,
@@ -59,10 +63,11 @@ export class IpcRouter {
 
   constructor(
     private readonly ipc: IpcRegistrar,
-    private readonly service: Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge>,
+    private readonly service: Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge | 'listModels'>,
     private readonly sink: RendererSink,
     private readonly performance: PerformanceBridge,
     private readonly usage: UsageSampler,
+    private readonly listModels?: (request: ModelListRequest) => Promise<ModelList>,
   ) {}
 
   register(): void {
@@ -89,8 +94,18 @@ export class IpcRouter {
     this.handle(IPC.updateVillager, (id, patch) => this.service.updateVillager(str(id), toPatch(patch)));
     this.handle(IPC.shareContext, (fromId, toId) => this.service.shareContext(id(fromId), id(toId)));
     this.handle(IPC.discardContext, (villagerId) => this.service.discardContext(id(villagerId)));
-    this.handle(IPC.setApiKey, (key) => this.service.setApiKey(str(key)));
-    this.handle(IPC.clearApiKey, () => this.service.clearApiKey());
+    this.handle(IPC.setApiKey, async (provider, key) =>
+      credentialFlags(await this.service.setApiKey(toKeyProvider(provider), str(key))));
+    this.handle(IPC.clearApiKey, async (provider) =>
+      credentialFlags(await this.service.clearApiKey(toKeyProvider(provider))));
+    this.handle(IPC.listModels, async (value) => {
+      const request = record(value, 'model list request');
+      const provider = request['provider'];
+      if (provider !== 'claude' && provider !== 'openai' && provider !== 'local') throw new Error('Choose a model provider.');
+      const baseUrl = provider === 'local' ? str(request['baseUrl'] ?? '').slice(0, 2048) : '';
+      return this.listModels?.({ provider, baseUrl, refresh: request['refresh'] === true })
+        ?? { models: [], status: 'The model list is unavailable.' };
+    });
     this.handle(IPC.getWorld, () => this.service.getWorld());
     this.handle(IPC.submitIntent, (request) => this.service.submitIntent(toIntentRequest(request)));
     this.handle(IPC.cancelTask, (id) => this.service.cancelTask(str(id)));
@@ -179,9 +194,18 @@ export class IpcRouter {
   }
 }
 
-const PROVIDERS: readonly ProviderId[] = ['simulated', 'claude', 'local'];
+const PROVIDERS: readonly ProviderId[] = ['simulated', 'claude', 'local', 'openai'];
 const TRUST_LEVELS: readonly TrustLevel[] = ['ask-always', 'ask-risky', 'free-rein'];
 const MAX_TEXT = 100_000;
+
+function credentialFlags({ anthropic, openai, encryptionAvailable }: CredentialStatus): CredentialStatus {
+  return { anthropic, openai, encryptionAvailable };
+}
+
+function toKeyProvider(value: unknown): KeyProvider {
+  if (value === 'anthropic' || value === 'openai') return value;
+  throw new Error('Choose Anthropic or OpenAI.');
+}
 
 function str(value: unknown): string {
   if (typeof value !== 'string' || value.length > MAX_TEXT) {
@@ -353,7 +377,7 @@ export function toDirectorCommand(value: unknown): DirectorCommand {
       const brain = record(r['brain'], 'a director brain');
       const kind = brain['kind'];
       if (kind === 'scripted') return { type: 'set-brain', brain: { kind: 'scripted' } };
-      if (kind === 'cloud') return { type: 'set-brain', brain: { kind: 'cloud', model: str(brain['model']).slice(0, 200) } };
+      if (kind === 'cloud' || kind === 'openai') return { type: 'set-brain', brain: { kind, model: str(brain['model']).slice(0, 200) } };
       if (kind === 'local') {
         return { type: 'set-brain', brain: { kind: 'local', baseUrl: str(brain['baseUrl']).slice(0, 200), model: str(brain['model']).slice(0, 200) } };
       }

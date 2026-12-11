@@ -1,3 +1,4 @@
+import type { KeyProvider } from '@agentverse/protocol';
 import type { DirectorCommand, LibraryCommand, PlacementMode, TimeOfDayChoice, VillagerId, VillagerPatch, WorldIntentRequest } from '@agentverse/protocol';
 import type { EditorTool } from '../editor/editor-controller.js';
 import type { ShareDirection } from '../ui/share-choices.js';
@@ -64,8 +65,9 @@ export interface VillageCommands {
   'library.toggle': NoArgs;
   /** Add, remove or clear facts from the library panel; a refused add shows in the panel. */
   'library.command': { readonly command: LibraryCommand };
-  'credentials.save': { readonly key: string };
-  'credentials.clear': NoArgs;
+  'credentials.save': { readonly provider: KeyProvider; readonly key: string };
+  'credentials.clear': { readonly provider: KeyProvider };
+  'townHall.settings': NoArgs;
   /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
   'camera.zoom': { readonly at: ScreenPoint; readonly factor: number };
   /** Step to the next or previous whole zoom level around the middle of the view (the + and - keys). */

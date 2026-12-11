@@ -125,7 +125,7 @@ export class AgentRuntime implements AgentRuntimeApi {
       existing.providerId === profile.providerId &&
       existing.model === profile.model &&
       existing.workspaceDir === profile.workspaceDir &&
-      (profile.providerId !== 'local' || (
+      ((profile.providerId !== 'local' && profile.providerId !== 'openai') || (
         existing.profile.local?.baseUrl === profile.local?.baseUrl &&
         existing.profile.name === profile.name &&
         profile.sessionId === this.knownSessions.get(profile.id)?.sessionId
@@ -139,8 +139,9 @@ export class AgentRuntime implements AgentRuntimeApi {
     if (provider === undefined) throw new Error(`No agent provider is registered for "${profile.providerId}".`);
 
     const known = this.knownSessions.get(profile.id);
-    // Changing provider clears the local resume id in the saved profile.
-    const resumeSessionId = profile.providerId !== 'local' && known?.providerId === profile.providerId ? known.sessionId : profile.sessionId;
+    // Changing provider clears the text conversation's resume id in the saved profile.
+    const useKnownSession = profile.providerId !== 'local' && profile.providerId !== 'openai';
+    const resumeSessionId = useKnownSession && known?.providerId === profile.providerId ? known.sessionId : profile.sessionId;
 
     // The villager record is created before the session so the broker can read its current trust.
     const holder: { villager?: LiveVillager } = {};

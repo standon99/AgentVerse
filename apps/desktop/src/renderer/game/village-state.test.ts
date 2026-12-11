@@ -14,7 +14,7 @@ function view(journal: VillagerView['journal'] = []): VillagerView {
 }
 
 function snapshot(journal: VillagerView['journal'] = []): AppSnapshot {
-  return { villagers: [view(journal)], credentials: { hasApiKey: false, encryptionAvailable: true } };
+  return { villagers: [view(journal)], credentials: { anthropic: false, openai: false, encryptionAvailable: true } };
 }
 
 /** Only the two push channels matter to VillageState; the rest are never called. */

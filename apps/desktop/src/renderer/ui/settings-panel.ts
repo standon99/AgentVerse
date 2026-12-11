@@ -1,13 +1,15 @@
-import type { ProviderId, TrustLevel, VillagerId } from '@agentverse/protocol';
+import { DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_MODEL, type ProviderId, type TrustLevel, type VillagerId } from '@agentverse/protocol';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { VillageState } from '../game/village-state.js';
 import { button, el } from './dom.js';
+import { ModelPicker, type ListModels } from './model-picker.js';
 import { SidePanel } from './side-panel.js';
 
 const PROVIDERS: readonly { value: ProviderId; label: string }[] = [
   { value: 'simulated', label: 'Simulated (free, nothing real happens)' },
   { value: 'claude', label: 'Claude (needs an API key)' },
+  { value: 'openai', label: 'GPT (OpenAI, needs an API key)' },
   { value: 'local', label: 'Local model' },
 ];
 
@@ -29,55 +31,45 @@ const TRUST_LEVELS: readonly { value: TrustLevel; label: string }[] = [
   { value: 'free-rein', label: 'Free rein inside its workspace' },
 ];
 
-/** Villager name, provider, model and trust; and the API key, which is write-only from here. */
+/** Villager name, provider, model and trust. */
 export class SettingsPanel {
   private readonly panel: SidePanel;
   private readonly name: HTMLInputElement;
   private readonly provider: HTMLSelectElement;
-  private readonly model: HTMLInputElement;
-  private readonly modelField: HTMLLabelElement;
+  private readonly model: ModelPicker;
   private readonly localFields: HTMLDivElement;
   private readonly localPreset: HTMLSelectElement;
   private readonly localAddress: HTMLInputElement;
-  private readonly localModel: HTMLInputElement;
   private readonly trust: HTMLSelectElement;
   private readonly saved: HTMLSpanElement;
   private readonly providerWarning: HTMLParagraphElement;
-  private readonly keyStatus: HTMLParagraphElement;
-  private readonly keyInput: HTMLInputElement;
-  private readonly keySave: HTMLButtonElement;
-  private readonly keyRemove: HTMLButtonElement;
+  private readonly openKeys: HTMLButtonElement;
+  private readonly gptHint: HTMLParagraphElement;
   private villagerId: VillagerId | undefined;
 
   constructor(
     layer: HTMLElement,
     private readonly state: VillageState,
     private readonly commands: CommandRegistry<VillageCommands>,
+    listModels: ListModels,
   ) {
     this.panel = new SidePanel(layer, 'settings-panel');
     this.name = el('input', { attrs: { type: 'text', maxlength: '40', autocomplete: 'off' } });
     this.provider = select(PROVIDERS);
-    this.model = el('input', { attrs: { type: 'text', autocomplete: 'off', spellcheck: 'false' } });
-    this.modelField = field('Model', this.model, 'Used by the Claude provider only.');
+    this.model = new ModelPicker(listModels);
     this.localPreset = select(LOCAL_PRESETS);
     this.localAddress = el('input', { attrs: { type: 'url', autocomplete: 'off', spellcheck: 'false' } });
-    this.localModel = el('input', { attrs: { type: 'text', autocomplete: 'off', spellcheck: 'false' } });
     this.localFields = el('div', {},
       field('Server', this.localPreset),
       field('Base URL', this.localAddress),
-      field('Model name', this.localModel),
       el('p', { className: 'muted small', text: 'A local model can talk, but in this version it cannot read or change files or run commands.' }),
     );
     this.trust = select(TRUST_LEVELS);
     this.saved = el('span', { className: 'muted small' });
     this.providerWarning = el('p', { className: 'notice' });
 
-    this.keyStatus = el('p', { className: 'key-status' });
-    this.keyInput = el('input', {
-      attrs: { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'sk-ant-…', 'aria-label': 'Anthropic API key' },
-    });
-    this.keySave = button('Save key', () => this.saveKey(), 'button primary');
-    this.keyRemove = button('Remove key', () => this.commands.execute('credentials.clear', {}), 'button danger');
+    this.openKeys = button('Open Town hall Settings', () => commands.execute('townHall.settings', {}));
+    this.gptHint = el('p', { className: 'muted small', text: 'GPT can talk and remembers its last 20 exchanges. It cannot read or change files or run commands.' });
 
     this.panel.body.append(
       el(
@@ -87,43 +79,25 @@ export class SettingsPanel {
         field('Name', this.name),
         field('Provider', this.provider),
         this.providerWarning,
-        this.modelField,
+        this.openKeys,
+        this.gptHint,
         this.localFields,
+        this.model.element,
         field('Trust', this.trust, 'What it may do without asking. Anything outside its own workspace folder always asks first.'),
         el('div', { className: 'settings-actions' }, this.saved, button('Save', () => this.saveVillager(), 'button primary')),
       ),
-      el(
-        'section',
-        { className: 'settings-section' },
-        el('h3', { text: 'Anthropic API key' }),
-        el('p', {
-          className: 'muted small',
-          text: 'The key is stored encrypted on this computer, using your operating system’s secure storage. It is never shown again, never sent to this window, and only used to talk to Claude.',
-        }),
-        el('p', {
-          className: 'muted small',
-          text: 'Claude usage is billed by Anthropic to the owner of the key. A sleeping villager costs nothing.',
-        }),
-        this.keyStatus,
-        this.keyInput,
-        el('div', { className: 'settings-actions' }, this.keyRemove, this.keySave),
-      ),
     );
 
-    this.provider.addEventListener('change', () => this.updateWarnings());
+    this.provider.addEventListener('change', () => {
+      this.updateWarnings();
+      this.configureModel(this.defaultModel());
+    });
     this.localPreset.addEventListener('change', () => {
       this.localAddress.value = localPresetAddress(this.localPreset.value, this.localAddress.value);
+      this.configureModel();
     });
     this.localAddress.addEventListener('input', () => this.matchLocalPreset());
-    this.keyInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        this.saveKey();
-      }
-    });
-    this.panel.onClose(() => {
-      // Never leave a typed key sitting in a hidden field.
-      this.keyInput.value = '';
-    });
+    this.localAddress.addEventListener('change', () => this.configureModel());
     state.subscribe(() => this.updateWarnings());
   }
 
@@ -145,14 +119,13 @@ export class SettingsPanel {
     this.panel.setTitle(`${view.profile.name}: settings`);
     this.name.value = view.profile.name;
     this.provider.value = view.profile.providerId;
-    this.model.value = view.profile.model;
     this.localAddress.value = view.profile.local?.baseUrl ?? localPresetAddress('ollama', '');
-    this.localModel.value = view.profile.providerId === 'local' ? view.profile.model : 'qwen3.5:4b';
     this.matchLocalPreset();
     this.trust.value = view.profile.trust;
     this.saved.textContent = '';
     this.panel.open();
     this.updateWarnings();
+    this.configureModel(view.profile.model);
     this.name.focus();
   }
 
@@ -171,7 +144,7 @@ export class SettingsPanel {
       patch: {
         name: this.name.value,
         providerId: this.provider.value as ProviderId,
-        model: local ? this.localModel.value : this.model.value,
+        model: this.provider.value === 'simulated' ? this.state.villager(id)?.profile.model ?? DEFAULT_CLAUDE_MODEL : this.model.value,
         ...(local ? { local: { baseUrl: this.localAddress.value } } : {}),
         trust: this.trust.value as TrustLevel,
       },
@@ -179,42 +152,33 @@ export class SettingsPanel {
     this.saved.textContent = 'Saved.';
   }
 
-  private saveKey(): void {
-    const key = this.keyInput.value.trim();
-    if (key.length === 0) {
-      return;
-    }
-    this.keyInput.value = '';
-    this.commands.execute('credentials.save', { key });
+  private defaultModel(): string {
+    if (this.provider.value === 'openai') return DEFAULT_OPENAI_MODEL;
+    if (this.provider.value === 'local') return 'qwen3.5:4b';
+    return DEFAULT_CLAUDE_MODEL;
+  }
+
+  private configureModel(model?: string): void {
+    const provider = this.provider.value;
+    if (provider === 'local') this.model.configure({ provider, baseUrl: this.localAddress.value.trim() }, model);
+    if (provider === 'claude' || provider === 'openai') this.model.configure({ provider }, model);
   }
 
   private updateWarnings(): void {
     const { credentials } = this.state.current;
-    if (!credentials.encryptionAvailable) {
-      this.keyStatus.textContent =
-        'Secure storage is not available on this computer, so a key cannot be saved. (On Linux, install and unlock a keyring such as GNOME Keyring or KWallet.)';
-      this.keyStatus.className = 'key-status notice';
-    } else if (credentials.hasApiKey) {
-      this.keyStatus.textContent = 'A key is stored.';
-      this.keyStatus.className = 'key-status ok';
-    } else {
-      this.keyStatus.textContent = 'No key is stored.';
-      this.keyStatus.className = 'key-status';
-    }
-    this.keyInput.disabled = !credentials.encryptionAvailable;
-    this.keySave.disabled = !credentials.encryptionAvailable;
-    this.keyRemove.disabled = !credentials.hasApiKey;
-
-    const needsKey = this.provider.value === 'claude' && !credentials.hasApiKey;
+    const gpt = this.provider.value === 'openai';
+    const needsKey = gpt ? !credentials.openai : this.provider.value === 'claude' && !(credentials.anthropic);
     const profile = this.villagerId === undefined ? undefined : this.state.villager(this.villagerId)?.profile;
     const switching = profile !== undefined && this.provider.value !== profile.providerId;
     const local = this.provider.value === 'local';
     this.localFields.hidden = !local;
-    this.modelField.hidden = local;
+    this.model.element.hidden = this.provider.value === 'simulated';
+    this.gptHint.hidden = !gpt;
+    this.openKeys.hidden = !needsKey;
     this.providerWarning.hidden = !needsKey && !switching;
     this.providerWarning.textContent = [
       switching ? 'Switching provider starts a new session.' : '',
-      needsKey ? 'Claude needs an API key, and none is stored. Prompts will fail until you add one below.' : '',
+      needsKey ? (gpt ? 'GPT needs an OpenAI API key, and none is stored.' : 'Claude needs an Anthropic API key, and none is stored.') : '',
     ].filter(Boolean).join(' ');
   }
 

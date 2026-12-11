@@ -92,7 +92,7 @@ export function formatTokens(count: number): string {
 }
 
 export function formatCost(usd: number | null): string {
-  if (usd === null) return 'unknown (a model without a price was used)';
+  if (usd === null) return 'Price unknown';
   if (usd === 0) return '$0.00';
   return usd < 0.01 ? `under $0.01 ($${usd.toFixed(4)})` : `$${usd.toFixed(2)}`;
 }
@@ -103,6 +103,8 @@ export function describeBrain(brain: DirectorBrain): string {
       return 'Scripted planner (free, offline)';
     case 'cloud':
       return `Claude: ${brain.model}`;
+    case 'openai':
+      return `GPT (${brain.model})`;
     case 'local':
       return `Local: ${brain.model} at ${brain.baseUrl}`;
   }

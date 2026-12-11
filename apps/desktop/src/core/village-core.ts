@@ -1,3 +1,4 @@
+import type { KeyProvider } from '@agentverse/protocol';
 import type {
   AgentEventListener,
   AnimalDropReply,
@@ -75,7 +76,7 @@ export interface VillageCoreDeps {
  * profiles (one per inhabitant), then the link from conversation state to the world, then the
  * director, which plans over the finished world.
  */
-export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge> {
+export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | keyof UsageBridge | 'listModels'> {
   private viewVisible = true;
   private hostVisible = true;
   private unsubscribeLink: (() => void) | undefined;
@@ -195,12 +196,12 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
     return this.deps.controller.discardContext(villagerId);
   }
 
-  setApiKey(key: string): Promise<CredentialStatus> {
-    return this.deps.controller.setApiKey(key);
+  setApiKey(provider: KeyProvider, key: string): Promise<CredentialStatus> {
+    return this.deps.controller.setApiKey(provider, key);
   }
 
-  clearApiKey(): Promise<CredentialStatus> {
-    return this.deps.controller.clearApiKey();
+  clearApiKey(provider: KeyProvider): Promise<CredentialStatus> {
+    return this.deps.controller.clearApiKey(provider);
   }
 
   onAgentEvent(listener: AgentEventListener): () => void {

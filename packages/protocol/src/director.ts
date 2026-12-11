@@ -10,6 +10,7 @@ export type DirectorBrain =
   /** Claude through the API, using the key stored in settings. */
   | { readonly kind: 'cloud'; readonly model: string }
   /** A local server speaking the OpenAI chat-completions API (Ollama, llama.cpp, LM Studio). */
+  | { readonly kind: 'openai'; readonly model: string }
   | { readonly kind: 'local'; readonly baseUrl: string; readonly model: string };
 
 export type DirectorStateName = 'off' | 'paused' | 'hidden' | 'limited' | 'planning' | 'waiting';

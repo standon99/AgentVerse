@@ -1,4 +1,4 @@
-import type { CredentialStatus, VillagerId } from '@agentverse/protocol';
+import type { CredentialStatus, KeyProvider, VillagerId } from '@agentverse/protocol';
 
 /**
  * The part of credential storage the controller needs. Deliberately has no way to read the key
@@ -7,8 +7,8 @@ import type { CredentialStatus, VillagerId } from '@agentverse/protocol';
 export interface CredentialManager {
   status(): Promise<CredentialStatus>;
   /** Stores the key securely, or refuses (status shows encryptionAvailable false). */
-  save(key: string): Promise<CredentialStatus>;
-  clear(): Promise<CredentialStatus>;
+  save(provider: KeyProvider, key: string): Promise<CredentialStatus>;
+  clear(provider: KeyProvider): Promise<CredentialStatus>;
 }
 
 /** Creates a villager's working folder. On disk in Electron; a pretend path in the browser. */

@@ -79,7 +79,9 @@ function profile(id: string, name: string, overrides: Partial<VillagerProfile> =
   };
 }
 
-function gallerySnapshot(): AppSnapshot {
+type GallerySnapshot = AppSnapshot & { readonly credentials: CredentialStatus };
+
+function gallerySnapshot(): GallerySnapshot {
   const now = Date.now();
   const short = shortHistory(AT);
   const prompt: JournalEntry = { id: 'g-prompt', at: AT, role: 'user', text: 'Please update notes.md with the new plan.' };
@@ -104,14 +106,14 @@ function gallerySnapshot(): AppSnapshot {
       journal: longHistory(now),
     },
   ];
-  return { villagers, credentials: { hasApiKey: false, encryptionAvailable: true } };
+  return { villagers, credentials: { anthropic: false, openai: false, encryptionAvailable: true } };
 }
 
 /** A bridge over a fixed snapshot. Actions are ignored; events are pushed by the gallery. */
 class StaticBridge implements VillageBridge {
   private readonly eventListeners = new Set<AgentEventListener>();
 
-  constructor(private readonly snapshot: AppSnapshot) {}
+  constructor(private readonly snapshot: GallerySnapshot) {}
 
   async getSnapshot(): Promise<AppSnapshot> {
     return this.snapshot;
@@ -274,7 +276,7 @@ class UiGallery {
       this.stageCell('Chat window: every kind of message', 680, (stage) => new ChatPanel(stage, this.state, this.commands).open('pip')),
       this.stageCell('Chat window: inline approval', 520, (stage) => new ChatPanel(stage, this.state, this.commands).open('bramble')),
       this.stageCell('Chat window: working, reply streaming', 520, (stage) => new ChatPanel(stage, this.state, this.commands).open('moss')),
-      this.stageCell('Settings', 680, (stage) => new SettingsPanel(stage, this.state, this.commands).open('pip')),
+      this.stageCell('Settings', 680, (stage) => new SettingsPanel(stage, this.state, this.commands, async () => ({ models: [], status: 'No models in the gallery.' })).open('pip')),
       this.stageCell('Notice banner and preview tag', 140, (stage) => new NoticeBanner(stage, this.state, this.commands, 'Browser preview: simulated agent')),
       this.skyCell(),
       this.stageCell('Sound button: on and muted', 90, (stage) => {

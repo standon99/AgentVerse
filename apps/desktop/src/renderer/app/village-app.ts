@@ -1245,8 +1245,15 @@ export class VillageApp implements HitTester {
           sharePairs(direction, carriedId, targetId),
         ),
     });
-    commands.register('credentials.save', { run: async ({ key }) => void (await bridge.setApiKey(key)) });
-    commands.register('credentials.clear', { run: async () => void (await bridge.clearApiKey()) });
+    commands.register('credentials.save', { run: async ({ provider, key }) => void (await bridge.setApiKey(provider, key)) });
+    commands.register('credentials.clear', { run: async ({ provider }) => void (await bridge.clearApiKey(provider)) });
+    commands.register('townHall.settings', {
+      run: () => {
+        this.closeTransientUi();
+        this.closeSidePanels();
+        this.deps.directorPanel.open('settings');
+      },
+    });
 
     // Village life only for a villager with nothing on its mind: agent work takes priority.
     const free = ({ villagerId }: { villagerId: VillagerId }): boolean => activityOf(villagerId) === 'idle';
