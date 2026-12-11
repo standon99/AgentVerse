@@ -554,6 +554,10 @@ export class SimulatedBridge implements AppBridge {
     return this.core.listClaudeCodeSessions();
   }
 
+  async clearClaudeExport(): Promise<void> {
+    return this.core.clearClaudeExport();
+  }
+
   async pickClaudeExport(): Promise<ExportListing> {
     await this.ready;
     return this.core.pickClaudeExport();

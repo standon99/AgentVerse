@@ -358,17 +358,20 @@ describe('IPC argument checks', () => {
 
     await call(IPC.listClaudeCodeSessions);
     await call(IPC.pickClaudeExport);
+    await call(IPC.clearClaudeExport);
     await call(IPC.importChat, { source: 'claude-code', sessionId: session, workspace: 'session-folder', path: '/etc/passwd' });
     await call(IPC.importChat, { source: 'claude-ai', conversationId: 'conv-1', file: 'C:\\secret.json' });
     expect(calls).toEqual([
       { name: 'listClaudeCodeSessions', args: [] },
       { name: 'pickClaudeExport', args: [] },
+      { name: 'clearClaudeExport', args: [] },
       { name: 'importChat', args: [{ source: 'claude-code', sessionId: session, workspace: 'session-folder' }] },
       { name: 'importChat', args: [{ source: 'claude-ai', conversationId: 'conv-1' }] },
     ]);
 
     expect(() => call(IPC.listClaudeCodeSessions, '/home/you/.claude')).toThrow('Expected no arguments');
     expect(() => call(IPC.pickClaudeExport, '/downloads/conversations.json')).toThrow('Expected no arguments');
+    expect(() => call(IPC.clearClaudeExport, 'extra')).toThrow('Expected no arguments');
     expect(() => call(IPC.importChat)).toThrow();
     expect(() => call(IPC.importChat, { source: 'claude-ai', conversationId: 'c' }, 'extra')).toThrow();
     for (const bad of [
@@ -389,8 +392,9 @@ describe('IPC argument checks', () => {
     trusted = false;
     expect(() => call(IPC.listClaudeCodeSessions)).toThrow('untrusted frame');
     expect(() => call(IPC.pickClaudeExport)).toThrow('untrusted frame');
+    expect(() => call(IPC.clearClaudeExport)).toThrow('untrusted frame');
     expect(() => call(IPC.importChat, { source: 'claude-ai', conversationId: 'conv-1' })).toThrow('untrusted frame');
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     router.dispose();
   });
 

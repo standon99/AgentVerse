@@ -82,6 +82,8 @@ export interface ImportBridge {
   /** Claude Code sessions saved on this computer, newest first. */
   listClaudeCodeSessions(): Promise<ClaudeCodeListing>;
   /** Asks the user for a claude.ai export's `conversations.json` with the system's file dialog, then lists it. */
+  /** Drops the selection when leaving the import view. */
+  clearClaudeExport(): Promise<void>;
   pickClaudeExport(): Promise<ExportListing>;
   /** Makes a villager from one listed item. Ids not in the latest listing are refused. */
   importChat(request: ImportRequest): Promise<ImportReply>;

@@ -36,6 +36,7 @@ export function formatUsageLine(label: string, unit: string, series: UsageSeries
 export interface UsageLines {
   readonly cpu: UsageSeries;
   readonly memory: UsageSeries;
+  readonly unmeasuredClaude?: number;
   readonly gpu: UsageSeries;
   readonly frames: UsageSeries;
 }
@@ -48,6 +49,7 @@ export function withHostSample(lines: UsageLines, sample: HostUsageSample): Usag
   return {
     cpu: rememberUsage(lines.cpu, sample.cpuPercent),
     memory: rememberUsage(lines.memory, sample.memoryMb),
+    ...(sample.unmeasuredClaude ? { unmeasuredClaude: sample.unmeasuredClaude } : {}),
     gpu: sample.gpuKnown ? rememberUsage(lines.gpu, sample.gpuPercent) : lines.gpu,
     frames: lines.frames,
   };
@@ -60,7 +62,8 @@ export function withFrameSample(lines: UsageLines, fps: number): UsageLines {
 export function usageText(lines: UsageLines): readonly string[] {
   return [
     formatUsageLine('CPU', '%', lines.cpu),
-    formatUsageLine('Memory', ' MB', lines.memory),
+    formatUsageLine('App process memory estimate', ' MB', lines.memory) +
+      (lines.unmeasuredClaude ? ` (${lines.unmeasuredClaude} Claude Code ${lines.unmeasuredClaude === 1 ? 'program' : 'programs'} unmeasured)` : ''),
     formatUsageLine('GPU', '%', lines.gpu),
     formatUsageLine('Frames', ' fps', lines.frames),
   ];

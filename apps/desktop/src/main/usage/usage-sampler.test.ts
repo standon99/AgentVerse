@@ -1,3 +1,4 @@
+import type { HostUsageSample } from '@agentverse/protocol';
 import { describe, expect, it } from 'vitest';
 import { createUsageSampler } from './usage-sampler.js';
 
@@ -58,4 +59,28 @@ describe('createUsageSampler', () => {
     expect(samples).toHaveLength(2);
     expect(gpuStarts).toBe(1);
   });
+});
+
+
+it('drops an in-flight reading when sampling stops', async () => {
+  let tick: (() => void) | undefined;
+  let finish: ((reading: { cpuPercent: number; memoryMb: number }) => void) | undefined;
+  const pending = new Promise<{ cpuPercent: number; memoryMb: number }>((resolve) => {
+    finish = resolve;
+  });
+  const samples: HostUsageSample[] = [];
+  const sampler = createUsageSampler({
+    every: (_ms, emit) => {
+      tick = emit;
+      return () => {};
+    },
+    read: () => pending,
+    gpu: { start: () => {}, stop: () => {} },
+  });
+  sampler.start((sample) => samples.push(sample));
+  tick?.();
+  sampler.stop();
+  finish?.({ cpuPercent: 1, memoryMb: 10 });
+  await pending;
+  expect(samples).toEqual([]);
 });

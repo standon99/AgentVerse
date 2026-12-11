@@ -13,6 +13,7 @@ import type {
   VillagerId,
   VillagerProfile,
 } from '@agentverse/protocol';
+import { IdleClaudeProcesses, type ScheduleIdle } from './claude/idle-processes.js';
 import { ClaudeAgentProvider } from './claude/claude-provider.js';
 import { PermissionBroker } from './permission-broker.js';
 import { realDelay, type AgentProvider, type AgentSession } from './provider.js';
@@ -27,9 +28,11 @@ export interface AgentRuntimeDeps {
   readonly protectedDirs: readonly string[];
   /** The host app's data folders: protected, except for a villager's own workspace inside them. */
   readonly appDataDirs?: readonly string[];
+  readonly scheduleIdle?: ScheduleIdle;
   readonly newId?: () => string;
   /** The village library, handed to every session; each provider checks `enabledFor` per turn. */
   readonly library?: AgentLibraryAccess;
+  readonly claudePids?: Set<number>;
 }
 
 interface LiveVillager {
@@ -56,9 +59,18 @@ export class AgentRuntime implements AgentRuntimeApi {
   private readonly providers: ReadonlyMap<ProviderId, AgentProvider>;
   private readonly newId: () => string;
   private disposed = false;
+  private readonly idleClaude: IdleClaudeProcesses;
+  private readonly claudePids: Set<number>;
+
+  /** Returns Claude Code program ids for the host performance sampler. */
+  claudeProcessIds(): readonly number[] {
+    return [...this.claudePids];
+  }
 
   constructor(private readonly deps: AgentRuntimeDeps) {
     this.providers = new Map(deps.providers.map((p) => [p.id, p]));
+    this.claudePids = deps.claudePids ?? new Set();
+    this.idleClaude = new IdleClaudeProcesses(deps.scheduleIdle);
     this.newId = deps.newId ?? randomUUID;
   }
 
@@ -66,6 +78,7 @@ export class AgentRuntime implements AgentRuntimeApi {
     if (this.disposed) throw new Error('The agent runtime has been disposed.');
     if (this.isBusy(profile.id)) throw new Error(`${profile.name} is already working on something.`);
     this.opening.add(profile.id);
+    this.idleClaude.remove(profile.id);
     let villager: LiveVillager;
     try {
       villager = await this.sessionFor(profile);
@@ -96,6 +109,7 @@ export class AgentRuntime implements AgentRuntimeApi {
     const villager = this.live.get(villagerId);
     if (villager === undefined) return;
     this.live.delete(villagerId);
+    this.idleClaude.remove(villagerId);
     await villager.session.close();
   }
 
@@ -165,6 +179,13 @@ export class AgentRuntime implements AgentRuntimeApi {
       ...(resumeSessionId !== undefined ? { resumeSessionId } : {}),
       emit: (event) => this.fromProvider(profile.id, profile.providerId, event),
       permissions,
+      ...(profile.providerId === 'claude' ? {
+        onProcessIdle: (stop: (() => void) | undefined) => {
+          if (this.live.get(profile.id) !== holder.villager) return;
+          if (stop === undefined) this.idleClaude.remove(profile.id);
+          else if (!this.isBusy(profile.id)) this.idleClaude.add(profile.id, stop);
+        },
+      } : {}),
       ...(this.deps.library !== undefined ? { library: this.deps.library } : {}),
     });
     const villager: LiveVillager = {
@@ -202,14 +223,17 @@ export class AgentRuntime implements AgentRuntimeApi {
 }
 
 /** Default wiring: simulated and Claude providers, real timers, the real SDK. */
-export const createAgentRuntime = (options: AgentRuntimeOptions, additionalProviders: readonly AgentProvider[] = []): AgentRuntimeApi => {
+export const createAgentRuntime = (options: AgentRuntimeOptions, additionalProviders: readonly AgentProvider[] = []): AgentRuntime => {
   const homeDir = os.homedir();
+  const claudePids = new Set<number>();
   return new AgentRuntime({
+    claudePids,
     providers: [
       new SimulatedAgentProvider({ dataDir: options.dataDir, delay: realDelay }),
       new ClaudeAgentProvider({
         dataDir: options.dataDir,
         getApiKey: () => options.getApiKey(),
+        processIds: claudePids,
         ...(options.claudeExecutablePath !== undefined ? { executablePath: options.claudeExecutablePath } : {}),
       }),
       ...additionalProviders,

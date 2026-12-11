@@ -247,6 +247,10 @@ export class VillageCore implements Omit<AppBridge, keyof PerformanceBridge | ke
     return this.imports.listClaudeCodeSessions();
   }
 
+  async clearClaudeExport(): Promise<void> {
+    return this.imports.clearClaudeExport();
+  }
+
   pickClaudeExport(): Promise<ExportListing> {
     return this.imports.pickClaudeExport();
   }

@@ -14,7 +14,7 @@ export class TownHallTabs {
   private readonly tabs: Record<TownHallTab, HTMLButtonElement>;
   private selected: TownHallTab = 'orchestrator';
 
-  constructor(sections: readonly TownHallSection[]) {
+  constructor(sections: readonly TownHallSection[], private readonly onTabChange?: (tab: TownHallTab) => void) {
     const prefix = 'town-hall-' + ++nextId;
     this.tabs = {
       orchestrator: button('Orchestrator', () => this.select('orchestrator')),
@@ -60,6 +60,7 @@ export class TownHallTabs {
   select(name: TownHallTab): void {
     // Never leave a typed key sitting in a hidden field.
     if (name !== 'settings') this.clearPasswords();
+    if (this.selected !== name) this.onTabChange?.(name);
     this.selected = name;
     for (const tab of ['orchestrator', 'settings'] as const) {
       const active = tab === name;

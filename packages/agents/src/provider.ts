@@ -16,6 +16,8 @@ export interface OpenSessionParams {
   readonly permissions: PermissionBroker;
   /** The village library, when the host has one. Check `enabledFor` before offering it: off means off. */
   readonly library?: AgentLibraryAccess;
+  /** Reports when a Claude program becomes eligible for idle eviction, or starts work again. */
+  readonly onProcessIdle?: (stop: (() => void) | undefined) => void;
 }
 
 /** Opens or resumes conversations for one kind of agent. */

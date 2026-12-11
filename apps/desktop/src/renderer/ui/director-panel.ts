@@ -59,7 +59,9 @@ export class DirectorPanel {
   ) {
     this.panel = new SidePanel(layer, 'director-panel');
     this.panel.setTitle('Town hall');
-    this.tabs = new TownHallTabs(sections);
+    this.tabs = new TownHallTabs(sections, (tab) => {
+      if (tab === 'settings') register.close();
+    });
     this.panel.body.append(this.tabs.element);
 
     this.playButton = button('Play', () => this.send(this.director.current?.playing ? { type: 'pause' } : { type: 'play' }), 'button primary');

@@ -71,6 +71,7 @@ export class TownRegister {
     this.deps.menu.close();
     this.deps.confirm.close();
     if (show) this.importView.open();
+    else this.importView.close();
     this.importView.element.hidden = !show;
     this.registerParts.hidden = show;
     if (!show) this.render();

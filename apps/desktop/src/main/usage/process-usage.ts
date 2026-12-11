@@ -11,23 +11,34 @@ export interface AppProcessMetric {
 }
 
 export interface ProcessUsage {
-  /** Sum of the processes' working sets, in megabytes. */
+  /** Sum of the available per-process memory figures, in megabytes. */
   readonly memoryMb: number;
   readonly pids: readonly number[];
+  readonly unmeasuredClaude?: number;
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-/** Memory and process ids of the app's processes. The working set is reported in kilobytes. */
-export function summariseProcesses(metrics: readonly AppProcessMetric[]): ProcessUsage {
+/** Totals the app readings and identifies Claude children that lack a reading. */
+export function summariseProcesses(
+  metrics: readonly AppProcessMetric[],
+  claudePids: readonly number[] = [],
+  mainPrivate?: { readonly pid: number; readonly kilobytes: number },
+): ProcessUsage {
   let kilobytes = 0;
-  const pids: number[] = [];
+  const pids = new Set<number>();
+  const measured = new Set<number>();
   for (const metric of metrics) {
-    pids.push(metric.pid);
-    const workingSet = metric.memory.workingSetSize;
-    if (finite(workingSet) && workingSet > 0) kilobytes += workingSet;
+    if (pids.has(metric.pid)) continue;
+    pids.add(metric.pid);
+    const memory = mainPrivate?.pid === metric.pid ? mainPrivate.kilobytes : metric.memory.workingSetSize;
+    if (finite(memory) && memory > 0) {
+      kilobytes += memory;
+      measured.add(metric.pid);
+    }
   }
-  return { memoryMb: kilobytes / 1024, pids };
+  const unmeasuredClaude = new Set(claudePids.filter((pid) => !measured.has(pid))).size;
+  return { memoryMb: kilobytes / 1024, pids: [...pids], ...(unmeasuredClaude > 0 ? { unmeasuredClaude } : {}) };
 }
 
 /**

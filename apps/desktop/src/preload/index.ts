@@ -87,6 +87,7 @@ const bridge: AppBridge = {
   removeVillager: (villagerId) => ipcRenderer.invoke(IPC.removeVillager, villagerId),
 
   listClaudeCodeSessions: () => ipcRenderer.invoke(IPC.listClaudeCodeSessions),
+  clearClaudeExport: () => ipcRenderer.invoke(IPC.clearClaudeExport),
   pickClaudeExport: () => ipcRenderer.invoke(IPC.pickClaudeExport),
   importChat: (request) => ipcRenderer.invoke(IPC.importChat, request),
 

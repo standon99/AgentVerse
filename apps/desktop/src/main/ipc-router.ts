@@ -156,6 +156,10 @@ export class IpcRouter {
       if (args.length !== 0) throw new Error('Expected no arguments');
       return this.service.listClaudeCodeSessions();
     });
+    this.handle(IPC.clearClaudeExport, (...args) => {
+      if (args.length !== 0) throw new Error('Expected no arguments');
+      return this.service.clearClaudeExport();
+    });
     this.handle(IPC.pickClaudeExport, (...args) => {
       if (args.length !== 0) throw new Error('Expected no arguments');
       return this.service.pickClaudeExport();

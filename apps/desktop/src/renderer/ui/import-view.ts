@@ -23,6 +23,7 @@ type ExportState = { readonly kind: 'none' } | { readonly kind: 'loading' } | { 
  */
 export class ImportView {
   readonly element: HTMLElement;
+  private generation = 0;
   private tab: Tab = 'claude-code';
   private sessions: SessionsState = { kind: 'idle' };
   private exported: ExportState = { kind: 'none' };
@@ -75,6 +76,13 @@ export class ImportView {
     this.select('claude-code');
   }
 
+  /** Drops the export selection when the register puts this view away. */
+  close(): void {
+    this.generation++;
+    this.exported = { kind: 'none' };
+    void this.deps.importer.clearClaudeExport().catch(() => {});
+  }
+
   private tabButton(tab: Tab, label: string): HTMLButtonElement {
     const element = button(label, () => this.select(tab), 'import-tab');
     element.setAttribute('role', 'tab');
@@ -106,7 +114,7 @@ export class ImportView {
   }
 
   private async pickExport(): Promise<void> {
-    const before = this.exported;
+    const generation = this.generation;
     this.exported = { kind: 'loading' };
     this.render();
     let listing: ExportListing;
@@ -115,7 +123,8 @@ export class ImportView {
     } catch {
       listing = { ok: false, reason: 'The export could not be read.' };
     }
-    this.exported = isCancelled(listing) ? before : { kind: 'loaded', listing };
+    if (generation !== this.generation) return;
+    this.exported = isCancelled(listing) ? { kind: 'none' } : { kind: 'loaded', listing };
     this.chosen = undefined;
     this.render();
   }
@@ -248,6 +257,7 @@ export class ImportView {
 
   private async run(request: ImportRequest): Promise<void> {
     if (this.busy) return;
+    const generation = this.generation;
     this.busy = true;
     this.renderList();
     let reply: ImportReply;
@@ -258,6 +268,7 @@ export class ImportView {
     }
     this.busy = false;
     this.deps.notify(reply.ok ? reply.summary : reply.reason, reply.ok ? 'info' : 'refusal');
+    if (generation !== this.generation) return;
     if (!reply.ok) {
       this.renderList();
       return;
@@ -269,7 +280,8 @@ export class ImportView {
       this.exported = { kind: 'loaded', listing: { ...listing, conversations: listing.conversations.map((c) => (c.conversationId === request.conversationId ? { ...c, alreadyHere: true } : c)) } };
     }
     this.chosen = undefined;
-    this.deps.onBack();
+    if (request.source === 'claude-code') this.deps.onBack();
+    else this.renderList();
   }
 
   private findSession(id: string): ClaudeCodeSessionItem | undefined {

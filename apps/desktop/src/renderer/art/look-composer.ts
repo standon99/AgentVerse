@@ -1,5 +1,6 @@
 import type { AssetLoader } from './asset-loader.js';
-import { colorMapFor, colorMapKey, drawCalls, stripLayout, withTool, type Rgb } from './look-layout.js';
+import { PartColours } from './part-colours.js';
+import { colorMapFor, drawCalls, stripLayout, withTool } from './look-layout.js';
 import { SHEET_DIRECTIONS, type AssetManifest, type Look, type SheetDirection } from './manifest.js';
 
 /** One composed villager picture inside an atlas canvas. Created once per cell, so it can key caches. */
@@ -63,7 +64,8 @@ export class LookSheet {
           const strip = strips.get(animation);
           if (strip) this.strips.set(key, strip);
         })
-        .catch((error: unknown) => console.error(`Could not compose ${animation} for ${this.preset}`, error));
+        .catch((error: unknown) => console.error(`Could not compose ${animation} for ${this.preset}`, error))
+        .finally(() => this.pending.delete(key));
       this.pending.set(key, pending);
     }
     return pending;
@@ -88,7 +90,8 @@ export class LookSheet {
               const composed = strips.get(animation);
               if (composed) this.strips.set(key, composed);
             })
-            .catch((error: unknown) => console.error(`Could not compose the ${part} of ${this.preset}`, error)),
+            .catch((error: unknown) => console.error(`Could not compose the ${part} of ${this.preset}`, error))
+            .finally(() => this.pending.delete(key)),
         );
       }
       return undefined;
@@ -110,12 +113,11 @@ function stripKey(animation: string, tool: string | null, prop: string | null = 
 /**
  * Composes villager looks on canvases: draws each part's layers in order, recolouring each part
  * sheet once (the colour substitution is per pixel, so it is done on the whole sheet and the
- * result shared by every look with the same part and colours). Work yields between layers so a
+ * result shared by the strips of this composition). Work yields between animations so a
  * village of looks composes without freezing the page.
  */
 export class LookComposer {
   private readonly sheets = new Map<string, Promise<LookSheet>>();
-  private readonly recoloured = new Map<string, Promise<CanvasImageSource>>();
 
   constructor(
     private readonly manifest: AssetManifest,
@@ -127,7 +129,10 @@ export class LookComposer {
     const id = this.manifest.presets[preset] ? preset : 'villager';
     let pending = this.sheets.get(id);
     if (!pending) {
-      pending = this.composeLook(id);
+      pending = this.composeLook(id).catch((error: unknown) => {
+        this.sheets.delete(id);
+        throw error;
+      });
       this.sheets.set(id, pending);
     }
     return pending;
@@ -159,83 +164,53 @@ export class LookComposer {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('2D canvas is not available');
-    context.imageSmoothingEnabled = false;
+    const parts = new PartColours(this.loader);
+    try {
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('2D canvas is not available');
+      context.imageSmoothingEnabled = false;
 
-    const result = new Map<string, Strip>();
-    let top = 0;
-    for (const { name, anim, layout } of plans) {
-      const size = anim.frameSize;
-      const offset = (size - C.sheet.frameSize) / 2;
-      const frames: FrameRef[][] = [];
-      for (let row = 0; row < SHEET_DIRECTIONS.length; row++) {
-        const direction = SHEET_DIRECTIONS[row] as SheetDirection;
-        const cells: FrameRef[] = [];
-        for (let cell = 0; cell < layout.cells.length; cell++) {
-          const x = cell * size;
-          const y = top + row * size;
-          const { calls } = drawCalls(this.manifest, look, name, direction, layout.cells[cell] ?? 0);
-          for (const call of calls) {
-            const source = await this.recolour(call.file, colorMapFor(this.manifest, call.part, call.entry, look));
-            context.drawImage(source, call.sx, call.sy, call.w, call.h, x + call.dx, y + call.dy, call.w, call.h);
+      const result = new Map<string, Strip>();
+      let top = 0;
+      for (const { name, anim, layout } of plans) {
+        const size = anim.frameSize;
+        const offset = (size - C.sheet.frameSize) / 2;
+        const frames: FrameRef[][] = [];
+        for (let row = 0; row < SHEET_DIRECTIONS.length; row++) {
+          const direction = SHEET_DIRECTIONS[row] as SheetDirection;
+          const cells: FrameRef[] = [];
+          for (let cell = 0; cell < layout.cells.length; cell++) {
+            const x = cell * size;
+            const y = top + row * size;
+            const { calls } = drawCalls(this.manifest, look, name, direction, layout.cells[cell] ?? 0);
+            for (const call of calls) {
+              const source = await parts.image(call.file, colorMapFor(this.manifest, call.part, call.entry, look));
+              context.drawImage(source, call.sx, call.sy, call.w, call.h, x + call.dx, y + call.dy, call.w, call.h);
+            }
+            if (overlay && overlayImage) {
+              // The overlay's column is the villager frame's own (its sit pose), its row the direction.
+              const col = anim.frames[layout.cells[cell] ?? 0]?.col ?? 0;
+              const rowIndex = Math.max(0, overlay.rows.indexOf(direction));
+              context.drawImage(overlayImage, col * overlay.frameSize, rowIndex * overlay.frameSize, overlay.frameSize, overlay.frameSize, x + offset, y + offset, overlay.frameSize, overlay.frameSize);
+            }
+            cells.push({ canvas, x, y, size, footX: offset + C.sheet.frameSize / 2, footY: offset + FOOT_Y_IN_64 });
           }
-          if (overlay && overlayImage) {
-            // The overlay's column is the villager frame's own (its sit pose), its row the direction.
-            const col = anim.frames[layout.cells[cell] ?? 0]?.col ?? 0;
-            const rowIndex = Math.max(0, overlay.rows.indexOf(direction));
-            context.drawImage(overlayImage, col * overlay.frameSize, rowIndex * overlay.frameSize, overlay.frameSize, overlay.frameSize, x + offset, y + offset, overlay.frameSize, overlay.frameSize);
-          }
-          cells.push({ canvas, x, y, size, footX: offset + C.sheet.frameSize / 2, footY: offset + FOOT_Y_IN_64 });
+          frames.push(cells);
         }
-        frames.push(cells);
+        result.set(name, { frames, frameToCell: layout.frameToCell });
+        top += SHEET_DIRECTIONS.length * size;
+        // Let the page draw and handle input between animations.
+        await nextTask();
       }
-      result.set(name, { frames, frameToCell: layout.frameToCell });
-      top += SHEET_DIRECTIONS.length * size;
-      // Let the page draw and handle input between animations.
-      await nextTask();
-    }
-    return result;
-  }
-
-  /** A part sheet with its colours substituted, shared between looks. */
-  private recolour(file: string, map: readonly (readonly [Rgb, Rgb])[]): Promise<CanvasImageSource> {
-    const key = `${file}#${colorMapKey(map)}`;
-    let pending = this.recoloured.get(key);
-    if (!pending) {
-      pending = this.loader.image(file).then((image) => (map.length === 0 ? image : recolourImage(image, map)));
-      this.recoloured.set(key, pending);
-    }
-    return pending;
-  }
-}
-
-/** Replaces each colour of the map in every opaque pixel, matching each channel within one step. */
-function recolourImage(image: HTMLImageElement, map: readonly (readonly [Rgb, Rgb])[]): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('2D canvas is not available');
-  context.drawImage(image, 0, 0);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const data = pixels.data;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue;
-    const r = data[i] as number;
-    const g = data[i + 1] as number;
-    const b = data[i + 2] as number;
-    for (const [from, to] of map) {
-      if (Math.abs(r - from[0]) <= 1 && Math.abs(g - from[1]) <= 1 && Math.abs(b - from[2]) <= 1) {
-        data[i] = to[0];
-        data[i + 1] = to[1];
-        data[i + 2] = to[2];
-        break;
-      }
+      return result;
+    } catch (error) {
+      canvas.width = 0;
+      canvas.height = 0;
+      throw error;
+    } finally {
+      parts.release();
     }
   }
-  context.putImageData(pixels, 0, 0);
-  return canvas;
 }
 
 function nextTask(): Promise<void> {

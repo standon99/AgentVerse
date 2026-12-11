@@ -172,6 +172,8 @@ export interface PerformanceBridge {
 export interface HostUsageSample {
   readonly cpuPercent: number | null;
   readonly memoryMb: number | null;
+  /** Claude Code programs for which the host has no memory reading. */
+  readonly unmeasuredClaude?: number;
   readonly gpuPercent: number | null;
   readonly gpuKnown: boolean;
 }
@@ -258,6 +260,7 @@ export const IPC = {
   addVillager: 'village:add-villager',
   removeVillager: 'village:remove-villager',
   listClaudeCodeSessions: 'village:list-claude-code-sessions',
+  clearClaudeExport: 'village:clear-claude-export',
   pickClaudeExport: 'village:pick-claude-export',
   importChat: 'village:import-chat',
   agentEvent: 'village:agent-event',

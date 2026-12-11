@@ -179,14 +179,17 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
   const maps = new MapLibrary(world, new DiskMapLibrary(join(options.userDataDir, 'maps'), reportError), mapFiles);
   const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library, maps });
 
-  const usage = createElectronUsageSampler(options.platform);
+  const usage = createElectronUsageSampler(options.platform, () => runtime.claudeProcessIds());
   const window = new VillageWindow({
     preloadPath: join(options.mainDir, '../preload/index.cjs'),
     rendererDir: join(options.mainDir, '../renderer'),
     iconPath: windowIconPath(options.mainDir, options.devServerUrl),
     devServerUrl: options.devServerUrl,
     onVisibilityChange: (visible) => core.setHostVisible(visible),
-    onClosed: () => usage.stop(),
+    onClosed: () => {
+      usage.stop();
+      void core.clearClaudeExport();
+    },
   });
 
   const router = new IpcRouter(ipcMain, core, window, performanceMachine, usage, (request) => models.list(request));
