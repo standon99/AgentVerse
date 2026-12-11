@@ -450,9 +450,9 @@ async function claudeCheck(cdp, snapshot, appLog) {
       executableLine ? executableLine.replace(/^.*Claude Code: /, '') : 'no "Claude Code:" line in the app output (is this a packaged app?)',
     );
   }
-  const stored = await cdp.eval(`window.village.setApiKey(${JSON.stringify(DUMMY_KEY)})`);
-  if (!stored.encryptionAvailable || !stored.hasApiKey) {
-    record('Claude check: dummy key stored', false, `encryptionAvailable=${stored.encryptionAvailable}, hasApiKey=${stored.hasApiKey}`);
+  const stored = await cdp.eval(`window.village.setApiKey('anthropic', ${JSON.stringify(DUMMY_KEY)})`);
+  if (!stored.encryptionAvailable || !stored.anthropic) {
+    record('Claude check: dummy key stored', false, `encryptionAvailable=${stored.encryptionAvailable}, anthropic=${stored.anthropic}`);
     return;
   }
   try {
@@ -473,9 +473,9 @@ async function claudeCheck(cdp, snapshot, appLog) {
       );
     }
   } finally {
-    const cleared = await cdp.eval(`window.village.clearApiKey()`);
+    const cleared = await cdp.eval(`window.village.clearApiKey('anthropic')`);
     await cdp.eval(`window.village.updateVillager(${JSON.stringify(id)}, { providerId: ${JSON.stringify(originalProvider)} })`).catch(() => undefined);
-    record('Dummy key removed again', cleared.hasApiKey === false);
+    record('Dummy key removed again', cleared.anthropic === false);
   }
 }
 
