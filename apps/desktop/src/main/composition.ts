@@ -7,6 +7,7 @@ import { app, ipcMain } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
 import { DiskMapLibrary } from './disk-map-library.js';
 import { WorldDocumentStore, writeJsonAtomically } from './world-document-store.js';
+import { baseMaps } from '../core/world/base-maps.js';
 import { MapLibrary, type MapFiles } from '../core/world/map-library.js';
 import { createAgentRuntime, LocalAgentProvider, OpenAiAgentProvider } from '@agentverse/agents';
 import { StandardBrainFactory } from '../core/director/brains.js';
@@ -176,7 +177,7 @@ export async function composeVillageApp(options: CompositionOptions): Promise<Vi
       return true;
     },
   };
-  const maps = new MapLibrary(world, new DiskMapLibrary(join(options.userDataDir, 'maps'), reportError), mapFiles);
+  const maps = new MapLibrary(world, new DiskMapLibrary(join(options.userDataDir, 'maps'), reportError), mapFiles, baseMaps);
   const core = new VillageCore({ controller, world, director, imports: { claudeCode, exports, provider: 'claude' }, library, maps });
 
   const usage = createElectronUsageSampler(options.platform, () => runtime.claudeProcessIds());

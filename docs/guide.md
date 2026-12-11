@@ -137,6 +137,8 @@ Most pieces need wood or stone, which villagers fetch before they build. A road 
 
 Open **Town hall → Settings → Maps** to name and save the current map, switch to a saved map, or generate a new environment. A map includes the ground, natural features, buildings, sites, placed objects, animals, stored supplies and game mode. Your villagers, their chats, the orchestrator's instructions and app settings stay on the computer.
 
+**Base maps** ship with the app on every computer and appear above **Saved maps**. Choose **Load** to open one, such as **Home town**. Your villagers stay and the app saves a copy of your current map first.
+
 To move a town, save it to the library and choose **Export**. Copy the `.agentverse-map.json` file to the other computer, open Maps there and choose **Import a map from a file…**. The same file works on Windows, macOS and Linux.
 
 Loading, importing, generating and wiping first save the current map in the library under a name beginning with **Before**. Load that copy to return to the map you left. The app keeps the five latest automatic library copies. It also keeps up to five original live saves from before upgrades or map growth. If a live save cannot be opened, the app keeps the file under a dated name and tells you where it went.

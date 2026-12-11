@@ -8,7 +8,7 @@ import { mapSnapshot, readMapData, type MapData } from './map-data.js';
 export function prepareMap(world: World, raw: unknown, wiping = false): World {
   const map = readMapData(raw);
   const previous = world.snapshot();
-  const snapshot = mapSnapshot(map, previous);
+  let snapshot = mapSnapshot(map, previous);
   let candidate: World;
   try {
     candidate = world.fork(snapshot);
@@ -16,12 +16,18 @@ export function prepareMap(world: World, raw: unknown, wiping = false): World {
     throw new Error('The map file is damaged.');
   }
   if (candidate.restoreReport().length > 0) throw new Error('This map contains things this app cannot restore.');
+  const grown = wiping ? candidate : candidate.growMap();
+  if (grown !== candidate) {
+    candidate = grown;
+    snapshot = candidate.snapshot();
+  }
+  const { width, height } = candidate.map;
   const walk = new WorldWalkability(candidate.map, candidate.kinds);
-  const occupied = new Set(candidate.animals().map(({ x, y }) => y * map.width + x));
+  const occupied = new Set(candidate.animals().map(({ x, y }) => y * width + x));
   const free: Point[] = [];
-  for (let y = 0; y < map.height; y++) {
-    for (let x = 0; x < map.width; x++) {
-      if (!occupied.has(y * map.width + x) && candidate.map.waterAt(x, y) === 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!occupied.has(y * width + x) && candidate.map.waterAt(x, y) === 0
         && candidate.map.featureAt(x, y) === undefined && walk.isWalkable(x, y)) free.push({ x, y });
     }
   }
@@ -44,15 +50,15 @@ export function prepareMap(world: World, raw: unknown, wiping = false): World {
     free.sort((a, b) => distance(a, origin) - distance(b, origin));
     return { ...kept, ...free.shift()!, movement: null, task: null };
   });
-  for (const villager of villagers) occupied.add(villager.y * map.width + villager.x);
+  for (const villager of villagers) occupied.add(villager.y * width + villager.x);
   const equipped = villagers.map((villager, index) => {
     const cart = previous.villagers[index]?.cart;
     if (wiping || cart === undefined) return villager;
-    const spot = free.find(({ x, y }) => x + 1 < map.width && !occupied.has(y * map.width + x)
-      && !occupied.has(y * map.width + x + 1) && candidate.map.waterAt(x + 1, y) === 0
+    const spot = free.find(({ x, y }) => x + 1 < width && !occupied.has(y * width + x)
+      && !occupied.has(y * width + x + 1) && candidate.map.waterAt(x + 1, y) === 0
       && candidate.map.featureAt(x + 1, y) === undefined);
     if (!spot) return villager;
-    const indexOnMap = spot.y * map.width + spot.x;
+    const indexOnMap = spot.y * width + spot.x;
     occupied.add(indexOnMap);
     occupied.add(indexOnMap + 1);
     return { ...villager, cart: { ...cart, ...spot, id: ids.next('f') } };

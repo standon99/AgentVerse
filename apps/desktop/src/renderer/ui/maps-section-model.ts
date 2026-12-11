@@ -6,6 +6,7 @@ const replacement = 'This replaces the current terrain, buildings, objects, anim
 export function mapConfirmation(command: MapCommand, name?: string): string | undefined {
   switch (command.type) {
     case 'load':
+    case 'load-base':
       return `Load “${name}”? ${replacement}`;
     case 'import':
       return `Import a map? ${replacement}`;

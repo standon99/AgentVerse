@@ -139,7 +139,7 @@ It checks:
 5. With `--claude`: the main process found the unpacked Claude Code binary (`app.asar.unpacked` in the path); with the dummy key `sk-ant-invalid-smoke-test` stored and one villager switched to Claude, a prompt fails with an authentication error from Anthropic; the key is removed again. This proves Claude Code starts from inside the packaged app and does not fall back to any other login on this Mac. **If that Claude turn succeeds, isolation is broken: stop everything and tell the owner.**
 6. Quitting saves `world.json` and the app logs `Village stopped; world and director saved.` On macOS closing the window does not quit the app, so the script then sends SIGTERM, which Electron should turn into a normal quit. If only this check fails, quit the app by hand with Cmd+Q on a test data folder and look for the log line before concluding that saving is broken.
 
-The packaged verifier reports 12 checks on Windows and macOS, or 15 with `--claude`.
+The packaged verifier reports 13 checks on Windows and macOS, or 16 with `--claude`.
 
 A failed `--claude` run with `encryptionAvailable=false` means Electron's `safeStorage` could not use the Keychain; see item 1 below.
 

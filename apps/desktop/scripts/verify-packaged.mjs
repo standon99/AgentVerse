@@ -331,6 +331,11 @@ async function main() {
     const world = await cdp.eval(`window.village.getWorld().then(w => ({ villagers: w.villagers.length, width: w.width, height: w.height, seed: w.seed }))`);
     record('World has 8 villagers', world.villagers === 8, `${world.villagers} villagers, ${world.width}x${world.height} tiles, seed ${world.seed}`);
 
+    const maps = await cdp.eval(`window.village.getMaps()`);
+    const homeTown = maps.ok ? maps.view.base?.find(({ id }) => id === 'home-town') : undefined;
+    record('Base maps are bundled', homeTown?.width === 64 && homeTown.height === 40,
+      homeTown ? `home-town is ${homeTown.width}x${homeTown.height} tiles` : 'home-town was not listed');
+
     // 4. One simulated agent turn.
     const snapshot = await cdp.eval(`window.village.getSnapshot()`);
     const simulated = snapshot.villagers.find((v) => v.profile.providerId === 'simulated');

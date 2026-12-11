@@ -12,6 +12,7 @@ export function toMapCommand(raw: unknown): MapCommand {
     case 'save':
       if (input['replace'] !== undefined && typeof input['replace'] !== 'boolean') break;
       return { type: 'save', name: string(input['name']), replace: input['replace'] === true };
+    case 'load-base':
     case 'load':
     case 'delete':
     case 'export':

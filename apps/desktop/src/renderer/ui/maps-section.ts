@@ -1,4 +1,4 @@
-import type { MapCommand, MapsBridge, MapsReply, MapsView, SavedMapInfo } from '@agentverse/protocol';
+import type { BaseMapInfo, MapCommand, MapsBridge, MapsReply, MapsView, SavedMapInfo } from '@agentverse/protocol';
 import { button, el } from './dom.js';
 import type { InlineConfirm } from './inline-confirm.js';
 import { mapConfirmation, mapResult, newestMaps } from './maps-section-model.js';
@@ -7,6 +7,10 @@ import type { TownHallSection } from './town-hall-section.js';
 /** Makes the Maps section for the Town hall's Settings tab. */
 export function createMapsSection(bridge: MapsBridge, confirm: InlineConfirm): TownHallSection {
   const current = el('p', { className: 'maps-current' }, 'Reading the current map…');
+  const baseHeading = el('h4', { text: 'Base maps' });
+  const baseList = el('ul', { className: 'maps-list' });
+  baseHeading.hidden = true;
+  baseList.hidden = true;
   const list = el('ul', { className: 'maps-list' });
   const none = el('p', { className: 'muted small', text: 'No saved maps yet.' });
   // Its space is reserved in the stylesheet, so the section does not move when the line changes.
@@ -23,6 +27,9 @@ export function createMapsSection(bridge: MapsBridge, confirm: InlineConfirm): T
     view = reply.view;
     const { name, width, height, seed } = view.current;
     current.textContent = `${name ?? 'Current map'} · ${width} × ${height} · Seed ${seed}`;
+    baseHeading.hidden = view.base.length === 0;
+    baseList.hidden = baseHeading.hidden;
+    baseList.replaceChildren(...view.base.map(baseRow));
     list.replaceChildren(...newestMaps(view.saved).map(row));
     none.hidden = view.saved.length > 0;
   }
@@ -55,6 +62,17 @@ export function createMapsSection(bridge: MapsBridge, confirm: InlineConfirm): T
       ]);
     }, className);
     return control;
+  }
+
+  function baseRow(base: BaseMapInfo): HTMLElement {
+    return el('li', { className: 'maps-row' },
+      el('p', { className: 'maps-name', text: base.name }),
+      el('p', { className: 'muted small', text: base.description }),
+      el('p', { className: 'muted small', text: `${base.width} × ${base.height} · ${base.buildings} buildings` }),
+      el('div', { className: 'maps-actions' },
+        action('Load', () => ({ type: 'load-base', id: base.id }), () => base.name, 'button primary'),
+      ),
+    );
   }
 
   function row(saved: SavedMapInfo): HTMLElement {
@@ -93,6 +111,8 @@ export function createMapsSection(bridge: MapsBridge, confirm: InlineConfirm): T
     el('p', { className: 'muted small', text: 'A map is the land and everything built on it. Villagers are not part of it: they stay when you switch maps.' }),
     name,
     el('div', { className: 'maps-actions' }, save),
+    baseHeading,
+    baseList,
     el('h4', { text: 'Saved maps' }),
     none,
     list,
