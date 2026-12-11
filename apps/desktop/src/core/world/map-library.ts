@@ -1,10 +1,15 @@
-import type { MapCommand, MapsReply, MapsView, SavedMapInfo } from '@agentverse/protocol';
+import type { BaseMapInfo, MapCommand, MapsReply, MapsView, SavedMapInfo } from '@agentverse/protocol';
 import { readMapData, type MapData } from '@agentverse/sim';
 import type { WorldService } from './world-service.js';
 
 /** One library file, with its list entry and portable map. */
 export interface SavedMap extends SavedMapInfo {
   readonly automatic: boolean;
+  readonly map: MapData;
+}
+
+/** One read-only base map with its list entry. */
+export interface BaseMap extends BaseMapInfo {
   readonly map: MapData;
 }
 
@@ -38,6 +43,10 @@ export class MemoryMapLibrary implements MapLibraryStore {
   }
 }
 
+function baseMapId(id: string): string {
+  return 'base:' + id;
+}
+
 function nameKey(name: string): string {
   return name.trim().normalize('NFC').toLowerCase();
 }
@@ -58,6 +67,7 @@ export class MapLibrary {
     private readonly world: WorldService,
     private readonly store: MapLibraryStore,
     private readonly files?: MapFiles,
+    private readonly base: readonly BaseMap[] = [],
     private readonly now = Date.now,
     private readonly newId: () => string = () => globalThis.crypto.randomUUID(),
   ) {}
@@ -82,10 +92,12 @@ export class MapLibrary {
 
   private async view(): Promise<MapsView> {
     const entries = await this.entries();
-    const name = entries.find((entry) => entry.id === this.world.currentMapId)?.name;
+    const name = entries.find((entry) => entry.id === this.world.currentMapId)?.name
+      ?? this.base.find((entry) => baseMapId(entry.id) === this.world.currentMapId)?.name;
     const { width, height } = this.world.world.map;
     return {
       current: { ...(name === undefined ? {} : { name }), width, height, seed: String(this.world.world.seed) },
+      base: this.base.map(({ map: _map, ...info }) => info),
       saved: entries.map(({ map: _map, automatic: _automatic, ...info }) => info),
     };
   }
@@ -147,16 +159,25 @@ export class MapLibrary {
     }
   }
 
+  private async load(entry: BaseMap | SavedMap, id: string): Promise<string> {
+    this.world.world.prepareMap(entry.map);
+    await this.backup(`loading “${entry.name}”`);
+    await this.world.replaceMap(this.world.world.prepareMap(entry.map), id);
+    return `Loaded “${entry.name}”.`;
+  }
+
   private async withEntry(command: Extract<MapCommand, { id: string }>): Promise<string> {
+    if (command.type === 'load-base') {
+      const entry = this.base.find(({ id }) => id === command.id);
+      if (!entry) throw new Error('That base map is not available.');
+      return this.load(entry, baseMapId(entry.id));
+    }
     const entries = await this.entries();
     const entry = entries.find(({ id }) => id === command.id);
     if (!entry) throw new Error('That saved map is no longer in the library.');
     switch (command.type) {
       case 'load':
-        this.world.world.prepareMap(entry.map);
-        await this.backup(`loading “${entry.name}”`);
-        await this.world.replaceMap(this.world.world.prepareMap(entry.map), entry.id);
-        return `Loaded “${entry.name}”.`;
+        return this.load(entry, entry.id);
       case 'rename': {
         const name = checkedName(command.name);
         if (entries.some((other) => other.id !== entry.id && nameKey(other.name) === nameKey(name))) {

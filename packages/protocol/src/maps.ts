@@ -9,15 +9,22 @@ export interface SavedMapInfo {
   readonly buildings: number;
 }
 
-/** The current map and the owner's saved maps. */
+/** The details shown for one map that ships with the app. */
+export interface BaseMapInfo extends Omit<SavedMapInfo, 'savedAt'> {
+  readonly description: string;
+}
+
+/** The current map, base maps and the owner's saved maps. */
 export interface MapsView {
   readonly current: { readonly name?: string; readonly width: number; readonly height: number; readonly seed: string };
+  readonly base: readonly BaseMapInfo[];
   readonly saved: readonly SavedMapInfo[];
 }
 
 /** An operation requested from the map settings. */
 export type MapCommand =
   | { readonly type: 'save'; readonly name: string; readonly replace?: boolean }
+  | { readonly type: 'load-base'; readonly id: string }
   | { readonly type: 'load' | 'delete' | 'export'; readonly id: string }
   | { readonly type: 'rename'; readonly id: string; readonly name: string }
   | { readonly type: 'generate'; readonly seed?: string }

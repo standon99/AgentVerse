@@ -1,3 +1,4 @@
+import { baseMaps } from '../../core/world/base-maps.js';
 import { MapLibrary, MemoryMapLibrary } from '../../core/world/map-library.js';
 import { previewMapFiles } from './preview-map-files.js';
 import type {
@@ -267,7 +268,7 @@ export class SimulatedBridge implements AppBridge {
     });
     const now = Date.now();
     this.core = new VillageCore({
-      maps: new MapLibrary(world, new MemoryMapLibrary(), previewMapFiles),
+      maps: new MapLibrary(world, new MemoryMapLibrary(), previewMapFiles, baseMaps),
       controller,
       world,
       director,

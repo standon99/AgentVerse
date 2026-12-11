@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapCommand, MapsView } from '@agentverse/protocol';
 import { World } from '@agentverse/sim';
 import { InMemoryDocumentStore } from '../ports.js';
+import { baseMaps } from './base-maps.js';
 import { EditorService } from './editor-service.js';
 import { MapLibrary, MemoryMapLibrary } from './map-library.js';
 import { WorldService } from './world-service.js';
@@ -19,7 +20,7 @@ async function setup() {
   const maps = new MapLibrary(world, store, {
     open: async () => file,
     save: async (_name, text) => { file = text; return true; },
-  }, () => time++, () => String(id++));
+  }, baseMaps, () => time++, () => String(id++));
   return { world, store, maps, setFile: (text: string) => { file = text; } };
 }
 
@@ -30,6 +31,63 @@ async function check(maps: MapLibrary, command?: MapCommand): Promise<MapsView> 
 }
 
 describe('named maps', () => {
+  it('loads Home town, preserving the original area and putting villagers on free ground', async () => {
+    const { world, maps, store } = await setup();
+    const people = world.inhabitants();
+    const original = world.world.snapshotMap();
+    const home = baseMaps.find(({ id }) => id === 'home-town')!;
+    const { map, ...info } = home;
+    expect((await check(maps)).base).toContainEqual(info);
+    expect(info).toMatchObject({ name: 'Home town', width: 64, height: 40 });
+    expect(info.buildings).toBeGreaterThan(0);
+
+    const view = await check(maps, { type: 'load-base', id: home.id });
+    expect(view.current).toMatchObject({ name: 'Home town', width: 72, height: 45 });
+    expect(view.base).toContainEqual(info);
+    expect(view.saved[0]?.name).toMatch(/^Before loading .*Home town/);
+    expect((await store.list())[0]?.map).toEqual(original);
+    expect(world.inhabitants()).toEqual(people);
+    const loaded = world.world.snapshotMap();
+    expect(loaded.expandedFrom).toEqual({ width: map.width, height: map.height });
+    expect(loaded.features.filter(({ x, y }) => x < map.width && y < map.height)).toEqual(map.features);
+    for (let y = 0; y < map.height; y++) {
+      const start = y * loaded.width;
+      expect(loaded.ground.tiles.slice(start, start + map.width)).toEqual(map.ground.tiles.slice(y * map.width, (y + 1) * map.width));
+      expect(loaded.elevation.slice(start, start + map.width)).toEqual(map.elevation.slice(y * map.width, (y + 1) * map.width));
+    }
+    const positions = new Set<number>();
+    for (const { x, y } of world.world.villagers()) {
+      expect(world.world.map.waterAt(x, y)).toBe(0);
+      expect(world.world.map.featureAt(x, y)).toBeUndefined();
+      expect(world.world.animals().some((animal) => animal.x === x && animal.y === y)).toBe(false);
+      positions.add(y * loaded.width + x);
+    }
+    expect(positions.size).toBe(people.length);
+  });
+
+  it('keeps base maps read-only and allows a saved map with the same name', async () => {
+    const { maps, store } = await setup();
+    const home = baseMaps.find(({ id }) => id === 'home-town')!;
+    expect(await maps.request({ type: 'load-base', id: 'missing' })).toMatchObject({ ok: false });
+    expect(await maps.request({ type: 'rename', id: home.id, name: 'Renamed' })).toMatchObject({ ok: false });
+    expect(await maps.request({ type: 'delete', id: home.id })).toMatchObject({ ok: false });
+    expect(await store.list()).toEqual([]);
+    const saved = await check(maps, { type: 'save', name: home.name });
+    const replaced = await check(maps, { type: 'save', name: home.name, replace: true });
+    expect(replaced.base).toEqual(saved.base);
+    expect(replaced.saved).toHaveLength(1);
+    expect(replaced.saved[0]).toMatchObject({ id: saved.saved[0]?.id, name: home.name });
+  });
+
+  it.each(['import', 'load'] as const)('grows a smaller map on %s without shrinking a longer edge', async (type) => {
+    const { maps, store, setFile } = await setup();
+    const map = World.generate({ seed: 7, width: 80, height: 40 }).snapshotMap();
+    setFile(JSON.stringify(map));
+    await store.write({ id: 'old', name: 'Old town', savedAt: 0, automatic: false, map,
+      width: map.width, height: map.height, seed: String(map.seed), buildings: 0 });
+    const view = await check(maps, type === 'import' ? { type } : { type, id: 'old' });
+    expect(view.current).toMatchObject({ width: 80, height: 45 });
+  });
   it('saves, refuses name clashes, replaces by consent, renames, exports, imports and deletes', async () => {
     const { world, maps, store } = await setup();
     const name = '../CON: ~/Town';
