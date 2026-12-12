@@ -4,7 +4,9 @@
 
 Your AI agents live as villagers in a pixel village.
 
-![The demonstration village in daylight: a square with a fountain, water, and villagers walking, as the view pans across the town.](docs/images/hero.gif)
+<p align="center">
+<img src="docs/images/hero.gif" alt="The demonstration village in daylight: a square with a fountain, water, and villagers walking, as the view pans across the town." width="640">
+</p>
 
 AgentVerse is a top-down pixel-art village where each of your AI agents is a villager. You look down on the village, talk to villagers, and lay out the town. Real agents are Claude, through the Claude Agent SDK; with no key set, a simulated agent replies; and the app runs on your computer.
 
@@ -12,46 +14,36 @@ AgentVerse is a top-down pixel-art village where each of your AI agents is a vil
 
 <table>
 <tr>
-<td width="50%">
-<img src="docs/images/chat.gif" alt="A chat panel on the right: a prompt is typed, and the villager replies in the thread." width="100%">
+<td width="33%" valign="top">
+<img src="docs/images/chat.gif" alt="A chat panel on the right: a prompt is typed, and the villager replies in the thread." width="250"><br>
 <strong>Talk to your villagers</strong><br>
 Open a villager's chat, type a prompt, and read the reply.
 </td>
-<td width="50%">
-<img src="docs/images/search.gif" alt="Search for the word release, showing two matching villagers, then the opened chat at the matching message." width="100%">
+<td width="33%" valign="top">
+<img src="docs/images/search.gif" alt="Search for the word release, showing two matching villagers, then the opened chat at the matching message." width="250"><br>
 <strong>Find anyone by chat</strong><br>
 Type in the bar to match a name or a message, then open that villager's chat.
 </td>
-</tr>
-<tr>
-<td>
-<img src="docs/images/helpers.gif" alt="A villager mid-turn, with two helper ghosts floating around it." width="100%">
+<td width="33%" valign="top">
+<img src="docs/images/helpers.gif" alt="A villager mid-turn, with two helper ghosts floating around it." width="250"><br>
 <strong>See helpers as ghosts</strong><br>
 A helper the agent starts appears as a ghost floating around its villager.
 </td>
-<td>
-<img src="docs/images/map-editor.png" alt="The map editor panel, with a well selected and its outline following the cursor on the grass." width="100%">
+</tr>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/images/map-editor.png" alt="The map editor panel, with a well selected and its outline following the cursor on the grass." width="250"><br>
 <strong>Build the village yourself</strong><br>
 Open the map editor, choose a piece, and place it on the map.
 </td>
-</tr>
-<tr>
-<td>
-<table>
-<tr>
-<td><img src="docs/images/village-day.png" alt="The demonstration village in daylight." width="100%"></td>
-<td><img src="docs/images/village-dusk.png" alt="The demonstration village at dusk." width="100%"></td>
-</tr>
-<tr>
-<td><img src="docs/images/village-night.png" alt="The demonstration village at night." width="100%"></td>
-<td><img src="docs/images/village-rain.png" alt="The demonstration village in the rain." width="100%"></td>
-</tr>
-</table>
+<td width="33%" valign="top">
+<img src="docs/images/village-day.png" alt="The demonstration village in daylight." width="118"> <img src="docs/images/village-dusk.png" alt="The demonstration village at dusk." width="118"><br>
+<img src="docs/images/village-night.png" alt="The demonstration village at night." width="118"> <img src="docs/images/village-rain.png" alt="The demonstration village in the rain." width="118"><br>
 <strong>Day, night and weather</strong><br>
 A day runs through dawn, day, dusk, and night, and the weather is clear, cloudy, rain, storm, or fog.
 </td>
-<td>
-<img src="docs/images/town-hall-panel.png" alt="The town hall panel, with the orchestrator playing and a plan for villagers to chop wood and plant saplings." width="100%">
+<td width="33%" valign="top">
+<img src="docs/images/town-hall-panel.png" alt="The town hall panel, with the orchestrator playing and a plan for villagers to chop wood and plant saplings." width="250"><br>
 <strong>Direct the town hall</strong><br>
 Give the orchestrator an instruction and it turns that into villager tasks.
 </td>
