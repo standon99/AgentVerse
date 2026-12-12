@@ -20,8 +20,12 @@ const HEIGHT = 720;
 const EDGE = process.env.EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const CALL_MS = 6000;
 const SHOT_MS = 8000;
-const IDEAL_BYTES = 5 * 1024 * 1024;
-const MAX_BYTES = 8 * 1024 * 1024;
+/** The README shows clips at 640 px or narrower, so wider captures are halved before encoding. */
+const CLIP_WIDTH = 640;
+const IDEAL_BYTES = 3 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
+/** The palette slot that means "same as the frame before". */
+const UNCHANGED = 255;
 
 const SCENES = ['hero', 'search', 'chat', 'helpers', 'stills', 'build'];
 const STILLS = [
@@ -327,21 +331,30 @@ function cropFrame(frame, x, y, width, height) {
   return { t: frame.t, width, height, data };
 }
 
+/** Half the size, each pixel the average of four: nearest-neighbour would break up the interface text. */
 function scaleHalf(frame) {
   const width = frame.width >> 1;
   const height = frame.height >> 1;
   const data = new Uint8Array(width * height * 4);
+  const row = frame.width * 4;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const source = ((y * 2) * frame.width + x * 2) * 4;
+      const source = (y * 2 * frame.width + x * 2) * 4;
       const dest = (y * width + x) * 4;
-      data[dest] = frame.data[source];
-      data[dest + 1] = frame.data[source + 1];
-      data[dest + 2] = frame.data[source + 2];
-      data[dest + 3] = frame.data[source + 3];
+      for (let channel = 0; channel < 3; channel++) {
+        const at = source + channel;
+        data[dest + channel] = (frame.data[at] + frame.data[at + 4] + frame.data[at + row] + frame.data[at + row + 4] + 2) >> 2;
+      }
+      data[dest + 3] = 255;
     }
   }
-  return { t: frame.t, width, height, data };
+  return { ...frame, width, height, data };
+}
+
+function fitWidth(frame) {
+  let fitted = frame;
+  while (fitted.width > CLIP_WIDTH) fitted = scaleHalf(fitted);
+  return fitted;
 }
 
 function limitFps(frames, fps) {
@@ -410,43 +423,46 @@ function paletteFrom(frames) {
   }
   const exact = new Uint8Array(offset);
   exact.set(sample.subarray(0, offset));
-  return quantize(exact, 256);
+  // One slot short of full: the last is kept for pixels that did not change.
+  return quantize(exact, UNCHANGED);
 }
 
 function encodeGif(frames) {
   const timed = clampDuration(withDelays(frames));
-  const palette = paletteFrom(timed);
+  const colours = paletteFrom(timed);
+  const palette = [...colours];
+  while (palette.length <= UNCHANGED) palette.push([0, 0, 0]);
   const gif = GIFEncoder();
+  let shown;
   for (let index = 0; index < timed.length; index++) {
     const frame = timed[index];
-    const pixels = applyPalette(frame.data, palette);
-    gif.writeFrame(pixels, frame.width, frame.height, {
+    const pixels = applyPalette(frame.data, colours);
+    // After the first frame, only what changed is written; the rest shows through from before.
+    const written = shown ? pixels.map((colour, at) => (colour === shown[at] ? UNCHANGED : colour)) : pixels;
+    shown = pixels;
+    gif.writeFrame(written, frame.width, frame.height, {
       palette: index === 0 ? palette : null,
       delay: frame.delay,
       repeat: 0,
+      transparent: index > 0,
+      transparentIndex: UNCHANGED,
+      dispose: 1,
     });
   }
   gif.finish();
-  return { bytes: Buffer.from(gif.bytes()), frames: timed, colors: palette.length };
+  return { bytes: Buffer.from(gif.bytes()), frames: timed, colors: colours.length };
 }
 
 function fitGif(frames) {
-  let current = frames;
-  let encoded = encodeGif(current);
+  const sized = frames.map(fitWidth);
+  let encoded = encodeGif(sized);
   let how = 'captured';
   if (encoded.bytes.length > IDEAL_BYTES) {
-    current = limitFps(frames, 8);
-    encoded = encodeGif(current);
+    encoded = encodeGif(limitFps(sized, 8));
     how = '8fps';
   }
-  // Halving blurs the interface text, so it is the last resort: only when the clip is over the hard limit.
   if (encoded.bytes.length > MAX_BYTES) {
-    current = limitFps(frames, 8).map(scaleHalf);
-    encoded = encodeGif(current);
-    how = '8fps-half';
-  }
-  if (encoded.bytes.length > MAX_BYTES) {
-    throw new Error(`gif is ${encoded.bytes.length} bytes after 8fps and half scale`);
+    throw new Error(`gif is ${encoded.bytes.length} bytes at 8 frames a second`);
   }
   return { ...encoded, how };
 }
