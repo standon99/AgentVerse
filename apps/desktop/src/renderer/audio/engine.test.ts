@@ -5,7 +5,7 @@ import { PITCH_SPREAD } from './events.js';
 import { FAKE_BASE, FAKE_DURATIONS, FakeContext, fakeFetch, settle, type FakeNode, type FakeSource } from './fake-context.js';
 import { BODY_HZ, CHOP_FROM_HZ, CHOP_TO_HZ, HISS_BAND_HZ, HISS_BAND_Q, HISS_LOW_HZ } from './synth.js';
 
-const BIRDS = 30.69;
+const BIRDS = 30.72;
 const CRICKETS = 11.45;
 const PICKS = [0.71, 0.709, 0.708];
 const HAMMERS = [0.313, 0.232];
@@ -58,7 +58,7 @@ describe('village audio engine', () => {
     expect(urls).toHaveLength(0);
     engine.unlock();
     engine.unlock();
-    expect(urls).toEqual(['birds.ogg', 'crickets.mp3', 'pick.1.wav', 'pick.2.wav', 'pick.3.wav', 'hammer.1.ogg', 'hammer.2.ogg'].map((f) => `app://village/audio/${f}`));
+    expect(urls).toEqual(['birds.mp3', 'crickets.mp3', 'pick.1.wav', 'pick.2.wav', 'pick.3.wav', 'hammer.1.wav', 'hammer.2.wav'].map((f) => `app://village/audio/${f}`));
   });
 
   it('loops birds at dawn and day under a clear or cloudy sky, at 0.5 times the ambient level', async () => {
@@ -143,7 +143,7 @@ describe('village audio engine', () => {
     expect(early.audio.activeEventVoices).toBe(0);
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const withoutBirds = Object.fromEntries(Object.entries(FAKE_DURATIONS).filter(([file]) => file !== 'audio/birds.ogg'));
+    const withoutBirds = Object.fromEntries(Object.entries(FAKE_DURATIONS).filter(([file]) => file !== 'audio/birds.mp3'));
     const { audio: engine, ctx } = await ready('full', withoutBirds);
     for (let second = 0; second < 5; second++) {
       ctx.currentTime = second;

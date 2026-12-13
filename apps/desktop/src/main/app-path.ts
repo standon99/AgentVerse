@@ -14,7 +14,6 @@ export function windowIconPath(mainDir: string, devServerUrl: string | undefined
  * fetches and decodes. Other files keep the type Chromium gives a local file.
  */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  '.ogg': 'audio/ogg',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
 };
