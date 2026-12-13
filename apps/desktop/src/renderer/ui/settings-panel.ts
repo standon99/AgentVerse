@@ -1,6 +1,7 @@
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_MODEL, type ProviderId, type TrustLevel, type VillagerId } from '@agentverse/protocol';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
+import { focusForTyping } from '../input/input-kind.js';
 import type { VillageState } from '../game/village-state.js';
 import { button, el } from './dom.js';
 import { ModelPicker, type ListModels } from './model-picker.js';
@@ -110,6 +111,11 @@ export class SettingsPanel {
     return this.panel.coveredWidth(viewportWidth);
   }
 
+  /** Pixels at the bottom of the window hidden by this panel as a sheet; see SidePanel.coveredHeight. */
+  coveredHeight(viewport: { readonly width: number; readonly height: number }): number {
+    return this.panel.coveredHeight(viewport);
+  }
+
   open(villagerId: VillagerId): void {
     const view = this.state.villager(villagerId);
     if (!view) {
@@ -126,7 +132,7 @@ export class SettingsPanel {
     this.panel.open();
     this.updateWarnings();
     this.configureModel(view.profile.model);
-    this.name.focus();
+    focusForTyping(this.name);
   }
 
   close(): void {

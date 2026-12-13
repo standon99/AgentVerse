@@ -1,3 +1,5 @@
+import { focusForTyping } from './input-kind.js';
+
 export interface TextEntryRequest {
   /**
    * Where the field belongs: the composer row of the conversation bubble. A wallpaper host, which
@@ -43,6 +45,7 @@ export class InlineTextEntry implements TextEntry {
     this.input.maxLength = MAX_PROMPT_LENGTH;
     this.input.autocomplete = 'off';
     this.input.spellcheck = true;
+    this.input.enterKeyHint = 'send';
     this.input.setAttribute('aria-label', 'Prompt');
     this.form.append(this.input);
 
@@ -75,7 +78,7 @@ export class InlineTextEntry implements TextEntry {
     this.input.disabled = false;
     this.input.placeholder = request.placeholder;
     request.host.append(this.form);
-    this.input.focus();
+    focusForTyping(this.input);
   }
 
   setBlocked(hint: string | undefined): void {
@@ -88,13 +91,13 @@ export class InlineTextEntry implements TextEntry {
     this.input.placeholder = hint ?? request.placeholder;
     // Back to typing once the villager is free, unless the user has moved focus elsewhere.
     if (wasBlocked && hint === undefined && (document.activeElement === null || document.activeElement === document.body)) {
-      this.input.focus();
+      focusForTyping(this.input);
     }
   }
 
   focus(): void {
     if (this.request && !this.input.disabled) {
-      this.input.focus();
+      focusForTyping(this.input);
     }
   }
 

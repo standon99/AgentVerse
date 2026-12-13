@@ -1,6 +1,7 @@
 import type { VillagerActivity, VillagerId } from '@agentverse/protocol';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
+import { focusForTyping } from '../input/input-kind.js';
 import type { LibraryState } from '../game/library-state.js';
 import type { VillageState } from '../game/village-state.js';
 import { contextChipText } from './conversation-bubble.js';
@@ -47,7 +48,7 @@ export class ChatPanel {
       allow: () => this.runOnVillager('villager.allow'),
       deny: () => this.runOnVillager('villager.deny'),
     });
-    this.prompt = el('textarea', { className: 'chat-prompt', attrs: { rows: '3', placeholder: 'Write a message…', 'aria-label': 'Message' } });
+    this.prompt = el('textarea', { className: 'chat-prompt', attrs: { rows: '3', enterkeyhint: 'send', placeholder: 'Write a message…', 'aria-label': 'Message' } });
     this.prompt.maxLength = 20_000;
     this.send = button('Send', () => this.submit(), 'button primary');
     this.stop = button('Stop', () => this.runOnVillager('villager.interrupt'), 'button danger');
@@ -63,7 +64,7 @@ export class ChatPanel {
       { className: 'chat-composer' },
       this.context,
       this.prompt,
-      el('div', { className: 'chat-actions' }, el('span', { className: 'muted small', text: 'Enter to send · Shift+Enter for a new line' }), this.stop, this.send),
+      el('div', { className: 'chat-actions' }, el('span', { className: 'muted small' }, el('span', { className: 'for-keys', text: 'Enter to send · Shift+Enter for a new line' })), this.stop, this.send),
     );
     this.panel.body.append(this.conversation.element, composer);
     if (library) {
@@ -97,6 +98,11 @@ export class ChatPanel {
     return this.panel.coveredWidth(viewportWidth);
   }
 
+  /** Pixels at the bottom of the window hidden by this panel as a sheet; see SidePanel.coveredHeight. */
+  coveredHeight(viewport: { readonly width: number; readonly height: number }): number {
+    return this.panel.coveredHeight(viewport);
+  }
+
   /** The villager whose chat is open, if any. */
   get openFor(): VillagerId | undefined {
     return this.panel.isOpen ? this.villagerId : undefined;
@@ -112,7 +118,7 @@ export class ChatPanel {
     this.panel.open();
     this.update();
     this.conversation.scrollToLatest();
-    this.prompt.focus();
+    focusForTyping(this.prompt);
   }
 
   revealMatch(messageId: string, range: MatchRange): void {
@@ -124,7 +130,7 @@ export class ChatPanel {
   }
 
   focusPrompt(): void {
-    this.prompt.focus();
+    focusForTyping(this.prompt);
   }
 
   close(): void {

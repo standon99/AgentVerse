@@ -51,15 +51,16 @@ export class SearchBar {
       const gap = 10;
       const leftEdge = controls.right - bounds.left + gap;
       // An open panel on the right takes its width out of the room the bar has.
-      const rightEdge = Array.from(document.querySelectorAll('.side-panel.open'))
-        .reduce((edge, panel) => Math.min(edge, panel.getBoundingClientRect().left - bounds.left), bounds.width);
+      // One as wide as the window is a sheet at the bottom, and takes nothing.
+      const rightEdge = Array.from(document.querySelectorAll('.side-panel.open'), (panel) => panel.getBoundingClientRect())
+        .reduce((edge, panel) => (panel.width >= bounds.width ? edge : Math.min(edge, panel.left - bounds.left)), bounds.width);
       const available = rightEdge - leftEdge - gap;
       const focused = document.activeElement === this.input;
       const compact = available < MIN_FIELD_WIDTH;
       const below = compact && (focused || available < 40);
-      const width = compact && !focused ? 36 : Math.min(FIELD_WIDTH, below ? rightEdge - 2 * gap : available);
-      const left = Math.max(below ? gap : leftEdge, Math.min((bounds.width - width) / 2, rightEdge - gap - width));
       const buttonHeight = corner.firstElementChild?.getBoundingClientRect().height;
+      const width = compact && !focused ? Math.max(36, buttonHeight ?? 0) : Math.min(FIELD_WIDTH, below ? rightEdge - 2 * gap : available);
+      const left = Math.max(below ? gap : leftEdge, Math.min((bounds.width - width) / 2, rightEdge - gap - width));
       if (buttonHeight) this.root.style.setProperty('--search-height', `${buttonHeight}px`);
       this.root.style.width = `${width}px`;
       this.root.style.left = `${left}px`;
@@ -107,7 +108,9 @@ export class SearchBar {
       event.stopPropagation();
       if (!event.isComposing) this.onKey(event);
     });
-    this.list.addEventListener('pointerdown', (event) => event.preventDefault());
+    // Pressing a result must not take the focus from the field: that hides the list, and the click
+    // would then land on nothing. A finger in Safari moves the focus with the mouse event that follows.
+    for (const press of ['pointerdown', 'mousedown'] as const) this.list.addEventListener(press, (event) => event.preventDefault());
     this.state.subscribe(() => {
       if (this.snapshot === state.current) return;
       this.snapshot = state.current;

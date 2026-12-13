@@ -3,6 +3,7 @@ import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
 import type { ScreenPoint } from '../input/pointer-source.js';
+import { usingTouch } from '../input/input-kind.js';
 import type { TextEntry } from '../input/text-entry.js';
 import { placeBubble, type Size } from './bubble-placement.js';
 import { ConversationView, conversationContent } from './conversation-view.js';
@@ -14,6 +15,8 @@ const EDGE_MARGIN = 12;
 const TAIL_GAP = 10;
 /** The tallest the bubble grows; matches the CSS max-height. Longer history scrolls inside it. */
 const MAX_HEIGHT = 300;
+/** How much of the height it may take when it stands at the bottom, so its villager stays in view above. */
+const DOCKED_SHARE = 0.6;
 /** Enough for the last few exchanges; older ones are in the chat window. */
 const MAX_MESSAGES = 60;
 
@@ -28,7 +31,8 @@ const STATE_TEXT: Record<VillagerActivity, string> = {
 /**
  * The compact conversation over a villager, opened by a single click: recent messages, the reply
  * streaming in, an inline approval, and a one-line prompt. It stays open after sending, follows
- * the villager, and always fits inside the window. Only one is open at a time.
+ * the villager, and always fits inside the window. Only one is open at a time. For fingers it
+ * stands still at the bottom instead: a field that walks off with its villager is hard to tap.
  */
 export class ConversationBubble {
   readonly element: HTMLDivElement;
@@ -80,7 +84,9 @@ export class ConversationBubble {
     discard.title = 'Discard shared context';
     this.context = el('div', { className: 'cb-context' }, this.contextText, discard);
     this.context.hidden = true;
-    const hint = el('div', { className: 'cb-hint', text: 'Enter to send · Esc to close · double-click a villager for the full chat' });
+    const hint = el('div', { className: 'cb-hint' },
+      el('span', { className: 'for-keys', text: 'Enter to send · Esc to close · double-click a villager for the full chat' }),
+      el('span', { className: 'for-touch', text: 'Double-tap a villager for the full chat' }));
     this.tail = el('div', { className: 'cb-tail', attrs: { 'aria-hidden': 'true' } });
     this.element = el(
       'div',
@@ -149,6 +155,16 @@ export class ConversationBubble {
     if (this.villagerId === undefined) {
       return;
     }
+    const docked = usingTouch();
+    this.element.classList.toggle('docked', docked);
+    if (docked) {
+      // The styles hold it at the bottom, clear of the home indicator; only sideways is decided here.
+      this.element.style.maxHeight = `${Math.min(MAX_HEIGHT, Math.round(viewport.height * DOCKED_SHARE))}px`;
+      this.element.style.left = `${Math.round((viewport.width - this.element.offsetWidth) / 2)}px`;
+      this.element.style.top = '';
+      this.element.classList.remove('unplaced', 'below');
+      return;
+    }
     // The height the bubble wants, independent of any max-height set on an earlier frame, so the
     // choice of side does not flip-flop as the bubble shrinks and grows.
     const natural = Math.min(MAX_HEIGHT, this.element.offsetHeight + this.conversation.overflowHeight);
@@ -166,6 +182,12 @@ export class ConversationBubble {
     this.element.classList.toggle('below', placement.side === 'below');
     this.tail.style.left = `${placement.tailX}px`;
     this.element.classList.remove('unplaced');
+  }
+
+  /** How many pixels at the bottom of a viewport the bubble hides when it stands there. */
+  coveredHeight(viewportHeight: number): number {
+    if (this.villagerId === undefined || !this.element.classList.contains('docked')) return 0;
+    return Math.max(0, Math.ceil(viewportHeight - this.element.getBoundingClientRect().top));
   }
 
   private update(): void {

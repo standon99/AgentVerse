@@ -3,6 +3,7 @@ import type { DirectorState } from '../game/director-state.js';
 import type { VillageState } from '../game/village-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
+import { focusForTyping } from '../input/input-kind.js';
 import {
   CADENCE_CHOICES,
   cadenceFromOption,
@@ -73,7 +74,7 @@ export class DirectorPanel {
     this.offNote = el('p', { className: 'muted small', text: ORCHESTRATOR_OFF_TEXT });
     this.offNote.hidden = true;
 
-    this.instruction = el('textarea', { className: 'director-prompt', attrs: { rows: '2', placeholder: 'For example: dam the stream, then replant the forest', 'aria-label': 'Instruction' } });
+    this.instruction = el('textarea', { className: 'director-prompt', attrs: { rows: '2', enterkeyhint: 'send', placeholder: 'For example: dam the stream, then replant the forest', 'aria-label': 'Instruction' } });
     this.instruction.maxLength = 300;
     this.instruction.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -103,7 +104,9 @@ export class DirectorPanel {
         { className: 'settings-section' },
         el('h3', { text: 'Give an instruction' }),
         this.instruction,
-        el('div', { className: 'settings-actions' }, el('span', { className: 'muted small', text: 'Enter to give · it stays until done or removed' }), button('Give', () => this.instruct(), 'button primary')),
+        el('div', { className: 'settings-actions' }, el('span', { className: 'muted small' },
+          el('span', { className: 'for-keys', text: 'Enter to give · it stays until done or removed' }),
+          el('span', { className: 'for-touch', text: 'It stays until done or removed' })), button('Give', () => this.instruct(), 'button primary')),
         el('p', { className: 'label', text: 'Standing instructions' }),
         this.instructions,
       ),
@@ -147,13 +150,18 @@ export class DirectorPanel {
     return this.panel.coveredWidth(viewportWidth);
   }
 
+  /** Pixels at the bottom of the window hidden by this panel as a sheet; see SidePanel.coveredHeight. */
+  coveredHeight(viewport: { readonly width: number; readonly height: number }): number {
+    return this.panel.coveredHeight(viewport);
+  }
+
   open(tab?: TownHallTab): void {
     if (tab) this.tabs.select(tab);
     this.panel.open();
     this.fillForms();
     this.register.render();
     this.render();
-    if (this.tabs.active === 'orchestrator') this.instruction.focus();
+    if (this.tabs.active === 'orchestrator') focusForTyping(this.instruction);
     else this.tabs.focus();
     this.stopTicker();
     // The countdown to the next look moves on its own.

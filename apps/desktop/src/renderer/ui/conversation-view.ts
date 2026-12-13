@@ -64,6 +64,8 @@ export class ConversationView {
   private approvalId: string | undefined;
   /** Whether new content should scroll into view: true until the user scrolls away from the end. */
   private following = true;
+  /** The scroller's height when last measured, to tell scrolling from a change of size. */
+  private roomSeen = 0;
 
   constructor(private readonly options: ConversationOptions) {
     this.list = el('ol', { className: 'conversation-list' });
@@ -85,9 +87,16 @@ export class ConversationView {
     this.jump.hidden = true;
 
     this.scroller.addEventListener('scroll', () => {
+      // A change of size scrolls too. That is not the user leaving the end; the observer deals with it.
+      if (this.scroller.clientHeight !== this.roomSeen) return;
       this.following = isAtEnd(this.scroller);
       this.jump.hidden = this.following;
     });
+    // Less room (an on-screen keyboard, a smaller window) must not hide the message being read.
+    new ResizeObserver(() => {
+      this.roomSeen = this.scroller.clientHeight;
+      if (this.following) this.scrollToLatest();
+    }).observe(this.scroller);
   }
 
   update(content: ConversationContent): void {

@@ -2,6 +2,7 @@ import { MAX_FACT_LENGTH, type LibraryFact } from '@agentverse/protocol';
 import type { LibraryState } from '../game/library-state.js';
 import type { CommandRegistry } from '../input/command-registry.js';
 import type { VillageCommands } from '../input/commands.js';
+import { focusForTyping } from '../input/input-kind.js';
 import { button, el } from './dom.js';
 import type { InlineConfirm } from './inline-confirm.js';
 import { BUILD_FIRST, countText, emptyText, factByline, filterFacts, sharersText } from './library-model.js';
@@ -64,11 +65,16 @@ export class LibraryPanel {
     return this.panel.coveredWidth(viewportWidth);
   }
 
+  /** Pixels at the bottom of the window hidden by this panel as a sheet; see SidePanel.coveredHeight. */
+  coveredHeight(viewport: { readonly width: number; readonly height: number }): number {
+    return this.panel.coveredHeight(viewport);
+  }
+
   open(): void {
     this.panel.open();
     this.notice.hidden = true;
     this.render();
-    this.search.focus();
+    focusForTyping(this.search);
   }
 
   close(): void {

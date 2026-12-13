@@ -193,6 +193,7 @@ export class VillageApp implements HitTester {
   private readonly animalSlots = new Map<string, AnimalSlot>();
   /** Pixels the camera has been shifted to clear the editor or Town hall. */
   private panelShift = 0;
+  private panelShiftUp = 0;
   /** Where on the map a lifted feature was gripped, in world pixels. */
   private grabWorld: Vec2 = { x: 0, y: 0 };
   /** Where the lifted feature is, as a pixel offset from where it stood. */
@@ -275,8 +276,8 @@ export class VillageApp implements HitTester {
     this.camera.advance(this.deps.localNow());
     // The part of the window not hidden by an open side panel: the villager being talked to and
     // its bubble are kept inside it.
-    const open = { width: Math.max(0, viewport.width - this.coveredRight(viewport.width)), height: viewport.height };
-    this.keepCentreClear(viewport.width);
+    const open = { width: Math.max(0, viewport.width - this.coveredRight(viewport.width)), height: Math.max(0, viewport.height - this.coveredBottom(viewport)) };
+    this.keepCentreClear(viewport);
     const pointerScreen = pointer.position();
     const cursor = pointerScreen ? this.camera.screenToWorld(pointerScreen) : undefined;
     const cursorTile = cursor && world.inBounds(Math.floor(cursor.x / TILE_PX), Math.floor(cursor.y / TILE_PX)) ? tileAt(cursor) : undefined;
@@ -471,14 +472,16 @@ export class VillageApp implements HitTester {
   /**
    * As the editor or Town hall slides, shift toward the centre of the uncovered map.
    */
-  private keepCentreClear(viewportWidth: number): void {
-    const covered = Math.max(this.deps.editorPanel.coveredWidth(viewportWidth), this.deps.directorPanel.coveredWidth(viewportWidth), this.deps.libraryPanel?.coveredWidth(viewportWidth) ?? 0);
-    const shift = -Math.round(covered / 2);
-    if (shift === this.panelShift) return;
+  private keepCentreClear(viewport: { readonly width: number; readonly height: number }): void {
+    const panels = [this.deps.editorPanel, this.deps.directorPanel, this.deps.libraryPanel];
+    const shift = -Math.round(Math.max(...panels.map((panel) => panel?.coveredWidth(viewport.width) ?? 0)) / 2);
+    const shiftUp = -Math.round(Math.max(...panels.map((panel) => panel?.coveredHeight(viewport) ?? 0)) / 2);
+    if (shift === this.panelShift && shiftUp === this.panelShiftUp) return;
     // The pane is sliding: keep drawing at full rate until it has settled.
     this.lastInputAt = this.deps.localNow();
-    if (this.centred) this.camera.panBy(shift - this.panelShift, 0);
+    if (this.centred) this.camera.panBy(shift - this.panelShift, shiftUp - this.panelShiftUp);
     this.panelShift = shift;
+    this.panelShiftUp = shiftUp;
   }
 
   private pointerCursor(pointer: ScreenPoint | undefined): '' | 'grab' | 'grabbing' | 'crosshair' | 'pointer' {
@@ -511,7 +514,7 @@ export class VillageApp implements HitTester {
     editor.hover(cursorTile, feature);
     if (pointer && (editor.grab?.phase === 'held' || editor.isDrawing)) {
       // Near the edge of the open map the view scrolls, so a run or a feature can go anywhere.
-      const scroll = edgeScroll(pointer, { width: open.width > 0 ? open.width : viewport.width, height: viewport.height }, deltaMs);
+      const scroll = edgeScroll(pointer, { width: open.width > 0 ? open.width : viewport.width, height: open.height > 0 ? open.height : viewport.height }, deltaMs);
       if (scroll.dx !== 0 || scroll.dy !== 0) this.camera.panBy(-scroll.dx, -scroll.dy);
       if (editor.grab?.phase === 'held') editor.grabMove(this.clampedTile(pointer));
     }
@@ -959,7 +962,7 @@ export class VillageApp implements HitTester {
       const sample = track?.motion.sample(this.deps.world.simNow());
       if (sample || this.search.selected !== this.searchDestination) this.searchDestination = undefined;
       if (sample) {
-        this.camera.glideToCentre(feetPixel(sample.x, sample.y), open.width || viewport.width, viewport.height,
+        this.camera.glideToCentre(feetPixel(sample.x, sample.y), open.width || viewport.width, open.height || viewport.height,
           this.deps.localNow(), !this.deps.reducedMotion());
         return;
       }
@@ -968,9 +971,16 @@ export class VillageApp implements HitTester {
     // Keep the villager the user is talking to on screen and out from under a side panel.
     const focus = this.deps.conversation.openFor ?? this.deps.chat.openFor;
     const focusSlot = focus ? this.slots.get(focus) : undefined;
-    if (focusSlot?.placed && open.width > 0) {
-      this.camera.panToShow(focusSlot.feet, open.width, open.height, FOCUS_MARGIN);
+    const height = Math.min(open.height, viewport.height - this.deps.conversation.coveredHeight(viewport.height));
+    if (focusSlot?.placed && open.width > 0 && height > 0) {
+      this.camera.panToShow(focusSlot.feet, open.width, height, Math.min(FOCUS_MARGIN, height / 3));
     }
+  }
+
+  /** What the open panel hides at the bottom, on a screen so narrow that panels are sheets. */
+  private coveredBottom(viewport: { readonly width: number; readonly height: number }): number {
+    const { chat, settings, directorPanel, editorPanel, libraryPanel } = this.deps;
+    return Math.max(...[chat, settings, directorPanel, editorPanel, libraryPanel].map((panel) => panel?.coveredHeight(viewport) ?? 0));
   }
 
   private coveredRight(viewportWidth: number): number {
@@ -1161,6 +1171,8 @@ export class VillageApp implements HitTester {
         if (conversation.openFor !== villagerId) {
           this.closeTransientUi();
         }
+        // A sheet stands where the conversation would, so the one gives way to the other.
+        if (this.coveredBottom(this.deps.scene.viewportSize) > 0) this.closeSidePanels();
         conversation.open(villagerId);
         const slot = this.slots.get(villagerId);
         if (slot?.placed) {

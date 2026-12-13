@@ -53,6 +53,8 @@ export interface EditorDeps {
   readonly world: EditorWorld;
   /** A short notice for the user: what happened, or the simulation's reason it did not. */
   readonly notify: (text: string, tone: 'info' | 'refusal') => void;
+  /** Whether fingers are being used, so the status line does not name keys and buttons that are not there. */
+  readonly touch?: () => boolean;
 }
 
 /** A feature being carried: how it was gripped, where it would land and whether that is allowed. */
@@ -829,22 +831,24 @@ export class EditorController {
 
   private status(): EditorStatus {
     const normal = (text: string): EditorStatus => ({ text, tone: 'normal' });
+    const touch = this.deps.touch?.() === true;
+    const click = touch ? 'Tap' : 'Click';
     if (!this.activeValue) return normal('');
     const grab = this.grabValue;
     if (grab) {
       const label = this.labelOf(grab.feature);
       if (grab.phase === 'returning') return grab.reason ? { text: grab.reason, tone: 'refusal' } : normal('Put back.');
       if (grab.allowed === false) return { text: grab.reason ?? `The ${label} does not fit there.`, tone: 'refusal' };
-      return normal(`Release to put the ${label} here. Esc puts it back.`);
+      return normal(`Release to put the ${label} here.${touch ? '' : ' Esc puts it back.'}`);
     }
     const confirm = this.confirmValue;
-    if (confirm) return normal(`Remove the ${confirm.label}? Choose Remove or Keep, or press Esc.`);
+    if (confirm) return normal(`Remove the ${confirm.label}? Choose Remove or Keep${touch ? '' : ', or press Esc'}.`);
     const siteNeeds = this.hovered?.site ? this.deps.world.siteStatus(this.hovered.id) : null;
     if (this.hovered && siteNeeds !== null && this.tool !== 'place') return normal(`${capitalise(this.labelOf(this.hovered))} ${siteNeeds}.`);
     if (this.tool === 'erase') {
       const kind = this.hovered ? this.deps.world.kind(this.hovered.kind) : undefined;
       if (this.hovered && isSpring(kind)) return { text: 'A spring feeds the streams; it cannot be removed from here.', tone: 'refusal' };
-      return normal(this.hovered ? `Click to remove the ${this.labelOf(this.hovered)}.` : 'Click a tree, rock, building or anything else to remove it.');
+      return normal(this.hovered ? `${click} to remove the ${this.labelOf(this.hovered)}.` : `${click} a tree, rock, building or anything else to remove it.`);
     }
     if (this.tool === 'place' && this.entry) return this.placingStatus(this.entry);
     if (this.hovered && this.canGrab(this.hovered)) return normal(`Drag to move the ${this.labelOf(this.hovered)}. Empty ground still pans the map.`);
@@ -854,10 +858,13 @@ export class EditorController {
   private placingStatus(entry: PlaceableInfo): EditorStatus {
     const mode = this.mode ?? 'single';
     const cursor = this.cursor;
+    const touch = this.deps.touch?.() === true;
+    const click = touch ? 'Tap' : 'Click';
+    const putAway = touch ? 'Choose Select to put it away.' : 'Right-click or Esc puts it away.';
     if (isGroundEntry(entry)) {
       const reply = cursor && this.groundPreview?.key === groundKey(entry.ground, cursor) ? this.groundPreview.reply : undefined;
       if (reply && !reply.ok) return { text: reply.reason, tone: 'refusal' };
-      return { text: `${entry.title}. Click a tile, or press and drag, to paint it. Painting is always at once. Right-click or Esc puts it away.`, tone: 'normal' };
+      return { text: `${entry.title}. ${click} a tile, or press and drag, to paint it. Painting is always at once. ${putAway}`, tone: 'normal' };
     }
     if (cursor) {
       const key = placementKey(this.currentRequest(cursor));
@@ -871,13 +878,13 @@ export class EditorController {
       if (reply?.ok) return { text: describePreview(entry, reply, this.deps.world.gameMode, this.deps.world.resources), tone: 'normal', advice: reply.advice };
     }
     const how: Record<PlacementMode, string> = {
-      single: 'Click to place it.',
-      water: 'Click the water to place it.',
-      line: laysByStroke(entry, mode) ? 'Click or drag to lay it.' : 'Press, drag and release to draw it.',
-      rectangle: 'Press and drag out the area, or click for the usual size.',
+      single: `${click} to place it.`,
+      water: `${click} the water to place it.`,
+      line: laysByStroke(entry, mode) ? `${click} or drag to lay it.` : 'Press, drag and release to draw it.',
+      rectangle: `Press and drag out the area, or ${click.toLowerCase()} for the usual size.`,
       perimeter: 'Press and drag out the area to ring it.',
     };
-    return { text: `${entry.title}. ${how[mode]} Right-click or Esc puts it away.`, tone: 'normal' };
+    return { text: `${entry.title}. ${how[mode]} ${putAway}`, tone: 'normal' };
   }
 
   private labelOf(feature: WorldFeature): string {

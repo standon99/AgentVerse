@@ -33,13 +33,26 @@ export class SidePanel {
 
   /**
    * How many pixels at the right of a viewport this panel hides, including its frame and margin.
-   * Follows the slide animation, so whatever avoids the panel moves with it.
+   * Follows the slide animation, so whatever avoids the panel moves with it. Nothing for a sheet.
    */
   coveredWidth(viewportWidth: number): number {
     if (!this.isOpen) {
       return 0;
     }
-    return Math.max(0, Math.ceil(viewportWidth - this.element.getBoundingClientRect().left));
+    const { left, width } = this.element.getBoundingClientRect();
+    return width >= viewportWidth ? 0 : Math.max(0, Math.ceil(viewportWidth - left));
+  }
+
+  /**
+   * How many pixels at the bottom of a viewport this panel hides when the styles make it a sheet as
+   * wide as the viewport (a narrow screen); nothing when it stands at the right.
+   */
+  coveredHeight(viewport: { readonly width: number; readonly height: number }): number {
+    if (!this.isOpen) {
+      return 0;
+    }
+    const { top, width } = this.element.getBoundingClientRect();
+    return width >= viewport.width ? Math.max(0, Math.ceil(viewport.height - top)) : 0;
   }
 
   setTitle(text: string): void {

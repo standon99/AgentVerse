@@ -219,6 +219,9 @@ p {
   padding: var(--u2);
   list-style: none;
   min-width: 160px;
+  /* A menu longer than the window scrolls. */
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
   background: var(--c-slot);
   box-shadow: var(--frame-slot);
   animation: px-fade-in var(--step-pop);
@@ -730,6 +733,28 @@ p {
 
 .text-entry input:disabled {
   font-size: var(--text-small);
+}
+
+/* For fingers the bubble stands at the bottom and points at nobody. */
+.conversation-bubble.docked {
+  top: auto;
+  bottom: max(var(--u6), env(safe-area-inset-bottom, 0px));
+}
+
+.conversation-bubble.docked .cb-tail {
+  display: none;
+}
+
+/* Hints that name keys and mouse buttons, and what is said in their place to someone using fingers. */
+.for-touch,
+[data-input='touch'] .for-keys,
+[data-input='touch'] .corner-buttons kbd,
+[data-input='touch'] .editor-footer kbd {
+  display: none;
+}
+
+[data-input='touch'] .for-touch {
+  display: inline;
 }
 
 /* ---- Chat window ---- */

@@ -1,4 +1,5 @@
 import type { ScreenPoint } from '../input/pointer-source.js';
+import { usingTouch } from '../input/input-kind.js';
 import { el } from './dom.js';
 
 export interface MenuItem {
@@ -25,11 +26,16 @@ const EDGE_MARGIN = 8;
 export class ContextMenu {
   private readonly element: HTMLUListElement;
   private onCloseListener: (() => void) | undefined;
+  private at: ScreenPoint = { x: 0, y: 0 };
 
   constructor(private readonly layer: HTMLElement) {
     this.element = el('ul', { className: 'context-menu', attrs: { role: 'menu' } });
     this.element.hidden = true;
     layer.append(this.element);
+    // A turned screen or a resized window must not leave an open menu outside it.
+    window.addEventListener('resize', () => {
+      if (this.isOpen) this.place();
+    });
   }
 
   get isOpen(): boolean {
@@ -69,14 +75,20 @@ export class ContextMenu {
     const heading = title ? [el('li', { className: 'context-menu-title', text: title, attrs: { role: 'presentation' } })] : [];
     this.element.replaceChildren(...heading, ...entries);
     this.element.hidden = false;
-    // Long menus near an edge open towards the middle instead of running off the window.
+    this.at = at;
+    this.place();
+    // A finger needs no item marked for the keys.
+    if (!usingTouch()) (this.element.querySelector('button:not(:disabled)') as HTMLButtonElement | null)?.focus();
+  }
+
+  /** Long menus near an edge open towards the middle instead of running off the window. */
+  private place(): void {
     const width = this.element.offsetWidth;
     const height = this.element.offsetHeight;
     const maxX = Math.max(EDGE_MARGIN, this.layer.clientWidth - width - EDGE_MARGIN);
     const maxY = Math.max(EDGE_MARGIN, this.layer.clientHeight - height - EDGE_MARGIN);
-    this.element.style.left = `${Math.round(Math.min(at.x, maxX))}px`;
-    this.element.style.top = `${Math.round(Math.min(at.y, maxY))}px`;
-    (this.element.querySelector('button:not(:disabled)') as HTMLButtonElement | null)?.focus();
+    this.element.style.left = `${Math.round(Math.min(this.at.x, maxX))}px`;
+    this.element.style.top = `${Math.round(Math.min(this.at.y, maxY))}px`;
   }
 
   close(): void {

@@ -116,6 +116,11 @@ export class EditorPanel {
     return this.panel.coveredWidth(viewportWidth);
   }
 
+  /** Pixels at the bottom of the window hidden by this panel as a sheet; see SidePanel.coveredHeight. */
+  coveredHeight(viewport: { readonly width: number; readonly height: number }): number {
+    return this.panel.coveredHeight(viewport);
+  }
+
   onClose(listener: () => void): void {
     this.panel.onClose(listener);
   }

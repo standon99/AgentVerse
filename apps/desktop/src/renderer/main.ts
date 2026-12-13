@@ -12,6 +12,7 @@ import { VillageState } from './game/village-state.js';
 import { WorldState } from './game/world-state.js';
 import { CommandRegistry } from './input/command-registry.js';
 import type { VillageCommands } from './input/commands.js';
+import { usingTouch, watchInputKind } from './input/input-kind.js';
 import { DomPointerSource } from './input/pointer-source.js';
 import { DomKeySource, StandaloneBindings } from './input/standalone-bindings.js';
 import { InlineTextEntry } from './input/text-entry.js';
@@ -56,6 +57,8 @@ async function main(): Promise<void> {
   const overlay = requireElement('overlay');
   const panels = requireElement('panels');
 
+  watchInputKind(document);
+
   const search = window.location.search;
   let bridge: AppBridge;
   let previewLabel: string | undefined;
@@ -95,7 +98,7 @@ async function main(): Promise<void> {
     const detail = error instanceof Error ? error.message : String(error);
     toasts.show(detail || `Something went wrong (${command}).`, 'refusal');
   });
-  const editor = new EditorController({ bridge, world, notify: (text, tone) => toasts.show(text, tone) });
+  const editor = new EditorController({ bridge, world, notify: (text, tone) => toasts.show(text, tone), touch: () => usingTouch() });
   await editor.connect();
   const scene = await VillageScene.create(stage, art, world);
   const pointer = new DomPointerSource(stage);
@@ -178,7 +181,7 @@ async function main(): Promise<void> {
   });
 
   const listModels = bridge.listModels.bind(bridge);
-  const townHallSections = [apiKeySection(state, commands), createMapsSection(bridge, confirm)];
+  const townHallSections = [apiKeySection(state, commands, window.villageHost?.noKeyStorage), createMapsSection(bridge, confirm)];
   const directorPanel = new DirectorPanel(panels, director, state, commands, register, townHallSections, listModels);
   const app = new VillageApp({
     bridge,
