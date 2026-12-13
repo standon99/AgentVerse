@@ -34,6 +34,11 @@ body {
   --text-small: 14px;
 }
 
+/* Read by the search bar, which is laid out by script. */
+#overlay {
+  padding-right: env(safe-area-inset-right);
+}
+
 .corner-buttons {
   top: var(--edge-top);
   left: var(--edge-left);
@@ -115,9 +120,8 @@ select {
   padding-block: var(--u2);
 }
 
-/* ---- A screen too narrow to put a panel beside the village: an iPhone upright, an iPad in a narrow split ---- */
-@media (max-width: 600px) {
-  /* Pictures without their words, so the controls fit on one row with the search button beside them. */
+/* Any iPhone, upright or on its side: pictures without their words, so the controls keep to one row. */
+@media (max-width: 600px), (max-height: 500px) {
   .town-hall-button > span,
   .editor-button > span {
     display: none;
@@ -128,7 +132,10 @@ select {
     min-width: 44px;
     justify-content: center;
   }
+}
 
+/* ---- A screen too narrow to put a panel beside the village: an iPhone upright, an iPad in a narrow split ---- */
+@media (max-width: 600px) {
   .corner-buttons {
     flex-wrap: wrap;
     max-width: calc(100% - var(--edge-left) - var(--edge-right) - 54px);

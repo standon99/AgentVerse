@@ -50,10 +50,12 @@ export class SearchBar {
       const controls = corner.getBoundingClientRect();
       const gap = 10;
       const leftEdge = controls.right - bounds.left + gap;
+      // A host can keep the bar off the screen's own edge with padding on the layer.
+      const room = bounds.width - (Number.parseFloat(getComputedStyle(layer).paddingRight) || 0);
       // An open panel on the right takes its width out of the room the bar has.
       // One as wide as the window is a sheet at the bottom, and takes nothing.
       const rightEdge = Array.from(document.querySelectorAll('.side-panel.open'), (panel) => panel.getBoundingClientRect())
-        .reduce((edge, panel) => (panel.width >= bounds.width ? edge : Math.min(edge, panel.left - bounds.left)), bounds.width);
+        .reduce((edge, panel) => (panel.width >= bounds.width ? edge : Math.min(edge, panel.left - bounds.left)), room);
       const available = rightEdge - leftEdge - gap;
       const focused = document.activeElement === this.input;
       const compact = available < MIN_FIELD_WIDTH;
