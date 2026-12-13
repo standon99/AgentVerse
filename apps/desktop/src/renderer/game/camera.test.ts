@@ -284,6 +284,18 @@ describe('Camera glide and fling', () => {
     expect(camera.advance(6040)).toBe(false);
   });
 
+  it('follows fingers at once, then eases onto a whole level they stopped close to', () => {
+    const camera = new Camera(2);
+    camera.zoomBy({ x: 100, y: 100 }, 1.02, 1000, false, true);
+    expect(camera.zoom).toBeCloseTo(2.04);
+    const settled = 1000 + SETTLE_AFTER_MS;
+    camera.advance(settled);
+    expect(camera.zoom).toBeCloseTo(2.04);
+    expect(camera.targetZoom).toBe(2);
+    camera.advance(settled + ZOOM_GLIDE_MS);
+    expect(camera.zoom).toBe(2);
+  });
+
   it('does not carry on for a slow or stale release, or when motion is reduced', () => {
     const slow = new Camera(1);
     slow.drag(1, 0, 0);
