@@ -165,7 +165,11 @@ export class ConversationBubble {
     this.element.style.top = `${placement.top}px`;
     this.element.classList.toggle('below', placement.side === 'below');
     this.tail.style.left = `${placement.tailX}px`;
-    this.element.classList.remove('unplaced');
+    if (this.element.classList.contains('unplaced')) {
+      this.element.classList.remove('unplaced');
+      // An invisible field cannot take the cursor, so `open` could not give it; now it can.
+      this.textEntry.focus();
+    }
   }
 
   private update(): void {
