@@ -20,10 +20,10 @@ Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flow
 
 ## Sounds
 
-- `audio/birds.ogg`: "Ambient Bird Sounds" by isaiah658, https://opengameart.org/content/ambient-bird-sounds, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
+- `audio/birds.mp3`: "Ambient Bird Sounds" by isaiah658, https://opengameart.org/content/ambient-bird-sounds, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: converted from Ogg Vorbis to MP3 at 160 kbit/s, otherwise unchanged.
 - `audio/crickets.mp3`: "Crickets Ambient Noise - loopable" by Wolfgang_, https://opengameart.org/content/crickets-ambient-noise-loopable, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
 - `audio/pick.1.wav`, `audio/pick.2.wav`, `audio/pick.3.wav`: "Mining Pick" by spookymodem, https://opengameart.org/content/mining-pick, licensed under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changes: cut into single blows and mixed to mono: the first 3 blows, each from 10 ms before it lands to 0.7 s after, with a 5 ms fade in and a 60 ms fade out, written as 16 bit PCM at the source rate.
-- `audio/hammer.1.ogg`, `audio/hammer.2.ogg`: "100 CC0 metal and wood SFX" by rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: used unchanged.
+- `audio/hammer.1.wav`, `audio/hammer.2.wav`: "100 CC0 metal and wood SFX" by rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx, licensed under CC0 (https://creativecommons.org/publicdomain/zero/1.0/). Changes: converted from Ogg Vorbis to 16 bit PCM WAV at the source rate, otherwise unchanged.
 
 ## By author
 
@@ -116,7 +116,7 @@ Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flow
 
 - Licence(s) used: CC0
 - Sources: https://opengameart.org/content/ambient-bird-sounds
-- Work used in: audio/birds.ogg
+- Work used in: audio/birds.mp3
 
 ### JaidynReiman
 
@@ -225,7 +225,7 @@ Project props: `barrel`, `crate`, `campfire`, `swag`, `sacks`, `woodpile`, `flow
 
 - Licence(s) used: CC0
 - Sources: https://opengameart.org/content/100-cc0-metal-and-wood-sfx
-- Work used in: audio/hammer.1.ogg, audio/hammer.2.ogg
+- Work used in: audio/hammer.1.wav, audio/hammer.2.wav
 
 ### spookymodem
 

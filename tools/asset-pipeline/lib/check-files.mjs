@@ -26,7 +26,7 @@ export function iconErrors(file, entry, bytes) {
   return errors;
 }
 
-export const AUDIO_EXTENSIONS = ['.ogg', '.mp3', '.wav'];
+export const AUDIO_EXTENSIONS = ['.mp3', '.wav'];
 export const isAudioFile = (file) => AUDIO_EXTENSIONS.some((ext) => file.endsWith(ext));
 
 /** Every credit names an author, a source URL and an allowed licence; project art carries exactly the project credit. */

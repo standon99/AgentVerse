@@ -1,10 +1,10 @@
 import type { AudioBufferLike } from './context.js';
 
 /** The recorded sounds, by the paths `assets/manifest.json` gives them under `audio`. */
-export const BIRDS_FILE = 'audio/birds.ogg';
+export const BIRDS_FILE = 'audio/birds.mp3';
 export const CRICKETS_FILE = 'audio/crickets.mp3';
 export const PICK_FILES = ['audio/pick.1.wav', 'audio/pick.2.wav', 'audio/pick.3.wav'] as const;
-export const HAMMER_FILES = ['audio/hammer.1.ogg', 'audio/hammer.2.ogg'] as const;
+export const HAMMER_FILES = ['audio/hammer.1.wav', 'audio/hammer.2.wav'] as const;
 export const SAMPLE_FILES: readonly string[] = [BIRDS_FILE, CRICKETS_FILE, ...PICK_FILES, ...HAMMER_FILES];
 
 /** The slice of a `fetch` response the bank reads. */

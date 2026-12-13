@@ -318,11 +318,11 @@ async function main() {
       `${characterImages.filter((r) => r.status === 200).length}/${characterImages.length} character images, ${images.length} images in all`,
     );
     // The recorded sounds load only after a click or key, so fetch one of each kind from the page.
-    const sounds = await cdp.eval(`Promise.all(['audio/birds.ogg', 'audio/crickets.mp3', 'audio/pick.1.wav'].map((path) =>
+    const sounds = await cdp.eval(`Promise.all(['audio/birds.mp3', 'audio/crickets.mp3', 'audio/hammer.1.wav'].map((path) =>
       fetch(path).then(async (r) => ({ path, status: r.status, type: r.headers.get('content-type'), bytes: (await r.arrayBuffer()).byteLength }))
         .catch((e) => ({ path, status: 0, type: null, bytes: 0, error: String(e) }))))`);
     record(
-      'Sounds load from the app scheme (.ogg, .mp3, .wav)',
+      'Sounds load from the app scheme (.mp3, .wav)',
       sounds.every((s) => s.status === 200 && s.bytes > 0),
       sounds.map((s) => `${s.path} ${s.status} ${s.type ?? ''} ${s.bytes} bytes${s.error ? ` ${s.error}` : ''}`).join('; '),
     );

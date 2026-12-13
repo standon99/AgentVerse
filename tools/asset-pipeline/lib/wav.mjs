@@ -1,5 +1,5 @@
 // 16 bit PCM WAV files in plain Node: read one, find where each blow lands, cut the blows out
-// as short mono clips and write them back. No dependencies; the same input gives the same bytes.
+// as short mono clips and write WAV files back. No dependencies; the same input gives the same bytes.
 
 /** Each clip starts this long before its blow lands. */
 export const PRE_ROLL_SEC = 0.01;
@@ -72,22 +72,26 @@ export function cutBlow(samples, rate, onset, next) {
   return clip;
 }
 
-/** The bytes of a mono 16 bit PCM WAV. */
-export function writeWav(samples, rate) {
-  const bytes = Buffer.alloc(44 + samples.length * 2);
+/** The bytes of a 16 bit PCM WAV with one Float32Array (-1 to 1) per channel. */
+export function writeWav(channels, rate) {
+  const frames = channels[0].length;
+  const width = channels.length * 2;
+  const bytes = Buffer.alloc(44 + frames * width);
   bytes.write('RIFF', 0, 'ascii');
-  bytes.writeUInt32LE(36 + samples.length * 2, 4);
+  bytes.writeUInt32LE(36 + frames * width, 4);
   bytes.write('WAVEfmt ', 8, 'ascii');
   bytes.writeUInt32LE(16, 16);
   bytes.writeUInt16LE(1, 20);
-  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt16LE(channels.length, 22);
   bytes.writeUInt32LE(rate, 24);
-  bytes.writeUInt32LE(rate * 2, 28);
-  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt32LE(rate * width, 28);
+  bytes.writeUInt16LE(width, 32);
   bytes.writeUInt16LE(16, 34);
   bytes.write('data', 36, 'ascii');
-  bytes.writeUInt32LE(samples.length * 2, 40);
-  for (let i = 0; i < samples.length; i++) bytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32768))), 44 + i * 2);
+  bytes.writeUInt32LE(frames * width, 40);
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels.length; c++) bytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(channels[c][i] * 32768))), 44 + i * width + c * 2);
+  }
   return bytes;
 }
 
@@ -97,5 +101,5 @@ export function cutBlows(bytes, count) {
   const mono = mixToMono(channels);
   const onsets = findOnsets(mono, rate);
   if (onsets.length < count) throw new Error(`found ${onsets.length} blows, need ${count}`);
-  return onsets.slice(0, count).map((onset, i) => writeWav(cutBlow(mono, rate, onset, onsets[i + 1]), rate));
+  return onsets.slice(0, count).map((onset, i) => writeWav([cutBlow(mono, rate, onset, onsets[i + 1])], rate));
 }

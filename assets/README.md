@@ -559,12 +559,14 @@ Four recordings from OpenGameArt, listed in
 
 | Sound | Files | What |
 |---|---|---|
-| `birds` | `audio/birds.ogg` (`file`) | "Ambient Bird Sounds" by isaiah658, CC0, copied unchanged; loop it |
+| `birds` | `audio/birds.mp3` (`file`) | "Ambient Bird Sounds" by isaiah658, CC0, converted from Ogg Vorbis to a stereo MP3 at 160 kbit/s and 48 kHz (it runs a little longer than the recording because the encoder pads it); loop it |
 | `crickets` | `audio/crickets.mp3` (`file`) | "Crickets Ambient Noise - loopable" by Wolfgang_, CC0, copied unchanged; loop it |
 | `pick` | `audio/pick.1.wav` to `audio/pick.3.wav` (`files`) | "Mining Pick" by spookymodem, CC-BY 3.0: the first three blows, cut by `lib/wav.mjs` and mixed to mono (16 bit PCM at 44.1 kHz, 10 ms before each blow to 0.7 s after, 5 ms fade in, 60 ms fade out) |
-| `hammer` | `audio/hammer.1.ogg`, `audio/hammer.2.ogg` (`files`) | "100 CC0 metal and wood SFX" by rubberduck, CC0: two single hammer hits on wood, copied unchanged (Ogg Vorbis, stereo, 48 kHz, 0.3 s and 0.2 s) |
+| `hammer` | `audio/hammer.1.wav`, `audio/hammer.2.wav` (`files`) | "100 CC0 metal and wood SFX" by rubberduck, CC0: two single hammer hits on wood, converted from Ogg Vorbis to 16 bit PCM WAV (stereo, 48 kHz, 0.3 s and 0.2 s) with nothing added before the blow |
 
-Load them with `fetch` and `AudioContext.decodeAudioData` (the app's
+The birds and the hammer blows are recorded as Ogg Vorbis, which iOS cannot decode, so
+`tools/asset-pipeline/lib/vorbis.mjs` and `mp3.mjs` convert them on every build; the `.ogg`
+recordings stay in `tools/asset-pipeline/audio/` as the sources. Load them with `fetch` and `AudioContext.decodeAudioData` (the app's
 Content-Security-Policy has no `media-src`, so not with an `<audio>` element).
 Rain and the axe chop are synthesised in the renderer and have no files.
 

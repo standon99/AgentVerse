@@ -92,7 +92,7 @@ const city = buildCity(REV, OUT, files, palette, { manifest: charManifest, loadI
 const props = buildProps(OUT, files, palette);
 const homes = buildHomes(REV, OUT, files, palette);
 const animals = buildAnimals(OUT, files);
-const audio = buildAudio(OUT, files);
+const audio = await buildAudio(OUT, files);
 // the open book drawn over a seated villager (the read action)
 const bookFile = 'characters/props/book.sit.png';
 drawBookSheet().save(path.join(OUT, bookFile));
