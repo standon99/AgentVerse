@@ -1454,9 +1454,10 @@ export class VillageApp implements HitTester {
     commands.register('villager.cancelCarry', { run: () => (this.animalCarry ? this.letGoAnimal(null) : this.letGo(null)) });
 
     commands.register('camera.zoom', {
-      run: ({ at, factor }) => {
+      run: ({ at, factor, direct }) => {
         this.lastInputAt = this.deps.localNow();
-        this.camera.zoomBy(at, factor, this.deps.localNow(), !this.deps.reducedMotion());
+        const smooth = !this.deps.reducedMotion();
+        this.camera.zoomBy(at, factor, this.deps.localNow(), smooth && !direct, smooth);
       },
     });
     commands.register('camera.zoomStep', { run: ({ direction }) => this.zoomToLevel(steppedLevel(this.camera.targetZoom, direction)) });

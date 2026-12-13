@@ -76,6 +76,7 @@ export function isEditable(target: EventTarget | null): boolean {
  *   `villager.drop` on release; Escape while carrying: `villager.cancelCarry`
  * - right-click a villager: `villager.showMenu`; right-click the ground: `world.showMenu`
  * - hovering onto a villager: `villager.inspect`
+ * - a finger held still is a right-click; two fingers drag the map from anywhere and zoom it
  * - wheel: `camera.zoom` by a fixed factor per notch around the pointer, by the delta for a trackpad pinch
  * - + / = and -: `camera.zoomStep` to the next and previous whole level; 0: `camera.zoomReset`
  * - M: `audio.toggle` (sound on or off)
@@ -108,10 +109,19 @@ export class StandaloneBindings {
         move: (point) => this.onMove(point),
         down: (point, button) => this.onDown(point, button),
         up: (point, button) => this.onUp(point, button),
-        zoom: (point, factor) => {
+        zoom: (point, factor, direct) => {
           this.touch();
-          this.commands.execute('camera.zoom', { at: point, factor });
+          this.commands.execute('camera.zoom', { at: point, factor, ...(direct ? { direct } : {}) });
         },
+        hold: (point) => {
+          // While something is carried, drawn or lifted, holding still is part of that.
+          if (this.gesture.cancellable) return false;
+          this.touch();
+          this.gesture.abandon();
+          this.click(point, 'secondary');
+          return true;
+        },
+        cancel: () => this.run(this.gesture.abandon()),
         leave: () => {
           this.hovered = undefined;
         },

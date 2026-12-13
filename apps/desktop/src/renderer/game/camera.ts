@@ -146,10 +146,12 @@ export class Camera {
   /**
    * Multiplies the zoom by `factor` (a wheel notch, a pinch), keeping the world point under `anchor`
    * where it is on screen. `smooth` eases there over a moment; factors that arrive during the ease
-   * multiply the goal, so a quick run of notches glides through to the end. Not smooth jumps.
+   * multiply the goal, so a quick run of notches glides through to the end. Not smooth jumps, which
+   * is what fingers on a screen need; `settleSmooth` then still eases onto a whole level at the end.
    */
-  zoomBy(anchor: ScreenPoint, factor: number, nowMs: number, smooth: boolean): void {
+  zoomBy(anchor: ScreenPoint, factor: number, nowMs: number, smooth: boolean, settleSmooth = smooth): void {
     this.zoomTo(anchor, this.goalZoom * factor, nowMs, smooth, true);
+    this.settleSmooth = settleSmooth;
   }
 
   /** Goes to an exact zoom (the keys' whole levels), around `anchor`, with no magnetism after it. */

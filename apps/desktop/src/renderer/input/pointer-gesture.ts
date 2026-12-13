@@ -154,6 +154,13 @@ export class PointerGesture {
     press.mode = 'cancelled';
     return [gesture];
   }
+
+  /** The press is over without a release: calls off what it started and forgets it, so a new one can begin. */
+  abandon(): Gesture[] {
+    const gestures = this.cancel();
+    this.press = undefined;
+    return gestures;
+  }
 }
 
 function distance(a: ScreenPoint, b: ScreenPoint): number {

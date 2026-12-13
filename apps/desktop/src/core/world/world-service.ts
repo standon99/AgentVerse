@@ -144,6 +144,12 @@ export class WorldService {
     await this.saveQueue;
   }
 
+  /** Writes the world at once, for a host that may end the app without warning. False when it could not be saved. */
+  saveNow(): Promise<boolean> {
+    this.lastSavedAt = this.deps.now();
+    return this.save();
+  }
+
   inhabitants(): Inhabitant[] {
     return this.world.villagers().map((v) => ({ id: v.id, name: v.name }));
   }

@@ -1,3 +1,4 @@
+import { TouchTracker } from './touch-tracker.js';
 import { notchFactor, pinchFactor } from './zoom-factors.js';
 
 /** A point in CSS pixels relative to the top-left of the game surface. */
@@ -12,8 +13,15 @@ export interface PointerListener {
   move?(point: ScreenPoint): void;
   down?(point: ScreenPoint, button: PointerButton): void;
   up?(point: ScreenPoint, button: PointerButton): void;
-  /** A zoom by a factor (above 1 zooms in): a fixed one per wheel notch, a proportional one for a pinch. */
-  zoom?(point: ScreenPoint, factor: number): void;
+  /**
+   * A zoom by a factor (above 1 zooms in): a fixed one per wheel notch, a proportional one for a
+   * pinch. `direct` is true for fingers on the screen, which the map must follow without easing.
+   */
+  zoom?(point: ScreenPoint, factor: number, direct?: boolean): void;
+  /** A finger was held still. Return true to take it, as a right-click; the press then ends. */
+  hold?(point: ScreenPoint): boolean;
+  /** The press became something else (a second finger) or was taken away: whatever it started is off. */
+  cancel?(): void;
   leave?(): void;
 }
 
@@ -32,20 +40,27 @@ export interface PointerSource {
 /** Trackpads send many small wheel deltas; this many pixels count as one zoom notch. */
 const WHEEL_NOTCH = 50;
 
-/** PointerSource over DOM pointer and wheel events on one element. */
+/** PointerSource over DOM pointer and wheel events on one element. Fingers and pens go through a TouchTracker. */
 export class DomPointerSource implements PointerSource {
   private readonly listeners = new Set<PointerListener>();
   private last: ScreenPoint | undefined;
   private wheelAccumulator = 0;
   private readonly abort = new AbortController();
+  private readonly touch = new TouchTracker(
+    (send) => this.listeners.forEach(send),
+    (ms, callback) => {
+      const handle = setTimeout(callback, ms);
+      return () => clearTimeout(handle);
+    },
+  );
 
   constructor(private readonly element: HTMLElement) {
     const options = { signal: this.abort.signal };
     element.addEventListener('pointermove', (event) => this.onMove(event), options);
     element.addEventListener('pointerdown', (event) => this.onDown(event), options);
     element.addEventListener('pointerup', (event) => this.onUp(event), options);
-    element.addEventListener('pointerleave', () => this.onLeave(), options);
-    element.addEventListener('pointercancel', () => this.onLeave(), options);
+    element.addEventListener('pointerleave', (event) => this.onLeave(event), options);
+    element.addEventListener('pointercancel', (event) => this.onLeave(event), options);
     // Not passive: the page itself must not scroll or zoom when the wheel zooms the village.
     element.addEventListener('wheel', (event) => this.onWheel(event), { signal: this.abort.signal, passive: false });
     // The game draws its own context menu.
@@ -74,6 +89,10 @@ export class DomPointerSource implements PointerSource {
   private onMove(event: PointerEvent): void {
     this.last = this.toLocal(event);
     const point = this.last;
+    if (isTouch(event)) {
+      this.touch.move(event.pointerId, point);
+      return;
+    }
     this.listeners.forEach((l) => l.move?.(point));
   }
 
@@ -86,6 +105,10 @@ export class DomPointerSource implements PointerSource {
     this.element.setPointerCapture(event.pointerId);
     this.last = this.toLocal(event);
     const point = this.last;
+    if (isTouch(event)) {
+      this.touch.down(event.pointerId, point);
+      return;
+    }
     this.listeners.forEach((l) => l.down?.(point, button));
   }
 
@@ -98,11 +121,19 @@ export class DomPointerSource implements PointerSource {
       this.element.releasePointerCapture(event.pointerId);
     }
     const point = this.toLocal(event);
+    if (isTouch(event)) {
+      this.touch.up(event.pointerId, point);
+      return;
+    }
     this.listeners.forEach((l) => l.up?.(point, button));
   }
 
-  private onLeave(): void {
+  private onLeave(event: PointerEvent): void {
     this.last = undefined;
+    if (isTouch(event)) {
+      if (event.type === 'pointercancel') this.touch.cancel(event.pointerId);
+      return;
+    }
     this.listeners.forEach((l) => l.leave?.());
   }
 
@@ -127,6 +158,10 @@ export class DomPointerSource implements PointerSource {
     const point = this.toLocal(event);
     this.listeners.forEach((l) => l.zoom?.(point, factor));
   }
+}
+
+function isTouch(event: PointerEvent): boolean {
+  return event.pointerType === 'touch' || event.pointerType === 'pen';
 }
 
 function toButton(button: number): PointerButton | undefined {

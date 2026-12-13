@@ -73,7 +73,12 @@ export interface VillageCommands {
   'credentials.clear': { readonly provider: KeyProvider };
   'townHall.settings': NoArgs;
   /** Multiply the zoom by a factor around a screen point (a wheel notch or a pinch). */
-  'camera.zoom': { readonly at: ScreenPoint; readonly factor: number };
+  'camera.zoom': {
+    readonly at: ScreenPoint;
+    readonly factor: number;
+    /** Fingers on the screen: the map follows them at once, with no easing. */
+    readonly direct?: boolean;
+  };
   /** Step to the next or previous whole zoom level around the middle of the view (the + and - keys). */
   'camera.zoomStep': { readonly direction: 'in' | 'out' };
   /** Back to the starting zoom (the 0 key). */
