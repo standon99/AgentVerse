@@ -473,9 +473,11 @@ export class VillageApp implements HitTester {
    * As the editor or Town hall slides, shift toward the centre of the uncovered map.
    */
   private keepCentreClear(viewport: { readonly width: number; readonly height: number }): void {
-    const panels = [this.deps.editorPanel, this.deps.directorPanel, this.deps.libraryPanel];
-    const shift = -Math.round(Math.max(...panels.map((panel) => panel?.coveredWidth(viewport.width) ?? 0)) / 2);
-    const shiftUp = -Math.round(Math.max(...panels.map((panel) => panel?.coveredHeight(viewport) ?? 0)) / 2);
+    const { editorPanel, directorPanel, libraryPanel } = this.deps;
+    const right = Math.max(editorPanel.coveredWidth(viewport.width), directorPanel.coveredWidth(viewport.width), libraryPanel?.coveredWidth(viewport.width) ?? 0);
+    const bottom = Math.max(editorPanel.coveredHeight(viewport), directorPanel.coveredHeight(viewport), libraryPanel?.coveredHeight(viewport) ?? 0);
+    const shift = -Math.round(right / 2);
+    const shiftUp = -Math.round(bottom / 2);
     if (shift === this.panelShift && shiftUp === this.panelShiftUp) return;
     // The pane is sliding: keep drawing at full rate until it has settled.
     this.lastInputAt = this.deps.localNow();
@@ -979,8 +981,13 @@ export class VillageApp implements HitTester {
 
   /** What the open panel hides at the bottom, on a screen so narrow that panels are sheets. */
   private coveredBottom(viewport: { readonly width: number; readonly height: number }): number {
-    const { chat, settings, directorPanel, editorPanel, libraryPanel } = this.deps;
-    return Math.max(...[chat, settings, directorPanel, editorPanel, libraryPanel].map((panel) => panel?.coveredHeight(viewport) ?? 0));
+    return Math.max(
+      this.deps.chat.coveredHeight(viewport),
+      this.deps.settings.coveredHeight(viewport),
+      this.deps.directorPanel.coveredHeight(viewport),
+      this.deps.editorPanel.coveredHeight(viewport),
+      this.deps.libraryPanel?.coveredHeight(viewport) ?? 0,
+    );
   }
 
   private coveredRight(viewportWidth: number): number {
