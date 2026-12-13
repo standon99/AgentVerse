@@ -432,8 +432,8 @@ Before sending a change, run:
 npm test
 npm run typecheck
 npm run build
-npm run assets:check
 npm ci --prefix tools/asset-pipeline
+npm run assets:check
 node --test tools/asset-pipeline/runtime/ tools/asset-pipeline/lib/
 ```
 
