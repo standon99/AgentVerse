@@ -1,0 +1,26 @@
+{
+  "name": "@agentverse/phone",
+  "productName": "AgentVerse",
+  "version": "0.5.1",
+  "private": true,
+  "type": "module",
+  "description": "iPhone and iPad app: the village view and its whole core in one web view, saved on the device.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "sync": "vite build && cap sync ios",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@agentverse/desktop": "*",
+    "@agentverse/protocol": "*",
+    "@agentverse/sim": "*",
+    "@capacitor/cli": "^9.2.0",
+    "vite": "^8.4.1"
+  }
+}

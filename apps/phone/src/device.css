@@ -1,0 +1,54 @@
+/* The desktop view's styles, then what a touch screen with rounded corners and a notch needs. */
+@import '../../desktop/src/renderer/styles.css';
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#village-root {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/*
+ * The village runs to the edges of the screen, and so does the layer over it, which shares the
+ * map's coordinates (bubbles stand over heads). Only the pieces at the edges move in, clear of the
+ * rounded corners, the camera and the home indicator.
+ */
+:root {
+  --edge-top: max(var(--u6), env(safe-area-inset-top));
+  --edge-right: max(var(--u6), env(safe-area-inset-right));
+  --edge-bottom: max(var(--u6), env(safe-area-inset-bottom));
+  --edge-left: max(var(--u6), env(safe-area-inset-left));
+}
+
+.corner-buttons {
+  top: var(--edge-top);
+  left: var(--edge-left);
+  /* On a narrow screen the controls wrap instead of running off it. */
+  max-width: calc(100% - var(--edge-left) - var(--edge-right));
+  flex-wrap: wrap;
+}
+
+.side-panel {
+  top: var(--edge-top);
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
+  max-width: calc(100vw - var(--edge-left) - var(--edge-right));
+  transform: translateX(calc(100% + var(--edge-right) * 2));
+}
+
+.toasts {
+  bottom: var(--edge-bottom);
+}
+
+/* There are no keys to press here. */
+.corner-buttons kbd {
+  display: none;
+}

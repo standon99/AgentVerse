@@ -1,0 +1,9 @@
+{
+  // The phone and tablet app: its own bridge and storage, plus the desktop view and core it imports.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"]
+  },
+  "include": ["src/**/*.ts", "../desktop/src/renderer/env.d.ts", "vite.config.ts", "capacitor.config.ts"]
+}
