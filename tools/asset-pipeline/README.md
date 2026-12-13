@@ -8,11 +8,12 @@ What the output contains and how to render it: `ASSETS-README.md` (copied to
 ## Commands (from the repository root, Node 22.12 or newer)
 
 ```sh
-# rebuild assets/ (installs pngjs into tools/asset-pipeline the first time)
+# rebuild assets/ (installs the pipeline's packages into tools/asset-pipeline the first time)
 npm run assets:build -- --generator <path to lpc-generator> --revised <path to lpc-revised>
 #   or: LPC_GENERATOR=<path> LPC_REVISED=<path> npm run assets:build
 
 # check assets/ without the sources: licences, authors, URLs, files
+# (needs the pipeline's packages: npm ci --prefix tools/asset-pipeline)
 npm run assets:check
 
 # reference-logic tests (autotile, compositor, terrain)

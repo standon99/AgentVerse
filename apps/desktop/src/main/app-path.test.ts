@@ -19,7 +19,6 @@ describe('window icon', () => {
 
 describe('app scheme', () => {
   it('serves the recorded sounds with audio content types', () => {
-    expect(contentTypeFor(join(root, 'audio', 'birds.ogg'))).toBe('audio/ogg');
     expect(contentTypeFor(join(root, 'audio', 'crickets.mp3'))).toBe('audio/mpeg');
     expect(contentTypeFor(join(root, 'audio', 'pick.1.wav'))).toBe('audio/wav');
     expect(contentTypeFor(join(root, 'audio', 'PICK.2.WAV'))).toBe('audio/wav');
@@ -33,8 +32,8 @@ describe('app scheme', () => {
 
   it('resolves sound paths inside the folder and refuses ones outside it', () => {
     expect(resolveAppPath(root, 'app://village/audio/pick.3.wav')).toBe(join(root, 'audio', 'pick.3.wav'));
-    expect(resolveAppPath(root, 'app://village/audio/birds.ogg')).toBe(join(root, 'audio', 'birds.ogg'));
+    expect(resolveAppPath(root, 'app://village/audio/birds.mp3')).toBe(join(root, 'audio', 'birds.mp3'));
     expect(resolveAppPath(root, 'app://village/..%2f..%2fsecrets.wav')).toBeUndefined();
-    expect(resolveAppPath(root, 'app://elsewhere/audio/birds.ogg')).toBeUndefined();
+    expect(resolveAppPath(root, 'app://elsewhere/audio/birds.mp3')).toBeUndefined();
   });
 });

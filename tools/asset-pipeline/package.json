@@ -11,6 +11,8 @@
     "review": "node review.mjs"
   },
   "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
+    "@wasm-audio-decoders/ogg-vorbis": "0.1.20",
     "pngjs": "^7.0.0"
   }
 }

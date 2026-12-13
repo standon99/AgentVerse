@@ -144,13 +144,13 @@ export class FakeContext implements AudioContextLike {
 
 /** Seconds of each recorded sound the fake fetch serves; a missing path answers 404. */
 export const FAKE_DURATIONS: Readonly<Record<string, number>> = {
-  'audio/birds.ogg': 30.69,
+  'audio/birds.mp3': 30.72,
   'audio/crickets.mp3': 11.45,
   'audio/pick.1.wav': 0.71,
   'audio/pick.2.wav': 0.709,
   'audio/pick.3.wav': 0.708,
-  'audio/hammer.1.ogg': 0.313,
-  'audio/hammer.2.ogg': 0.232,
+  'audio/hammer.1.wav': 0.313,
+  'audio/hammer.2.wav': 0.232,
 };
 
 export const FAKE_BASE = 'app://village/index.html';

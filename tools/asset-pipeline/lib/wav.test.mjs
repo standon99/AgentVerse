@@ -84,8 +84,14 @@ test('stops a blow just before the next one when that comes sooner than 0.7 s', 
 test('the mixed clip averages the channels', () => {
   const mono = mixToMono([Float32Array.from([0.5, -0.2]), Float32Array.from([0.1, 0.2])]);
   assert.deepEqual(Array.from(mono, (v) => Math.round(v * 1000) / 1000), [0.3, 0]);
-  const round = readWav(writeWav(Float32Array.from([0.25, -0.5]), RATE)).channels[0];
+  const round = readWav(writeWav([Float32Array.from([0.25, -0.5])], RATE)).channels[0];
   assert.deepEqual(Array.from(round), [0.25, -0.5]);
+});
+
+test('writes stereo WAV files with the channels interleaved', () => {
+  const { rate, channels } = readWav(writeWav([Float32Array.from([0.25, -0.5]), Float32Array.from([-0.25, 0.5])], RATE));
+  assert.equal(rate, RATE);
+  assert.deepEqual(channels.map((c) => Array.from(c)), [[0.25, -0.5], [-0.25, 0.5]]);
 });
 
 test('finds the four blows of the pick recording near where they were heard', () => {

@@ -52,11 +52,12 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
-      - name: Every asset has a licence, author and source
-        run: npm run assets:check
-      # The pipeline is not a workspace: its one package (pngjs) is installed from its own lockfile.
-      # Without this the pipeline's own tests cannot load an image and fail on every system.
+      # The pipeline is not a workspace: its packages are installed from its own lockfile. The asset
+      # check reads the icon files with one of them, and the pipeline's tests need all of them, so
+      # this comes before both.
       - name: Install the art pipeline's packages
         run: npm ci --prefix tools/asset-pipeline --no-audit --no-fund
+      - name: Every asset has a licence, author and source
+        run: npm run assets:check
       - name: The art pipeline's own tests
         run: node --test tools/asset-pipeline/runtime/ tools/asset-pipeline/lib/

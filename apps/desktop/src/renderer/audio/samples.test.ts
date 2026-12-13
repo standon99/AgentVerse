@@ -17,14 +17,14 @@ describe('sample bank', () => {
     expect(bank.get(BIRDS_FILE)).toBeUndefined();
     await settle();
     expect(urls).toEqual(SAMPLE_FILES.map((file) => `app://village/${file}`));
-    expect(bank.get(BIRDS_FILE)?.duration).toBe(30.69);
+    expect(bank.get(BIRDS_FILE)?.duration).toBe(30.72);
     expect((await bank.loaded(CRICKETS_FILE))?.duration).toBe(11.45);
     expect(urls).toHaveLength(SAMPLE_FILES.length);
   });
 
   it('leaves a file that fails silent, warning once and throwing nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { fetchFile, urls } = fakeFetch({ [BIRDS_FILE]: 30.69 });
+    const { fetchFile, urls } = fakeFetch({ [BIRDS_FILE]: 30.72 });
     const ctx = new FakeContext();
     ctx.decodeAudioData = () => Promise.reject(new Error('bad data'));
     const bank = new SampleBank(ctx, fetchFile, FAKE_BASE);
